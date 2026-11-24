@@ -75,6 +75,70 @@ namespace Dn42Daemon.Daemon.Tests
         }
 
         [Fact]
+        public async Task ReconcileRepairsMissingBirdFile()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var configuration = CreateConfiguration(root, birdEnabled: true);
+                var store = new StateStore(root);
+                var coordinator = new ApplyCoordinator(
+                    configuration,
+                    store,
+                    new NoopProcessRunner(),
+                    new OperationManager(),
+                    NullLogger<ApplyCoordinator>.Instance);
+                var content = System.Text.Encoding.UTF8.GetBytes("define OWNIP = 172.22.137.97;\n");
+                var hash = ContentHash.Sha256Hex(content);
+                var manifest = new ApplyManifest
+                {
+                    NodeName = "cn1",
+                    BaseGeneration = 0,
+                    RequestId = Guid.NewGuid().ToString("N"),
+                    Bird = new BirdDesiredState
+                    {
+                        Blocks =
+                        [
+                            new BirdBlockDescriptor
+                            {
+                                Id = "node.id",
+                                Scope = BirdBlockScope.Node,
+                                Kind = BirdBlockKind.Defines,
+                                Order = 10,
+                                Sha256 = hash,
+                                Size = content.LongLength
+                            }
+                        ]
+                    },
+                    Resources = new DesiredResources(),
+                    Blobs = new Dictionary<string, byte[]> { [hash] = content }
+                };
+
+                var operation = await coordinator.ApplyAsync(manifest, "admin", TestContext.Current.CancellationToken);
+                Assert.Equal(OperationState.Succeeded, operation.State);
+                var blockPath = Path.Combine(root, "bird", "blocks", "nodes", "cn1", "node.id.conf");
+                Assert.True(File.Exists(blockPath));
+                File.Delete(blockPath);
+                var drift = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
+                Assert.NotNull(drift);
+                Assert.NotEmpty(drift.Drift);
+
+                var repaired = await coordinator.ReconcileAsync("test", TestContext.Current.CancellationToken);
+                Assert.True(repaired);
+                Assert.True(File.Exists(blockPath));
+                var after = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
+                Assert.NotNull(after);
+                Assert.Empty(after.Drift);
+                Assert.NotNull(after.LastReconciledAt);
+                await coordinator.DisposeAsync();
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
         public async Task NoOpApplyDoesNotCreateGeneration()
         {
             var root = CreateTempDirectory();
@@ -109,7 +173,7 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
-        private static DaemonConfiguration CreateConfiguration(string root)
+        private static DaemonConfiguration CreateConfiguration(string root, bool birdEnabled = false)
         {
             return new DaemonConfiguration
             {
@@ -121,7 +185,7 @@ namespace Dn42Daemon.Daemon.Tests
                 },
                 Bird = new BirdOptions
                 {
-                    Enabled = false,
+                    Enabled = birdEnabled,
                     Root = Path.Combine(root, "bird")
                 },
                 Network = new NetworkOptions

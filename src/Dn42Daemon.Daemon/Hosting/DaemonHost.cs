@@ -55,6 +55,11 @@ namespace Dn42Daemon.Daemon.Hosting
                 operationManager,
                 app.Services.GetRequiredService<ILogger<ApplyCoordinator>>());
             await applyCoordinator.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            await using var reconcileService = new ReconcileService(
+                applyCoordinator,
+                configuration,
+                app.Services.GetRequiredService<ILogger<ReconcileService>>());
+            reconcileService.Start();
             var birdStatusReader = new BirdStatusReader(
                 processRunner,
                 configuration.Bird.Ctl,

@@ -113,19 +113,49 @@ namespace Dn42Daemon.Daemon.Apply
                     });
             }
 
-            await ReconcileAutoStartAsync(cancellationToken).ConfigureAwait(false);
+            await ReconcileAsync("startup", cancellationToken).ConfigureAwait(false);
         }
 
-        private async Task ReconcileAutoStartAsync(CancellationToken cancellationToken)
+        public async Task<bool> ReconcileAsync(string actor, CancellationToken cancellationToken)
         {
-            var state = _state.LoadState();
-            if (state is null)
+            if (_commitConfirm.Pending is not null)
             {
-                return;
+                return false;
             }
 
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                var state = await GetStateWithDriftAsync(cancellationToken).ConfigureAwait(false);
+                if (state is null)
+                {
+                    return false;
+                }
+
+                var changed = false;
+                if (_configuration.Bird.Enabled && state.Drift.Count > 0)
+                {
+                    var files = _state.LoadGenerationFiles(state.CurrentGeneration);
+                    if (files.Count > 0)
+                    {
+                        var configKey = _configuration.Bird.ConfigFile;
+                        var birdConf = files.TryGetValue(configKey, out var confBytes)
+                            ? System.Text.Encoding.UTF8.GetString(confBytes)
+                            : string.Empty;
+                        var generated = new BirdGeneratedConfig
+                        {
+                            Files = new Dictionary<string, byte[]>(files, StringComparer.Ordinal),
+                            BirdConf = birdConf,
+                            BirdConfHash = ContentHash.Sha256Hex(
+                                files.TryGetValue(configKey, out var configBytes) ? configBytes : Array.Empty<byte>())
+                        };
+                        await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, generated, cancellationToken)
+                            .ConfigureAwait(false);
+                        await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                        changed = true;
+                    }
+                }
+
                 foreach (var desired in state.Resources.Interfaces)
                 {
                     if (!desired.AutoStart || desired.DesiredState == DesiredPresence.Absent)
@@ -133,12 +163,24 @@ namespace Dn42Daemon.Daemon.Apply
                         continue;
                     }
 
-                    var context = new InterfaceApplyContext
+                    try
                     {
-                        PreviouslyManagedAddresses = [.. desired.Addresses.Where(static address => address.Owned).Select(static address => address.Cidr)]
-                    };
-                    var live = await _interfaces.ReadAsync(desired, context, cancellationToken).ConfigureAwait(false);
-                    await _interfaces.ApplyAsync(desired, live, context, cancellationToken).ConfigureAwait(false);
+                        var context = new InterfaceApplyContext
+                        {
+                            PreviouslyManagedAddresses = [.. desired.Addresses.Where(static address => address.Owned).Select(static address => address.Cidr)]
+                        };
+                        var live = await _interfaces.ReadAsync(desired, context, cancellationToken).ConfigureAwait(false);
+                        if (!InterfaceMatches(live, desired))
+                        {
+                            var result = await _interfaces.ApplyAsync(desired, live, context, cancellationToken)
+                                .ConfigureAwait(false);
+                            changed |= result.Changed;
+                        }
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        LogReconcileResourceFailed(_logger, exception, desired.Name);
+                    }
                 }
 
                 foreach (var desired in state.Resources.Tunnels)
@@ -148,14 +190,103 @@ namespace Dn42Daemon.Daemon.Apply
                         continue;
                     }
 
-                    var provider = _tunnels.Get(desired.Kind);
-                    await provider.ApplyAsync(desired, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        var provider = _tunnels.Get(desired.Kind);
+                        var live = await provider.ReadAsync(desired.Name, cancellationToken).ConfigureAwait(false);
+                        if (!TunnelMatches(live, desired))
+                        {
+                            await provider.ApplyAsync(desired, cancellationToken).ConfigureAwait(false);
+                            changed = true;
+                        }
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        LogReconcileResourceFailed(_logger, exception, desired.Name);
+                    }
+                }
+
+                if (changed)
+                {
+                    var persistence = await _persistence.ApplyAsync(
+                        state.Resources.Interfaces,
+                        PersistenceApplyContext.Default,
+                        cancellationToken).ConfigureAwait(false);
+                    foreach (var warning in persistence.Warnings)
+                    {
+                        LogPersistenceWarning(_logger, warning);
+                    }
+
+                    _state.SaveState(CopyState(state, drift: [], reconciledAt: _time.GetUtcNow()));
+                }
+
+                return changed;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        private static bool InterfaceMatches(NetworkInterfaceState live, InterfaceDesired desired)
+        {
+            if (!live.Exists || live.Up != (desired.DesiredState == DesiredPresence.Up))
+            {
+                return false;
+            }
+
+            if (desired.Mtu is { } mtu && live.Mtu != mtu)
+            {
+                return false;
+            }
+
+            foreach (var desiredAddress in desired.Addresses)
+            {
+                if (!live.Addresses.Contains(desiredAddress.Cidr, StringComparer.Ordinal))
+                {
+                    return false;
                 }
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+
+            return true;
+        }
+
+        private static bool TunnelMatches(TunnelLiveState? live, TunnelDesired desired)
+        {
+            if (live is null || live.Exists != true || live.Up != (desired.DesiredState == DesiredPresence.Up))
             {
-                LogReconcileFailed(_logger, exception);
+                return false;
             }
+
+            if (desired.Mtu is { } mtu && live.Mtu != mtu)
+            {
+                return false;
+            }
+
+            return desired.Addresses.All(address => live.Addresses.Contains(address, StringComparer.Ordinal));
+        }
+
+        private static StateSnapshot CopyState(
+            StateSnapshot state,
+            List<DriftItem> drift,
+            DateTimeOffset? reconciledAt)
+        {
+            return new StateSnapshot
+            {
+                NodeName = state.NodeName,
+                CurrentGeneration = state.CurrentGeneration,
+                CurrentGenerationId = state.CurrentGenerationId,
+                Blocks = state.Blocks,
+                Assets = state.Assets,
+                Resources = state.Resources,
+                GeneratedBirdConfHash = state.GeneratedBirdConfHash,
+                BirdVersion = state.BirdVersion,
+                LastBirdReloadAt = state.LastBirdReloadAt,
+                LastReconciledAt = reconciledAt ?? state.LastReconciledAt,
+                Pending = state.Pending,
+                Drift = drift,
+                LastApply = state.LastApply
+            };
         }
 
         public PlanResult Plan(ApplyManifest manifest)
@@ -565,6 +696,7 @@ namespace Dn42Daemon.Daemon.Apply
                 GeneratedBirdConfHash = state.GeneratedBirdConfHash,
                 BirdVersion = state.BirdVersion,
                 LastBirdReloadAt = state.LastBirdReloadAt,
+                LastReconciledAt = state.LastReconciledAt,
                 Pending = state.Pending,
                 Drift = drift,
                 LastApply = state.LastApply
@@ -985,6 +1117,7 @@ namespace Dn42Daemon.Daemon.Apply
                 GeneratedBirdConfHash = state.GeneratedBirdConfHash,
                 BirdVersion = state.BirdVersion,
                 LastBirdReloadAt = state.LastBirdReloadAt,
+                LastReconciledAt = state.LastReconciledAt,
                 Pending = pending,
                 Drift = state.Drift,
                 LastApply = state.LastApply
@@ -1155,5 +1288,11 @@ namespace Dn42Daemon.Daemon.Apply
             Level = LogLevel.Error,
             Message = "Bird configuration rollback failed.")]
         private static partial void LogBirdRollbackFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(
+            EventId = 7,
+            Level = LogLevel.Warning,
+            Message = "Reconcile failed for resource {Resource}.")]
+        private static partial void LogReconcileResourceFailed(ILogger logger, Exception exception, string resource);
     }
 }

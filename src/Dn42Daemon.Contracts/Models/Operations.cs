@@ -91,6 +91,8 @@ namespace Dn42Daemon.Contracts.Models
 
         public DateTimeOffset? LastBirdReloadAt { get; init; }
 
+        public DateTimeOffset? LastReconciledAt { get; init; }
+
         public PendingConfirmation? Pending { get; init; }
 
         public List<DriftItem> Drift { get; init; } = [];
