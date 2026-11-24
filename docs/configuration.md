@@ -1,0 +1,485 @@
+# 配置参考
+
+本文列出节点守护进程配置（`daemon.json`）、桌面端项目布局、节点配置（`node.json`）、Bird 块集合（`blocks.json`）与推送清单（`ApplyManifest`）的字段与示例。
+
+> JSON 一律是 camelCase，且**未知字段会被拒绝**（源生成 `UnmappedMemberHandling.Disallow`）。拼错字段名不会被静默忽略，反序列化会直接失败——这是刻意的，避免配置「看起来生效了」。
+
+---
+
+## 1. `daemon.json`
+
+默认路径 `/etc/dn42-daemon/daemon.json`，可用 `--config` 覆盖（CLI 与 systemd unit 均使用该参数）。
+
+### 1.1 完整示例（等同默认值）
+
+```json
+{
+  "schemaVersion": 1,
+  "nodeName": "ca1",
+  "listen": ["http://127.0.0.1:8787"],
+  "allowedCidrs": ["127.0.0.1/32", "::1/128"],
+  "storage": {
+    "root": "/var/lib/dn42-daemon",
+    "runtimeDirectory": "/run/dn42-daemon",
+    "keepGenerations": 10,
+    "maxTotalBytes": 536870912
+  },
+  "bird": {
+    "enabled": true,
+    "binary": "/usr/sbin/bird",
+    "ctl": "/usr/sbin/birdc",
+    "root": "/etc/bird",
+    "configFile": "bird.conf",
+    "blocksDirectory": "blocks",
+    "assetsDirectory": "assets",
+    "reloadTimeoutSeconds": 30,
+    "validationTimeoutSeconds": 15
+  },
+  "network": {
+    "backend": "ifupdown",
+    "commitConfirmSeconds": 120,
+    "reconcileSeconds": 60,
+    "interfacesFile": "/etc/network/interfaces",
+    "interfacesDirectory": "/etc/network/interfaces.d",
+    "ifUpDirectory": "/etc/network/if-up.d"
+  },
+  "security": {
+    "sessionIdleMinutes": 15,
+    "sessionMaxHours": 8,
+    "clockSkewSeconds": 60,
+    "maxBodyBytes": 8388608,
+    "trustedRoot": "trusted",
+    "gpgHome": "gnupg",
+    "gpgBinary": "gpg",
+    "sshKeygenBinary": "ssh-keygen"
+  },
+  "tools": {
+    "ipBinary": "ip",
+    "wgBinary": "wg",
+    "shBinary": "sh",
+    "ifUpBinary": "ifup",
+    "ifQueryBinary": "ifquery"
+  },
+  "logging": {
+    "level": "Information"
+  }
+}
+```
+
+### 1.2 字段说明
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `schemaVersion` | `1` | 必须为 `1` |
+| `nodeName` | 必填 | 节点名，`^[a-z0-9][a-z0-9-]{0,31}$`；影响 Bird 块目录与握手 |
+| `listen` | `["http://127.0.0.1:8787"]` | 绝对 `http://` URL 列表；不支持 `https://` |
+| `allowedCidrs` | 回环两项 | 允许的来源 CIDR；非回环监听时**必须非空** |
+| `storage.root` | `/var/lib/dn42-daemon` | 状态根目录 |
+| `storage.runtimeDirectory` | `/run/dn42-daemon` | 运行时目录：`control.sock`、隧道临时文件；systemd `RuntimeDirectory` 对应 |
+| `storage.keepGenerations` | `10` | 保留的 generation 数（≥1） |
+| `storage.maxTotalBytes` | `536870912` | 状态目录容量上限（字段保留，清理策略实现中） |
+| `bird.enabled` | `true` | `false` 时跳过 `bird -p` 校验与 Bird 文件写入/重载（接口/隧道仍执行） |
+| `bird.binary` | `/usr/sbin/bird` | `bird -p` 预检查用的二进制 |
+| `bird.ctl` | `/usr/sbin/birdc` | `birdc configure` / Bird 查询用 |
+| `bird.root` | `/etc/bird` | Bird 配置根；生成文件都限制在此目录内 |
+| `bird.configFile` | `bird.conf` | 生成的 include-only 配置文件名（简单文件名，不含 `/`） |
+| `bird.blocksDirectory` / `assetsDirectory` | `blocks` / `assets` | 相对 `bird.root` 的目录名（当前生成器固定使用这两个值） |
+| `bird.reloadTimeoutSeconds` | `30` | `birdc configure` 超时 |
+| `bird.validationTimeoutSeconds` | `15` | `bird -p` 语法预检查超时 |
+| `network.backend` | `ifupdown` | 接口持久化后端：`ifupdown` 写入 `interfaces.d`；其他值使用 runtime-only（重启不恢复） |
+| `network.commitConfirmSeconds` | `120` | 物理接口变更的确认窗口（0–3600） |
+| `network.reconcileSeconds` | `60` | 状态对账周期（字段保留；启动 autostart reconcile 已实现，周期对账实现中） |
+| `network.interfacesFile` / `interfacesDirectory` / `ifUpDirectory` | Debian 默认 | 接口文件与钩子目录（ifupdown 后端使用） |
+| `security.sessionIdleMinutes` | `15` | 会话空闲超时 |
+| `security.sessionMaxHours` | `8` | 会话最长寿命 |
+| `security.clockSkewSeconds` | `60` | 握手时间容忍 |
+| `security.maxBodyBytes` | `8388608` | 请求体上限（≥1024） |
+| `security.trustedRoot` | `trusted` | 相对 `storage.root` 的信任库目录（`trust.json` + `ssh/`） |
+| `security.gpgHome` | `gnupg` | 相对 `storage.root` 的专用 GNUPGHOME |
+| `security.gpgBinary` / `sshKeygenBinary` | `gpg` / `ssh-keygen` | 可通过绝对路径固定版本 |
+| `tools.*` | `ip`/`wg`/`sh`/`ifup`/`ifquery` | 外部工具路径 |
+| `logging.level` | `Information` | 计划级别：`Trace`/`Debug`/`Information`/`Warning`/`Error`/`Critical`/`None`；当前宿主尚未按该值过滤（实现中） |
+
+> `security.gpgHome` 与 `security.trustedRoot` 均按「相对 `storage.root`」解析（已实现；CLI 与守护进程一致）。
+
+### 1.3 校验规则
+
+`DaemonConfigLoader.Validate` 会拒绝：
+
+- `schemaVersion != 1`；
+- `nodeName` 不匹配节点名规则；
+- `listen` 为空、非绝对 URL、非 `http://`；
+- 存在非回环监听但 `allowedCidrs` 为空；
+- `allowedCidrs` 中有非法 CIDR；
+- `keepGenerations < 1`；
+- `maxBodyBytes < 1024`；
+- `sessionIdleMinutes < 1`、`sessionMaxHours < 1`、`clockSkewSeconds < 0`；
+- `bird.configFile` 不是简单相对文件名；
+- `commitConfirmSeconds` 不在 `0..3600`。
+
+### 1.4 生成与检查
+
+```bash
+# Create config and state directories (use --force if they already exist)
+dn42-daemon init --node-name ca1 \
+  --config /etc/dn42-daemon/daemon.json \
+  --storage /var/lib/dn42-daemon
+
+# Basic checks (config parses; storage and Bird root exist)
+dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
+```
+
+`init` 创建：`<storage>/{identity,trusted,generations,blobs,secrets,gnupg}`并写出 `daemon.json`（UTF-8 无 BOM）；同时尝试生成节点 PGP 身份（RSA-4096 签名主密钥 + 加密子密钥）并写入 `identity/node.pub.asc`、`identity/node.fingerprint`。`gpg` 不可用时只打印警告。它**不会**创建 `/etc/bird`。
+
+```bash
+# 查看节点身份（--export 只输出公钥）
+dn42-daemon identity --config /etc/dn42-daemon/daemon.json
+
+# 信任管理（identity 分别为 pgp:<FPR> / ssh:<principal>）
+dn42-daemon trust add --type pgp --name laptop --role admin --file client.pub.asc \
+  --config /etc/dn42-daemon/daemon.json
+dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
+```
+
+### 1.5 配置来源优先级
+
+1. 命令行 `--config <path>`；
+2. 默认 `/etc/dn42-daemon/daemon.json`。
+
+没有环境变量覆盖，也没有自动重载：修改配置后需重启服务（`systemctl restart dn42-daemon`）。
+
+---
+
+## 2. 项目目录布局
+
+桌面端管理一个「项目」，默认位于 `%APPDATA%/Dn42Daemon/projects/dn42`（Windows）或 `~/.config/Dn42Daemon/projects/dn42`（Linux 桌面习惯，随 Avalonia 设置）。可用设置项 `ProjectRoot` 指向任意目录。
+
+```
+<project>/
+├─ dn42-project.json                  # 项目元数据
+├─ shared/
+│   └─ bird/
+│       ├─ blocks.json                # 全局块 + 资产清单
+│       ├─ blocks/
+│       │   ├─ global.dn42net.conf
+│       │   ├─ global.functions.conf
+│       │   └─ ...
+│       └─ assets/
+│           └─ legacy.suspended_routes_custom
+├─ nodes/
+│   ├─ ca1/
+│   │   ├─ node.json                  # 身份、接口、隧道
+│   │   └─ bird/
+│   │       ├─ blocks.json            # 节点块 + disabledGlobalBlockIds
+│   │       └─ blocks/
+│   │           ├─ node.id.conf
+│   │           └─ node.static.announced_route_v4.conf
+│   └─ ...
+└─ legacy/                            # 仅导入旧 refs 时生成
+    └─ ca1/
+        └─ update_conf_core.sh        # 留档，不执行
+```
+
+### 2.1 `dn42-project.json`
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "dn42",
+  "nodes": ["ca1", "cn1", "cn2", "de1", "de2", "hk1", "internal", "jp1", "jp2", "uk1", "us1", "us2"],
+  "sharedBirdDirectory": "shared/bird",
+  "nodesDirectory": "nodes"
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `schemaVersion` | 必须为 `1` |
+| `name` | 项目名（显示用） |
+| `nodes` | 节点名列表，非空且不重复 |
+| `sharedBirdDirectory` | 记录用；当前加载器固定使用 `shared/bird`（实现中，暂不支持自定义） |
+| `nodesDirectory` | 记录用；当前固定 `nodes` |
+
+节点缺少 `nodes/<node>/node.json` 或 `bird/blocks.json` 时加载失败。修改 `nodes` 后需同时创建对应目录。
+
+### 2.2 路径规则
+
+- 块 ID：`^[a-z0-9][a-z0-9._-]{0,63}$`；
+- 节点名：`^[a-z0-9][a-z0-9-]{0,31}$`；
+- 资产路径：相对路径且以 `assets/` 开头，禁止 `..`、`\`、`//`、尾随点/空格、Windows 保留名；
+- 块正文文件名固定为 `<id>.conf`。
+
+---
+
+## 3. `node.json`
+
+每个节点一份，描述 Bird 身份与期望的网络资源。
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "ca1",
+  "identity": {
+    "source": "File",
+    "ownIpv4": "172.22.137.104",
+    "ownIpv6": "fdb6:fc6a:e66c:7200::8422",
+    "internalAsn": 4233770007,
+    "inet": {
+      "member": true,
+      "ownIpv4": "172.22.137.104",
+      "ownIpv6": "2a14:7583:f268::ae5c"
+    },
+    "nodeId": 7,
+    "region": 42,
+    "country": 1124,
+    "minBandwidth": 23,
+    "routeOriginLargeCommunity": "(4242423377, 1, NODE_ID)",
+    "routeRegionLargeCommunity": "(4242423377, 644, 145)",
+    "nodeOwnIpLargeCommunity": "(4242423377, 2, 1)",
+    "extraDefines": {},
+    "routerId": "OWNIP"
+  },
+  "interfaces": [
+    {
+      "id": "dummy0",
+      "name": "dummy0",
+      "kind": "Dummy",
+      "desiredState": "Up",
+      "autoStart": true,
+      "mtu": 1420,
+      "addresses": [
+        { "cidr": "172.22.137.104/32", "owned": true, "scope": "global", "label": "ca1" }
+      ],
+      "adoptExisting": true
+    }
+  ],
+  "tunnels": [
+    {
+      "id": "wg-cn1",
+      "name": "wg-cn1",
+      "kind": "WireGuard",
+      "desiredState": "Up",
+      "autoStart": true,
+      "mtu": 1420,
+      "addresses": ["fe80::1/64"],
+      "underlayInterface": "eth0",
+      "wireGuard": {
+        "listenPort": 51820,
+        "privateKeyRef": "wg-ca1.key",
+        "peers": [
+          {
+            "publicKey": "base64-public-key",
+            "presharedKeyRef": null,
+            "endpoint": "cn1.example:51820",
+            "allowedIps": ["fe80::2/128"],
+            "persistentKeepalive": 25
+          }
+        ]
+      },
+      "gre": null,
+      "ipIp": null,
+      "adoptExisting": false
+    }
+  ]
+}
+```
+
+### 3.1 身份字段
+
+| 字段 | 说明 |
+| --- | --- |
+| `source` | `File`（从 `id.conf` 解析导入）或 `Form`（手工填写） |
+| `ownIpv4`/`ownIpv6` | 节点自身地址（对应旧 `OWNIP`/`OWNIPv6`） |
+| `internalAsn` | 内部 ASN（旧 `INTAS`，如 `4233770007`） |
+| `inet.member` | 是否同时接入公网 inet 资源（旧 `IS_INET_MEMBER`） |
+| `inet.ownIpv4`/`ownIpv6` | inet 侧地址（旧 `INET_OWNIP*`） |
+| `nodeId`/`region`/`country`/`minBandwidth` | 对应 `NODE_ID`/`NODE_REGION`/`NODE_COUNTRY`/`NODE_MIN_BANDWIDTH` |
+| `routeOriginLargeCommunity` 等 | 保留旧 `define` 表达式原文，便于逐字对照 |
+| `extraDefines` | 额外 `define` 名值对 |
+| `routerId` | `router id` 表达式，默认 `OWNIP` |
+
+导入时会解析 `id.conf` 中的 `define` 与 `router id`；无法解析的值给出警告并沿用默认值。
+
+### 3.2 接口（`InterfaceDesired`）
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `name` | 资源 ID（块 ID 规则）与 Linux 接口名（`^[A-Za-z0-9_.-]{1,15}$`） |
+| `kind` | `Physical` / `Dummy` / `Anycast` |
+| `desiredState` | `Up` / `Down` / `Absent` |
+| `autoStart` | 是否写入 `auto`（默认 `true`） |
+| `mtu` | 可选 MTU |
+| `addresses[]` | `cidr`、`owned`（是否为节点自有地址）、`scope`、`label` |
+| `adoptExisting` | 是否接管已存在但未纳管的接口（默认 `false`） |
+
+> 物理接口管理仅支持「额外地址 / MTU / up-down」等增量操作，**不重写**整个 `/etc/network/interfaces`；变更走 commit-confirm（默认 120s）；持久化由 `network.backend` 选择。
+
+### 3.3 隧道（`TunnelDesired`）
+
+| 字段 | 说明 |
+| --- | --- |
+| `kind` | `WireGuard` / `Gre` / `IpIp` |
+| `wireGuard` | `listenPort`、`privateKeyRef`、`peers[]`（`publicKey`、`presharedKeyRef`、`endpoint`、`allowedIps`、`persistentKeepalive`） |
+| `gre` | `local`、`remote`、`ttl?`、`key?` |
+| `ipIp` | `local`、`remote`、`ttl?` |
+| `underlayInterface` | 承载接口（用于策略路由/绑定） |
+| `adoptExisting` | 接管已有设备 |
+
+`*Ref` 字段引用 `<storage>/secrets/<id>`；新值通过 manifest 的 `secretValues` 提交，不回显旧值。
+
+---
+
+## 4. `blocks.json`
+
+语法与合并规则见 [bird-blocks.md](bird-blocks.md)。此处只列 schema。
+
+共享 `shared/bird/blocks.json`：
+
+```json
+{
+  "schemaVersion": 1,
+  "blocks": [
+    { "id": "global.dn42net", "title": "conf.d/dn42net.conf", "kind": "Defines", "order": 20, "enabled": true },
+    { "id": "global.functions", "title": "conf.d/functions.conf", "kind": "Functions", "order": 60, "enabled": true },
+    { "id": "global.peer_mode", "title": "conf.d/peer_mode.conf", "kind": "Defines", "order": 40, "enabled": true },
+    { "id": "global.static_template", "title": "static template", "kind": "Template", "order": 180, "enabled": false }
+  ],
+  "assets": [
+    { "id": "legacy.suspended_routes_custom", "path": "assets/suspended_routes_custom.json" }
+  ],
+  "disabledGlobalBlockIds": []
+}
+```
+
+节点 `nodes/<node>/bird/blocks.json`：
+
+```json
+{
+  "schemaVersion": 1,
+  "blocks": [
+    { "id": "node.id", "title": "ca1 identity", "kind": "Defines", "order": 10, "enabled": true },
+    { "id": "node.static.announced_route_v4.conf", "title": "ca1 announced_route_v4.conf", "kind": "Protocol", "order": 180, "enabled": true },
+    { "id": "node.kernel", "title": "ca1 kernel", "kind": "Protocol", "order": 130, "enabled": true, "replacesGlobalBlockId": "global.kernel" }
+  ],
+  "disabledGlobalBlockIds": ["global.pipe"]
+}
+```
+
+> `enabled: false` 的全局块在共享清单中保留但永不生成；若只想对某节点禁用，用该节点的 `disabledGlobalBlockIds`。
+
+---
+
+## 5. `ApplyManifest`
+
+桌面端/客户端推送给守护进程的完整清单（`/v1/plan`、`/v1/validate`、`/v1/apply` 的请求体）。**已实现**；受保护端点需要会话与加密信封，不能直接用 `curl` 提交。
+
+```json
+{
+  "schemaVersion": 1,
+  "nodeName": "ca1",
+  "baseGeneration": 42,
+  "requestId": "8f14e45fceea167a5a36dedd4bea2543",
+  "bird": {
+    "blocks": [
+      {
+        "id": "node.id",
+        "scope": "Node",
+        "kind": "Defines",
+        "order": 10,
+        "enabled": true,
+        "sha256": "9f2c... 64 lowercase hex characters ...",
+        "size": 412
+      }
+    ],
+    "disabledGlobalBlockIds": ["global.pipe"],
+    "assets": [
+      {
+        "id": "legacy.suspended_routes_custom",
+        "path": "assets/suspended_routes_custom.json",
+        "sha256": "3ab1...",
+        "size": 1024
+      }
+    ]
+  },
+  "resources": {
+    "interfaces": [],
+    "tunnels": [
+      {
+        "id": "wg-cn1",
+        "name": "wg-cn1",
+        "kind": "WireGuard",
+        "desiredState": "Up",
+        "autoStart": true,
+        "mtu": 1420,
+        "addresses": ["fe80::1/64"],
+        "wireGuard": {
+          "listenPort": 51820,
+          "privateKeyRef": "wg-ca1.key",
+          "peers": [
+            { "publicKey": "base64", "endpoint": "cn1.example:51820", "allowedIps": ["fe80::2/128"], "persistentKeepalive": 25 }
+          ]
+        }
+      }
+    ],
+    "secrets": [
+      { "id": "wg-ca1.key", "label": "WireGuard private key ca1", "sha256": "77aa..." }
+    ]
+  },
+  "blobs": {
+    "9f2c...": "<base64 of the block content>",
+    "3ab1...": "<base64 of the asset>"
+  },
+  "secretValues": {
+    "wg-ca1.key": "<new secret value; only present on add/rotate>"
+  },
+  "options": {
+    "force": false,
+    "allowDangerous": false,
+    "commitConfirmSeconds": 120
+  }
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `baseGeneration` | 客户端看到的最新 generation；必须**等于**服务端当前值，否则 409 `generation_conflict` |
+| `requestId` | 客户端生成的请求标识，写入审计；不要求与 HTTP `X-Dn42-Request-Id` 一致（后者是响应头） |
+| `bird.blocks` | 该节点视角下的**全部**块描述符（全局 + 节点），含 `scope` |
+| `bird.assets` | 资产描述符（路径必须以 `assets/` 开头） |
+| `blobs` | `sha256 → 内容` 的映射；块大小与哈希会被逐项校验。新增/变化内容随 manifest 提交；已有内容可通过 `/v1/files` 按哈希拉取 |
+| `secretValues` | 新增/轮换的 secret 明文；已有 secret 只需在 `resources.secrets` 中给出描述符 |
+| `options.force` | 预留；当前未改变并发保护 |
+| `options.allowDangerous` | 预留；删除使用中接口等危险操作的额外确认 |
+| `options.commitConfirmSeconds` | 覆盖 `network.commitConfirmSeconds`，仅对本次接口变更生效 |
+
+### 5.1 校验与执行顺序
+
+`/v1/plan`：
+
+1. `schemaVersion == 1`、`nodeName` 与本地节点一致；
+2. `baseGeneration` 与 `state.json` 的 `CurrentGeneration` 相等；
+3. 块 ID/作用域/哈希/大小、合并规则（见 [bird-blocks.md](bird-blocks.md#22-校验失败即中止)）；
+4. 资源差异计算（不写盘）。
+
+`/v1/apply` 额外执行：
+
+5. blob 内容 SHA-256/大小校验（缺失时 400 `missing_blob`）；
+6. `bird -p` 语法校验（`bird.enabled=true` 时）；
+7. 写 secrets → 应用接口（记录 inverse 命令）→ 应用/删除隧道 → 写 Bird 文件 → 变化时 `birdc configure`；
+8. 写 generation 快照、`state.json`、`history.jsonl`、审计；
+9. 若网络接口发生需要确认的变更，进入 `AwaitingConfirmation`（默认 120s）。
+
+### 5.2 幂等与冲突
+
+- 相同 `baseGeneration` + 相同内容重复 apply 是**无变化**（`changed=false`），不产生新 generation。
+- `baseGeneration` 过期返回 409 `generation_conflict`，客户端应重新拉取 `state` 后重算。
+- 同一 `requestId` 的重试应返回同一操作（实现中）。
+
+---
+
+## 6. 相关文档
+
+- 块语义与示例：[bird-blocks.md](bird-blocks.md)
+- 协议与 manifest 传输：[protocol.md](protocol.md)
+- 安装后如何生成/修改配置：[operations.md](operations.md)
+- 旧 `refs/` 到上述结构的映射：[migration.md](migration.md)
