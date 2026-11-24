@@ -114,7 +114,7 @@ POST /v1/status 或 /v1/state（已实现，需会话）
  → 返回 StateSnapshot（含 currentGeneration、blocks、assets、pending、lastApply）
 ```
 
-`StateResponse.GeneratedBirdConf` 尚未填充；需要生成的配置文本时直接读取 `/etc/bird/bird.conf` 或 `generations/<n>/bird/bird.conf`。漂移检测（`StateSnapshot.Drift`）仍为预留字段。
+`StateResponse.GeneratedBirdConf` 尚未填充；需要生成的配置文本时使用 `/v1/bird/config` 或读取 `/etc/bird/bird.conf`。`StateSnapshot.Drift` 由 `/v1/state|status` 实时计算，后台 `ReconcileService` 会周期修复受管 Bird 文件与 autostart 资源。
 
 ---
 
@@ -285,7 +285,7 @@ Bird 侧布局（`bird.root` 默认 `/etc/bird`）：
 | `birdc configure` 失败 | 抛出 `BirdConfigurationException`；已写入的 Bird 文件**不会**自动恢复，操作 `Failed`，需人工从 generation 快照恢复 |
 | 接口命令失败 | 已执行接口的 inverse 命令回滚，操作 `Failed` |
 | 物理接口变更未在窗口内确认 | 超时执行接口回滚，操作 `RolledBack` |
-| 进程崩溃 | `Restart=on-failure`；启动时恢复 `Pending` 状态；`/v1/state|status` 报告漂移，自动修复未实现 |
+| 进程崩溃 | `Restart=on-failure`；启动时恢复 `Pending` 状态并执行一次 reconcile；周期对账会修复受管文件与 autostart 资源 |
 
 ---
 

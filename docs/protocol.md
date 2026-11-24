@@ -4,7 +4,8 @@
 
 - **已实现**：协议常量与规范字符串、HKDF 密钥派生、服务端确认值、AES-256-GCM 信封、`/v1/session` 握手、信封中间件与严格计数器、重放缓存、信任库、`/v1/identity`、`/v1/status`、`/v1/state`、`/v1/files`、`/v1/plan`、`/v1/validate`、`/v1/apply`、`/v1/operations/get`、`/v1/apply/confirm`、`/v1/apply/rollback`、`/v1/generations/rollback`、`/v1/history`、`/v1/audit`、`/v1/bird/status|protocols|routes|raw|config`、`/v1/network/state`。
 - **实现中**：多节点批量推送、`logging.level` 过滤、`maxTotalBytes` 强制清理。
-- **后续**：批量多节点操作、协议 v2（前向保密）。
+- **已实现**：X25519 临时密钥前向保密（向后兼容无临时公钥的旧握手）、多节点批量推送客户端与服务端审计/锁定。
+- **后续**：协议 v2（要求所有客户端使用临时 X25519，移除旧回退）。
 
 客户端与服务端应严格按本文实现；任何文本编码、换行、字段顺序的偏差都会导致签名/HMAC 校验失败。
 
@@ -65,7 +66,7 @@ X-Dn42-Client: desktop
 ```json
 {
   "nodeName": "ca1",
-  "daemonVersion": "0.1.0",
+  "daemonVersion": "0.2.0",
   "protocolVersion": 1,
   "apiVersion": "v1",
   "pgpFingerprint": "0123456789ABCDEF0123456789ABCDEF01234567",
@@ -159,6 +160,7 @@ dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT>
   "issuedAt": 1795000000,
   "expiresAt": 1795000120,
   "encryptedSessionKey": "<OpenPGP ciphertext, standard Base64>",
+  "clientEphemeralPublicKey": "<32-byte X25519 public key, standard Base64>",
   "signature": "<detached signature, standard Base64>"
 }
 ```
@@ -170,6 +172,7 @@ dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT>
 - `clientIdentity`：必须是信任库条目的 `Identity` 原文（`pgp:<FPR>` 或 `ssh:<principal>`），且参与签名。
 - `issuedAt`/`expiresAt`：Unix 秒；`expiresAt - issuedAt ≤ 120`；服务端按 `clockSkewSeconds` 校验当前时间落在区间内。
 - `encryptedSessionKey`：把 **`SessionKeyPayload` 的规范 JSON** 用节点 PGP 公钥加密后的字节（OpenPGP，二进制或装甲均可）。**两种认证方式都用 PGP 加密**；服务端为兼容旧客户端，允许 SSH 认证时该字段直接是明文 JSON（首字节 `{`），新客户端不应使用该路径。
+- `clientEphemeralPublicKey`：客户端临时 X25519 公钥（32 字节），参与签名；提供时服务端返回临时公钥并启用前向保密。缺省时回退到旧行为。
 - `signature`：对 3.2 的规范握手字节做**裸分离签名**：
   - `OpenPgp`：`gpg --detach-sign`，签名者指纹必须等于信任条目的 `fingerprint`。
   - `Ssh`：`ssh-keygen -Y sign -n dn42-daemon`（SSHSIG，命名空间 `dn42-daemon`）。
@@ -205,6 +208,7 @@ dn42-daemon-session-v1\n
 <clientIdentity>\n
 <nodeName>\n
 <base64url(SHA-256(encryptedSessionKey))>\n
+[<base64url(clientEphemeralPublicKey)>\n]  # 仅当客户端临时公钥存在
 ```
 
 - 第一行是 `ProtocolConstants.HandshakePrefix` = `dn42-daemon-session-v1`。
@@ -227,6 +231,10 @@ var lines = new[]
     nodeName,
     Base64Url.Encode(SHA256.HashData(encryptedSessionKey)),
 };
+if (clientEphemeralPublicKey.Length > 0)
+{
+    lines = [.. lines, Base64Url.Encode(clientEphemeralPublicKey)];
+}
 var handshake = Encoding.UTF8.GetBytes(string.Join("\n", lines) + "\n");
 var transcriptHash = SHA256.HashData(handshake);
 ```
@@ -238,6 +246,7 @@ var transcriptHash = SHA256.HashData(handshake);
   "v": 1,
   "sessionId": "AAECAwQFBgcICQoLDA0ODw==",
   "serverNonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "serverEphemeralPublicKey": "<32-byte X25519 public key, standard Base64>",
   "serverIdentity": "pgp:ABCDEF0123456789ABCDEF0123456789ABCDEF01",
   "issuedAt": 1795000001,
   "expiresAt": 1795003601,
@@ -249,6 +258,7 @@ var transcriptHash = SHA256.HashData(handshake);
 | 字段 | 说明 |
 | --- | --- |
 | `serverNonce` | 32 字节随机 |
+| `serverEphemeralPublicKey` | 服务端临时 X25519 公钥；客户端请求带临时公钥时必填，参与响应签名 |
 | `serverIdentity` | `pgp:<节点指纹>`；客户端应校验前缀并与固定指纹比较 |
 | `issuedAt`/`expiresAt` | 会话有效期（受 `sessionIdleMinutes`/`sessionMaxHours` 限制） |
 | `hmac` | 服务确认：`HMAC-SHA256(sessionKey, serverConfirm)`，见 3.4 |
@@ -259,12 +269,19 @@ var transcriptHash = SHA256.HashData(handshake);
 ```
 transcriptHash = SHA-256(握手规范字节)
 
-k_c2s = HKDF-SHA256(ikm = sessionKey, salt = transcriptHash,
+# 有临时公钥时：
+effectiveSessionKey = HKDF-SHA256(ikm = payload.sessionKey,
+    salt = X25519(clientEphemeralPrivate, serverEphemeralPublic),
+    info = "dn42-daemon/v1/x25519", L = 32)
+# 无临时公钥时（兼容旧客户端）：
+effectiveSessionKey = payload.sessionKey
+
+k_c2s = HKDF-SHA256(ikm = effectiveSessionKey, salt = transcriptHash,
                     info = "dn42-daemon/v1/c2s", L = 32)
-k_s2c = HKDF-SHA256(ikm = sessionKey, salt = transcriptHash,
+k_s2c = HKDF-SHA256(ikm = effectiveSessionKey, salt = transcriptHash,
                     info = "dn42-daemon/v1/s2c", L = 32)
 
-serverConfirm = HMAC-SHA256(sessionKey,
+serverConfirm = HMAC-SHA256(effectiveSessionKey,
     "server-confirm\n" + base64url(transcriptHash) + "\n" + base64url(serverNonce))
 ```
 
@@ -280,6 +297,7 @@ dn42-daemon-session-response-v1\n
 <base64url(serverNonce)>\n
 <base64url(hmac)>\n
 <base64url(transcriptHash)>\n
+[<base64url(serverEphemeralPublicKey)>\n]  # 仅当前向保密启用
 ```
 
 - 第一行是 `ResponsePrefix` = `dn42-daemon-session-response-v1`。
@@ -382,7 +400,7 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 
 | 方法 | 路径 | 要求 | 响应 |
 | --- | --- | --- | --- |
-| GET | `/v1/health` | 无请求头（仍受 IP 允许列表限制） | `{ "status": "ok", "version": "0.1.0" }` |
+| GET | `/v1/health` | 无请求头（仍受 IP 允许列表限制） | `{ "status": "ok", "version": "0.2.0" }` |
 | GET | `/v1/identity` | `X-Dn42-Client` | `IdentityResponse`（见 2.1） |
 | POST | `/v1/session` | `X-Dn42-Client`，请求体为 `SessionRequest` | `SessionResponse`，响应头 `X-Dn42-Session` |
 
@@ -511,7 +529,7 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 ## 8. 已知限制
 
 - **无 TLS**：机密性依赖信封与会话密钥；握手阶段（公钥、sessionId、nonce、客户端标识）明文可被观察，但签名/加密可防篡改。
-- **无前向保密**：会话密钥由客户端随机生成并用节点长期 PGP 公钥加密。若节点私钥泄露，历史握手可被解密（前提是攻击者还记录了加密的 `SessionKeyPayload`）。见 [security.md](security.md#7-已知限制)。
+- **X25519 前向保密**：`SessionRequest.ClientEphemeralPublicKey` 与 `SessionResponse.ServerEphemeralPublicKey` 参与规范字符串签名；会话密钥为 `HKDF(payloadSessionKey, salt = X25519 shared secret, info = "dn42-daemon/v1/x25519")`。临时私钥不落盘。见 [security.md](security.md#7-已知限制)。
 - **单客户端形态**：`X-Dn42-Client: desktop` 是硬性要求，无浏览器/移动端支持。
 - **错误响应形态不统一**：业务错误目前以明文 `ErrorResponse` 返回（见 6 节），客户端需兼容。
 - **`/v1/files` 只返回已有 blob**：新内容仍需随 manifest 提交。

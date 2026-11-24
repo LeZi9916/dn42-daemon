@@ -7,7 +7,7 @@
 - systemd unit：[deploy/systemd/dn42-daemon.service](../deploy/systemd/dn42-daemon.service)
 - 冒烟测试：[scripts/smoke-test.sh](../scripts/smoke-test.sh)
 
-> 功能状态：`init`（含节点身份生成）、`doctor`、`identity`、`trust`、`version`、`run` 与主要 `/v1` 端点（session/state/files/plan/validate/apply/confirm/rollback/history/audit/bird/generations/network）已实现；桌面端连接/推送/状态 UI 已接入；漂移检测与限流已实现。
+> 功能状态：`init`（含节点身份生成）、`doctor`、`identity`、`trust`、`version`、`run` 与主要 `/v1` 端点（session/state/files/plan/validate/apply/confirm/rollback/history/audit/bird/generations/network）已实现；桌面端连接/推送/状态 UI、周期对账、哈希链审计、跨进程限流、失败锁定和多节点批量推送已接入。
 
 ---
 
@@ -106,9 +106,9 @@ curl -fsS http://127.0.0.1:8787/v1/health
 
 期望：
 
-- `version` 输出版本号（如 `0.1.0`）；
+- `version` 输出版本号（如 `0.2.0`）；
 - `doctor` 输出 `doctor: basic configuration checks passed.`；
-- `health` 返回 `{"status":"ok","version":"0.1.0"}`。
+- `health` 返回 `{"status":"ok","version":"0.2.0"}`。
 
 ### 2.4 修改配置
 
@@ -361,7 +361,7 @@ journalctl -u dn42-daemon --since "1 hour ago" -p warning
 日志为单行控制台格式，UTC 时间戳：
 
 ```
-2026-11-23T15:04:05.123Z info: Dn42Daemon.Daemon.Hosting.DaemonHost[1] dn42-daemon 0.1.0 starting for node ca1 with 1 listener(s)
+2026-11-23T15:04:05.123Z info: Dn42Daemon.Daemon.Hosting.DaemonHost[1] dn42-daemon 0.2.0 starting for node ca1 with 1 listener(s)
 ```
 
 > 具体前缀由 `AddSimpleConsole(SingleLine = true)` 决定，可能随 .NET 版本略有差异；`logging.level` 过滤目前尚未接入（实现中）。
@@ -392,9 +392,9 @@ jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.js
 
 另有 `<storage>/history.jsonl`（`0600`）保存面向客户端的 `HistoryEntry`，字段更少（operationId、actor、action、timestamp、result、generation、summary），由 `/v1/history` 返回。
 
-字段（`AuditEntry`）：`timestamp`、`actor`、`authMethod`、`requestId`、`operationId`、`nodeName`、`action`、`baseGeneration`、`targetGeneration`、`changedFiles`、`changedResources`、`result`、`durationMilliseconds`、`errorCode`。
+字段（`AuditEntry`）：`timestamp`、`actor`、`authMethod`、`requestId`、`operationId`、`nodeName`、`action`、`baseGeneration`、`targetGeneration`、`changedFiles`、`changedResources`、`result`、`durationMilliseconds`、`errorCode`、`previousHash`、`hash`。
 
-`result` 为小写字符串（如 `succeeded`、`awaiting_confirmation`、`rolled_back`）。
+`result` 为小写字符串（如 `succeeded`、`awaiting_confirmation`、`rolled_back`）。`hash` 是包含 `previousHash` 的 SHA-256 链值；`POST /v1/audit` 返回 `chainValid`/`chainLength`/`chainError` 供运维校验。只有检测到手工修改单行时链会失效；root 仍可整体重写文件，远端锚定尚未实现。
 
 审计文件权限 `0600`；日志轮转由外部 logrotate/归档负责，守护进程按月分文件、只追加。
 
