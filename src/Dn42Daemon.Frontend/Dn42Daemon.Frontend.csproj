@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- Avalonia's build-time telemetry task writes outside the workspace and is not needed. -->
+    <UsedAvaloniaProducts></UsedAvaloniaProducts>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Dn42Daemon.Contracts\Dn42Daemon.Contracts.csproj" />
+    <ProjectReference Include="..\Dn42Daemon.Core\Dn42Daemon.Core.csproj" />
+    <ProjectReference Include="..\Dn42Daemon.Security\Dn42Daemon.Security.csproj" />
+    <ProjectReference Include="..\Dn42Daemon.Security.Pgp\Dn42Daemon.Security.Pgp.csproj" />
+    <ProjectReference Include="..\Dn42Daemon.Client\Dn42Daemon.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+</Project>

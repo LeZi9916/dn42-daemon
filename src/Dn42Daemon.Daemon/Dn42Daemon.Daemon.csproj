@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Dn42Daemon.Contracts\Dn42Daemon.Contracts.csproj" />
+    <ProjectReference Include="..\Dn42Daemon.Core\Dn42Daemon.Core.csproj" />
+    <ProjectReference Include="..\Dn42Daemon.Security\Dn42Daemon.Security.csproj" />
+  </ItemGroup>
+</Project>

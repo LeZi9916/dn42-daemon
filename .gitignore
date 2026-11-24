@@ -1,0 +1,17 @@
+bin/
+obj/
+artifacts/
+.tmp-*/
+*.log
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage/
+*.log
+appsettings.Local.json
+vault.bin
+NuGet.offline.config
