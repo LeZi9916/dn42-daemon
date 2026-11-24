@@ -1,0 +1,116 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        x:Class="Dn42Daemon.Frontend.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="dn42-daemon 控制台"
+        Width="1440"
+        Height="900"
+        MinWidth="1280"
+        MinHeight="800"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppWindowBackground}">
+  <Grid RowDefinitions="72,*">
+    <Border Grid.Row="0"
+            Background="{DynamicResource AppSidebarBackground}"
+            BorderBrush="{DynamicResource AppCardBorder}"
+            BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="24,0">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Width="36" Height="36" CornerRadius="9" Background="{DynamicResource AppAccent}">
+            <TextBlock Text="d42"
+                       Foreground="White"
+                       FontWeight="Bold"
+                       FontSize="12"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Spacing="1" VerticalAlignment="Center">
+            <TextBlock x:Name="ProjectNameText"
+                       Text="{Binding ProjectName}"
+                       FontSize="16"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="{Binding ProjectPath}"
+                       FontSize="11"
+                       MaxWidth="420"
+                       TextTrimming="CharacterEllipsis"
+                       Classes="muted" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="badge" Background="{DynamicResource AppAccentSoft}" Margin="0,0,8,0">
+            <TextBlock Text="{Binding ConnectionSummary}"
+                       FontSize="11"
+                       Foreground="{DynamicResource AppAccent}" />
+          </Border>
+          <TextBlock Text="{Binding StatusText}"
+                     MaxWidth="260"
+                     Margin="0,0,8,0"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"
+                     Classes="muted" />
+          <Button Content="打开项目" Command="{Binding OpenProjectCommand}" />
+          <Button Content="导入 refs" Command="{Binding ImportProjectCommand}" />
+          <Button Content="保存项目" Command="{Binding SaveProjectCommand}" FontWeight="SemiBold" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="236,*">
+      <Border Background="{DynamicResource AppSidebarBackground}"
+              BorderBrush="{DynamicResource AppCardBorder}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*,Auto" Margin="16,20">
+          <StackPanel Spacing="4">
+            <TextBlock Text="导航" FontSize="11" Margin="8,0,0,4" Classes="muted" />
+            <Button x:Name="FleetNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsFleetSelected}"
+                    Command="{Binding ShowFleetCommand}"
+                    Content="节点集群   Fleet" />
+            <Button x:Name="BlocksNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsBlocksSelected}"
+                    Command="{Binding ShowBlocksCommand}"
+                    Content="配置块   Bird Blocks" />
+            <Button x:Name="PushNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsPushSelected}"
+                    Command="{Binding ShowPushCommand}"
+                    IsEnabled="{Binding IsConnected}"
+                    Content="推送部署   Push" />
+            <Button x:Name="StatusNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsStatusSelected}"
+                    Command="{Binding ShowStatusCommand}"
+                    IsEnabled="{Binding IsConnected}"
+                    Content="运行状态   Status" />
+            <Button x:Name="ConnectionNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsConnectionSelected}"
+                    Command="{Binding ShowConnectionCommand}"
+                    Content="连接 daemon   Connection" />
+            <Button x:Name="SettingsNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsSettingsSelected}"
+                    Command="{Binding ShowSettingsCommand}"
+                    Content="设置   Settings" />
+          </StackPanel>
+
+          <StackPanel Grid.Row="2" Spacing="4">
+            <TextBlock Text="离线时仍可编辑项目与预览 bird.conf；推送与运行状态需要先连接 daemon。"
+                       FontSize="11"
+                       Margin="8,4,0,0"
+                       TextWrapping="Wrap"
+                       Classes="muted" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <ContentControl x:Name="MainContent"
+                      Grid.Column="1"
+                      Content="{Binding CurrentPage}" />
+    </Grid>
+  </Grid>
+</Window>

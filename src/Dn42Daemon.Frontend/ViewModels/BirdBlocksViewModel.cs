@@ -1,0 +1,655 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Contracts.Hashing;
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
+using Dn42Daemon.Core.Project;
+using Dn42Daemon.Frontend.Services;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Text;
+
+namespace Dn42Daemon.Frontend.ViewModels
+{
+    public sealed partial class BirdBlocksViewModel : ObservableObject
+    {
+        private readonly IProjectService _project;
+        private readonly AppSettings _settings;
+        private readonly BlockEditorViewModel _editor;
+        private readonly IReadOnlyList<BlockTemplateOption> _templates = BlockTemplateOption.All;
+        private ProjectSnapshot? _snapshot;
+        private bool _isLoadingProject;
+        private bool _isAdjustingOrder;
+
+        [ObservableProperty]
+        private string? _selectedNodeName;
+
+        [ObservableProperty]
+        private BlockRowViewModel? _selectedBlock;
+
+        [ObservableProperty]
+        private BlockTemplateOption? _selectedTemplate;
+
+        [ObservableProperty]
+        private string _nodeSummary = "尚未加载项目。";
+
+        [ObservableProperty]
+        private string _previewText = "尚未生成预览。";
+
+        [ObservableProperty]
+        private string _previewHash = "—";
+
+        [ObservableProperty]
+        private string _previewWarnings = string.Empty;
+
+        [ObservableProperty]
+        private bool _hasPreviewWarnings;
+
+        [ObservableProperty]
+        private string _previewStatus = "尚未生成预览";
+
+        [ObservableProperty]
+        private bool _isPreviewStale;
+
+        public BirdBlocksViewModel(
+            IProjectService project,
+            AppSettings settings,
+            BlockEditorViewModel editor)
+        {
+            ArgumentNullException.ThrowIfNull(project);
+            ArgumentNullException.ThrowIfNull(settings);
+            ArgumentNullException.ThrowIfNull(editor);
+
+            _project = project;
+            _settings = settings;
+            _editor = editor;
+            _editor.Saved += OnEditorSaved;
+            SelectedTemplate = BlockTemplateOption.All[0];
+        }
+
+        public ObservableCollection<string> NodeNames { get; } = [];
+
+        public ObservableCollection<BlockRowViewModel> Blocks { get; } = [];
+
+        public IReadOnlyList<BlockTemplateOption> Templates => _templates;
+
+        public BlockEditorViewModel BlockEditor => _editor;
+
+        public bool HasNode => SelectedNodeName is not null && _snapshot is not null;
+
+        public event EventHandler? ProjectSaved;
+
+        public event EventHandler? BlocksChanged;
+
+        public void Load(ProjectSnapshot? snapshot)
+        {
+            _isLoadingProject = true;
+            try
+            {
+                _snapshot = snapshot;
+                NodeNames.Clear();
+                if (snapshot is not null)
+                {
+                    foreach (var nodeName in snapshot.Project.Nodes)
+                    {
+                        NodeNames.Add(nodeName);
+                    }
+                }
+
+                var previous = SelectedNodeName;
+                if (snapshot is null)
+                {
+                    SelectedNodeName = null;
+                }
+                else if (previous is not null && NodeNames.Contains(previous))
+                {
+                    SelectedNodeName = previous;
+                }
+                else
+                {
+                    SelectedNodeName = NodeNames.FirstOrDefault();
+                }
+            }
+            finally
+            {
+                _isLoadingProject = false;
+            }
+
+            LoadNodeBlocks();
+        }
+
+        [RelayCommand(CanExecute = nameof(CanAddBlock))]
+        private void AddBlock()
+        {
+            if (_snapshot is null || SelectedNodeName is null || SelectedTemplate is null)
+            {
+                return;
+            }
+
+            if (!_snapshot.NodeBlocks.TryGetValue(SelectedNodeName, out var nodeSet))
+            {
+                return;
+            }
+
+            var id = CreateBlockId(SelectedTemplate.Kind, nodeSet);
+            var maxOrder = nodeSet.Blocks.Count == 0 ? 0 : nodeSet.Blocks.Max(static block => block.Order);
+            nodeSet.Blocks.Add(new BirdBlockDefinition
+            {
+                Id = id,
+                Title = $"{SelectedNodeName} {SelectedTemplate.Name}",
+                Kind = SelectedTemplate.Kind,
+                Order = maxOrder + 10,
+                Enabled = true,
+                Content = SelectedTemplate.Content
+            });
+
+            _project.MarkDirty();
+            LoadNodeBlocks();
+            SelectedBlock = Blocks.FirstOrDefault(row => row.Id == id && string.Equals(row.NodeName, SelectedNodeName, StringComparison.Ordinal));
+            IsPreviewStale = true;
+            PreviewStatus = "已新增配置块，请重新生成预览。";
+            BlocksChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        [RelayCommand(CanExecute = nameof(CanMoveUp))]
+        private void MoveBlockUp()
+        {
+            if (SelectedBlock is null)
+            {
+                return;
+            }
+
+            var index = Blocks.IndexOf(SelectedBlock);
+            if (index <= 0)
+            {
+                return;
+            }
+
+            var previous = Blocks[index - 1];
+            var currentOrder = SelectedBlock.Order;
+            var targetOrder = previous.Order;
+
+            _isAdjustingOrder = true;
+            try
+            {
+                if (targetOrder < currentOrder)
+                {
+                    SelectedBlock.Order = targetOrder;
+                    previous.Order = currentOrder;
+                }
+                else
+                {
+                    SelectedBlock.Order = targetOrder - 1;
+                }
+            }
+            finally
+            {
+                _isAdjustingOrder = false;
+            }
+
+            SortBlocks();
+            UpdateMoveCommands();
+            RefreshRowStates();
+            IsPreviewStale = true;
+            PreviewStatus = "块顺序已调整，请重新生成预览。";
+        }
+
+        [RelayCommand(CanExecute = nameof(CanMoveDown))]
+        private void MoveBlockDown()
+        {
+            if (SelectedBlock is null)
+            {
+                return;
+            }
+
+            var index = Blocks.IndexOf(SelectedBlock);
+            if (index < 0 || index >= Blocks.Count - 1)
+            {
+                return;
+            }
+
+            var next = Blocks[index + 1];
+            var currentOrder = SelectedBlock.Order;
+            var targetOrder = next.Order;
+
+            _isAdjustingOrder = true;
+            try
+            {
+                if (targetOrder > currentOrder)
+                {
+                    SelectedBlock.Order = targetOrder;
+                    next.Order = currentOrder;
+                }
+                else
+                {
+                    SelectedBlock.Order = targetOrder + 1;
+                }
+            }
+            finally
+            {
+                _isAdjustingOrder = false;
+            }
+
+            SortBlocks();
+            UpdateMoveCommands();
+            RefreshRowStates();
+            IsPreviewStale = true;
+            PreviewStatus = "块顺序已调整，请重新生成预览。";
+        }
+
+        [RelayCommand]
+        private void GeneratePreview()
+        {
+            BuildPreview();
+        }
+
+        partial void OnSelectedNodeNameChanged(string? value)
+        {
+            OnPropertyChanged(nameof(HasNode));
+            AddBlockCommand.NotifyCanExecuteChanged();
+
+            if (!_isLoadingProject)
+            {
+                LoadNodeBlocks();
+            }
+        }
+
+        partial void OnSelectedBlockChanged(BlockRowViewModel? value)
+        {
+            _editor.Load(value);
+            UpdateMoveCommands();
+        }
+
+        partial void OnSelectedTemplateChanged(BlockTemplateOption? value)
+        {
+            AddBlockCommand.NotifyCanExecuteChanged();
+        }
+
+        private void LoadNodeBlocks()
+        {
+            SelectedBlock = null;
+            Blocks.Clear();
+
+            if (_snapshot is null || SelectedNodeName is null)
+            {
+                NodeSummary = "尚未加载项目。";
+                PreviewText = "尚未加载项目。";
+                PreviewHash = "—";
+                PreviewStatus = "没有可预览的配置";
+                SetWarnings([]);
+                IsPreviewStale = false;
+                OnPropertyChanged(nameof(HasNode));
+                AddBlockCommand.NotifyCanExecuteChanged();
+                return;
+            }
+
+            var nodeSet = GetSelectedNodeSet();
+            var rows = new List<BlockRowViewModel>();
+            foreach (var block in _snapshot.GlobalBlocks.Blocks)
+            {
+                rows.Add(new BlockRowViewModel(block, BirdBlockScope.Global, null, OnRowEdited));
+            }
+
+            if (nodeSet is not null)
+            {
+                foreach (var block in nodeSet.Blocks)
+                {
+                    rows.Add(new BlockRowViewModel(block, BirdBlockScope.Node, SelectedNodeName, OnRowEdited));
+                }
+            }
+
+            rows.Sort(CompareRows);
+            foreach (var row in rows)
+            {
+                Blocks.Add(row);
+            }
+
+            RefreshRowStates();
+            SelectedBlock = Blocks.FirstOrDefault();
+            NodeSummary = $"{SelectedNodeName} · {_snapshot.GlobalBlocks.Blocks.Count} 个全局块 · {nodeSet?.Blocks.Count ?? 0} 个节点块";
+            PreviewText = "点击“生成预览”查看合并后的 bird.conf。";
+            PreviewHash = "—";
+            PreviewStatus = "尚未生成预览";
+            SetWarnings([]);
+            IsPreviewStale = true;
+            OnPropertyChanged(nameof(HasNode));
+            AddBlockCommand.NotifyCanExecuteChanged();
+        }
+
+        private BirdBlockSet? GetSelectedNodeSet()
+        {
+            if (_snapshot is null || SelectedNodeName is null)
+            {
+                return null;
+            }
+
+            return _snapshot.NodeBlocks.TryGetValue(SelectedNodeName, out var nodeSet) ? nodeSet : null;
+        }
+
+        private void OnRowEdited(BlockRowViewModel row)
+        {
+            ApplyBlock(row);
+            _project.MarkDirty();
+
+            if (!_isAdjustingOrder)
+            {
+                SortBlocks();
+                UpdateMoveCommands();
+                RefreshRowStates();
+            }
+
+            IsPreviewStale = true;
+            PreviewStatus = "配置已修改，请重新生成预览。";
+        }
+
+        private void ApplyBlock(BlockRowViewModel row)
+        {
+            if (_snapshot is null)
+            {
+                return;
+            }
+
+            BirdBlockSet? blockSet = null;
+            if (row.Scope == BirdBlockScope.Global)
+            {
+                blockSet = _snapshot.GlobalBlocks;
+            }
+            else if (row.NodeName is not null && _snapshot.NodeBlocks.TryGetValue(row.NodeName, out var nodeSet))
+            {
+                blockSet = nodeSet;
+            }
+
+            if (blockSet is null)
+            {
+                return;
+            }
+
+            var index = blockSet.Blocks.FindIndex(block => string.Equals(block.Id, row.Id, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                return;
+            }
+
+            blockSet.Blocks[index] = new BirdBlockDefinition
+            {
+                Id = row.Id,
+                Title = row.Title,
+                Kind = row.Kind,
+                Order = row.Order,
+                Enabled = row.Enabled,
+                ReplacesGlobalBlockId = row.ReplacesGlobalBlockId,
+                Content = row.Content
+            };
+        }
+
+        private void RefreshRowStates()
+        {
+            if (_snapshot is null || SelectedNodeName is null)
+            {
+                return;
+            }
+
+            var nodeSet = GetSelectedNodeSet();
+            var disabled = new HashSet<string>(StringComparer.Ordinal);
+            if (nodeSet is not null)
+            {
+                foreach (var blockId in nodeSet.DisabledGlobalBlockIds)
+                {
+                    disabled.Add(blockId);
+                }
+            }
+
+            var replaced = new HashSet<string>(StringComparer.Ordinal);
+            if (nodeSet is not null)
+            {
+                foreach (var block in nodeSet.Blocks)
+                {
+                    if (block.Enabled && block.ReplacesGlobalBlockId is not null)
+                    {
+                        replaced.Add(block.ReplacesGlobalBlockId);
+                    }
+                }
+            }
+
+            foreach (var row in Blocks)
+            {
+                var inactive = !row.Enabled;
+                string state;
+                if (row.IsGlobal)
+                {
+                    var isReplaced = replaced.Contains(row.Id);
+                    var isDisabled = disabled.Contains(row.Id);
+                    if (!row.Enabled)
+                    {
+                        state = "全局停用";
+                    }
+                    else if (isReplaced)
+                    {
+                        state = "被节点块替换";
+                    }
+                    else if (isDisabled)
+                    {
+                        state = "本节点停用";
+                    }
+                    else
+                    {
+                        state = "启用";
+                    }
+
+                    inactive |= isReplaced || isDisabled;
+                }
+                else
+                {
+                    if (row.ReplacesGlobalBlockId is not null)
+                    {
+                        state = row.Enabled
+                            ? $"替换 {row.ReplacesGlobalBlockId}"
+                            : $"已停用 · 替换 {row.ReplacesGlobalBlockId}";
+                    }
+                    else
+                    {
+                        state = row.Enabled ? "启用" : "已停用";
+                    }
+
+                    inactive |= !row.Enabled;
+                }
+
+                row.SetState(state, inactive ? 0.55 : 1.0);
+            }
+        }
+
+        private void SortBlocks()
+        {
+            var ordered = Blocks
+                .OrderBy(static row => row.Order)
+                .ThenBy(static row => row.IsGlobal ? 0 : 1)
+                .ThenBy(static row => row.Id, StringComparer.Ordinal)
+                .ToList();
+
+            for (var target = 0; target < ordered.Count; target++)
+            {
+                var currentIndex = Blocks.IndexOf(ordered[target]);
+                if (currentIndex != target)
+                {
+                    Blocks.Move(currentIndex, target);
+                }
+            }
+        }
+
+        private void UpdateMoveCommands()
+        {
+            MoveBlockUpCommand.NotifyCanExecuteChanged();
+            MoveBlockDownCommand.NotifyCanExecuteChanged();
+        }
+
+        private bool CanMoveUp()
+        {
+            return SelectedBlock is not null && Blocks.IndexOf(SelectedBlock) > 0;
+        }
+
+        private bool CanMoveDown()
+        {
+            if (SelectedBlock is null)
+            {
+                return false;
+            }
+
+            var index = Blocks.IndexOf(SelectedBlock);
+            return index >= 0 && index < Blocks.Count - 1;
+        }
+
+        private bool CanAddBlock()
+        {
+            return HasNode && SelectedTemplate is not null;
+        }
+
+        private static int CompareRows(BlockRowViewModel left, BlockRowViewModel right)
+        {
+            var byOrder = left.Order.CompareTo(right.Order);
+            if (byOrder != 0)
+            {
+                return byOrder;
+            }
+
+            var byScope = (left.IsGlobal ? 0 : 1).CompareTo(right.IsGlobal ? 0 : 1);
+            if (byScope != 0)
+            {
+                return byScope;
+            }
+
+            return string.CompareOrdinal(left.Id, right.Id);
+        }
+
+        private static string CreateBlockId(BirdBlockKind kind, BirdBlockSet blockSet)
+        {
+            var prefix = kind switch
+            {
+                BirdBlockKind.Defines => "node.custom.defines",
+                BirdBlockKind.Protocol => "node.custom.protocol",
+                BirdBlockKind.Peer => "node.custom.peer",
+                _ => "node.custom.raw"
+            };
+
+            var existing = new HashSet<string>(blockSet.Blocks.Select(static block => block.Id), StringComparer.Ordinal);
+            var candidate = prefix;
+            var suffix = 2;
+            while (!existing.Add(candidate))
+            {
+                candidate = prefix + "." + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                suffix++;
+            }
+
+            return candidate;
+        }
+
+        private void OnEditorSaved(object? sender, EventArgs e)
+        {
+            BuildPreview();
+            ProjectSaved?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void BuildPreview()
+        {
+            if (_snapshot is null || SelectedNodeName is null)
+            {
+                PreviewText = "尚未加载项目或未选择节点。";
+                PreviewHash = "—";
+                PreviewStatus = "没有可预览的配置";
+                SetWarnings([]);
+                IsPreviewStale = false;
+                return;
+            }
+
+            try
+            {
+                var nodeSet = GetSelectedNodeSet();
+                if (nodeSet is null)
+                {
+                    PreviewText = "未找到所选节点的配置块。";
+                    PreviewHash = "—";
+                    PreviewStatus = "没有可预览的配置";
+                    SetWarnings([]);
+                    IsPreviewStale = false;
+                    return;
+                }
+
+                var nodeName = SelectedNodeName;
+                var descriptors = new List<BirdBlockDescriptor>();
+                var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+                AddBlockDescriptors(_snapshot.GlobalBlocks.Blocks, BirdBlockScope.Global, descriptors, blobs);
+                AddBlockDescriptors(nodeSet.Blocks, BirdBlockScope.Node, descriptors, blobs);
+
+                var assets = new List<BirdAssetDescriptor>();
+                foreach (var asset in _snapshot.Assets)
+                {
+                    var bytes = Encoding.UTF8.GetBytes(asset.Content);
+                    var hash = ContentHash.Sha256Hex(bytes);
+                    blobs[hash] = bytes;
+                    assets.Add(new BirdAssetDescriptor
+                    {
+                        Id = asset.Id,
+                        Path = asset.Path,
+                        Sha256 = hash,
+                        Size = bytes.LongLength
+                    });
+                }
+
+                var generated = BirdConfigGenerator.Generate(
+                    nodeName,
+                    string.IsNullOrWhiteSpace(_settings.BirdRoot) ? AppSettings.DefaultBirdRoot : _settings.BirdRoot,
+                    "bird.conf",
+                    descriptors,
+                    nodeSet.DisabledGlobalBlockIds,
+                    assets,
+                    blobs);
+
+                PreviewText = generated.BirdConf;
+                PreviewHash = generated.BirdConfHash;
+                PreviewStatus = $"已生成 {nodeName}/bird.conf · {generated.MergedBlocks.Count} 个块 · {generated.Files.Count} 个文件";
+                SetWarnings(generated.Warnings);
+                IsPreviewStale = false;
+            }
+            catch (Exception ex)
+            {
+                PreviewText = "生成预览失败：" + Environment.NewLine + ex.Message;
+                PreviewHash = "—";
+                PreviewStatus = "预览生成失败";
+                SetWarnings([]);
+                IsPreviewStale = false;
+            }
+        }
+
+        private void SetWarnings(List<string> warnings)
+        {
+            PreviewWarnings = warnings.Count == 0 ? string.Empty : string.Join(Environment.NewLine, warnings);
+            HasPreviewWarnings = warnings.Count > 0;
+        }
+
+        private static void AddBlockDescriptors(
+            IEnumerable<BirdBlockDefinition> blocks,
+            BirdBlockScope scope,
+            List<BirdBlockDescriptor> descriptors,
+            Dictionary<string, byte[]> blobs)
+        {
+            foreach (var block in blocks)
+            {
+                var bytes = Encoding.UTF8.GetBytes(block.Content);
+                var hash = ContentHash.Sha256Hex(bytes);
+                blobs[hash] = bytes;
+                descriptors.Add(new BirdBlockDescriptor
+                {
+                    Id = block.Id,
+                    Scope = scope,
+                    Kind = block.Kind,
+                    Order = block.Order,
+                    Enabled = block.Enabled,
+                    ReplacesGlobalBlockId = block.ReplacesGlobalBlockId,
+                    Sha256 = hash,
+                    Size = bytes.LongLength
+                });
+            }
+        }
+    }
+}

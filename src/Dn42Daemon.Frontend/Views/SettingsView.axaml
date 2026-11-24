@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             x:Class="Dn42Daemon.Frontend.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="24" Spacing="16" MaxWidth="980" HorizontalAlignment="Left">
+      <StackPanel Spacing="4">
+        <TextBlock Text="设置" Classes="pageTitle" />
+        <TextBlock Text="项目路径、refs 来源与 Bird 生成参数。设置只保存在本机。"
+                   Classes="muted" />
+      </StackPanel>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="项目路径" Classes="sectionTitle" />
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="项目目录" FontSize="11" Classes="muted" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Text="{Binding ProjectRoot, Mode=TwoWay}" PlaceholderText="项目目录（包含 dn42-project.json）" />
+              <Button Grid.Column="1"
+                      Content="浏览…"
+                      Command="{Binding BrowseProjectRootCommand}"
+                      Margin="8,0,0,0" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="默认路径：" FontSize="11" Classes="muted" />
+              <TextBlock Text="{Binding DefaultProjectRoot}" FontSize="11" TextWrapping="Wrap" Classes="mono" />
+              <Button Content="使用默认路径"
+                      Command="{Binding UseDefaultProjectRootCommand}"
+                      FontSize="11"
+                      Padding="8,2"
+                      Margin="8,0,0,0" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="refs 目录" FontSize="11" Classes="muted" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox Text="{Binding RefsRoot, Mode=TwoWay}" PlaceholderText="refs 目录（包含 bird.conf）" />
+              <Button Grid.Column="1"
+                      Content="浏览…"
+                      Command="{Binding BrowseRefsRootCommand}"
+                      Margin="8,0,0,0" />
+            </Grid>
+            <TextBlock Text="导入项目时从这里读取旧版 bird.conf、conf.d 与 node 配置。"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Classes="muted" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Text="生成参数" Classes="sectionTitle" />
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Bird 根目录（用于生成 include 路径）" FontSize="11" Classes="muted" />
+            <TextBox Text="{Binding BirdRoot, Mode=TwoWay}" PlaceholderText="/etc/bird" />
+            <TextBlock Text="预览会以该目录为前缀生成 include 语句，默认为 /etc/bird。"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Classes="muted" />
+          </StackPanel>
+
+          <CheckBox Content="启动时自动加载上次的项目"
+                    IsChecked="{Binding AutoLoad, Mode=TwoWay}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Text="应用设置" Classes="sectionTitle" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="保存设置"
+                    Command="{Binding SaveSettingsCommand}"
+                    FontWeight="SemiBold" />
+            <Button Content="重新读取"
+                    Command="{Binding ReloadSettingsCommand}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="配置文件：" FontSize="11" Classes="muted" />
+            <TextBlock Text="{Binding SettingsFilePath}" FontSize="11" TextWrapping="Wrap" Classes="mono" />
+          </StackPanel>
+          <TextBlock Text="{Binding StatusMessage}"
+                     FontSize="12"
+                     TextWrapping="Wrap"
+                     Classes="muted" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Text="在线功能" Classes="sectionTitle" />
+          <TextBlock Text="连接 daemon 后可使用“推送部署”（校验、计划、应用、二次确认）与“运行状态”（BIRD 状态、协议、操作历史）。离线时仍可编辑项目并预览 bird.conf。"
+                     TextWrapping="Wrap"
+                     Classes="muted" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

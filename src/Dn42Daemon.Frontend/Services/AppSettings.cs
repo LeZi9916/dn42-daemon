@@ -1,0 +1,112 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Dn42Daemon.Frontend.Services
+{
+    public sealed class AppSettings
+    {
+        public const string DefaultBirdRoot = "/etc/bird";
+
+        private const string AppDirectoryName = "Dn42Daemon";
+        private const string SettingsFileName = "settings.json";
+        private const string DefaultProjectName = "dn42";
+
+        private static readonly JsonSerializerOptions s_jsonOptions = new()
+        {
+            WriteIndented = true
+        };
+
+        public string ProjectRoot { get; set; } = GetDefaultProjectRoot();
+
+        public string RefsRoot { get; set; } = FindDefaultRefsRoot();
+
+        public string BirdRoot { get; set; } = DefaultBirdRoot;
+
+        public bool AutoLoad { get; set; } = true;
+
+        public static string SettingsPath => Path.Combine(GetAppDataDirectory(), SettingsFileName);
+
+        public static string GetDefaultProjectRoot()
+        {
+            return Path.Combine(GetAppDataDirectory(), "projects", DefaultProjectName);
+        }
+
+        public static string FindDefaultRefsRoot()
+        {
+            var starts = new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() };
+            foreach (var start in starts)
+            {
+                for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
+                {
+                    var candidate = Path.Combine(directory.FullName, "refs");
+                    if (File.Exists(Path.Combine(candidate, "bird.conf")))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            return string.Empty;
+        }
+
+        public static AppSettings Load()
+        {
+            try
+            {
+                if (File.Exists(SettingsPath))
+                {
+                    var json = File.ReadAllText(SettingsPath);
+                    var settings = JsonSerializer.Deserialize<AppSettings>(json);
+                    if (settings is not null)
+                    {
+                        settings.Normalize();
+                        return settings;
+                    }
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+            catch (JsonException)
+            {
+            }
+
+            return new AppSettings();
+        }
+
+        public void Save()
+        {
+            var directory = Path.GetDirectoryName(SettingsPath) ?? GetAppDataDirectory();
+            Directory.CreateDirectory(directory);
+            var json = JsonSerializer.Serialize(this, s_jsonOptions);
+            var temporaryPath = SettingsPath + ".tmp";
+            File.WriteAllText(temporaryPath, json, new UTF8Encoding(false));
+            File.Move(temporaryPath, SettingsPath, overwrite: true);
+        }
+
+        public void Normalize()
+        {
+            if (string.IsNullOrWhiteSpace(ProjectRoot))
+            {
+                ProjectRoot = GetDefaultProjectRoot();
+            }
+
+            if (BirdRoot is null || string.IsNullOrWhiteSpace(BirdRoot))
+            {
+                BirdRoot = DefaultBirdRoot;
+            }
+
+            RefsRoot ??= string.Empty;
+        }
+
+        private static string GetAppDataDirectory()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                AppDirectoryName);
+        }
+    }
+}

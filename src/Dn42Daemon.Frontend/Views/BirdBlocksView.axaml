@@ -1,0 +1,277 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             x:Class="Dn42Daemon.Frontend.Views.BirdBlocksView"
+             x:DataType="vm:BirdBlocksViewModel">
+  <Grid Margin="24" RowDefinitions="Auto,16,*">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Bird 配置块" Classes="pageTitle" />
+        <TextBlock Text="{Binding NodeSummary}" Classes="muted" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Text="节点" VerticalAlignment="Center" Classes="muted" />
+        <ComboBox Width="140"
+                  ItemsSource="{Binding NodeNames}"
+                  SelectedItem="{Binding SelectedNodeName, Mode=TwoWay}"
+                  IsEnabled="{Binding HasNode}" />
+        <ComboBox Width="176"
+                  ItemsSource="{Binding Templates}"
+                  SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:BlockTemplateOption">
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Content="新增配置块" Command="{Binding AddBlockCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <TabControl Grid.Row="2">
+      <TabItem Header="配置块">
+        <Grid ColumnDefinitions="1.35*,16,1*" Margin="0,12,0,0">
+          <Border Classes="card" Padding="0" MinWidth="520">
+            <Grid RowDefinitions="Auto,*">
+              <Border BorderBrush="{DynamicResource AppCardBorder}"
+                      BorderThickness="0,0,0,1"
+                      Padding="16,10">
+                <Grid ColumnDefinitions="48,66,*,88,132,40">
+                  <TextBlock Text="顺序" FontSize="11" Classes="muted" />
+                  <TextBlock Grid.Column="1" Text="范围" FontSize="11" Classes="muted" />
+                  <TextBlock Grid.Column="2" Text="配置块" FontSize="11" Classes="muted" />
+                  <TextBlock Grid.Column="3" Text="类型" FontSize="11" Classes="muted" />
+                  <TextBlock Grid.Column="4" Text="状态" FontSize="11" Classes="muted" />
+                  <TextBlock Grid.Column="5" Text="启用" FontSize="11" HorizontalAlignment="Center" Classes="muted" />
+                </Grid>
+              </Border>
+
+              <ListBox Grid.Row="1"
+                       ItemsSource="{Binding Blocks}"
+                       SelectedItem="{Binding SelectedBlock, Mode=TwoWay}"
+                       Background="Transparent"
+                       BorderThickness="0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="Margin" Value="0" />
+                  </Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BlockRowViewModel">
+                    <Border Padding="16,9"
+                            BorderBrush="{DynamicResource AppCardBorder}"
+                            BorderThickness="0,0,0,1"
+                            Opacity="{Binding RowOpacity}">
+                      <Grid ColumnDefinitions="48,66,*,88,132,40">
+                        <TextBlock Text="{Binding OrderLabel}"
+                                   VerticalAlignment="Center"
+                                   Classes="mono" />
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Border Classes="badge"
+                                  Background="{DynamicResource AppBadgeGlobalBackground}"
+                                  IsVisible="{Binding IsGlobal}">
+                            <TextBlock Text="全局"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource AppBadgeForeground}" />
+                          </Border>
+                          <Border Classes="badge"
+                                  Background="{DynamicResource AppBadgeNodeBackground}"
+                                  IsVisible="{Binding IsNode}">
+                            <TextBlock Text="节点"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource AppBadgeForeground}" />
+                          </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Id}" FontSize="10" TextTrimming="CharacterEllipsis" Classes="muted" />
+                        </StackPanel>
+
+                        <TextBlock Grid.Column="3"
+                                   Text="{Binding KindLabel}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Classes="muted" />
+
+                        <TextBlock Grid.Column="4"
+                                   Text="{Binding StateText}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   FontSize="11"
+                                   Classes="muted" />
+
+                        <CheckBox Grid.Column="5"
+                                  IsChecked="{Binding Enabled, Mode=TwoWay}"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  ToolTip.Tip="启用或停用此配置块" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="2" Classes="card" MinWidth="420">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto"
+                  RowSpacing="10"
+                  IsEnabled="{Binding BlockEditor.HasBlock}">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding BlockEditor.BlockId}" FontWeight="SemiBold" Classes="mono" />
+                  <TextBlock Text="{Binding BlockEditor.ScopeLabel}" FontSize="11" Classes="muted" />
+                </StackPanel>
+                <Border Grid.Column="1"
+                        Classes="badge"
+                        Background="{DynamicResource AppBadgeGlobalBackground}"
+                        IsVisible="{Binding BlockEditor.IsGlobal}">
+                  <TextBlock Text="影响所有节点"
+                             FontSize="10"
+                             Foreground="{DynamicResource AppBadgeForeground}" />
+                </Border>
+              </Grid>
+
+              <StackPanel Grid.Row="1" Spacing="4">
+                <TextBlock Text="标题" FontSize="11" Classes="muted" />
+                <TextBox Text="{Binding BlockEditor.Title, Mode=TwoWay}" PlaceholderText="配置块标题" />
+              </StackPanel>
+
+              <Grid Grid.Row="2" ColumnDefinitions="*,112">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="类型" FontSize="11" Classes="muted" />
+                  <ComboBox ItemsSource="{Binding BlockEditor.Kinds}"
+                            SelectedItem="{Binding BlockEditor.SelectedKind, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:BlockKindOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                  <TextBlock Text="顺序" FontSize="11" Classes="muted" />
+                  <Grid ColumnDefinitions="*,Auto,Auto">
+                    <TextBox Text="{Binding BlockEditor.Order, Mode=TwoWay}" />
+                    <Button Grid.Column="1"
+                            Content="↑"
+                            Command="{Binding MoveBlockUpCommand}"
+                            Width="30"
+                            Padding="0"
+                            Margin="4,0,0,0"
+                            ToolTip.Tip="上移（与上一块交换顺序）" />
+                    <Button Grid.Column="2"
+                            Content="↓"
+                            Command="{Binding MoveBlockDownCommand}"
+                            Width="30"
+                            Padding="0"
+                            Margin="4,0,0,0"
+                            ToolTip.Tip="下移（与下一块交换顺序）" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+
+              <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16">
+                <CheckBox Content="启用此块" IsChecked="{Binding BlockEditor.Enabled, Mode=TwoWay}" />
+                <TextBlock Text="{Binding BlockEditor.ReplacesText}"
+                           VerticalAlignment="Center"
+                           FontSize="11"
+                           TextTrimming="CharacterEllipsis"
+                           Classes="muted" />
+              </StackPanel>
+
+              <Border Grid.Row="4"
+                      IsVisible="{Binding BlockEditor.IsGlobal}"
+                      Background="{DynamicResource AppAccentSoft}"
+                      CornerRadius="6"
+                      Padding="10,6">
+                <TextBlock Text="全局块会参与所有节点的合并结果。"
+                           FontSize="11"
+                           TextWrapping="Wrap" />
+              </Border>
+
+              <Grid Grid.Row="5" RowDefinitions="Auto,*" RowSpacing="4">
+                <TextBlock Text="内容（Bird 配置片段）" FontSize="11" Classes="muted" />
+                <TextBox Grid.Row="1"
+                         Classes="mono"
+                         Text="{Binding BlockEditor.Content, Mode=TwoWay}"
+                         AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         MinHeight="260"
+                         VerticalContentAlignment="Top"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+              </Grid>
+
+              <Grid Grid.Row="6" ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding BlockEditor.StatusMessage}"
+                           VerticalAlignment="Center"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Classes="muted" />
+                <Button Grid.Column="1"
+                        Content="保存到项目"
+                        Command="{Binding BlockEditor.SaveToProjectCommand}"
+                        FontWeight="SemiBold" />
+              </Grid>
+            </Grid>
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="bird.conf 预览">
+        <Grid RowDefinitions="Auto,12,*,Auto" Margin="0,12,0,0">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="{Binding PreviewStatus}" FontWeight="SemiBold" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="SHA-256" FontSize="11" Classes="muted" />
+                <TextBlock Text="{Binding PreviewHash}"
+                           MaxWidth="900"
+                           TextWrapping="Wrap"
+                           FontSize="11"
+                           Classes="mono" />
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="1"
+                    Content="生成预览"
+                    Command="{Binding GeneratePreviewCommand}"
+                    VerticalAlignment="Top" />
+          </Grid>
+
+          <Border Grid.Row="2"
+                  Classes="card"
+                  Padding="0"
+                  Background="{DynamicResource AppCodeBackground}">
+            <TextBox Text="{Binding PreviewText, Mode=OneWay}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     Classes="mono"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="12"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+          </Border>
+
+          <TextBlock Grid.Row="3"
+                     Text="{Binding PreviewWarnings}"
+                     IsVisible="{Binding HasPreviewWarnings}"
+                     Margin="0,8,0,0"
+                     FontSize="11"
+                     TextWrapping="Wrap"
+                     Classes="muted" />
+        </Grid>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

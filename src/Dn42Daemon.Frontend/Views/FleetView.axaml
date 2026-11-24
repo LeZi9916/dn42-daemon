@@ -1,0 +1,152 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             x:Class="Dn42Daemon.Frontend.Views.FleetView"
+             x:DataType="vm:FleetViewModel">
+  <Grid Margin="24" RowDefinitions="Auto,16,*">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+        <TextBlock Text="节点集群" Classes="pageTitle" />
+        <TextBlock Text="{Binding Summary}" Classes="muted" />
+      </StackPanel>
+      <Button Grid.Column="1"
+              Content="刷新"
+              Command="{Binding RefreshCommand}"
+              VerticalAlignment="Center" />
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.4*,16,1*">
+      <Border Classes="card" Padding="0">
+        <Grid RowDefinitions="Auto,*">
+          <Border BorderBrush="{DynamicResource AppCardBorder}" BorderThickness="0,0,0,1" Padding="16,10">
+            <Grid ColumnDefinitions="120,110,*,96,72">
+              <TextBlock Text="节点" FontSize="11" Classes="muted" />
+              <TextBlock Grid.Column="1" Text="内部 ASN" FontSize="11" Classes="muted" />
+              <TextBlock Grid.Column="2" Text="IPv4" FontSize="11" Classes="muted" />
+              <TextBlock Grid.Column="3" Text="节点块" FontSize="11" HorizontalAlignment="Right" Classes="muted" />
+              <TextBlock Grid.Column="4" Text="协议" FontSize="11" HorizontalAlignment="Right" Classes="muted" />
+            </Grid>
+          </Border>
+
+          <ListBox Grid.Row="1"
+                   ItemsSource="{Binding Nodes}"
+                   SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:NodeItemViewModel">
+                <Border Padding="16,11"
+                        BorderBrush="{DynamicResource AppCardBorder}"
+                        BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="120,110,*,96,72">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding AsnLabel}" VerticalAlignment="Center" Classes="mono" />
+                    <TextBlock Grid.Column="2"
+                               Text="{Binding Ipv4Label}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Classes="mono" />
+                    <TextBlock Grid.Column="3"
+                               Text="{Binding NodeBlockCount}"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4"
+                               Text="{Binding ProtocolCount}"
+                               HorizontalAlignment="Right"
+                               VerticalAlignment="Center" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card">
+        <ScrollViewer>
+          <StackPanel Spacing="14">
+            <StackPanel Spacing="3">
+              <TextBlock Text="节点身份（只读）" Classes="sectionTitle" />
+              <TextBlock Text="身份来自节点 id.conf 的解析结果。" FontSize="11" Classes="muted" />
+            </StackPanel>
+
+            <TextBlock Text="在左侧选择一个节点查看身份信息。"
+                       TextWrapping="Wrap"
+                       IsVisible="{Binding !HasSelection}"
+                       Classes="muted" />
+
+            <StackPanel Spacing="12" IsVisible="{Binding HasSelection}">
+              <Border Background="{DynamicResource AppCodeBackground}"
+                      CornerRadius="8"
+                      Padding="12,10">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="{Binding SelectedNode.Name}" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding SelectedNode.BlockSummary}" FontSize="11" Classes="muted" />
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="108,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                <TextBlock Text="Source" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Column="1" Text="{Binding SelectedNode.SourceLabel}" Margin="0,3" />
+
+                <TextBlock Grid.Row="1" Text="Node ID" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedNode.NodeIdLabel}" Margin="0,3" Classes="mono" />
+
+                <TextBlock Grid.Row="2" Text="内部 ASN" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedNode.AsnLabel}" Margin="0,3" Classes="mono" />
+
+                <TextBlock Grid.Row="3" Text="区域 / 国家" Classes="muted" Margin="0,3" />
+                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="{Binding SelectedNode.RegionLabel}" Classes="mono" />
+                  <TextBlock Text="{Binding SelectedNode.CountryLabel}" Classes="mono" />
+                </StackPanel>
+
+                <TextBlock Grid.Row="4" Text="最小带宽" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedNode.MinBandwidthLabel}" Margin="0,3" Classes="mono" />
+
+                <TextBlock Grid.Row="5" Text="Router ID" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SelectedNode.RouterIdLabel}" Margin="0,3" Classes="mono" />
+              </Grid>
+
+              <Separator />
+
+              <Grid ColumnDefinitions="108,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                <TextBlock Text="IPv4" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Column="1" Text="{Binding SelectedNode.Ipv4Label}" Margin="0,3" Classes="mono" />
+
+                <TextBlock Grid.Row="1" Text="IPv6" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SelectedNode.Ipv6Label}" Margin="0,3" Classes="mono" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="2" Text="INET 成员" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SelectedNode.InetMemberLabel}" Margin="0,3" />
+
+                <TextBlock Grid.Row="3" Text="INET IPv4" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SelectedNode.InetIpv4Label}" Margin="0,3" Classes="mono" />
+
+                <TextBlock Grid.Row="4" Text="INET IPv6" Classes="muted" Margin="0,3" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SelectedNode.InetIpv6Label}" Margin="0,3" Classes="mono" TextWrapping="Wrap" />
+              </Grid>
+
+              <Separator />
+
+              <StackPanel Spacing="3">
+                <TextBlock Text="路由起源社区" FontSize="12" Classes="muted" />
+                <TextBlock Text="{Binding SelectedNode.RouteOriginLabel}" Classes="mono" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <TextBlock Text="{Binding SelectedNode.ExtraDefinesLabel}" FontSize="11" Classes="muted" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

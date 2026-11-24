@@ -1,0 +1,85 @@
+using Dn42Daemon.Frontend.Services;
+using Dn42Daemon.Frontend.ViewModels;
+
+namespace Dn42Daemon.Frontend.Tests
+{
+    internal sealed class FrontendTestSession : IDisposable
+    {
+        private readonly TemporaryProject _project;
+
+        public FrontendTestSession()
+        {
+            _project = new TemporaryProject();
+            Service = new ProjectService();
+            Service.Import(TestPaths.RefsRoot, _project.Root);
+            Settings = new AppSettings
+            {
+                ProjectRoot = _project.Root,
+                RefsRoot = TestPaths.RefsRoot,
+                BirdRoot = AppSettings.DefaultBirdRoot,
+                AutoLoad = true
+            };
+            Dialogs = new NullDialogService();
+            ProfileStore = new ConnectionProfileStore(Path.Combine(_project.Root, "connections.json"));
+            Connection = new FakeDaemonConnection();
+            Connection.SimulateConnected("cn1");
+            ConnectionViewModel = new ConnectionViewModel(Connection, Dialogs, ProfileStore);
+            Push = new PushViewModel(Connection);
+            Status = new StatusViewModel(Connection);
+            Editor = new BlockEditorViewModel(Service);
+            Blocks = new BirdBlocksViewModel(Service, Settings, Editor);
+            Fleet = new FleetViewModel(Service);
+            Fleet.Load(Service.Snapshot);
+            Blocks.Load(Service.Snapshot);
+            Push.Load(Service.Snapshot);
+        }
+
+        public ProjectService Service { get; }
+
+        public AppSettings Settings { get; }
+
+        public NullDialogService Dialogs { get; }
+
+        public ConnectionProfileStore ProfileStore { get; }
+
+        public FakeDaemonConnection Connection { get; }
+
+        public ConnectionViewModel ConnectionViewModel { get; }
+
+        public PushViewModel Push { get; }
+
+        public StatusViewModel Status { get; }
+
+        public BlockEditorViewModel Editor { get; }
+
+        public BirdBlocksViewModel Blocks { get; }
+
+        public FleetViewModel Fleet { get; }
+
+        public string ProjectRoot => _project.Root;
+
+        public MainWindowViewModel CreateMainViewModel()
+        {
+            var settingsViewModel = new SettingsViewModel(Settings, Dialogs);
+            return new MainWindowViewModel(
+                Service,
+                Settings,
+                Dialogs,
+                Connection,
+                Fleet,
+                Blocks,
+                settingsViewModel,
+                ConnectionViewModel,
+                Push,
+                Status);
+        }
+
+        public void Dispose()
+        {
+            Push.Dispose();
+            Status.Dispose();
+            ConnectionViewModel.Dispose();
+            _project.Dispose();
+        }
+    }
+}

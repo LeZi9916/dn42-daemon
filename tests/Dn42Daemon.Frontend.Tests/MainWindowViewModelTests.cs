@@ -1,0 +1,78 @@
+using Dn42Daemon.Frontend.Services;
+using Dn42Daemon.Frontend.ViewModels;
+using Xunit;
+
+namespace Dn42Daemon.Frontend.Tests
+{
+    public sealed class MainWindowViewModelTests
+    {
+        [Fact]
+        public async Task AutoLoadTracksDirtyStateAndSaves()
+        {
+            using var session = new FrontendTestSession();
+            var main = session.CreateMainViewModel();
+
+            Assert.True(main.IsProjectLoaded);
+            Assert.Equal("dn42", main.ProjectName);
+            Assert.IsType<FleetViewModel>(main.CurrentPage);
+            Assert.False(main.SaveProjectCommand.CanExecute(null));
+
+            main.ShowBlocksCommand.Execute(null);
+            Assert.IsType<BirdBlocksViewModel>(main.CurrentPage);
+            Assert.True(main.IsBlocksSelected);
+            Assert.False(main.IsFleetSelected);
+
+            main.Blocks.SelectedNodeName = "cn1";
+            var target = main.Blocks.Blocks.First(static block => block.IsNode && block.Id == "node.id");
+            main.Blocks.SelectedBlock = target;
+            main.Blocks.BlockEditor.Content += "\n# main-window-edit\n";
+
+            Assert.True(session.Service.IsDirty);
+            Assert.True(main.IsProjectDirty);
+            Assert.True(main.SaveProjectCommand.CanExecute(null));
+
+            await main.SaveProjectCommand.ExecuteAsync(null);
+
+            Assert.False(session.Service.IsDirty);
+            Assert.False(main.IsProjectDirty);
+            Assert.False(main.SaveProjectCommand.CanExecute(null));
+
+            var reloaded = new ProjectService();
+            reloaded.Load(session.ProjectRoot);
+            var stored = reloaded.Snapshot!.NodeBlocks["cn1"].Blocks
+                .Single(block => string.Equals(block.Id, "node.id", StringComparison.Ordinal));
+            Assert.Contains("main-window-edit", stored.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void SelectingNodeInBlocksUpdatesFleetSelection()
+        {
+            using var session = new FrontendTestSession();
+            var main = session.CreateMainViewModel();
+
+            main.Blocks.SelectedNodeName = "jp1";
+
+            Assert.NotNull(main.Fleet.SelectedNode);
+            Assert.Equal("jp1", main.Fleet.SelectedNode!.Name);
+            Assert.Equal("jp1", main.Push.SelectedNodeName);
+        }
+
+        [Fact]
+        public async Task DisconnectDisablesConnectedNavigation()
+        {
+            using var session = new FrontendTestSession();
+            var main = session.CreateMainViewModel();
+
+            Assert.True(main.IsConnected);
+            Assert.True(main.ShowPushCommand.CanExecute(null));
+            Assert.True(main.ShowStatusCommand.CanExecute(null));
+
+            await session.ConnectionViewModel.DisconnectCommand.ExecuteAsync(null);
+
+            Assert.False(main.IsConnected);
+            Assert.False(main.ShowPushCommand.CanExecute(null));
+            Assert.False(main.ShowStatusCommand.CanExecute(null));
+            Assert.Contains("未连接", main.ConnectionSummary, StringComparison.Ordinal);
+        }
+    }
+}
