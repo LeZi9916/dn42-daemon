@@ -27,8 +27,8 @@ namespace Dn42Daemon.Daemon.Api
         private readonly BirdStatusReader _bird;
         private readonly HistoryStore _history;
         private readonly AuditLog _audit;
-        private readonly RateLimiter _handshakeLimiter = new();
-        private readonly RateLimiter _apiLimiter = new();
+        private readonly RateLimiter _rateLimiter;
+        private readonly AuthFailureLockout _authLockout;
         private readonly ILogger<ApiRouter> _logger;
 
         public ApiRouter(
@@ -52,6 +52,8 @@ namespace Dn42Daemon.Daemon.Api
             _bird = bird;
             _history = history;
             _audit = audit;
+            _rateLimiter = new RateLimiter(Path.Combine(configuration.Storage.Root, "rate-limit.tsv"));
+            _authLockout = new AuthFailureLockout(Path.Combine(configuration.Storage.Root, "auth-lockout.tsv"));
             _logger = logger;
         }
 
@@ -76,12 +78,11 @@ namespace Dn42Daemon.Daemon.Api
                 var remote = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
                 var sessionKey = context.Request.Headers[ProtocolConstants.SessionHeader].ToString();
                 var isHandshake = string.Equals(path, "/v1/session", StringComparison.Ordinal);
-                var limiter = isHandshake ? _handshakeLimiter : _apiLimiter;
                 var key = isHandshake
                     ? "handshake:" + remote
                     : "api:" + (string.IsNullOrEmpty(sessionKey) ? remote : sessionKey);
                 var limit = isHandshake ? 5 : 120;
-                if (!limiter.TryAcquire(key, limit, TimeSpan.FromMinutes(1), out var retryAfter))
+                if (!_rateLimiter.TryAcquire(key, limit, TimeSpan.FromMinutes(1), out var retryAfter))
                 {
                     context.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
                     await WriteErrorAsync(
@@ -94,6 +95,7 @@ namespace Dn42Daemon.Daemon.Api
                 }
             }
 
+            OpenedRequest? opened = null;
             try
             {
                 if (string.Equals(path, "/v1/health", StringComparison.Ordinal) && HttpMethods.IsGet(method))
@@ -142,7 +144,7 @@ namespace Dn42Daemon.Daemon.Api
                     return;
                 }
 
-                var opened = await OpenEnvelopeAsync(context, requestId).ConfigureAwait(false);
+                opened = await OpenEnvelopeAsync(context, requestId).ConfigureAwait(false);
                 if (opened is null)
                 {
                     return;
@@ -362,9 +364,13 @@ namespace Dn42Daemon.Daemon.Api
                     }
 
                     var entries = _audit.Read(month, Math.Clamp(request.Limit, 1, 1000));
+                    var chain = _audit.VerifyChain();
                     await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, new AuditResponse
                     {
-                        Entries = [.. entries]
+                        Entries = [.. entries],
+                        ChainValid = chain.Valid,
+                        ChainLength = chain.Count,
+                        ChainError = chain.Error
                     }).ConfigureAwait(false);
                     return;
                 }
@@ -484,20 +490,27 @@ namespace Dn42Daemon.Daemon.Api
                     "validation_failed" or "invalid_manifest" or "invalid_blob" or "schema_unsupported" => StatusCodes.Status422UnprocessableEntity,
                     _ => StatusCodes.Status400BadRequest
                 };
-                await WriteErrorAsync(context, statusCode, exception.Code, exception.Message, requestId).ConfigureAwait(false);
+                await WriteErrorForRequestAsync(context, opened, statusCode, exception.Code, exception.Message, requestId)
+                    .ConfigureAwait(false);
             }
             catch (BirdCommandException exception)
             {
-                await WriteErrorAsync(context, StatusCodes.Status503ServiceUnavailable, "bird_unavailable", exception.Message, requestId)
-                    .ConfigureAwait(false);
+                await WriteErrorForRequestAsync(
+                    context,
+                    opened,
+                    StatusCodes.Status503ServiceUnavailable,
+                    "bird_unavailable",
+                    exception.Message,
+                    requestId).ConfigureAwait(false);
             }
             catch (Exception exception)
             {
                 LogUnhandledError(_logger, exception, method, path, requestId);
                 if (!context.Response.HasStarted)
                 {
-                    await WriteErrorAsync(
+                    await WriteErrorForRequestAsync(
                         context,
+                        opened,
                         StatusCodes.Status500InternalServerError,
                         "internal_error",
                         "Internal server error.",
@@ -519,15 +532,36 @@ namespace Dn42Daemon.Daemon.Api
                 return;
             }
 
+            var remote = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var ipKey = "ip:" + remote;
+            if (_authLockout.IsLocked(ipKey, out var lockedUntil))
+            {
+                await WriteLockedAsync(context, requestId, lockedUntil).ConfigureAwait(false);
+                return;
+            }
+
             var request = await ReadJsonAsync<SessionRequest>(context, requestId).ConfigureAwait(false);
             if (request is null)
             {
                 return;
             }
 
+            var identityKey = "identity:" + request.ClientIdentity;
+            if (_authLockout.IsLocked(identityKey, out lockedUntil))
+            {
+                await WriteLockedAsync(context, requestId, lockedUntil).ConfigureAwait(false);
+                return;
+            }
+
             var result = await _sessions.CreateSessionAsync(request, context.RequestAborted).ConfigureAwait(false);
             if (!result.Success || result.Response is null)
             {
+                if (IsAuthenticationFailure(result.Failure))
+                {
+                    _authLockout.RecordFailure(ipKey);
+                    _authLockout.RecordFailure(identityKey);
+                }
+
                 await WriteErrorAsync(
                     context,
                     StatusCodes.Status401Unauthorized,
@@ -537,8 +571,35 @@ namespace Dn42Daemon.Daemon.Api
                 return;
             }
 
+            _authLockout.RecordSuccess(ipKey);
+            _authLockout.RecordSuccess(identityKey);
             context.Response.Headers[ProtocolConstants.SessionHeader] = Base64Url.Encode(result.Response.SessionId);
             await WriteJsonAsync(context, StatusCodes.Status200OK, result.Response).ConfigureAwait(false);
+        }
+
+        private static bool IsAuthenticationFailure(SessionFailureReason reason)
+        {
+            return reason is SessionFailureReason.SignatureInvalid
+                or SessionFailureReason.UntrustedIdentity
+                or SessionFailureReason.PayloadDecryptFailed
+                or SessionFailureReason.PayloadInvalid
+                or SessionFailureReason.PayloadMismatch
+                or SessionFailureReason.ReplayDetected;
+        }
+
+        private static async Task WriteLockedAsync(
+            HttpContext context,
+            string requestId,
+            DateTimeOffset lockedUntil)
+        {
+            var retry = Math.Max(1, (int)Math.Ceiling((lockedUntil - DateTimeOffset.UtcNow).TotalSeconds));
+            context.Response.Headers.RetryAfter = retry.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status429TooManyRequests,
+                "auth_locked",
+                "Authentication is temporarily locked after repeated failures.",
+                requestId).ConfigureAwait(false);
         }
 
         private async Task<OpenedRequest?> OpenEnvelopeAsync(HttpContext context, string requestId)
@@ -766,6 +827,32 @@ namespace Dn42Daemon.Daemon.Api
             context.Response.ContentType = "application/json; charset=utf-8";
             await JsonSerializer.SerializeAsync(context.Response.Body, value, typeInfo, context.RequestAborted)
                 .ConfigureAwait(false);
+        }
+
+        private async Task WriteErrorForRequestAsync(
+            HttpContext context,
+            OpenedRequest? opened,
+            int statusCode,
+            string code,
+            string message,
+            string requestId)
+        {
+            if (opened is null || context.Response.HasStarted)
+            {
+                if (!context.Response.HasStarted)
+                {
+                    await WriteErrorAsync(context, statusCode, code, message, requestId).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            await WriteEncryptedAsync(context, opened, statusCode, new ErrorResponse
+            {
+                Code = code,
+                Message = message,
+                RequestId = requestId
+            }).ConfigureAwait(false);
         }
 
         private static async Task WriteErrorAsync(
