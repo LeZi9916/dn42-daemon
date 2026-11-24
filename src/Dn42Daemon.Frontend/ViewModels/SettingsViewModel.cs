@@ -6,12 +6,32 @@ using System.Threading.Tasks;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    public sealed class ThemeOption
+    {
+        public ThemeOption(string key, string label)
+        {
+            Key = key;
+            Label = label;
+        }
+
+        public string Key { get; }
+
+        public string Label { get; }
+    }
+
     public sealed partial class SettingsViewModel : ObservableObject
     {
         private readonly AppSettings _settings;
         private readonly IDialogService _dialogs;
         private readonly string _defaultProjectRoot = AppSettings.GetDefaultProjectRoot();
         private readonly string _settingsFilePath = AppSettings.SettingsPath;
+        private readonly IReadOnlyList<ThemeOption> _themeOptions =
+        [
+            new(AppSettings.ThemeSystem, "跟随系统"),
+            new(AppSettings.ThemeLight, "浅色"),
+            new(AppSettings.ThemeDark, "深色")
+        ];
+        private bool _syncingTheme;
 
         [ObservableProperty]
         private string _projectRoot = string.Empty;
@@ -24,6 +44,9 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         [ObservableProperty]
         private bool _autoLoad = true;
+
+        [ObservableProperty]
+        private ThemeOption? _selectedTheme;
 
         [ObservableProperty]
         private string _statusMessage = "设置只保存在本机。";
@@ -42,12 +65,35 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public string SettingsFilePath => _settingsFilePath;
 
+        public IReadOnlyList<ThemeOption> ThemeOptions => _themeOptions;
+
         public void SyncFromSettings()
         {
             ProjectRoot = _settings.ProjectRoot;
             RefsRoot = _settings.RefsRoot;
             BirdRoot = _settings.BirdRoot;
             AutoLoad = _settings.AutoLoad;
+            SyncTheme();
+        }
+
+        public void SyncTheme()
+        {
+            _syncingTheme = true;
+            SelectedTheme = _themeOptions.FirstOrDefault(
+                option => string.Equals(option.Key, _settings.Theme, StringComparison.Ordinal)) ?? _themeOptions[0];
+            _syncingTheme = false;
+        }
+
+        partial void OnSelectedThemeChanged(ThemeOption? value)
+        {
+            if (_syncingTheme || value is null)
+            {
+                return;
+            }
+
+            _settings.Theme = value.Key;
+            ThemeManager.Apply(value.Key);
+            StatusMessage = "外观已切换，点击“保存设置”可保留该偏好。";
         }
 
         [RelayCommand]
@@ -107,6 +153,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void ReloadSettings()
         {
             SyncFromSettings();
+            ThemeManager.Apply(_settings.Theme);
             StatusMessage = "已重新读取当前设置。";
         }
 

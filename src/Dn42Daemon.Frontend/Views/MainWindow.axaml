@@ -10,107 +10,260 @@
         MinHeight="800"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppWindowBackground}">
-  <Grid RowDefinitions="72,*">
+  <Grid RowDefinitions="64,*,30">
+    <!-- Top command bar -->
     <Border Grid.Row="0"
-            Background="{DynamicResource AppSidebarBackground}"
+            Background="{DynamicResource AppTopBarBackground}"
             BorderBrush="{DynamicResource AppCardBorder}"
             BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,*,Auto" Margin="24,0">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <Border Width="36" Height="36" CornerRadius="9" Background="{DynamicResource AppAccent}">
-            <TextBlock Text="d42"
-                       Foreground="White"
-                       FontWeight="Bold"
-                       FontSize="12"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center" />
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,0">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Border Width="36"
+                  Height="36"
+                  CornerRadius="10"
+                  Background="{DynamicResource AppBrandGradient}">
+            <Path Classes="icon lg"
+                  Data="{StaticResource IconBrand}"
+                  Width="20"
+                  Height="20" />
           </Border>
-          <StackPanel Spacing="1" VerticalAlignment="Center">
-            <TextBlock x:Name="ProjectNameText"
-                       Text="{Binding ProjectName}"
-                       FontSize="16"
-                       FontWeight="SemiBold" />
-            <TextBlock Text="{Binding ProjectPath}"
-                       FontSize="11"
-                       MaxWidth="420"
-                       TextTrimming="CharacterEllipsis"
-                       Classes="muted" />
+          <StackPanel Spacing="0" VerticalAlignment="Center">
+            <TextBlock Text="dn42 daemon" Classes="brandTitle" />
+            <TextBlock Text="网络配置控制台" FontSize="10" Classes="subtle" />
           </StackPanel>
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Border Classes="badge" Background="{DynamicResource AppAccentSoft}" Margin="0,0,8,0">
-            <TextBlock Text="{Binding ConnectionSummary}"
-                       FontSize="11"
-                       Foreground="{DynamicResource AppAccent}" />
-          </Border>
-          <TextBlock Text="{Binding StatusText}"
-                     MaxWidth="260"
-                     Margin="0,0,8,0"
-                     VerticalAlignment="Center"
+        <Border Grid.Column="1"
+                Width="1"
+                Height="26"
+                Margin="18,0"
+                VerticalAlignment="Center"
+                Background="{DynamicResource AppDividerBrush}" />
+
+        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center" MaxWidth="300">
+          <TextBlock x:Name="ProjectNameText"
+                     Text="{Binding ProjectName}"
+                     FontSize="13"
+                     FontWeight="SemiBold"
                      TextTrimming="CharacterEllipsis"
-                     Classes="muted" />
-          <Button Content="打开项目" Command="{Binding OpenProjectCommand}" />
-          <Button Content="导入 refs" Command="{Binding ImportProjectCommand}" />
-          <Button Content="保存项目" Command="{Binding SaveProjectCommand}" FontWeight="SemiBold" />
+                     Foreground="{DynamicResource AppTextPrimary}" />
+          <TextBlock Text="{Binding ProjectPath}"
+                     FontSize="11"
+                     MaxWidth="300"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding ProjectPath}"
+                     Classes="subtle" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="statusPill" Classes.connected="{Binding IsConnected}" Margin="0,0,4,0">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Ellipse Classes="dot" Classes.success="{Binding IsConnected}" />
+              <TextBlock Text="{Binding ConnectionSummary}" />
+            </StackPanel>
+          </Border>
+
+          <Button Classes="ghost icon"
+                  Command="{Binding ToggleThemeCommand}"
+                  ToolTip.Tip="切换深色 / 浅色主题"
+                  AutomationProperties.Name="切换深色或浅色主题">
+            <Panel>
+              <Path Classes="icon"
+                    Data="{StaticResource IconMoon}"
+                    IsVisible="{Binding !IsDarkTheme}" />
+              <Path Classes="icon"
+                    Data="{StaticResource IconSun}"
+                    IsVisible="{Binding IsDarkTheme}" />
+            </Panel>
+          </Button>
+
+          <Border Width="1"
+                  Height="22"
+                  Margin="2,0"
+                  VerticalAlignment="Center"
+                  Background="{DynamicResource AppDividerBrush}" />
+
+          <Button Classes="secondary" Command="{Binding OpenProjectCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconFolder}" />
+              <TextBlock Text="打开项目" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="secondary" Command="{Binding ImportProjectCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconImport}" />
+              <TextBlock Text="导入 refs" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="primary" Command="{Binding SaveProjectCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconSave}" />
+              <TextBlock Text="保存项目" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </StackPanel>
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" ColumnDefinitions="236,*">
+    <!-- Sidebar and page host -->
+    <Grid Grid.Row="1" ColumnDefinitions="252,*">
       <Border Background="{DynamicResource AppSidebarBackground}"
               BorderBrush="{DynamicResource AppCardBorder}"
               BorderThickness="0,0,1,0">
-        <Grid RowDefinitions="Auto,*,Auto" Margin="16,20">
-          <StackPanel Spacing="4">
-            <TextBlock Text="导航" FontSize="11" Margin="8,0,0,4" Classes="muted" />
+        <Grid RowDefinitions="Auto,*,Auto" Margin="14,18,14,14">
+          <StackPanel Spacing="3">
+            <TextBlock Text="工作区" Classes="th" Margin="10,0,0,8" />
+
             <Button x:Name="FleetNav"
                     Classes="nav"
                     Classes.active="{Binding IsFleetSelected}"
-                    Command="{Binding ShowFleetCommand}"
-                    Content="节点集群   Fleet" />
+                    Command="{Binding ShowFleetCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconFleet}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="节点集群" Classes="navTitle" />
+                  <TextBlock Text="Fleet" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="BlocksNav"
                     Classes="nav"
                     Classes.active="{Binding IsBlocksSelected}"
-                    Command="{Binding ShowBlocksCommand}"
-                    Content="配置块   Bird Blocks" />
+                    Command="{Binding ShowBlocksCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconBlocks}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="配置块" Classes="navTitle" />
+                  <TextBlock Text="Bird Blocks" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="PushNav"
                     Classes="nav"
                     Classes.active="{Binding IsPushSelected}"
                     Command="{Binding ShowPushCommand}"
-                    IsEnabled="{Binding IsConnected}"
-                    Content="推送部署   Push" />
+                    IsEnabled="{Binding IsConnected}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconPush}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="推送部署" Classes="navTitle" />
+                  <TextBlock Text="Push" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="StatusNav"
                     Classes="nav"
                     Classes.active="{Binding IsStatusSelected}"
                     Command="{Binding ShowStatusCommand}"
-                    IsEnabled="{Binding IsConnected}"
-                    Content="运行状态   Status" />
+                    IsEnabled="{Binding IsConnected}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconStatus}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="运行状态" Classes="navTitle" />
+                  <TextBlock Text="Status" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="ConnectionNav"
                     Classes="nav"
                     Classes.active="{Binding IsConnectionSelected}"
-                    Command="{Binding ShowConnectionCommand}"
-                    Content="连接 daemon   Connection" />
+                    Command="{Binding ShowConnectionCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconConnection}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="连接 daemon" Classes="navTitle" />
+                  <TextBlock Text="Connection" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="SettingsNav"
                     Classes="nav"
                     Classes.active="{Binding IsSettingsSelected}"
-                    Command="{Binding ShowSettingsCommand}"
-                    Content="设置   Settings" />
+                    Command="{Binding ShowSettingsCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconSettings}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="设置" Classes="navTitle" />
+                  <TextBlock Text="Settings" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
           </StackPanel>
 
-          <StackPanel Grid.Row="2" Spacing="4">
-            <TextBlock Text="离线时仍可编辑项目与预览 bird.conf；推送与运行状态需要先连接 daemon。"
-                       FontSize="11"
-                       Margin="8,4,0,0"
-                       TextWrapping="Wrap"
-                       Classes="muted" />
-          </StackPanel>
+          <Border Grid.Row="2" Classes="section" Padding="12,11">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Ellipse Classes="dot" Classes.success="{Binding IsConnected}" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding ConnectionSummary}"
+                           Margin="8,0,0,0"
+                           FontSize="12"
+                           FontWeight="Medium"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource AppTextSecondary}" />
+                <Border Grid.Column="2" Classes="chip" Padding="6,1">
+                  <TextBlock Text="daemon" />
+                </Border>
+              </Grid>
+
+              <TextBlock Text="离线时仍可编辑项目与预览 bird.conf；推送与运行状态需要先连接 daemon。"
+                         FontSize="11"
+                         LineHeight="17"
+                         TextWrapping="Wrap"
+                         Classes="helper" />
+
+              <Border Classes="divider" />
+
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Classes="icon sm" Data="{StaticResource IconShield}" />
+                <TextBlock Text="会话加密 · 指纹固定"
+                           FontSize="10"
+                           VerticalAlignment="Center"
+                           Classes="subtle" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
         </Grid>
       </Border>
 
-      <ContentControl x:Name="MainContent"
-                      Grid.Column="1"
-                      Content="{Binding CurrentPage}" />
+      <TransitioningContentControl x:Name="MainContent"
+                                   Grid.Column="1"
+                                   Content="{Binding CurrentPage}"
+                                   HorizontalContentAlignment="Stretch"
+                                   VerticalContentAlignment="Stretch">
+        <TransitioningContentControl.PageTransition>
+          <CrossFade Duration="0:0:0.18" />
+        </TransitioningContentControl.PageTransition>
+      </TransitioningContentControl>
     </Grid>
+
+    <!-- Status bar -->
+    <Border Grid.Row="2" Classes="statusBar">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Ellipse Classes="dot" Width="6" Height="6" Classes.success="{Binding IsConnected}" />
+          <TextBlock Text="{Binding StatusText}"
+                     MaxWidth="760"
+                     TextTrimming="CharacterEllipsis"
+                     Classes="statusBarText" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ProjectStateText}" Classes="statusBarText" />
+          <Border Width="1" Height="12" Background="{DynamicResource AppDividerBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <Path Classes="icon sm" Data="{StaticResource IconLock}" Width="12" Height="12" />
+            <TextBlock Text="{Binding SessionSecurityText}" Classes="statusBarText" />
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Border>
   </Grid>
 </Window>

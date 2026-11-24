@@ -9,98 +9,15 @@
 
   <Application.Resources>
     <ResourceDictionary>
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="AppWindowBackground" Color="#F2F5F9" />
-          <SolidColorBrush x:Key="AppSidebarBackground" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="AppCardBackground" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="AppCardBorder" Color="#DEE5EF" />
-          <SolidColorBrush x:Key="AppMutedForeground" Color="#5B6676" />
-          <SolidColorBrush x:Key="AppAccent" Color="#2563EB" />
-          <SolidColorBrush x:Key="AppAccentSoft" Color="#E9F0FF" />
-          <SolidColorBrush x:Key="AppBadgeGlobalBackground" Color="#E9F0FF" />
-          <SolidColorBrush x:Key="AppBadgeNodeBackground" Color="#E6F7ED" />
-          <SolidColorBrush x:Key="AppBadgeForeground" Color="#1F2937" />
-          <SolidColorBrush x:Key="AppCodeBackground" Color="#F8FAFC" />
-          <SolidColorBrush x:Key="AppDanger" Color="#B91C1C" />
-          <SolidColorBrush x:Key="AppWarning" Color="#B45309" />
-          <SolidColorBrush x:Key="AppSuccess" Color="#15803D" />
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="AppWindowBackground" Color="#0F141C" />
-          <SolidColorBrush x:Key="AppSidebarBackground" Color="#121923" />
-          <SolidColorBrush x:Key="AppCardBackground" Color="#1B2230" />
-          <SolidColorBrush x:Key="AppCardBorder" Color="#2A3444" />
-          <SolidColorBrush x:Key="AppMutedForeground" Color="#94A3B8" />
-          <SolidColorBrush x:Key="AppAccent" Color="#3B82F6" />
-          <SolidColorBrush x:Key="AppAccentSoft" Color="#1E3A5F" />
-          <SolidColorBrush x:Key="AppBadgeGlobalBackground" Color="#1E3A5F" />
-          <SolidColorBrush x:Key="AppBadgeNodeBackground" Color="#143D2B" />
-          <SolidColorBrush x:Key="AppBadgeForeground" Color="#E2E8F0" />
-          <SolidColorBrush x:Key="AppCodeBackground" Color="#0B1017" />
-          <SolidColorBrush x:Key="AppDanger" Color="#F87171" />
-          <SolidColorBrush x:Key="AppWarning" Color="#FBBF24" />
-          <SolidColorBrush x:Key="AppSuccess" Color="#4ADE80" />
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Dn42Daemon.Frontend/Resources/Theme.axaml" />
+        <ResourceInclude Source="avares://Dn42Daemon.Frontend/Resources/Tokens.axaml" />
+      </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme />
-
-    <Style Selector="TextBlock.pageTitle">
-      <Setter Property="FontSize" Value="22" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-
-    <Style Selector="TextBlock.sectionTitle">
-      <Setter Property="FontSize" Value="15" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-
-    <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
-    </Style>
-
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New" />
-      <Setter Property="FontSize" Value="12" />
-    </Style>
-
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{DynamicResource AppCardBackground}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="Padding" Value="16" />
-    </Style>
-
-    <Style Selector="Border.badge">
-      <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Padding" Value="6,2" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
-    <Style Selector="Button.nav">
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="14,10" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="FontSize" Value="14" />
-    </Style>
-
-    <Style Selector="Button.nav.active">
-      <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
-      <Setter Property="Foreground" Value="{DynamicResource AppAccent}" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-
-    <Style Selector="TextBox.mono">
-      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Courier New" />
-      <Setter Property="FontSize" Value="13" />
-    </Style>
+    <StyleInclude Source="avares://Dn42Daemon.Frontend/Styles/Components.axaml" />
   </Application.Styles>
 </Application>

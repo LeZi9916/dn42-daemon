@@ -3,212 +3,266 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.PushView"
              x:DataType="vm:PushViewModel">
-  <Grid Margin="24" RowDefinitions="Auto,12,Auto,12,*,Auto">
+  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,Auto,14,*,Auto">
     <Grid ColumnDefinitions="*,Auto">
-      <StackPanel Spacing="4">
+      <StackPanel Spacing="5">
+        <TextBlock Text="DN42 · DEPLOY" Classes="eyebrow" />
         <TextBlock Text="推送部署" Classes="pageTitle" />
-        <TextBlock Text="{Binding NodeSummary}" Classes="muted" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding ConnectionSummary}" FontSize="11" Classes="muted" />
-      </StackPanel>
-
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <TextBlock Text="节点" VerticalAlignment="Center" Classes="muted" />
-        <ComboBox Width="140"
-                  ItemsSource="{Binding NodeNames}"
-                  SelectedItem="{Binding SelectedNodeName, Mode=TwoWay}" />
-        <Button Content="拉取状态" Command="{Binding PullStateCommand}" />
-        <Button Content="校验" Command="{Binding ValidateCommand}" />
-        <Button Content="计划" Command="{Binding PlanCommand}" />
-        <Button Content="应用" Command="{Binding ApplyCommand}" FontWeight="SemiBold" />
-        <Button Content="批量推送已连接节点" Command="{Binding BatchPushCommand}" />
+        <TextBlock Text="{Binding NodeSummary}" Classes="pageSubtitle" />
       </StackPanel>
     </Grid>
 
-    <StackPanel Grid.Row="2" Spacing="8">
-      <Border Classes="card"
-              Padding="14,10"
-              IsVisible="{Binding HasPendingConfirmation}"
-              BorderBrush="{DynamicResource AppWarning}">
-        <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Spacing="3">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock Text="等待确认" FontWeight="SemiBold" Foreground="{DynamicResource AppWarning}" />
-              <TextBlock Text="{Binding CountdownText}" FontSize="12" Classes="mono" />
+    <Border Grid.Row="2" Classes="card" Padding="14,12">
+      <Grid ColumnDefinitions="Auto,14,170,*,Auto">
+        <TextBlock Text="节点" Classes="label" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="2"
+                  Width="170"
+                  HorizontalAlignment="Left"
+                  ItemsSource="{Binding NodeNames}"
+                  SelectedItem="{Binding SelectedNodeName, Mode=TwoWay}" />
+
+        <StackPanel Grid.Column="3"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Margin="0,0,18,0">
+          <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
+          <TextBlock Text="建议顺序：校验 → 计划 → 应用" FontSize="11" Classes="helper" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="secondary" Command="{Binding PullStateCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+              <TextBlock Text="拉取状态" VerticalAlignment="Center" />
             </StackPanel>
-            <TextBlock Text="{Binding PendingSummary}" TextWrapping="Wrap" Classes="muted" />
+          </Button>
+          <Button Classes="secondary" Command="{Binding ValidateCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconCheck}" />
+              <TextBlock Text="校验" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="secondary" Command="{Binding PlanCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconTerminal}" />
+              <TextBlock Text="计划" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="primary" Command="{Binding ApplyCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconPush}" />
+              <TextBlock Text="应用" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="ghost" Command="{Binding BatchPushCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconGlobe}" />
+              <TextBlock Text="批量推送" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="3" Spacing="10" Margin="0,12,0,0">
+      <Border Classes="notice warning" IsVisible="{Binding HasPendingConfirmation}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Path Classes="icon sm" Data="{StaticResource IconAlert}" Stroke="{DynamicResource AppWarning}" />
+              <TextBlock Text="等待提交确认" Classes="noticeTitle" />
+              <Border Classes="chip warning" VerticalAlignment="Center">
+                <TextBlock Text="{Binding CountdownText}" FontFamily="{StaticResource AppFontMono}" />
+              </Border>
+            </StackPanel>
+            <TextBlock Text="{Binding PendingSummary}" Classes="noticeBody" />
             <TextBlock Text="确认窗口内未确认会自动回滚；也可以立即回滚到上一代。"
                        FontSize="11"
                        TextWrapping="Wrap"
-                       Classes="muted" />
+                       Classes="helper" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Content="确认" Command="{Binding ConfirmCommand}" FontWeight="SemiBold" />
-            <Button Content="回滚" Command="{Binding RollbackCommand}" />
+            <Button Classes="primary" Command="{Binding ConfirmCommand}" Content="确认" />
+            <Button Classes="secondary" Command="{Binding RollbackCommand}" Content="回滚" />
           </StackPanel>
         </Grid>
       </Border>
 
-      <Border Classes="card" Padding="14,10" IsVisible="{Binding HasError}" BorderBrush="{DynamicResource AppDanger}">
-        <TextBlock Text="{Binding ErrorText}"
-                   TextWrapping="Wrap"
-                   Foreground="{DynamicResource AppDanger}" />
+      <Border Classes="notice danger" IsVisible="{Binding HasError}">
+        <StackPanel Spacing="4">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="icon sm" Data="{StaticResource IconError}" Stroke="{DynamicResource AppDanger}" />
+            <TextBlock Text="操作失败" Classes="noticeTitle" />
+          </StackPanel>
+          <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
+        </StackPanel>
       </Border>
     </StackPanel>
 
-    <Grid Grid.Row="4" ColumnDefinitions="1*,16,1.25*">
+    <Grid Grid.Row="5" ColumnDefinitions="0.92*,16,1.25*">
       <Border Classes="card">
         <ScrollViewer>
           <StackPanel Spacing="14">
-            <StackPanel Spacing="4">
-              <TextBlock Text="远端状态" Classes="sectionTitle" />
-              <TextBlock Text="{Binding RemoteSummary}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="iconChip">
+                  <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+                </Border>
+                <StackPanel Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="远端状态" Classes="cardTitle" />
+                  <TextBlock Text="daemon 上的当前代次与漂移" Classes="helper" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="GEN" Classes="caption" />
+                <TextBlock Text="{Binding GenerationText}" Classes="mono" FontWeight="SemiBold" />
+              </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="3">
+              <TextBlock Text="{Binding RemoteSummary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimary}" />
               <TextBlock Text="{Binding RemoteDetail}" FontSize="11" TextWrapping="Wrap" Classes="muted" />
             </StackPanel>
 
-            <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto">
-              <TextBlock Text="当前代次" Classes="muted" Margin="0,3" />
-              <TextBlock Grid.Column="1" Text="{Binding GenerationText}" Margin="0,3" Classes="mono" />
-              <TextBlock Grid.Row="1" Text="BaseGeneration" Classes="muted" Margin="0,3" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BaseGenerationText}" Margin="0,3" Classes="mono" />
+            <Grid ColumnDefinitions="*,12,*">
+              <Border Classes="statTile">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="当前代次" Classes="statLabel" />
+                  <TextBlock Text="{Binding GenerationText}"
+                             FontSize="22"
+                             FontWeight="SemiBold"
+                             FontFamily="{StaticResource AppFontMono}"
+                             Foreground="{DynamicResource AppTextPrimary}" />
+                </StackPanel>
+              </Border>
+              <Border Grid.Column="2" Classes="statTile">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="BaseGeneration" Classes="statLabel" />
+                  <TextBlock Text="{Binding BaseGenerationText}"
+                             FontSize="22"
+                             FontWeight="SemiBold"
+                             FontFamily="{StaticResource AppFontMono}"
+                             Foreground="{DynamicResource AppTextPrimary}" />
+                </StackPanel>
+              </Border>
             </Grid>
 
-            <Separator />
+            <Border Classes="divider" />
 
             <StackPanel Spacing="4">
-              <TextBlock Text="本次推送" Classes="sectionTitle" />
-              <TextBlock Text="{Binding IncrementSummary}" TextWrapping="Wrap" />
-              <TextBlock Text="{Binding IncrementExplanation}"
-                         FontSize="11"
-                         TextWrapping="Wrap"
-                         Classes="muted" />
+              <TextBlock Text="本次推送" Classes="cardTitle" />
+              <TextBlock Text="{Binding IncrementSummary}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondary}" />
+              <TextBlock Text="{Binding IncrementExplanation}" FontSize="11" TextWrapping="Wrap" Classes="helper" />
             </StackPanel>
 
-            <Border Background="{DynamicResource AppCodeBackground}" CornerRadius="8" Padding="10,8">
-              <TextBlock Text="{Binding StatusText}"
-                         FontSize="12"
-                         TextWrapping="Wrap"
-                         Classes="muted" />
+            <Border Classes="section" Padding="12,10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
+                <TextBlock Text="{Binding StatusText}"
+                           FontSize="12"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource AppTextSecondary}" />
+              </StackPanel>
             </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>
 
-      <Border Grid.Column="2" Classes="card" Padding="0">
+      <Border Grid.Column="2" Classes="card flush">
         <TabControl>
           <TabItem Header="计划">
-            <Grid RowDefinitions="Auto,Auto,*" Margin="12">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding PlanSummary}" TextWrapping="Wrap" />
+            <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="16">
+              <StackPanel Spacing="3">
+                <TextBlock Text="{Binding PlanSummary}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimary}" />
                 <TextBlock Text="破坏性操作以“破坏性”标记；应用前请确认。"
                            FontSize="11"
                            IsVisible="{Binding HasPlan}"
-                           Classes="muted" />
+                           Classes="helper" />
               </StackPanel>
 
               <Border Grid.Row="1"
-                      Margin="0,8,0,0"
-                      Padding="10,8"
-                      CornerRadius="6"
-                      Background="{DynamicResource AppCodeBackground}"
+                      Classes="notice warning"
+                      Margin="0,10,0,0"
                       IsVisible="{Binding HasPlanWarnings}">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="计划警告" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppWarning}" />
-                  <TextBlock Text="{Binding PlanWarnings}" FontSize="11" TextWrapping="Wrap" Classes="muted" />
+                <StackPanel Spacing="3">
+                  <TextBlock Text="计划警告" Classes="noticeTitle" />
+                  <TextBlock Text="{Binding PlanWarnings}" Classes="noticeBody" />
                 </StackPanel>
               </Border>
 
-              <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,8,0,0">
-                <Border BorderBrush="{DynamicResource AppCardBorder}"
-                        BorderThickness="0,0,0,1"
-                        Padding="8,6">
-                  <Grid ColumnDefinitions="96,*,Auto">
-                    <TextBlock Text="类型" FontSize="11" Classes="muted" />
-                    <TextBlock Grid.Column="1" Text="目标 / 说明" FontSize="11" Classes="muted" />
-                    <TextBlock Grid.Column="2" Text="风险" FontSize="11" Classes="muted" />
-                  </Grid>
-                </Border>
-                <ListBox Grid.Row="1"
-                         ItemsSource="{Binding PlanOperations}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                  <ListBox.Styles>
-                    <Style Selector="ListBoxItem">
-                      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                      <Setter Property="Padding" Value="0" />
-                      <Setter Property="Margin" Value="0" />
-                    </Style>
-                  </ListBox.Styles>
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:PlanOperationItem">
-                      <Border Padding="8,7"
-                              BorderBrush="{DynamicResource AppCardBorder}"
-                              BorderThickness="0,0,0,1">
-                        <Grid ColumnDefinitions="96,*,Auto">
-                          <TextBlock Text="{Binding KindLabel}"
+              <Border Grid.Row="2" Classes="tableHeader" Margin="0,10,0,0">
+                <Grid ColumnDefinitions="86,*,82">
+                  <TextBlock Text="类型" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="目标 / 说明" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="风险" Classes="th" HorizontalAlignment="Right" />
+                </Grid>
+              </Border>
+
+              <ListBox Grid.Row="3"
+                       Classes="table readonly"
+                       ItemsSource="{Binding PlanOperations}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlanOperationItem">
+                    <Border Padding="8,8"
+                            BorderBrush="{DynamicResource AppDividerBrush}"
+                            BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="86,*,82">
+                        <TextBlock Text="{Binding KindLabel}"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Classes="muted" />
+                        <StackPanel Grid.Column="1" Spacing="1" Margin="0,0,8,0">
+                          <TextBlock Text="{Binding Target}" FontSize="11" Classes="mono" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Description}"
                                      FontSize="11"
-                                     VerticalAlignment="Center"
-                                     TextTrimming="CharacterEllipsis"
+                                     TextWrapping="Wrap"
                                      Classes="muted" />
-                          <StackPanel Grid.Column="1" Spacing="1">
-                            <TextBlock Text="{Binding Target}" Classes="mono" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Description}"
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       Classes="muted" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="2"
-                                     Text="{Binding DestructiveLabel}"
-                                     FontSize="11"
-                                     VerticalAlignment="Center"
-                                     Foreground="{DynamicResource AppDanger}" />
-                        </Grid>
-                      </Border>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-              </Grid>
+                        </StackPanel>
+                        <Border Grid.Column="2"
+                                Classes="chip danger"
+                                IsVisible="{Binding IsDestructive}"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding DestructiveLabel}" />
+                        </Border>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
             </Grid>
           </TabItem>
 
           <TabItem Header="校验">
-            <Grid RowDefinitions="Auto,*" Margin="12">
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding ValidationSummary}" TextWrapping="Wrap" />
+            <Grid RowDefinitions="Auto,*" Margin="16">
+              <StackPanel Spacing="3">
+                <TextBlock Text="{Binding ValidationSummary}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimary}" />
                 <TextBlock Text="校验由 daemon 使用目标节点上的 BIRD 配置检查器完成。"
                            FontSize="11"
-                           Classes="muted" />
+                           Classes="helper" />
               </StackPanel>
               <ListBox Grid.Row="1"
-                       Margin="0,8,0,0"
+                       Margin="0,10,0,0"
+                       Classes="table readonly"
                        ItemsSource="{Binding ValidationMessages}"
-                       Background="Transparent"
-                       BorderThickness="0"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.Styles>
-                  <Style Selector="ListBoxItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="0" />
-                    <Setter Property="Margin" Value="0" />
-                  </Style>
-                </ListBox.Styles>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:ValidationItem">
-                    <Border Padding="8,7"
-                            BorderBrush="{DynamicResource AppCardBorder}"
+                    <Border Padding="8,8"
+                            BorderBrush="{DynamicResource AppDividerBrush}"
                             BorderThickness="0,0,0,1">
-                      <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding SeverityLabel}"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   IsVisible="{Binding IsError}"
-                                   Foreground="{DynamicResource AppDanger}" />
-                        <TextBlock Text="{Binding SeverityLabel}"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   IsVisible="{Binding !IsError}"
-                                   Foreground="{DynamicResource AppWarning}" />
-                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                      <StackPanel Spacing="3">
+                        <Border Classes="chip"
+                                Classes.danger="{Binding IsError}"
+                                Classes.warning="{Binding !IsError}"
+                                HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding SeverityLabel}" />
+                        </Border>
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimary}" />
                         <TextBlock Text="{Binding Target}"
                                    FontSize="11"
                                    TextWrapping="Wrap"
@@ -224,33 +278,30 @@
 
           <TabItem Header="操作">
             <ScrollViewer>
-              <StackPanel Spacing="12" Margin="12">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="操作状态" Classes="sectionTitle" />
-                  <TextBlock Text="{Binding OperationSummary}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding OperationStateText}" FontSize="11" Classes="muted" />
+              <StackPanel Spacing="12" Margin="16">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="操作状态" Classes="cardTitle" />
+                  <TextBlock Text="{Binding OperationSummary}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondary}" />
+                  <TextBlock Text="{Binding OperationStateText}" FontSize="11" Classes="helper" />
                 </StackPanel>
 
-                <ProgressBar Minimum="0" Maximum="100" Value="{Binding OperationProgress}" Height="6" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding OperationProgress}" />
 
-                <Border Background="{DynamicResource AppCodeBackground}"
-                        CornerRadius="6"
-                        Padding="10,8"
-                        IsVisible="{Binding HasOperationError}">
-                  <TextBlock Text="{Binding OperationError}"
-                             FontSize="11"
-                             TextWrapping="Wrap"
-                             Foreground="{DynamicResource AppDanger}" />
+                <Border Classes="notice danger" IsVisible="{Binding HasOperationError}">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="操作错误" Classes="noticeTitle" />
+                    <TextBlock Text="{Binding OperationError}" Classes="noticeBody" />
+                  </StackPanel>
                 </Border>
 
                 <TextBlock Text="应用后若 daemon 要求二次确认，会在这里显示倒计时与确认/回滚按钮。"
                            FontSize="11"
                            TextWrapping="Wrap"
-                           Classes="muted" />
+                           Classes="helper" />
 
                 <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasPendingConfirmation}">
-                  <Button Content="确认" Command="{Binding ConfirmCommand}" FontWeight="SemiBold" />
-                  <Button Content="回滚" Command="{Binding RollbackCommand}" />
+                  <Button Classes="primary" Command="{Binding ConfirmCommand}" Content="确认" />
+                  <Button Classes="secondary" Command="{Binding RollbackCommand}" Content="回滚" />
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>
@@ -259,11 +310,11 @@
       </Border>
     </Grid>
 
-    <TextBlock Grid.Row="5"
+    <TextBlock Grid.Row="6"
                Text="{Binding StatusText}"
-               Margin="0,8,0,0"
-               FontSize="12"
+               Margin="0,10,0,0"
+               FontSize="11"
                TextWrapping="Wrap"
-               Classes="muted" />
+               Classes="helper" />
   </Grid>
 </UserControl>

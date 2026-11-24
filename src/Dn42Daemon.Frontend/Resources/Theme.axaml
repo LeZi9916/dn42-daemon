@@ -1,0 +1,144 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <!-- Surfaces -->
+      <SolidColorBrush x:Key="AppWindowBackground" Color="#F3F5FA" />
+      <SolidColorBrush x:Key="AppSidebarBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AppTopBarBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AppCardBackground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AppCardBackgroundMuted" Color="#F8FAFD" />
+      <SolidColorBrush x:Key="AppCardBorder" Color="#E3E8F1" />
+      <SolidColorBrush x:Key="AppCardBorderStrong" Color="#CFD9E8" />
+      <SolidColorBrush x:Key="AppDividerBrush" Color="#EDF1F7" />
+      <SolidColorBrush x:Key="AppInputBackground" Color="#F8FAFD" />
+      <SolidColorBrush x:Key="AppTableHeaderBackground" Color="#F7F9FC" />
+      <SolidColorBrush x:Key="AppCodeBackground" Color="#F7F9FC" />
+      <SolidColorBrush x:Key="AppRowHoverBackground" Color="#F5F8FE" />
+      <SolidColorBrush x:Key="AppRowSelectedBackground" Color="#EAF1FF" />
+      <SolidColorBrush x:Key="AppOverlayBackground" Color="#F4F7FC" />
+
+      <!-- Text -->
+      <SolidColorBrush x:Key="AppTextPrimary" Color="#0F1B2D" />
+      <SolidColorBrush x:Key="AppTextSecondary" Color="#38465B" />
+      <SolidColorBrush x:Key="AppMutedForeground" Color="#5E6D82" />
+      <SolidColorBrush x:Key="AppSubtleForeground" Color="#6B7A8F" />
+      <SolidColorBrush x:Key="AppIconBrush" Color="#56657A" />
+
+      <!-- Accent -->
+      <SolidColorBrush x:Key="AppAccent" Color="#2F64E8" />
+      <SolidColorBrush x:Key="AppAccentHover" Color="#2454CC" />
+      <SolidColorBrush x:Key="AppAccentPressed" Color="#1D47B3" />
+      <SolidColorBrush x:Key="AppAccentText" Color="#2F64E8" />
+      <SolidColorBrush x:Key="AppAccentSoft" Color="#EDF2FF" />
+      <SolidColorBrush x:Key="AppAccentSoftStrong" Color="#DEE9FF" />
+      <SolidColorBrush x:Key="AppAccentForeground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AppNavHoverBackground" Color="#F4F7FD" />
+      <SolidColorBrush x:Key="AppNavActiveBackground" Color="#EDF3FF" />
+
+      <!-- Semantic -->
+      <SolidColorBrush x:Key="AppSuccess" Color="#0E8A52" />
+      <SolidColorBrush x:Key="AppSuccessSoft" Color="#E6F7EE" />
+      <SolidColorBrush x:Key="AppWarning" Color="#B25E09" />
+      <SolidColorBrush x:Key="AppWarningSoft" Color="#FFF3E0" />
+      <SolidColorBrush x:Key="AppDanger" Color="#C23B3B" />
+      <SolidColorBrush x:Key="AppDangerSoft" Color="#FDECEC" />
+      <SolidColorBrush x:Key="AppInfo" Color="#2F64E8" />
+      <SolidColorBrush x:Key="AppInfoSoft" Color="#EDF2FF" />
+
+      <!-- Badges -->
+      <SolidColorBrush x:Key="AppBadgeGlobalBackground" Color="#EDF2FF" />
+      <SolidColorBrush x:Key="AppBadgeNodeBackground" Color="#E6F7EE" />
+      <SolidColorBrush x:Key="AppBadgeForeground" Color="#223049" />
+
+      <!-- Brand -->
+      <LinearGradientBrush x:Key="AppBrandGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#4A7BFF" />
+        <GradientStop Offset="1" Color="#244CC9" />
+      </LinearGradientBrush>
+
+      <!-- Elevation -->
+      <BoxShadows x:Key="AppCardShadow">0 1 2 0 #120F172A, 0 8 20 -14 #1A0F172A</BoxShadows>
+      <BoxShadows x:Key="AppFloatingShadow">0 16 40 -20 #260F172A</BoxShadows>
+
+      <!-- Fluent accent alignment -->
+      <Color x:Key="SystemAccentColor">#2F64E8</Color>
+      <Color x:Key="SystemAccentColorDark1">#2A58CC</Color>
+      <Color x:Key="SystemAccentColorDark2">#2450B3</Color>
+      <Color x:Key="SystemAccentColorDark3">#1E4499</Color>
+      <Color x:Key="SystemAccentColorLight1">#4A7BFF</Color>
+      <Color x:Key="SystemAccentColorLight2">#6C9BFF</Color>
+      <Color x:Key="SystemAccentColorLight3">#8FB4FF</Color>
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Dark">
+      <!-- Surfaces -->
+      <SolidColorBrush x:Key="AppWindowBackground" Color="#0A0E14" />
+      <SolidColorBrush x:Key="AppSidebarBackground" Color="#0D1219" />
+      <SolidColorBrush x:Key="AppTopBarBackground" Color="#0D1219" />
+      <SolidColorBrush x:Key="AppCardBackground" Color="#121924" />
+      <SolidColorBrush x:Key="AppCardBackgroundMuted" Color="#0F161F" />
+      <SolidColorBrush x:Key="AppCardBorder" Color="#223043" />
+      <SolidColorBrush x:Key="AppCardBorderStrong" Color="#2F4056" />
+      <SolidColorBrush x:Key="AppDividerBrush" Color="#1C2837" />
+      <SolidColorBrush x:Key="AppInputBackground" Color="#0F1620" />
+      <SolidColorBrush x:Key="AppTableHeaderBackground" Color="#0F1620" />
+      <SolidColorBrush x:Key="AppCodeBackground" Color="#080C12" />
+      <SolidColorBrush x:Key="AppRowHoverBackground" Color="#141C27" />
+      <SolidColorBrush x:Key="AppRowSelectedBackground" Color="#172339" />
+      <SolidColorBrush x:Key="AppOverlayBackground" Color="#111A26" />
+
+      <!-- Text -->
+      <SolidColorBrush x:Key="AppTextPrimary" Color="#E8EFFA" />
+      <SolidColorBrush x:Key="AppTextSecondary" Color="#C3CEDD" />
+      <SolidColorBrush x:Key="AppMutedForeground" Color="#91A0B5" />
+      <SolidColorBrush x:Key="AppSubtleForeground" Color="#8494AA" />
+      <SolidColorBrush x:Key="AppIconBrush" Color="#8FA0B7" />
+
+      <!-- Accent -->
+      <SolidColorBrush x:Key="AppAccent" Color="#3568EC" />
+      <SolidColorBrush x:Key="AppAccentHover" Color="#4A7BFF" />
+      <SolidColorBrush x:Key="AppAccentPressed" Color="#2553C9" />
+      <SolidColorBrush x:Key="AppAccentText" Color="#8FB4FF" />
+      <SolidColorBrush x:Key="AppAccentSoft" Color="#16243B" />
+      <SolidColorBrush x:Key="AppAccentSoftStrong" Color="#1D3150" />
+      <SolidColorBrush x:Key="AppAccentForeground" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AppNavHoverBackground" Color="#141C27" />
+      <SolidColorBrush x:Key="AppNavActiveBackground" Color="#16243B" />
+
+      <!-- Semantic -->
+      <SolidColorBrush x:Key="AppSuccess" Color="#4ADE80" />
+      <SolidColorBrush x:Key="AppSuccessSoft" Color="#10291D" />
+      <SolidColorBrush x:Key="AppWarning" Color="#FBBF24" />
+      <SolidColorBrush x:Key="AppWarningSoft" Color="#2A2112" />
+      <SolidColorBrush x:Key="AppDanger" Color="#F87171" />
+      <SolidColorBrush x:Key="AppDangerSoft" Color="#2A1618" />
+      <SolidColorBrush x:Key="AppInfo" Color="#8FB4FF" />
+      <SolidColorBrush x:Key="AppInfoSoft" Color="#16243B" />
+
+      <!-- Badges -->
+      <SolidColorBrush x:Key="AppBadgeGlobalBackground" Color="#16243B" />
+      <SolidColorBrush x:Key="AppBadgeNodeBackground" Color="#10291D" />
+      <SolidColorBrush x:Key="AppBadgeForeground" Color="#DCE7F8" />
+
+      <!-- Brand -->
+      <LinearGradientBrush x:Key="AppBrandGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#4B7BFF" />
+        <GradientStop Offset="1" Color="#1E46B6" />
+      </LinearGradientBrush>
+
+      <!-- Elevation -->
+      <BoxShadows x:Key="AppCardShadow">0 1 2 0 #66000000, 0 10 24 -18 #99000000</BoxShadows>
+      <BoxShadows x:Key="AppFloatingShadow">0 20 44 -22 #CC000000</BoxShadows>
+
+      <!-- Fluent accent alignment -->
+      <Color x:Key="SystemAccentColor">#5B8DEF</Color>
+      <Color x:Key="SystemAccentColorDark1">#4B7BFF</Color>
+      <Color x:Key="SystemAccentColorDark2">#3568EC</Color>
+      <Color x:Key="SystemAccentColorDark3">#2553C9</Color>
+      <Color x:Key="SystemAccentColorLight1">#7AA3FF</Color>
+      <Color x:Key="SystemAccentColorLight2">#9BBDFF</Color>
+      <Color x:Key="SystemAccentColorLight3">#BBD3FF</Color>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

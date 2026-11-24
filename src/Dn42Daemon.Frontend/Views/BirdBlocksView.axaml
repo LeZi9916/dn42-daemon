@@ -3,20 +3,21 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.BirdBlocksView"
              x:DataType="vm:BirdBlocksViewModel">
-  <Grid Margin="24" RowDefinitions="Auto,16,*">
+  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,16,*">
     <Grid ColumnDefinitions="*,Auto">
-      <StackPanel Spacing="4">
+      <StackPanel Spacing="5">
+        <TextBlock Text="DN42 · BIRD BLOCKS" Classes="eyebrow" />
         <TextBlock Text="Bird 配置块" Classes="pageTitle" />
-        <TextBlock Text="{Binding NodeSummary}" Classes="muted" />
+        <TextBlock Text="{Binding NodeSummary}" Classes="pageSubtitle" />
       </StackPanel>
 
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <TextBlock Text="节点" VerticalAlignment="Center" Classes="muted" />
+        <TextBlock Text="节点" VerticalAlignment="Center" Classes="label" />
         <ComboBox Width="140"
                   ItemsSource="{Binding NodeNames}"
                   SelectedItem="{Binding SelectedNodeName, Mode=TwoWay}"
                   IsEnabled="{Binding HasNode}" />
-        <ComboBox Width="176"
+        <ComboBox Width="188"
                   ItemsSource="{Binding Templates}"
                   SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}">
           <ComboBox.ItemTemplate>
@@ -25,48 +26,53 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <Button Content="新增配置块" Command="{Binding AddBlockCommand}" />
+        <Button Classes="primary" Command="{Binding AddBlockCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+            <TextBlock Text="新增配置块" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
       </StackPanel>
     </Grid>
 
     <TabControl Grid.Row="2">
       <TabItem Header="配置块">
         <Grid ColumnDefinitions="1.35*,16,1*" Margin="0,12,0,0">
-          <Border Classes="card" Padding="0" MinWidth="520">
-            <Grid RowDefinitions="Auto,*">
-              <Border BorderBrush="{DynamicResource AppCardBorder}"
-                      BorderThickness="0,0,0,1"
-                      Padding="16,10">
-                <Grid ColumnDefinitions="48,66,*,88,132,40">
-                  <TextBlock Text="顺序" FontSize="11" Classes="muted" />
-                  <TextBlock Grid.Column="1" Text="范围" FontSize="11" Classes="muted" />
-                  <TextBlock Grid.Column="2" Text="配置块" FontSize="11" Classes="muted" />
-                  <TextBlock Grid.Column="3" Text="类型" FontSize="11" Classes="muted" />
-                  <TextBlock Grid.Column="4" Text="状态" FontSize="11" Classes="muted" />
-                  <TextBlock Grid.Column="5" Text="启用" FontSize="11" HorizontalAlignment="Center" Classes="muted" />
+          <Border Classes="card flush" MinWidth="520">
+            <Grid RowDefinitions="Auto,Auto,*">
+              <Grid Margin="16,14" ColumnDefinitions="*,Auto">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="配置块列表" Classes="cardTitle" />
+                  <TextBlock Text="按顺序合并到节点 bird.conf" Classes="helper" />
+                </StackPanel>
+                <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
+                  <TextBlock Text="拖拽顺序请使用右侧上下按钮" />
+                </Border>
+              </Grid>
+
+              <Border Grid.Row="1" Classes="tableHeader">
+                <Grid ColumnDefinitions="52,70,*,88,96,40">
+                  <TextBlock Text="顺序" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="范围" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="配置块" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="类型" Classes="th" />
+                  <TextBlock Grid.Column="4" Text="状态" Classes="th" />
+                  <TextBlock Grid.Column="5" Text="启用" Classes="th" HorizontalAlignment="Center" />
                 </Grid>
               </Border>
 
-              <ListBox Grid.Row="1"
+              <ListBox Grid.Row="2"
+                       Classes="table"
                        ItemsSource="{Binding Blocks}"
                        SelectedItem="{Binding SelectedBlock, Mode=TwoWay}"
-                       Background="Transparent"
-                       BorderThickness="0"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.Styles>
-                  <Style Selector="ListBoxItem">
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                    <Setter Property="Padding" Value="0" />
-                    <Setter Property="Margin" Value="0" />
-                  </Style>
-                </ListBox.Styles>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:BlockRowViewModel">
-                    <Border Padding="16,9"
-                            BorderBrush="{DynamicResource AppCardBorder}"
+                    <Border Padding="16,8"
+                            BorderBrush="{DynamicResource AppDividerBrush}"
                             BorderThickness="0,0,0,1"
                             Opacity="{Binding RowOpacity}">
-                      <Grid ColumnDefinitions="48,66,*,88,132,40">
+                      <Grid ColumnDefinitions="52,70,*,88,96,40">
                         <TextBlock Text="{Binding OrderLabel}"
                                    VerticalAlignment="Center"
                                    Classes="mono" />
@@ -88,9 +94,16 @@
                           </Border>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{Binding Id}" FontSize="10" TextTrimming="CharacterEllipsis" Classes="muted" />
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                          <TextBlock Text="{Binding Title}"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Title}"
+                                     Foreground="{DynamicResource AppTextPrimary}" />
+                          <TextBlock Text="{Binding Id}"
+                                     FontSize="10"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Id}"
+                                     Classes="subtle" />
                         </StackPanel>
 
                         <TextBlock Grid.Column="3"
@@ -122,31 +135,34 @@
 
           <Border Grid.Column="2" Classes="card" MinWidth="420">
             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto"
-                  RowSpacing="10"
+                  RowSpacing="8"
                   IsEnabled="{Binding BlockEditor.HasBlock}">
               <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="{Binding BlockEditor.BlockId}" FontWeight="SemiBold" Classes="mono" />
-                  <TextBlock Text="{Binding BlockEditor.ScopeLabel}" FontSize="11" Classes="muted" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Border Classes="iconChip">
+                    <Path Classes="icon" Data="{StaticResource IconBlocks}" />
+                  </Border>
+                  <StackPanel Spacing="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding BlockEditor.BlockId}" Classes="cardTitle" />
+                    <TextBlock Text="{Binding BlockEditor.ScopeLabel}" Classes="helper" />
+                  </StackPanel>
                 </StackPanel>
                 <Border Grid.Column="1"
-                        Classes="badge"
-                        Background="{DynamicResource AppBadgeGlobalBackground}"
-                        IsVisible="{Binding BlockEditor.IsGlobal}">
-                  <TextBlock Text="影响所有节点"
-                             FontSize="10"
-                             Foreground="{DynamicResource AppBadgeForeground}" />
+                        Classes="badge accent"
+                        IsVisible="{Binding BlockEditor.IsGlobal}"
+                        VerticalAlignment="Center">
+                  <TextBlock Text="影响所有节点" FontSize="10" />
                 </Border>
               </Grid>
 
               <StackPanel Grid.Row="1" Spacing="4">
-                <TextBlock Text="标题" FontSize="11" Classes="muted" />
+                <TextBlock Text="标题" Classes="label" />
                 <TextBox Text="{Binding BlockEditor.Title, Mode=TwoWay}" PlaceholderText="配置块标题" />
               </StackPanel>
 
               <Grid Grid.Row="2" ColumnDefinitions="*,112">
                 <StackPanel Spacing="4">
-                  <TextBlock Text="类型" FontSize="11" Classes="muted" />
+                  <TextBlock Text="类型" Classes="label" />
                   <ComboBox ItemsSource="{Binding BlockEditor.Kinds}"
                             SelectedItem="{Binding BlockEditor.SelectedKind, Mode=TwoWay}">
                     <ComboBox.ItemTemplate>
@@ -158,23 +174,29 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
-                  <TextBlock Text="顺序" FontSize="11" Classes="muted" />
+                  <TextBlock Text="顺序" Classes="label" />
                   <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBox Text="{Binding BlockEditor.Order, Mode=TwoWay}" />
                     <Button Grid.Column="1"
-                            Content="↑"
+                            Classes="ghost icon"
                             Command="{Binding MoveBlockUpCommand}"
-                            Width="30"
-                            Padding="0"
+                            Width="32"
+                            Height="34"
                             Margin="4,0,0,0"
-                            ToolTip.Tip="上移（与上一块交换顺序）" />
+                            ToolTip.Tip="上移（与上一块交换顺序）"
+                            AutomationProperties.Name="上移配置块">
+                      <Path Classes="icon sm" Data="{StaticResource IconChevronUp}" />
+                    </Button>
                     <Button Grid.Column="2"
-                            Content="↓"
+                            Classes="ghost icon"
                             Command="{Binding MoveBlockDownCommand}"
-                            Width="30"
-                            Padding="0"
+                            Width="32"
+                            Height="34"
                             Margin="4,0,0,0"
-                            ToolTip.Tip="下移（与下一块交换顺序）" />
+                            ToolTip.Tip="下移（与下一块交换顺序）"
+                            AutomationProperties.Name="下移配置块">
+                      <Path Classes="icon sm" Data="{StaticResource IconChevronDown}" />
+                    </Button>
                   </Grid>
                 </StackPanel>
               </Grid>
@@ -185,30 +207,45 @@
                            VerticalAlignment="Center"
                            FontSize="11"
                            TextTrimming="CharacterEllipsis"
-                           Classes="muted" />
+                           Classes="helper" />
               </StackPanel>
 
               <Border Grid.Row="4"
                       IsVisible="{Binding BlockEditor.IsGlobal}"
                       Background="{DynamicResource AppAccentSoft}"
-                      CornerRadius="6"
+                      CornerRadius="{StaticResource RadiusMd}"
                       Padding="10,6">
-                <TextBlock Text="全局块会参与所有节点的合并结果。"
-                           FontSize="11"
-                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
+                  <TextBlock Text="全局块会参与所有节点的合并结果。"
+                             FontSize="11"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppAccentText}" />
+                </StackPanel>
               </Border>
 
               <Grid Grid.Row="5" RowDefinitions="Auto,*" RowSpacing="4">
-                <TextBlock Text="内容（Bird 配置片段）" FontSize="11" Classes="muted" />
-                <TextBox Grid.Row="1"
-                         Classes="mono"
-                         Text="{Binding BlockEditor.Content, Mode=TwoWay}"
-                         AcceptsReturn="True"
-                         TextWrapping="NoWrap"
-                         MinHeight="260"
-                         VerticalContentAlignment="Top"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="内容（Bird 配置片段）" Classes="label" />
+                  <TextBlock Grid.Column="1" Text="按块保存后写入项目" FontSize="10" Classes="subtle" />
+                </Grid>
+                <Border Grid.Row="1"
+                        Background="{DynamicResource AppCodeBackground}"
+                        BorderBrush="{DynamicResource AppCardBorder}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusMd}"
+                        Padding="2">
+                  <TextBox Classes="mono"
+                           Text="{Binding BlockEditor.Content, Mode=TwoWay}"
+                           AcceptsReturn="True"
+                           TextWrapping="NoWrap"
+                           MinHeight="160"
+                           Background="Transparent"
+                           BorderThickness="0"
+                           VerticalContentAlignment="Top"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+                </Border>
               </Grid>
 
               <Grid Grid.Row="6" ColumnDefinitions="*,Auto">
@@ -216,11 +253,15 @@
                            VerticalAlignment="Center"
                            FontSize="11"
                            TextWrapping="Wrap"
-                           Classes="muted" />
+                           Classes="helper" />
                 <Button Grid.Column="1"
-                        Content="保存到项目"
-                        Command="{Binding BlockEditor.SaveToProjectCommand}"
-                        FontWeight="SemiBold" />
+                        Classes="primary"
+                        Command="{Binding BlockEditor.SaveToProjectCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="icon sm" Data="{StaticResource IconSave}" />
+                    <TextBlock Text="保存到项目" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </Grid>
             </Grid>
           </Border>
@@ -231,25 +272,36 @@
         <Grid RowDefinitions="Auto,12,*,Auto" Margin="0,12,0,0">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Spacing="3">
-              <TextBlock Text="{Binding PreviewStatus}" FontWeight="SemiBold" />
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <TextBlock Text="SHA-256" FontSize="11" Classes="muted" />
-                <TextBlock Text="{Binding PreviewHash}"
-                           MaxWidth="900"
-                           TextWrapping="Wrap"
-                           FontSize="11"
-                           Classes="mono" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="iconChip">
+                  <Path Classes="icon" Data="{StaticResource IconTerminal}" />
+                </Border>
+                <StackPanel Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding PreviewStatus}" Classes="cardTitle" />
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="SHA-256" Classes="caption" />
+                    <TextBlock Text="{Binding PreviewHash}"
+                               MaxWidth="760"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Classes="mono" />
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
             </StackPanel>
             <Button Grid.Column="1"
-                    Content="生成预览"
+                    Classes="secondary"
                     Command="{Binding GeneratePreviewCommand}"
-                    VerticalAlignment="Top" />
+                    VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+                <TextBlock Text="生成预览" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </Grid>
 
           <Border Grid.Row="2"
-                  Classes="card"
-                  Padding="0"
+                  Classes="card flush"
                   Background="{DynamicResource AppCodeBackground}">
             <TextBox Text="{Binding PreviewText, Mode=OneWay}"
                      IsReadOnly="True"
@@ -258,18 +310,20 @@
                      Classes="mono"
                      Background="Transparent"
                      BorderThickness="0"
-                     Padding="12"
+                     Padding="14"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                      ScrollViewer.HorizontalScrollBarVisibility="Auto" />
           </Border>
 
-          <TextBlock Grid.Row="3"
-                     Text="{Binding PreviewWarnings}"
-                     IsVisible="{Binding HasPreviewWarnings}"
-                     Margin="0,8,0,0"
-                     FontSize="11"
-                     TextWrapping="Wrap"
-                     Classes="muted" />
+          <Border Grid.Row="3"
+                  Classes="notice warning"
+                  Margin="0,10,0,0"
+                  IsVisible="{Binding HasPreviewWarnings}">
+            <StackPanel Spacing="3">
+              <TextBlock Text="预览警告" Classes="noticeTitle" />
+              <TextBlock Text="{Binding PreviewWarnings}" Classes="noticeBody" />
+            </StackPanel>
+          </Border>
         </Grid>
       </TabItem>
     </TabControl>

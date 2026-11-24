@@ -71,6 +71,12 @@ namespace Dn42Daemon.Frontend.ViewModels
         private string _statusText = "就绪";
 
         [ObservableProperty]
+        private string _projectStateText = "未加载项目";
+
+        [ObservableProperty]
+        private string _sessionSecurityText = "未连接 · 本机编辑";
+
+        [ObservableProperty]
         private bool _isBusy;
 
         [ObservableProperty]
@@ -120,11 +126,18 @@ namespace Dn42Daemon.Frontend.ViewModels
             _push.PropertyChanged += OnPushPropertyChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
             _project.DirtyChanged += OnProjectDirtyChanged;
+            ThemeManager.ThemeChanged += OnThemeChanged;
 
             CurrentPage = _fleet;
             UpdateConnectionState();
+            UpdateProjectStateText();
             TryAutoLoad();
         }
+
+        /// <summary>
+        /// Reflects the resolved light/dark variant so the header can show the opposite action.
+        /// </summary>
+        public bool IsDarkTheme => ThemeManager.IsDark(_settings.Theme);
 
         public FleetViewModel Fleet => _fleet;
 
@@ -153,6 +166,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _push.PropertyChanged -= OnPushPropertyChanged;
             _connection.ConnectionChanged -= OnConnectionChanged;
             _project.DirtyChanged -= OnProjectDirtyChanged;
+            ThemeManager.ThemeChanged -= OnThemeChanged;
             _push.Dispose();
             _connectionViewModel.Dispose();
             _status.Dispose();
@@ -497,13 +511,49 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        private void OnThemeChanged(object? sender, EventArgs e)
+        {
+            OnPropertyChanged(nameof(IsDarkTheme));
+            _settingsViewModel.SyncTheme();
+        }
+
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
             ConnectionSummary = IsConnected
                 ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
                 : "未连接 daemon";
+            SessionSecurityText = IsConnected ? "X25519 · AES-GCM 会话" : "未连接 · 本机编辑";
             RefreshCommandStates();
+        }
+
+        [RelayCommand]
+        private void ToggleTheme()
+        {
+            var nextTheme = ThemeManager.IsDark(_settings.Theme)
+                ? AppSettings.ThemeLight
+                : AppSettings.ThemeDark;
+            _settings.Theme = nextTheme;
+            ThemeManager.Apply(nextTheme);
+            var status = nextTheme == AppSettings.ThemeDark ? "已切换到深色主题。" : "已切换到浅色主题。";
+            try
+            {
+                _settings.Save();
+                StatusText = status;
+            }
+            catch (Exception ex)
+            {
+                StatusText = status + " 主题偏好保存失败：" + ex.Message;
+            }
+        }
+
+        private void UpdateProjectStateText()
+        {
+            ProjectStateText = !IsProjectLoaded
+                ? "未加载项目"
+                : IsProjectDirty
+                    ? "有未保存的更改"
+                    : "项目已保存";
         }
 
         partial void OnIsBusyChanged(bool value)
@@ -513,11 +563,13 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         partial void OnIsProjectLoadedChanged(bool value)
         {
+            UpdateProjectStateText();
             RefreshCommandStates();
         }
 
         partial void OnIsProjectDirtyChanged(bool value)
         {
+            UpdateProjectStateText();
             RefreshCommandStates();
         }
 

@@ -7,6 +7,10 @@ namespace Dn42Daemon.Frontend.Services
     {
         public const string DefaultBirdRoot = "/etc/bird";
 
+        public const string ThemeSystem = "System";
+        public const string ThemeLight = "Light";
+        public const string ThemeDark = "Dark";
+
         private const string AppDirectoryName = "Dn42Daemon";
         private const string SettingsFileName = "settings.json";
         private const string DefaultProjectName = "dn42";
@@ -23,6 +27,8 @@ namespace Dn42Daemon.Frontend.Services
         public string BirdRoot { get; set; } = DefaultBirdRoot;
 
         public bool AutoLoad { get; set; } = true;
+
+        public string Theme { get; set; } = ThemeSystem;
 
         public static string SettingsPath => Path.Combine(GetAppDataDirectory(), SettingsFileName);
 
@@ -100,6 +106,11 @@ namespace Dn42Daemon.Frontend.Services
             }
 
             RefsRoot ??= string.Empty;
+
+            if (Theme is not (ThemeSystem or ThemeLight or ThemeDark))
+            {
+                Theme = ThemeSystem;
+            }
         }
 
         private static string GetAppDataDirectory()

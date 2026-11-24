@@ -60,48 +60,54 @@ namespace Dn42Daemon.Frontend.Tests
                 Assert.NotNull(content);
                 Assert.IsType<FleetViewModel>(content!.Content);
                 window.UpdateLayout();
-                Assert.IsType<FleetView>(content.Presenter?.Child);
+                AssertViewPresent<FleetView>(content);
 
                 main.ShowBlocksCommand.Execute(null);
                 Assert.IsType<BirdBlocksViewModel>(content.Content);
                 window.UpdateLayout();
-                Assert.IsType<BirdBlocksView>(content.Presenter?.Child);
+                AssertViewPresent<BirdBlocksView>(content);
                 Assert.Contains("active", blocksNav.Classes);
                 Assert.DoesNotContain("active", fleetNav.Classes);
 
                 main.ShowPushCommand.Execute(null);
                 Assert.IsType<PushViewModel>(content.Content);
                 window.UpdateLayout();
-                Assert.IsType<PushView>(content.Presenter?.Child);
+                AssertViewPresent<PushView>(content);
                 Assert.Contains("active", pushNav.Classes);
 
                 main.ShowStatusCommand.Execute(null);
                 Assert.IsType<StatusViewModel>(content.Content);
                 window.UpdateLayout();
-                Assert.IsType<StatusView>(content.Presenter?.Child);
+                AssertViewPresent<StatusView>(content);
                 Assert.Contains("active", statusNav.Classes);
 
                 main.ShowConnectionCommand.Execute(null);
                 Assert.IsType<ConnectionViewModel>(content.Content);
                 window.UpdateLayout();
-                Assert.IsType<ConnectionView>(content.Presenter?.Child);
+                AssertViewPresent<ConnectionView>(content);
                 Assert.Contains("active", connectionNav.Classes);
 
                 main.ShowSettingsCommand.Execute(null);
                 Assert.IsType<SettingsViewModel>(content.Content);
                 window.UpdateLayout();
-                Assert.IsType<SettingsView>(content.Presenter?.Child);
+                AssertViewPresent<SettingsView>(content);
                 Assert.Contains("active", settingsNav.Classes);
 
                 main.ShowFleetCommand.Execute(null);
                 Assert.IsType<FleetViewModel>(content.Content);
                 window.UpdateLayout();
-                Assert.IsType<FleetView>(content.Presenter?.Child);
+                AssertViewPresent<FleetView>(content);
             }
             finally
             {
                 window.Close();
             }
+        }
+
+        private static void AssertViewPresent<TView>(ContentControl content)
+            where TView : Control
+        {
+            Assert.Contains(content.GetVisualDescendants(), visual => visual is TView);
         }
 
         [AvaloniaFact]

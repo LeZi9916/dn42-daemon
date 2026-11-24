@@ -20,6 +20,12 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public string State => ValueOrDash(_row.State);
 
+        public bool IsUp => string.Equals(_row.State, "up", StringComparison.OrdinalIgnoreCase);
+
+        public bool IsPending => !IsUp && IsTransitionalState(_row.State);
+
+        public bool IsDown => !IsUp && !IsPending;
+
         public string Since => ValueOrDash(_row.Since);
 
         public string Info => ValueOrDash(_row.Info);
@@ -27,6 +33,15 @@ namespace Dn42Daemon.Frontend.ViewModels
         private static string ValueOrDash(string? value)
         {
             return string.IsNullOrWhiteSpace(value) ? "—" : value;
+        }
+
+        private static bool IsTransitionalState(string? state)
+        {
+            return state is not null &&
+                (state.Equals("start", StringComparison.OrdinalIgnoreCase) ||
+                    state.Equals("connect", StringComparison.OrdinalIgnoreCase) ||
+                    state.Equals("idle", StringComparison.OrdinalIgnoreCase) ||
+                    state.Equals("open", StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -46,7 +61,9 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public DateTimeOffset Timestamp { get; }
 
-        public string TimeLabel => Timestamp.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        public string TimeLabel => Timestamp.ToString("MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+        public string FullTimeLabel => Timestamp.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
         public string OperationId { get; }
 
@@ -55,6 +72,14 @@ namespace Dn42Daemon.Frontend.ViewModels
         public string Action { get; }
 
         public string Result { get; }
+
+        public bool Succeeded => Result.Contains("succeeded", StringComparison.OrdinalIgnoreCase);
+
+        public bool AwaitingConfirmation => Result.Contains("awaiting", StringComparison.OrdinalIgnoreCase);
+
+        public bool Failed => !Succeeded && !AwaitingConfirmation;
+
+        public string ResultLabel => Succeeded ? "成功" : AwaitingConfirmation ? "待确认" : "失败";
 
         public long Generation { get; }
 

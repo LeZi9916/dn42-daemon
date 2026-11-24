@@ -1,0 +1,765 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- ============================= Typography ============================= -->
+  <Style Selector="TextBlock.eyebrow">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.1" />
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="TextBlock.pageTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizePageTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.3" />
+    <Setter Property="LineHeight" Value="34" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.pageSubtitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="LineHeight" Value="20" />
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style Selector="TextBlock.sectionTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.cardTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBodyLarge}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.label">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+  </Style>
+
+  <Style Selector="TextBlock.helper">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+  </Style>
+
+  <Style Selector="TextBlock.subtle">
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+  </Style>
+
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+  </Style>
+
+  <Style Selector="TextBlock.metric">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeMetric}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+    <Setter Property="LetterSpacing" Value="-0.4" />
+  </Style>
+
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{StaticResource AppFontMono}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}" />
+  </Style>
+
+  <Style Selector="TextBlock.th">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.5" />
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="TextBlock.brandTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBodyLarge}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.1" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+  </Style>
+
+  <Style Selector="TextBlock.navTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+
+  <Style Selector="TextBlock.navSub">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+  </Style>
+
+  <!-- =============================== Icons ================================ -->
+  <Style Selector="Path.icon">
+    <Setter Property="Fill" Value="{x:Null}" />
+    <Setter Property="Stroke" Value="{DynamicResource AppIconBrush}" />
+    <Setter Property="StrokeThickness" Value="1.6" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Path.icon.sm">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="StrokeThickness" Value="1.7" />
+  </Style>
+
+  <Style Selector="Path.icon.lg">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+  </Style>
+
+  <Style Selector="Border.brand Path.icon">
+    <Setter Property="Stroke" Value="White" />
+    <Setter Property="StrokeThickness" Value="1.7" />
+  </Style>
+
+  <Style Selector="Button.primary Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppAccentForeground}" />
+  </Style>
+
+  <Style Selector="Button.danger Path.icon">
+    <Setter Property="Stroke" Value="White" />
+  </Style>
+
+  <Style Selector="Button.nav.active Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="Button.nav.active TextBlock.navSub">
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="Button.nav.active TextBlock.navTitle">
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="Button.nav:disabled Path.icon">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+
+  <!-- ============================== Surfaces ============================== -->
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource AppCardBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusXl}" />
+    <Setter Property="Padding" Value="{StaticResource CardPadding}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource AppCardShadow}" />
+  </Style>
+
+  <Style Selector="Border.card.flush">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+
+  <Style Selector="Border.card.subtle">
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
+    <Setter Property="Background" Value="{DynamicResource AppCardBackgroundMuted}" />
+  </Style>
+
+  <Style Selector="Border.section">
+    <Setter Property="Background" Value="{DynamicResource AppCardBackgroundMuted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Border.iconChip">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.iconChip Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppAccentText}" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+
+  <Style Selector="Border.iconChip.lg">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+  </Style>
+
+  <Style Selector="Border.iconChip.lg Path.icon">
+    <Setter Property="Width" Value="20" />
+    <Setter Property="Height" Value="20" />
+  </Style>
+
+  <Style Selector="Border.iconChip.success">
+    <Setter Property="Background" Value="{DynamicResource AppSuccessSoft}" />
+  </Style>
+
+  <Style Selector="Border.iconChip.success Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <Style Selector="Border.iconChip.warning">
+    <Setter Property="Background" Value="{DynamicResource AppWarningSoft}" />
+  </Style>
+
+  <Style Selector="Border.iconChip.warning Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppWarning}" />
+  </Style>
+
+  <Style Selector="Border.iconChip.danger">
+    <Setter Property="Background" Value="{DynamicResource AppDangerSoft}" />
+  </Style>
+
+  <Style Selector="Border.iconChip.danger Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppDanger}" />
+  </Style>
+
+  <Style Selector="Border.statTile">
+    <Setter Property="Background" Value="{DynamicResource AppCardBackgroundMuted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="TextBlock.statLabel">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+  </Style>
+
+  <Style Selector="TextBlock.statValue">
+    <Setter Property="FontSize" Value="17" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+  </Style>
+
+  <Style Selector="ScrollBar /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource AppCardBorderStrong}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+  </Style>
+
+  <Style Selector="Border.tableHeader">
+    <Setter Property="Background" Value="{DynamicResource AppTableHeaderBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="16,9" />
+  </Style>
+
+  <Style Selector="Border.divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource AppDividerBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+
+  <Style Selector="Separator">
+    <Setter Property="Background" Value="{DynamicResource AppDividerBrush}" />
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Margin" Value="0,4" />
+  </Style>
+
+  <!-- ============================== Badges =============================== -->
+  <Style Selector="Border.badge">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.badge.accent">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+  </Style>
+
+  <Style Selector="Border.badge.accent TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="Border.badge.success">
+    <Setter Property="Background" Value="{DynamicResource AppSuccessSoft}" />
+  </Style>
+
+  <Style Selector="Border.badge.success TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <Style Selector="Border.badge.warning">
+    <Setter Property="Background" Value="{DynamicResource AppWarningSoft}" />
+  </Style>
+
+  <Style Selector="Border.badge.warning TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppWarning}" />
+  </Style>
+
+  <Style Selector="Border.badge.danger">
+    <Setter Property="Background" Value="{DynamicResource AppDangerSoft}" />
+  </Style>
+
+  <Style Selector="Border.badge.danger TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppDanger}" />
+  </Style>
+
+  <Style Selector="Border.badge.neutral">
+    <Setter Property="Background" Value="{DynamicResource AppCardBackgroundMuted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Border.chip">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.chip TextBlock">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+  </Style>
+
+  <Style Selector="Border.chip.accent">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentSoftStrong}" />
+  </Style>
+
+  <Style Selector="Border.chip.accent TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="Border.chip.success">
+    <Setter Property="Background" Value="{DynamicResource AppSuccessSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppSuccessSoft}" />
+  </Style>
+
+  <Style Selector="Border.chip.success TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <Style Selector="Border.chip.warning">
+    <Setter Property="Background" Value="{DynamicResource AppWarningSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppWarningSoft}" />
+  </Style>
+
+  <Style Selector="Border.chip.warning TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppWarning}" />
+  </Style>
+
+  <Style Selector="Border.chip.danger">
+    <Setter Property="Background" Value="{DynamicResource AppDangerSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDangerSoft}" />
+  </Style>
+
+  <Style Selector="Border.chip.danger TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppDanger}" />
+  </Style>
+
+  <!-- ============================== Status =============================== -->
+  <Style Selector="Ellipse.dot">
+    <Setter Property="Width" Value="7" />
+    <Setter Property="Height" Value="7" />
+    <Setter Property="Fill" Value="{DynamicResource AppSubtleForeground}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Ellipse.dot.success">
+    <Setter Property="Fill" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <Style Selector="Ellipse.dot.warning">
+    <Setter Property="Fill" Value="{DynamicResource AppWarning}" />
+  </Style>
+
+  <Style Selector="Ellipse.dot.danger">
+    <Setter Property="Fill" Value="{DynamicResource AppDanger}" />
+  </Style>
+
+  <Style Selector="Ellipse.dot.accent">
+    <Setter Property="Fill" Value="{DynamicResource AppAccentText}" />
+  </Style>
+
+  <Style Selector="Border.statusPill">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="Background" Value="{DynamicResource AppCardBackgroundMuted}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Border.statusPill TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+  </Style>
+
+  <Style Selector="Border.statusPill.connected">
+    <Setter Property="Background" Value="{DynamicResource AppSuccessSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppSuccessSoft}" />
+  </Style>
+
+  <Style Selector="Border.statusPill.connected TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <!-- ============================== Notices ============================== -->
+  <Style Selector="Border.notice">
+    <Setter Property="Background" Value="{DynamicResource AppInfoSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppInfoSoft}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <Style Selector="Border.notice.warning">
+    <Setter Property="Background" Value="{DynamicResource AppWarningSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppWarningSoft}" />
+  </Style>
+
+  <Style Selector="Border.notice.danger">
+    <Setter Property="Background" Value="{DynamicResource AppDangerSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDangerSoft}" />
+  </Style>
+
+  <Style Selector="Border.notice.success">
+    <Setter Property="Background" Value="{DynamicResource AppSuccessSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppSuccessSoft}" />
+  </Style>
+
+  <Style Selector="Border.notice TextBlock.noticeTitle">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AppInfo}" />
+  </Style>
+
+  <Style Selector="Border.notice.warning TextBlock.noticeTitle">
+    <Setter Property="Foreground" Value="{DynamicResource AppWarning}" />
+  </Style>
+
+  <Style Selector="Border.notice.danger TextBlock.noticeTitle">
+    <Setter Property="Foreground" Value="{DynamicResource AppDanger}" />
+  </Style>
+
+  <Style Selector="Border.notice.success TextBlock.noticeTitle">
+    <Setter Property="Foreground" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <Style Selector="Border.notice TextBlock.noticeBody">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- ============================== Buttons ============================== -->
+  <Style Selector="Button">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.15" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+        <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <Style Selector="Button:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.985)" />
+  </Style>
+
+  <Style Selector="Button:disabled">
+    <Setter Property="Opacity" Value="0.5" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource AppAccent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccent}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentForeground}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppAccentHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentHover}" />
+  </Style>
+
+  <Style Selector="Button.primary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppAccentPressed}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentPressed}" />
+  </Style>
+
+  <Style Selector="Button.primary:disabled">
+    <Setter Property="Background" Value="{DynamicResource AppCardBackgroundMuted}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppSubtleForeground}" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <Style Selector="Button.primary:disabled Path.icon">
+    <Setter Property="Stroke" Value="{DynamicResource AppSubtleForeground}" />
+  </Style>
+
+  <Style Selector="Button.secondary">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+  </Style>
+
+  <Style Selector="Button.secondary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppNavHoverBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentSoftStrong}" />
+  </Style>
+
+  <Style Selector="Button.secondary:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+  </Style>
+
+  <Style Selector="Button.ghost">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}" />
+  </Style>
+
+  <Style Selector="Button.ghost /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppNavHoverBackground}" />
+  </Style>
+
+  <Style Selector="Button.ghost:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+  </Style>
+
+  <Style Selector="Button.icon">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="{DynamicResource AppDanger}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDanger}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppDanger}" />
+    <Setter Property="Opacity" Value="0.9" />
+  </Style>
+
+  <Style Selector="Button.sm">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+  </Style>
+
+  <Style Selector="Button.nav">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}" />
+  </Style>
+
+  <Style Selector="Button.nav:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppNavHoverBackground}" />
+  </Style>
+
+  <Style Selector="Button.nav:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+  </Style>
+
+  <Style Selector="Button.nav.active">
+    <Setter Property="Background" Value="{DynamicResource AppNavActiveBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppAccentText}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoftStrong}" />
+  </Style>
+
+  <Style Selector="Button.nav:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+
+  <!-- =============================== Forms =============================== -->
+  <Style Selector="TextBox">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Background" Value="{DynamicResource AppInputBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+    <Setter Property="PlaceholderForeground" Value="{DynamicResource AppSubtleForeground}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource AppAccent}" />
+  </Style>
+
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorderStrong}" />
+  </Style>
+
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccent}" />
+  </Style>
+
+  <Style Selector="TextBox.mono">
+    <Setter Property="FontFamily" Value="{StaticResource AppFontMono}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    <Setter Property="LineHeight" Value="18" />
+  </Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Background" Value="{DynamicResource AppInputBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+
+  <Style Selector="ComboBoxItem">
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+  </Style>
+
+  <Style Selector="CheckBox">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}" />
+  </Style>
+
+  <Style Selector="TabControl">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="TabItem">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="Padding" Value="14,8" />
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+  </Style>
+
+  <Style Selector="TabItem:selected">
+    <Setter Property="Foreground" Value="{DynamicResource AppTextPrimary}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style Selector="ProgressBar">
+    <Setter Property="Height" Value="6" />
+    <Setter Property="Foreground" Value="{DynamicResource AppAccent}" />
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoft}" />
+  </Style>
+
+
+  <!-- ============================== Tables =============================== -->
+  <Style Selector="ListBox.table">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="ListBox.table ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="ListBox.table ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppRowHoverBackground}" />
+  </Style>
+
+  <Style Selector="ListBox.table ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppRowSelectedBackground}" />
+  </Style>
+
+  <Style Selector="ListBox.table.readonly ListBoxItem">
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+
+  <Style Selector="ListBox.table.readonly ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ListBox.table.readonly ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ListBox.plain">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style Selector="ListBox.plain ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <Style Selector="ListBox.plain ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- ============================== Footer =============================== -->
+  <Style Selector="Border.statusBar">
+    <Setter Property="Background" Value="{DynamicResource AppTopBarBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="Padding" Value="20,0" />
+  </Style>
+
+  <Style Selector="TextBlock.statusBarText">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
+    <Setter Property="Foreground" Value="{DynamicResource AppMutedForeground}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+</Styles>

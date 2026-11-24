@@ -65,6 +65,7 @@ namespace Dn42Daemon.Frontend
                 });
 
                 _serviceProvider = services.BuildServiceProvider();
+                ThemeManager.Apply(_serviceProvider.GetRequiredService<AppSettings>().Theme);
                 desktop.MainWindow = _serviceProvider.GetRequiredService<MainWindow>();
                 desktop.Exit += (_, _) => _serviceProvider?.Dispose();
             }

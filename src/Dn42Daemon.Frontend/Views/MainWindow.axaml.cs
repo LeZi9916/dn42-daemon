@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Dn42Daemon.Frontend.Services;
 
 namespace Dn42Daemon.Frontend.Views
 {
@@ -7,6 +8,8 @@ namespace Dn42Daemon.Frontend.Views
         public MainWindow()
         {
             InitializeComponent();
+            Opened += (_, _) => WindowChrome.ApplyTheme(this);
+            ActualThemeVariantChanged += (_, _) => WindowChrome.ApplyTheme(this);
         }
     }
 }

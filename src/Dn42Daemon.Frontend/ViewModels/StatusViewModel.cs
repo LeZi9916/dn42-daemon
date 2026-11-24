@@ -54,6 +54,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         private bool _hasBirdRaw;
 
         [ObservableProperty]
+        private bool _showBirdRaw;
+
+        [ObservableProperty]
         private string _protocolSummary = "尚未拉取协议。";
 
         [ObservableProperty]
