@@ -103,6 +103,30 @@ namespace Dn42Daemon.Daemon.Configuration
             {
                 throw new InvalidDataException("network.commitConfirmSeconds must be between 0 and 3600.");
             }
+
+            if (configuration.AuditAnchor.Enabled)
+            {
+                if (!Uri.TryCreate(configuration.AuditAnchor.Endpoint, UriKind.Absolute, out var anchorUri) ||
+                    (anchorUri.Scheme != Uri.UriSchemeHttp && anchorUri.Scheme != Uri.UriSchemeHttps))
+                {
+                    throw new InvalidDataException("auditAnchor.endpoint must be an absolute http/https URL when enabled.");
+                }
+
+                if (configuration.AuditAnchor.IntervalSeconds is < 5 or > 86400)
+                {
+                    throw new InvalidDataException("auditAnchor.intervalSeconds must be between 5 and 86400.");
+                }
+
+                if (configuration.AuditAnchor.TimeoutSeconds is < 1 or > 120)
+                {
+                    throw new InvalidDataException("auditAnchor.timeoutSeconds must be between 1 and 120.");
+                }
+
+                if (configuration.AuditAnchor.MaxPending is < 1 or > 10000)
+                {
+                    throw new InvalidDataException("auditAnchor.maxPending must be between 1 and 10000.");
+                }
+            }
         }
 
         public static bool IsLoopback(string host)

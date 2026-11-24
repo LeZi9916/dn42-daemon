@@ -13,6 +13,8 @@ namespace Dn42Daemon.Daemon.Hosting
 
         public TrustStore? Trust { get; init; }
 
+        public GpgService? Gpg { get; init; }
+
         public static async Task<SecurityRuntime> CreateAsync(
             DaemonConfiguration configuration,
             DaemonIdentity identity,
@@ -65,7 +67,8 @@ namespace Dn42Daemon.Daemon.Hosting
             return new SecurityRuntime
             {
                 Sessions = sessions,
-                Trust = trust
+                Trust = trust,
+                Gpg = gpg
             };
         }
 

@@ -4,6 +4,7 @@ using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Api;
 using Dn42Daemon.Daemon.Apply;
+using Dn42Daemon.Daemon.Audit;
 using Dn42Daemon.Daemon.LocalControl;
 using Dn42Daemon.Daemon.Versioning;
 using Microsoft.AspNetCore.Builder;
@@ -67,6 +68,13 @@ namespace Dn42Daemon.Daemon.Hosting
                 TimeSpan.FromSeconds(5));
             var historyStore = new HistoryStore(configuration.Storage.Root);
             var auditLog = new AuditLog(configuration.Storage.Root);
+            await using var auditAnchorService = new AuditAnchorService(
+                configuration,
+                identity,
+                auditLog,
+                securityRuntime.Gpg,
+                app.Services.GetRequiredService<ILogger<AuditAnchorService>>());
+            auditAnchorService.Start();
             var ipAccessControl = new IpAccessControl(configuration.AllowedCidrs);
             var router = new ApiRouter(
                 configuration,

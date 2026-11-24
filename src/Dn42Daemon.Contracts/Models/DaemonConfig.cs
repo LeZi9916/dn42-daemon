@@ -19,6 +19,8 @@ namespace Dn42Daemon.Contracts.Models
 
         public SecurityOptions Security { get; init; } = new();
 
+        public AuditAnchorOptions AuditAnchor { get; init; } = new();
+
         public ToolOptions Tools { get; init; } = new();
 
         public LoggingOptions Logging { get; init; } = new();

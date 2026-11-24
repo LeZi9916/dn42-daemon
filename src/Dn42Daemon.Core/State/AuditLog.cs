@@ -17,6 +17,15 @@ namespace Dn42Daemon.Core.State
         public string? Error { get; init; }
     }
 
+    public sealed class AuditChainHead
+    {
+        public required AuditEntry Entry { get; init; }
+
+        public int Count { get; init; }
+
+        public required string Month { get; init; }
+    }
+
     public sealed class AuditLog
     {
         private const string GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -90,6 +99,38 @@ namespace Dn42Daemon.Core.State
             }
 
             return entries.TakeLast(limit).Reverse().ToList();
+        }
+
+        public AuditChainHead? GetHead()
+        {
+            var files = GetAuditFiles().OrderBy(static path => path, StringComparer.Ordinal).ToList();
+            if (files.Count == 0)
+            {
+                return null;
+            }
+
+            var status = VerifyChain();
+            if (!status.Valid)
+            {
+                throw new InvalidDataException("Audit hash chain is invalid: " + (status.Error ?? "unknown"));
+            }
+
+            var path = files[^1];
+            var last = File.ReadLines(path).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line));
+            if (last is null)
+            {
+                return null;
+            }
+
+            var entry = JsonSerializer.Deserialize(last, GetTypeInfo<AuditEntry>())
+                        ?? throw new InvalidDataException("Audit chain head is invalid.");
+            var month = entry.Timestamp.UtcDateTime.ToString("yyyyMM", CultureInfo.InvariantCulture);
+            return new AuditChainHead
+            {
+                Entry = entry,
+                Count = status.Count,
+                Month = month
+            };
         }
 
         public AuditChainStatus VerifyChain()

@@ -23,6 +23,18 @@ namespace Dn42Daemon.Daemon.Tests
         }
 
         [Fact]
+        public void AuditAnchorRequiresEndpointWhenEnabled()
+        {
+            var config = new DaemonConfiguration
+            {
+                NodeName = "cn1",
+                AuditAnchor = new AuditAnchorOptions { Enabled = true, Endpoint = null }
+            };
+
+            Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
+        }
+
+        [Fact]
         public void ValidLoopbackConfigLoads()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"), "daemon.json");
