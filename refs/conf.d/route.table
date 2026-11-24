@@ -1,0 +1,21 @@
+ipv4 table dn42_route_v4;
+ipv4 table inet_route_v4;
+ipv4 table dn42_blackhole_v4;
+ipv4 table dn42_invalid_route_v4;
+ipv4 table dn42_unknown_route_v4;
+ipv6 table dn42_route_v6;
+ipv6 table inet_route_v6;
+ipv6 table dn42_blackhole_v6;
+ipv6 table dn42_invalid_route_v6;
+ipv6 table dn42_unknown_route_v6;
+
+ipv4 table igp_route_v4;
+ipv6 table igp_route_v6;
+
+roa4 table dn42_roa;
+roa6 table dn42_roa_v6;
+
+roa4 table inet_roa;
+roa6 table inet_roa_v6;
+
+aspa table inet_aspa;
