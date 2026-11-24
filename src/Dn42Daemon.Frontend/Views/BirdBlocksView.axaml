@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             xmlns:controls="using:Dn42Daemon.Frontend.Controls"
              x:Class="Dn42Daemon.Frontend.Views.BirdBlocksView"
              x:DataType="vm:BirdBlocksViewModel">
   <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,16,*">
@@ -227,25 +228,11 @@
               <Grid Grid.Row="5" RowDefinitions="Auto,*" RowSpacing="4">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="内容（Bird 配置片段）" Classes="label" />
-                  <TextBlock Grid.Column="1" Text="按块保存后写入项目" FontSize="10" Classes="subtle" />
+                  <TextBlock Grid.Column="1" Text="语法高亮 · 行号 · 补全 · 本地检查" FontSize="10" Classes="subtle" />
                 </Grid>
-                <Border Grid.Row="1"
-                        Background="{DynamicResource AppCodeBackground}"
-                        BorderBrush="{DynamicResource AppCardBorder}"
-                        BorderThickness="1"
-                        CornerRadius="{StaticResource RadiusMd}"
-                        Padding="2">
-                  <TextBox Classes="mono"
-                           Text="{Binding BlockEditor.Content, Mode=TwoWay}"
-                           AcceptsReturn="True"
-                           TextWrapping="NoWrap"
-                           MinHeight="160"
-                           Background="Transparent"
-                           BorderThickness="0"
-                           VerticalContentAlignment="Top"
-                           ScrollViewer.VerticalScrollBarVisibility="Auto"
-                           ScrollViewer.HorizontalScrollBarVisibility="Auto" />
-                </Border>
+                <controls:BirdConfigEditor Grid.Row="1"
+                                           Text="{Binding BlockEditor.Content, Mode=TwoWay}"
+                                           MinHeight="150" />
               </Grid>
 
               <Grid Grid.Row="6" ColumnDefinitions="*,Auto">

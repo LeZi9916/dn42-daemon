@@ -18,6 +18,7 @@
 
   <Application.Styles>
     <FluentTheme />
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
     <StyleInclude Source="avares://Dn42Daemon.Frontend/Styles/Components.axaml" />
   </Application.Styles>
 </Application>

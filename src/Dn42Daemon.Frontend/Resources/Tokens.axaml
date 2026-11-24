@@ -44,6 +44,7 @@
   <StreamGeometry x:Key="IconCheck">M20 6L9 17l-5-5</StreamGeometry>
   <StreamGeometry x:Key="IconAlert">M12 8v5 M12 17h.01 M10.3 3.9L2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z</StreamGeometry>
   <StreamGeometry x:Key="IconError">M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M9 9l6 6 M15 9l-6 6</StreamGeometry>
+  <StreamGeometry x:Key="IconClose">M18 6L6 18 M6 6l12 12</StreamGeometry>
   <StreamGeometry x:Key="IconInfo">M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 11v5 M12 7.5h.01</StreamGeometry>
   <StreamGeometry x:Key="IconChevronUp">M6 15l6-6 6 6</StreamGeometry>
   <StreamGeometry x:Key="IconChevronDown">M6 9l6 6 6-6</StreamGeometry>

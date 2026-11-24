@@ -51,6 +51,20 @@
       <SolidColorBrush x:Key="AppBadgeNodeBackground" Color="#E6F7EE" />
       <SolidColorBrush x:Key="AppBadgeForeground" Color="#223049" />
 
+      <!-- Bird configuration syntax -->
+      <SolidColorBrush x:Key="AppSyntaxKeyword" Color="#2F64E8" />
+      <SolidColorBrush x:Key="AppSyntaxType" Color="#7C3AED" />
+      <SolidColorBrush x:Key="AppSyntaxBuiltin" Color="#0E7490" />
+      <SolidColorBrush x:Key="AppSyntaxAttribute" Color="#0F766E" />
+      <SolidColorBrush x:Key="AppSyntaxConstant" Color="#B45309" />
+      <SolidColorBrush x:Key="AppSyntaxString" Color="#15803D" />
+      <SolidColorBrush x:Key="AppSyntaxComment" Color="#6B7A8F" />
+      <SolidColorBrush x:Key="AppSyntaxNumber" Color="#C2410C" />
+      <SolidColorBrush x:Key="AppSyntaxOperator" Color="#64748B" />
+      <SolidColorBrush x:Key="AppSyntaxError" Color="#C23B3B" />
+      <SolidColorBrush x:Key="AppSyntaxErrorBackground" Color="#26F87171" />
+      <SolidColorBrush x:Key="TextAreaSelectionBrush" Color="#402F64E8" />
+
       <!-- Brand -->
       <LinearGradientBrush x:Key="AppBrandGradient" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Offset="0" Color="#4A7BFF" />
@@ -120,6 +134,20 @@
       <SolidColorBrush x:Key="AppBadgeGlobalBackground" Color="#16243B" />
       <SolidColorBrush x:Key="AppBadgeNodeBackground" Color="#10291D" />
       <SolidColorBrush x:Key="AppBadgeForeground" Color="#DCE7F8" />
+
+      <!-- Bird configuration syntax -->
+      <SolidColorBrush x:Key="AppSyntaxKeyword" Color="#8FB4FF" />
+      <SolidColorBrush x:Key="AppSyntaxType" Color="#C4A7FF" />
+      <SolidColorBrush x:Key="AppSyntaxBuiltin" Color="#5EEAD4" />
+      <SolidColorBrush x:Key="AppSyntaxAttribute" Color="#7DD3FC" />
+      <SolidColorBrush x:Key="AppSyntaxConstant" Color="#FBBF24" />
+      <SolidColorBrush x:Key="AppSyntaxString" Color="#86EFAC" />
+      <SolidColorBrush x:Key="AppSyntaxComment" Color="#8494AA" />
+      <SolidColorBrush x:Key="AppSyntaxNumber" Color="#FDBA74" />
+      <SolidColorBrush x:Key="AppSyntaxOperator" Color="#93A1B5" />
+      <SolidColorBrush x:Key="AppSyntaxError" Color="#F87171" />
+      <SolidColorBrush x:Key="AppSyntaxErrorBackground" Color="#33F87171" />
+      <SolidColorBrush x:Key="TextAreaSelectionBrush" Color="#507FA9FF" />
 
       <!-- Brand -->
       <LinearGradientBrush x:Key="AppBrandGradient" StartPoint="0,0" EndPoint="1,1">

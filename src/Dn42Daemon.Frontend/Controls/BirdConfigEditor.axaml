@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:edit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
+             xmlns:bird="using:Dn42Daemon.Core.Bird"
+             x:Class="Dn42Daemon.Frontend.Controls.BirdConfigEditor">
+  <UserControl.Styles>
+    <Style Selector="Button.diagnosticRow">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+
+    <Style Selector="Button.chipButton">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+
+    <Style Selector="Button.chipButton:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <Border Background="{DynamicResource AppCardBackgroundMuted}"
+            BorderBrush="{DynamicResource AppCardBorder}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource RadiusMd}"
+            Padding="9,6"
+            Margin="0,0,0,6">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+          <Border Classes="chip accent" Padding="7,2">
+            <TextBlock Text="BIRD 2 / 3" FontWeight="SemiBold" />
+          </Border>
+          <TextBlock x:Name="LineColumnText"
+                     Text="行 1，列 1"
+                     FontFamily="{StaticResource AppFontMono}"
+                     FontSize="11"
+                     Foreground="{DynamicResource AppMutedForeground}"
+                     VerticalAlignment="Center" />
+          <TextBlock Text="Ctrl+Space 补全"
+                     FontSize="10"
+                     Foreground="{DynamicResource AppSubtleForeground}"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+          <Button x:Name="KeywordButton"
+                  Classes="ghost sm"
+                  Content="关键字"
+                  ToolTip.Tip="打开 Bird 2/3 关键字和片段补全（Ctrl+Space）"
+                  Click="OnKeywordClick" />
+          <Button x:Name="CheckButton"
+                  Classes="ghost sm"
+                  Content="检查"
+                  ToolTip.Tip="立即重新执行本地语法检查"
+                  Click="OnCheckClick" />
+          <Button x:Name="StatusButton"
+                  Classes="chipButton"
+                  ToolTip.Tip="本地检查覆盖结构、声明、网络字面量与常见语句；点击查看问题列表。最终语义校验由 daemon 的 bird -p 完成。"
+                  Click="OnStatusClick">
+            <Border x:Name="StatusChip" Classes="chip neutral">
+              <TextBlock x:Name="StatusText" Text="未检查" />
+            </Border>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1">
+      <Border Background="{DynamicResource AppCodeBackground}"
+              BorderBrush="{DynamicResource AppCardBorder}"
+              BorderThickness="1"
+              CornerRadius="{StaticResource RadiusMd}"
+              ClipToBounds="True">
+        <edit:TextEditor x:Name="Editor"
+                         ShowLineNumbers="True"
+                         WordWrap="False"
+                         AutomationProperties.Name="Bird 配置编辑器"
+                         AutomationProperties.HelpText="支持行号、Bird 2/3 语法高亮、关键字与片段补全和本地语法检查"
+                         FontFamily="{StaticResource AppFontMono}"
+                         FontSize="12"
+                         Padding="10,8"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Foreground="{DynamicResource AppTextPrimary}"
+                         LineNumbersForeground="{DynamicResource AppSubtleForeground}"
+                         HorizontalScrollBarVisibility="Auto"
+                         VerticalScrollBarVisibility="Auto" />
+      </Border>
+
+      <Border x:Name="DiagnosticsHost"
+              IsVisible="False"
+              VerticalAlignment="Bottom"
+              Margin="8"
+              MaxHeight="150"
+              Background="{DynamicResource AppCardBackground}"
+              BorderBrush="{DynamicResource AppCardBorder}"
+              BorderThickness="1"
+              CornerRadius="{StaticResource RadiusMd}"
+              BoxShadow="{DynamicResource AppFloatingShadow}"
+              Padding="4">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto" Margin="8,4,8,2">
+            <TextBlock Text="本地语法检查"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppTextSecondary}"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Classes="ghost icon"
+                    Width="24"
+                    Height="24"
+                    Padding="0"
+                    ToolTip.Tip="关闭问题列表"
+                    AutomationProperties.Name="关闭问题列表"
+                    Click="OnCloseDiagnosticsClick">
+              <Path Classes="icon sm" Data="{StaticResource IconClose}" Width="12" Height="12" />
+            </Button>
+          </Grid>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="DiagnosticsList">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="bird:BirdSyntaxDiagnostic">
+                  <Button Classes="ghost diagnosticRow" Click="OnDiagnosticClick">
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Border Classes="chip"
+                              Classes.danger="{Binding IsError}"
+                              Classes.warning="{Binding IsWarning}"
+                              Margin="0,0,8,0"
+                              VerticalAlignment="Top">
+                        <TextBlock Text="{Binding DisplayLabel}" FontFamily="{StaticResource AppFontMono}" />
+                      </Border>
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Message}"
+                                 FontSize="11"
+                                 LineHeight="17"
+                                 TextWrapping="Wrap"
+                                 Foreground="{DynamicResource AppTextSecondary}" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

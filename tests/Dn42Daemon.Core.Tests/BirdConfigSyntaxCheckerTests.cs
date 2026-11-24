@@ -1,0 +1,165 @@
+using Dn42Daemon.Core.Bird;
+using Xunit;
+
+namespace Dn42Daemon.Core.Tests
+{
+    public sealed class BirdConfigSyntaxCheckerTests
+    {
+        [Fact]
+        public void AllReferenceConfigsAreFreeOfLocalSyntaxDiagnostics()
+        {
+            var files = Directory.EnumerateFiles(TestPaths.RefsRoot, "*", SearchOption.AllDirectories)
+                .Where(static path =>
+                    path.EndsWith(".conf", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith(".table", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            Assert.NotEmpty(files);
+            foreach (var file in files)
+            {
+                var result = BirdConfigSyntaxChecker.Analyze(File.ReadAllText(file));
+                Assert.True(
+                    result.Diagnostics.Count == 0,
+                    $"{file}: {string.Join(" | ", result.Diagnostics.Select(static item => $"{item.Severity} {item.Line}:{item.Column} {item.Message}"))}");
+            }
+        }
+
+        [Fact]
+        public void MissingIncludeSemicolonIsReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze("include \"node/id.conf\"\n");
+
+            var diagnostic = Assert.Single(result.Diagnostics);
+            Assert.Equal(BirdSyntaxSeverity.Error, diagnostic.Severity);
+            Assert.Equal("BIRD011", diagnostic.Code);
+            Assert.Equal(1, diagnostic.Line);
+        }
+
+        [Fact]
+        public void UnterminatedStringIsReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze("include \"node/id.conf;\n");
+
+            Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD001");
+        }
+
+        [Fact]
+        public void UnbalancedBracesAreReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze(
+                "protocol bgp test {\n" +
+                "    local as 4242420001;\n" +
+                "\n");
+
+            Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD005");
+        }
+
+        [Fact]
+        public void ExtraClosingBraceIsReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze("protocol static test {\n}\n}\n");
+
+            var diagnostic = Assert.Single(result.Diagnostics);
+            Assert.Equal("BIRD003", diagnostic.Code);
+            Assert.Equal(3, diagnostic.Line);
+        }
+
+        [Fact]
+        public void MissingLocalStatementSemicolonIsReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze(
+                "protocol bgp test {\n" +
+                "    local as 4242420001\n" +
+                "}\n");
+
+            Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD034");
+        }
+
+        [Fact]
+        public void InvalidPrefixIsReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze(
+                "protocol static test {\n" +
+                "    ipv4;\n" +
+                "    route 192.0.2.0/33 blackhole;\n" +
+                "}\n");
+
+            Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD031");
+        }
+
+        [Fact]
+        public void DuplicateDefineProducesWarning()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze(
+                "define FOO = 1;\n" +
+                "define FOO = 2;\n");
+
+            var warning = Assert.Single(result.Diagnostics);
+            Assert.Equal(BirdSyntaxSeverity.Warning, warning.Severity);
+            Assert.Equal("BIRD033", warning.Code);
+            Assert.Equal(2, warning.Line);
+        }
+
+        [Fact]
+        public void LexerClassifiesTheImportantBirdTokenKinds()
+        {
+            const string text = """
+                # comment
+                define MY_NET = 172.20.0.0/24;
+                protocol bgp peer_cn1 {
+                    local as 4242420001;
+                    neighbor 172.20.0.2 as 4242420002;
+                    bgp_community.add((4242420001, 100));
+                    if net ~ MY_NET then accept;
+                }
+                """;
+
+            var result = BirdConfigSyntaxChecker.Analyze(text);
+            var tokens = result.Tokens;
+
+            Assert.Contains(tokens, static token => token.Kind == BirdSyntaxTokenKind.Comment && token.Text.StartsWith('#'));
+            Assert.Contains(tokens, static token => token.Kind == BirdSyntaxTokenKind.Keyword && token.Text == "protocol");
+            Assert.Contains(tokens, static token => token.Kind == BirdSyntaxTokenKind.Attribute && token.Text == "bgp_community");
+            Assert.Contains(tokens, static token => token.Kind == BirdSyntaxTokenKind.Prefix && token.Text == "172.20.0.0/24");
+            Assert.Contains(tokens, static token => token.Kind == BirdSyntaxTokenKind.IpAddress && token.Text == "172.20.0.2");
+            Assert.Contains(tokens, static token => token.Kind == BirdSyntaxTokenKind.Constant && token.Text == "MY_NET");
+            Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == BirdSyntaxSeverity.Error);
+        }
+
+        [Fact]
+        public void FunctionAndFilterHeadersWithLocalsAreAccepted()
+        {
+            const string text = """
+                function int add(int a; int b)
+                int local;
+                {
+                    local = a + b;
+                    return local;
+                }
+                filter named
+                int local;
+                {
+                    accept;
+                }
+                """;
+
+            var result = BirdConfigSyntaxChecker.Analyze(text);
+
+            Assert.Empty(result.Diagnostics);
+            Assert.Contains(result.Symbols, static symbol => symbol.Name == "add" && symbol.Kind == BirdSymbolKind.Function);
+            Assert.Contains(result.Symbols, static symbol => symbol.Name == "named" && symbol.Kind == BirdSymbolKind.Filter);
+        }
+
+        [Fact]
+        public void CompletionCatalogOffersKeywordsAndSnippets()
+        {
+            var keywordMatches = BirdKeywordCatalog.FindCompletions("prot");
+            Assert.Contains(keywordMatches, static item => item.Label == "protocol");
+            Assert.Contains(keywordMatches, static item => item.Kind == BirdCompletionKind.Snippet);
+
+            var attributeMatches = BirdKeywordCatalog.FindCompletions("bgp_comm");
+            Assert.Contains(attributeMatches, static item => item.Label == "bgp_community");
+            Assert.Contains(attributeMatches, static item => item.Label == "bgp_community.add(…)");
+        }
+    }
+}
