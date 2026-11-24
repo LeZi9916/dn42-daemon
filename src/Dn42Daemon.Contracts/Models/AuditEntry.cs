@@ -29,5 +29,9 @@ namespace Dn42Daemon.Contracts.Models
         public long DurationMilliseconds { get; init; }
 
         public string? ErrorCode { get; init; }
+
+        public string PreviousHash { get; init; } = string.Empty;
+
+        public string Hash { get; init; } = string.Empty;
     }
 }
