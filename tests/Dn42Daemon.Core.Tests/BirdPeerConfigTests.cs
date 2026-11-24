@@ -1,0 +1,261 @@
+using Dn42Daemon.Core.Bird;
+using Xunit;
+
+namespace Dn42Daemon.Core.Tests
+{
+    public sealed class BirdPeerConfigTests
+    {
+        private const string RouteCollectorBlock = """
+            protocol bgp DN42_ROUTE_COLLECTOR_v4
+            {
+                local as OWNAS;
+                neighbor 172.20.0.179 as 4242422602;
+
+                multihop;
+                interpret communities off;
+
+                ipv4 {
+                    table dn42_route_v4;
+                    add paths tx;
+
+                    import none;
+                    export filter dn42_route_collector_filter;
+                };
+
+                ipv6 {
+                    table dn42_route_v6;
+                    add paths tx;
+
+                    import none;
+                    export filter dn42_route_collector_filter;
+                };
+            }
+            """;
+
+        [Fact]
+        public void ParsesRouteCollectorBlockAndPreservesExtraOptions()
+        {
+            var result = BirdPeerConfigParser.Parse(RouteCollectorBlock);
+
+            Assert.True(result.IsSupported, string.Join(" | ", result.Warnings));
+            var peer = Assert.IsType<BirdPeerDefinition>(result.Peer);
+            Assert.Equal("DN42_ROUTE_COLLECTOR_v4", peer.Name);
+            Assert.Equal("OWNAS", peer.LocalAs);
+            Assert.Equal("172.20.0.179", peer.RemoteAddress);
+            Assert.Equal("4242422602", peer.RemoteAs);
+            Assert.True(peer.Multihop);
+            Assert.True(peer.Ipv4.Enabled);
+            Assert.Equal("dn42_route_v4", peer.Ipv4.Table);
+            Assert.Equal("none", peer.Ipv4.Import);
+            Assert.Equal("filter dn42_route_collector_filter", peer.Ipv4.Export);
+            Assert.Contains("add paths tx;", peer.Ipv4.Extra, StringComparison.Ordinal);
+            Assert.Contains("interpret communities off;", peer.ExtraConfig, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ParsesTemplateBasedPeer()
+        {
+            const string text = """
+                protocol bgp peer_jp1 from dnpeers {
+                    neighbor 172.20.0.2 as 4242420002;
+                    description "jp1 uplink";
+                    ipv4 {
+                        import filter dn42_import;
+                        export filter dn42_export;
+                    };
+                }
+                """;
+
+            var result = BirdPeerConfigParser.Parse(text);
+
+            Assert.True(result.IsSupported, string.Join(" | ", result.Warnings));
+            var peer = Assert.IsType<BirdPeerDefinition>(result.Peer);
+            Assert.Equal("peer_jp1", peer.Name);
+            Assert.Equal("dnpeers", peer.Template);
+            Assert.Equal("jp1 uplink", peer.Description);
+            Assert.Equal("filter dn42_import", peer.Ipv4.Import);
+            Assert.Equal("filter dn42_export", peer.Ipv4.Export);
+        }
+
+        [Fact]
+        public void WriterRoundTripsAndProducesValidBirdSyntax()
+        {
+            var parsed = BirdPeerConfigParser.Parse(RouteCollectorBlock);
+            Assert.True(parsed.IsSupported);
+            var peer = parsed.Peer!;
+
+            var generated = BirdPeerConfigWriter.Write(peer);
+            var reparsed = BirdPeerConfigParser.Parse(generated);
+            var syntax = BirdConfigSyntaxChecker.Analyze(generated);
+
+            Assert.True(reparsed.IsSupported, string.Join(" | ", reparsed.Warnings));
+            Assert.Equal(peer.Name, reparsed.Peer!.Name);
+            Assert.Equal(peer.RemoteAddress, reparsed.Peer.RemoteAddress);
+            Assert.Equal(peer.Ipv4.Table, reparsed.Peer.Ipv4.Table);
+            Assert.Contains("add paths tx;", reparsed.Peer.Ipv4.Extra, StringComparison.Ordinal);
+            Assert.DoesNotContain(syntax.Diagnostics, static diagnostic => diagnostic.Severity == BirdSyntaxSeverity.Error);
+        }
+
+        [Fact]
+        public void WritesTimersDescriptionAndChannels()
+        {
+            var peer = new BirdPeerDefinition
+            {
+                Name = "peer_timers",
+                RemoteAddress = "198.51.100.2",
+                RemoteAs = "4242420002",
+                LocalAs = "4242420001",
+                SourceAddress = "192.0.2.1",
+                Description = "timer test",
+                Passive = true,
+                Multihop = true,
+                MultihopHops = 2,
+                Bfd = true,
+                HoldTime = 90,
+                KeepaliveTime = 30,
+                Ipv4 = new BirdPeerChannel
+                {
+                    Enabled = true,
+                    Table = "dn42_route_v4",
+                    Import = "filter import_v4",
+                    Export = "filter export_v4"
+                },
+                Ipv6 = new BirdPeerChannel
+                {
+                    Enabled = true,
+                    Table = "dn42_route_v6",
+                    Import = "none",
+                    Export = "none"
+                }
+            };
+
+            var generated = BirdPeerConfigWriter.Write(peer);
+            var reparsed = BirdPeerConfigParser.Parse(generated);
+            var syntax = BirdConfigSyntaxChecker.Analyze(generated);
+
+            Assert.True(reparsed.IsSupported, string.Join(" | ", reparsed.Warnings));
+            Assert.Equal(90, reparsed.Peer!.HoldTime);
+            Assert.Equal(30, reparsed.Peer.KeepaliveTime);
+            Assert.True(reparsed.Peer.Passive);
+            Assert.True(reparsed.Peer.Multihop);
+            Assert.Equal(2, reparsed.Peer.MultihopHops);
+            Assert.True(reparsed.Peer.Bfd);
+            Assert.True(reparsed.Peer.Ipv4.Enabled);
+            Assert.True(reparsed.Peer.Ipv6.Enabled);
+            Assert.DoesNotContain(syntax.Diagnostics, static diagnostic => diagnostic.Severity == BirdSyntaxSeverity.Error);
+        }
+
+        [Fact]
+        public void LeadingTopLevelContentIsRejected()
+        {
+            const string text = """
+                define OWN = 192.0.2.1;
+                protocol bgp peer {
+                    neighbor 192.0.2.2 as 4242420002;
+                }
+                """;
+
+            Assert.False(BirdPeerConfigParser.Parse(text).IsSupported);
+        }
+
+        [Fact]
+        public void TemplateBlockIsNotTreatedAsPeer()
+        {
+            const string text = """
+                template bgp dnpeers {
+                    local as 4242420001;
+                    multihop;
+                }
+                """;
+
+            var result = BirdPeerConfigParser.Parse(text);
+
+            Assert.False(result.IsSupported);
+            Assert.True(BirdPeerConfigParser.TryGetTemplateName(text, out var name));
+            Assert.Equal("dnpeers", name);
+        }
+
+        [Fact]
+        public void MultipleProtocolsAreRejected()
+        {
+            const string text = """
+                protocol bgp first {
+                    neighbor 192.0.2.1 as 1;
+                }
+                protocol bgp second {
+                    neighbor 192.0.2.2 as 2;
+                }
+                """;
+
+            Assert.False(BirdPeerConfigParser.Parse(text).IsSupported);
+        }
+
+        [Fact]
+        public void ValidatorRejectsInvalidPeerFields()
+        {
+            var peer = new BirdPeerDefinition
+            {
+                Name = "peer_bad",
+                RemoteAddress = "192.0.2.999",
+                RemoteAs = "not-an-asn!",
+                Ipv4 = new BirdPeerChannel { Enabled = true }
+            };
+            var context = new BirdPeerValidationContext();
+
+            var issues = BirdPeerConfigValidator.Validate(peer, context);
+
+            Assert.Contains(issues, static issue => issue.Field == "RemoteAddress" && issue.Severity == BirdPeerValidationSeverity.Error);
+            Assert.Contains(issues, static issue => issue.Field == "RemoteAs" && issue.Severity == BirdPeerValidationSeverity.Error);
+            Assert.Contains(issues, static issue => issue.Field == "LocalAs" && issue.Severity == BirdPeerValidationSeverity.Error);
+        }
+
+        [Fact]
+        public void ValidatorAcceptsAValidTemplatePeer()
+        {
+            var peer = new BirdPeerDefinition
+            {
+                Name = "peer_cn1_jp1",
+                Template = "dnpeers",
+                RemoteAddress = "172.20.0.2",
+                RemoteAs = "4242420002",
+                Ipv4 = new BirdPeerChannel { Enabled = true }
+            };
+            var context = new BirdPeerValidationContext
+            {
+                TemplateNames = new HashSet<string>(StringComparer.Ordinal) { "dnpeers" }
+            };
+
+            var issues = BirdPeerConfigValidator.Validate(peer, context);
+
+            Assert.DoesNotContain(issues, static issue => issue.Severity == BirdPeerValidationSeverity.Error);
+        }
+
+        [Fact]
+        public void AllReferenceBgpBlocksCanBeParsed()
+        {
+            var files = Directory.EnumerateFiles(TestPaths.RefsRoot, "*.conf", SearchOption.AllDirectories)
+                .ToList();
+            var peerCount = 0;
+
+            foreach (var file in files)
+            {
+                foreach (var segment in BirdConfigTextParser.ParseTopLevel(File.ReadAllText(file)))
+                {
+                    if (segment.Kind != TopLevelSegmentKind.Text ||
+                        !segment.Content.TrimStart().StartsWith("protocol bgp", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var result = BirdPeerConfigParser.Parse(segment.Content);
+                    Assert.True(
+                        result.IsSupported,
+                        $"{file}: {string.Join(" | ", result.Warnings)}\n{segment.Content}");
+                    peerCount++;
+                }
+            }
+
+            Assert.True(peerCount > 0);
+        }
+    }
+}

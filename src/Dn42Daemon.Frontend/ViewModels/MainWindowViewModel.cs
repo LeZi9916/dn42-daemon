@@ -16,6 +16,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly IDialogService _dialogs;
         private readonly IConnectionService _connection;
         private readonly FleetViewModel _fleet;
+        private readonly PeersViewModel _peers;
         private readonly BirdBlocksViewModel _blocks;
         private readonly SettingsViewModel _settingsViewModel;
         private readonly ConnectionViewModel _connectionViewModel;
@@ -27,6 +28,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private enum PageKind
         {
             Fleet,
+            Peers,
             Blocks,
             Push,
             Status,
@@ -39,6 +41,9 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         [ObservableProperty]
         private bool _isFleetSelected = true;
+
+        [ObservableProperty]
+        private bool _isPeersSelected;
 
         [ObservableProperty]
         private bool _isBlocksSelected;
@@ -91,6 +96,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             IDialogService dialogs,
             IConnectionService connection,
             FleetViewModel fleet,
+            PeersViewModel peers,
             BirdBlocksViewModel blocks,
             SettingsViewModel settingsViewModel,
             ConnectionViewModel connectionViewModel,
@@ -102,6 +108,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             ArgumentNullException.ThrowIfNull(dialogs);
             ArgumentNullException.ThrowIfNull(connection);
             ArgumentNullException.ThrowIfNull(fleet);
+            ArgumentNullException.ThrowIfNull(peers);
             ArgumentNullException.ThrowIfNull(blocks);
             ArgumentNullException.ThrowIfNull(settingsViewModel);
             ArgumentNullException.ThrowIfNull(connectionViewModel);
@@ -113,6 +120,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _dialogs = dialogs;
             _connection = connection;
             _fleet = fleet;
+            _peers = peers;
             _blocks = blocks;
             _settingsViewModel = settingsViewModel;
             _connectionViewModel = connectionViewModel;
@@ -123,6 +131,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _blocks.PropertyChanged += OnBlocksPropertyChanged;
             _blocks.BlocksChanged += OnBlocksChanged;
             _blocks.ProjectSaved += OnProjectSaved;
+            _peers.OpenBlockRequested += OnPeerOpenBlockRequested;
             _push.PropertyChanged += OnPushPropertyChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
             _project.DirtyChanged += OnProjectDirtyChanged;
@@ -140,6 +149,8 @@ namespace Dn42Daemon.Frontend.ViewModels
         public bool IsDarkTheme => ThemeManager.IsDark(_settings.Theme);
 
         public FleetViewModel Fleet => _fleet;
+
+        public PeersViewModel Peers => _peers;
 
         public BirdBlocksViewModel Blocks => _blocks;
 
@@ -170,12 +181,21 @@ namespace Dn42Daemon.Frontend.ViewModels
             _push.Dispose();
             _connectionViewModel.Dispose();
             _status.Dispose();
+            _peers.OpenBlockRequested -= OnPeerOpenBlockRequested;
+            _peers.Dispose();
         }
 
         [RelayCommand]
         private void ShowFleet()
         {
             SetCurrentPage(_fleet, PageKind.Fleet);
+        }
+
+        [RelayCommand]
+        private void ShowPeers()
+        {
+            SetCurrentPage(_peers, PageKind.Peers);
+            _peers.Activate();
         }
 
         [RelayCommand]
@@ -413,11 +433,18 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             CurrentPage = page;
             IsFleetSelected = pageKind == PageKind.Fleet;
+            IsPeersSelected = pageKind == PageKind.Peers;
             IsBlocksSelected = pageKind == PageKind.Blocks;
             IsPushSelected = pageKind == PageKind.Push;
             IsStatusSelected = pageKind == PageKind.Status;
             IsConnectionSelected = pageKind == PageKind.Connection;
             IsSettingsSelected = pageKind == PageKind.Settings;
+        }
+
+        private void OnPeerOpenBlockRequested(BlockRowViewModel block)
+        {
+            _blocks.SelectedBlock = block;
+            SetCurrentPage(_blocks, PageKind.Blocks);
         }
 
         private void OnFleetPropertyChanged(object? sender, PropertyChangedEventArgs e)

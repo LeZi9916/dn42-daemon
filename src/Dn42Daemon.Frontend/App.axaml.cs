@@ -37,6 +37,10 @@ namespace Dn42Daemon.Frontend
                     provider.GetRequiredService<IProjectService>(),
                     provider.GetRequiredService<AppSettings>(),
                     provider.GetRequiredService<BlockEditorViewModel>()));
+                services.AddSingleton(static provider => new PeersViewModel(
+                    provider.GetRequiredService<BirdBlocksViewModel>(),
+                    provider.GetRequiredService<IProjectService>(),
+                    provider.GetRequiredService<IDaemonConnection>()));
                 services.AddSingleton(static provider => new SettingsViewModel(
                     provider.GetRequiredService<AppSettings>(),
                     provider.GetRequiredService<IDialogService>()));
@@ -54,6 +58,7 @@ namespace Dn42Daemon.Frontend
                     provider.GetRequiredService<IDialogService>(),
                     provider.GetRequiredService<IConnectionService>(),
                     provider.GetRequiredService<FleetViewModel>(),
+                    provider.GetRequiredService<PeersViewModel>(),
                     provider.GetRequiredService<BirdBlocksViewModel>(),
                     provider.GetRequiredService<SettingsViewModel>(),
                     provider.GetRequiredService<ConnectionViewModel>(),

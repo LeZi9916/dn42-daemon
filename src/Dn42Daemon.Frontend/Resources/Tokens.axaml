@@ -29,6 +29,7 @@
   <!-- Icons (24x24 stroke paths, rendered by Path.icon) -->
   <StreamGeometry x:Key="IconBrand">M12 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M5.5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M18.5 14a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5 M12 10v2.5 M12 12.5l-5 2 M12 12.5l5 2</StreamGeometry>
   <StreamGeometry x:Key="IconFleet">M4 4h16v6H4z M4 14h16v6H4z M7 7h.01 M7 17h.01</StreamGeometry>
+  <StreamGeometry x:Key="IconPeers">M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M16 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6 M10.5 9.5l4 4</StreamGeometry>
   <StreamGeometry x:Key="IconBlocks">M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z</StreamGeometry>
   <StreamGeometry x:Key="IconPush">M12 16V4 M7 9l5-5 5 5 M4 20h16</StreamGeometry>
   <StreamGeometry x:Key="IconStatus">M3 12h4l3 8 4-16 3 8h4</StreamGeometry>
@@ -49,6 +50,7 @@
   <StreamGeometry x:Key="IconChevronUp">M6 15l6-6 6 6</StreamGeometry>
   <StreamGeometry x:Key="IconChevronDown">M6 9l6 6 6-6</StreamGeometry>
   <StreamGeometry x:Key="IconPlus">M12 5v14 M5 12h14</StreamGeometry>
+  <StreamGeometry x:Key="IconTrash">M4 7h16 M9 7V4h6v3 M7 7l1 14h8l1-14 M10 11v6 M14 11v6</StreamGeometry>
   <StreamGeometry x:Key="IconTerminal">M4 17l6-6-6-6 M12 19h8</StreamGeometry>
   <StreamGeometry x:Key="IconGlobe">M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M3 12h18 M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z</StreamGeometry>
   <StreamGeometry x:Key="IconLock">M6 11V8a6 6 0 0 1 12 0v3 M5 11h14v10H5z M12 15v2</StreamGeometry>

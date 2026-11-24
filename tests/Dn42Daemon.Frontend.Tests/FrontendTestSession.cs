@@ -32,6 +32,8 @@ namespace Dn42Daemon.Frontend.Tests
             Fleet.Load(Service.Snapshot);
             Blocks.Load(Service.Snapshot);
             Push.Load(Service.Snapshot);
+            Peers = new PeersViewModel(Blocks, Service, Connection);
+            Peers.RebuildPeers();
         }
 
         public ProjectService Service { get; }
@@ -54,6 +56,8 @@ namespace Dn42Daemon.Frontend.Tests
 
         public BirdBlocksViewModel Blocks { get; }
 
+        public PeersViewModel Peers { get; }
+
         public FleetViewModel Fleet { get; }
 
         public string ProjectRoot => _project.Root;
@@ -67,6 +71,7 @@ namespace Dn42Daemon.Frontend.Tests
                 Dialogs,
                 Connection,
                 Fleet,
+                Peers,
                 Blocks,
                 settingsViewModel,
                 ConnectionViewModel,
@@ -79,6 +84,7 @@ namespace Dn42Daemon.Frontend.Tests
             Push.Dispose();
             Status.Dispose();
             ConnectionViewModel.Dispose();
+            Peers.Dispose();
             _project.Dispose();
         }
     }

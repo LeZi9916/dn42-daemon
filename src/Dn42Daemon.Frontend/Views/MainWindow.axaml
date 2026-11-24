@@ -129,6 +129,19 @@
               </Grid>
             </Button>
 
+            <Button x:Name="PeersNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsPeersSelected}"
+                    Command="{Binding ShowPeersCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconPeers}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="Peer 管理" Classes="navTitle" />
+                  <TextBlock Text="BGP Peers" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="BlocksNav"
                     Classes="nav"
                     Classes.active="{Binding IsBlocksSelected}"

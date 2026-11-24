@@ -83,6 +83,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public event EventHandler? BlocksChanged;
 
+        public event EventHandler? BlockListChanged;
+
         public void Load(ProjectSnapshot? snapshot)
         {
             _isLoadingProject = true;
@@ -123,34 +125,155 @@ namespace Dn42Daemon.Frontend.ViewModels
         [RelayCommand(CanExecute = nameof(CanAddBlock))]
         private void AddBlock()
         {
-            if (_snapshot is null || SelectedNodeName is null || SelectedTemplate is null)
+            if (SelectedTemplate is null)
             {
                 return;
             }
 
-            if (!_snapshot.NodeBlocks.TryGetValue(SelectedNodeName, out var nodeSet))
+            AddBlock(
+                SelectedTemplate.Kind,
+                $"{SelectedNodeName} {SelectedTemplate.Name}",
+                SelectedTemplate.Content);
+        }
+
+        /// <summary>
+        /// Adds a block to the selected node, or to the shared global set. Used by the
+        /// Peer manager as well as the Bird Blocks page.
+        /// </summary>
+        public BlockRowViewModel? AddBlock(
+            BirdBlockKind kind,
+            string title,
+            string content,
+            bool global = false)
+        {
+            if (_snapshot is null || (!global && SelectedNodeName is null))
             {
-                return;
+                return null;
             }
 
-            var id = CreateBlockId(SelectedTemplate.Kind, nodeSet);
-            var maxOrder = nodeSet.Blocks.Count == 0 ? 0 : nodeSet.Blocks.Max(static block => block.Order);
-            nodeSet.Blocks.Add(new BirdBlockDefinition
+            BirdBlockSet target;
+            string? nodeName;
+            if (global)
+            {
+                target = _snapshot.GlobalBlocks;
+                nodeName = null;
+            }
+            else
+            {
+                if (!_snapshot.NodeBlocks.TryGetValue(SelectedNodeName!, out var nodeSet))
+                {
+                    return null;
+                }
+
+                target = nodeSet;
+                nodeName = SelectedNodeName;
+            }
+
+            var id = CreateBlockId(kind, target);
+            var maxOrder = target.Blocks.Count == 0 ? 0 : target.Blocks.Max(static block => block.Order);
+            target.Blocks.Add(new BirdBlockDefinition
             {
                 Id = id,
-                Title = $"{SelectedNodeName} {SelectedTemplate.Name}",
-                Kind = SelectedTemplate.Kind,
+                Title = string.IsNullOrWhiteSpace(title) ? id : title,
+                Kind = kind,
                 Order = maxOrder + 10,
                 Enabled = true,
-                Content = SelectedTemplate.Content
+                Content = content
             });
 
             _project.MarkDirty();
             LoadNodeBlocks();
-            SelectedBlock = Blocks.FirstOrDefault(row => row.Id == id && string.Equals(row.NodeName, SelectedNodeName, StringComparison.Ordinal));
+            var row = Blocks.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, id, StringComparison.Ordinal) &&
+                candidate.Scope == (global ? BirdBlockScope.Global : BirdBlockScope.Node) &&
+                string.Equals(candidate.NodeName, nodeName, StringComparison.Ordinal));
+            if (row is not null)
+            {
+                SelectedBlock = row;
+            }
+
             IsPreviewStale = true;
             PreviewStatus = "已新增配置块，请重新生成预览。";
             BlocksChanged?.Invoke(this, EventArgs.Empty);
+            return row;
+        }
+
+        /// <summary>
+        /// Removes a block and cleans references that would otherwise make the project
+        /// invalid (disabled-global ids and node replacements).
+        /// </summary>
+        public bool DeleteBlock(BlockRowViewModel row)
+        {
+            ArgumentNullException.ThrowIfNull(row);
+            if (_snapshot is null)
+            {
+                return false;
+            }
+
+            BirdBlockSet? target = null;
+            if (row.Scope == BirdBlockScope.Global)
+            {
+                target = _snapshot.GlobalBlocks;
+            }
+            else if (row.NodeName is not null &&
+                     _snapshot.NodeBlocks.TryGetValue(row.NodeName, out var nodeSet))
+            {
+                target = nodeSet;
+            }
+
+            if (target is null)
+            {
+                return false;
+            }
+
+            var index = target.Blocks.FindIndex(block =>
+                string.Equals(block.Id, row.Id, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            target.Blocks.RemoveAt(index);
+            CleanupDeletedBlockReferences(row.Id);
+            _project.MarkDirty();
+            LoadNodeBlocks();
+            IsPreviewStale = true;
+            PreviewStatus = "已删除配置块，请重新生成预览。";
+            BlocksChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
+        private void CleanupDeletedBlockReferences(string deletedId)
+        {
+            if (_snapshot is null)
+            {
+                return;
+            }
+
+            foreach (var nodeSet in _snapshot.NodeBlocks.Values)
+            {
+                nodeSet.DisabledGlobalBlockIds.RemoveAll(id =>
+                    string.Equals(id, deletedId, StringComparison.Ordinal));
+
+                for (var index = 0; index < nodeSet.Blocks.Count; index++)
+                {
+                    var block = nodeSet.Blocks[index];
+                    if (!string.Equals(block.ReplacesGlobalBlockId, deletedId, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    nodeSet.Blocks[index] = new BirdBlockDefinition
+                    {
+                        Id = block.Id,
+                        Title = block.Title,
+                        Kind = block.Kind,
+                        Order = block.Order,
+                        Enabled = block.Enabled,
+                        Content = block.Content
+                    };
+                }
+            }
         }
 
         [RelayCommand(CanExecute = nameof(CanMoveUp))]
@@ -194,6 +317,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshRowStates();
             IsPreviewStale = true;
             PreviewStatus = "块顺序已调整，请重新生成预览。";
+            BlockListChanged?.Invoke(this, EventArgs.Empty);
         }
 
         [RelayCommand(CanExecute = nameof(CanMoveDown))]
@@ -237,6 +361,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshRowStates();
             IsPreviewStale = true;
             PreviewStatus = "块顺序已调整，请重新生成预览。";
+            BlockListChanged?.Invoke(this, EventArgs.Empty);
         }
 
         [RelayCommand]
@@ -282,6 +407,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 IsPreviewStale = false;
                 OnPropertyChanged(nameof(HasNode));
                 AddBlockCommand.NotifyCanExecuteChanged();
+                BlockListChanged?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
@@ -316,6 +442,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             IsPreviewStale = true;
             OnPropertyChanged(nameof(HasNode));
             AddBlockCommand.NotifyCanExecuteChanged();
+            BlockListChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private BirdBlockSet? GetSelectedNodeSet()
