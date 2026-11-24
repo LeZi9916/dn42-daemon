@@ -199,7 +199,7 @@ ssh -N -L 8787:127.0.0.1:8787 admin@node.example
 - 位置：`<storage>/audit/audit-YYYYMM.jsonl`，`0600`，只追加。
 - 字段（`AuditEntry`）：时间、actor、authMethod、requestId、operationId、node、action、base/target generation、changedFiles/Resources、result、duration、errorCode。
 - 另有 `<storage>/history.jsonl` 记录面向客户端的操作历史（`/v1/history`）。
-- 审计行带 `previousHash`/`hash` 的 SHA-256 链，`/v1/audit` 返回链校验结果；root 仍可整体重写文件，远端锚定/签名归档仍是后续项。
+- 审计行带 `previousHash`/`hash` 的 SHA-256 链，`/v1/audit` 返回链校验结果；启用 `auditAnchor` 后，守护进程会周期生成 PGP 签名的链头 checkpoint 并发布到远端。root 仍可在发布前整体重写本地文件。
 
 ### 5.3 权限基线
 

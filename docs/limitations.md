@@ -31,6 +31,7 @@
 | `storage.maxTotalBytes` 清理 | 未实现 | 仅保留字段 |
 | 限流与失败锁定 | 已实现 | 跨进程文件限流（握手 5/分钟/IP，其他 120/分钟）；连续 5 次认证失败锁定 15 分钟 |
 | 审计查询端点 | 已实现 | `/v1/audit`（Admin，按 `yyyyMM` 查询；返回 SHA-256 哈希链校验结果） |
+| 审计远端锚定/签名发布 | 已实现 | 周期 PGP 签名 checkpoint，POST 到 `auditAnchor.endpoint`；本地保留未发送锚点 |
 | Bird 历史 generation 回滚 | 已实现 | `POST /v1/generations/rollback` 以旧 generation 内容重新 apply |
 | 多节点批量推送 | 已实现（MVP） | 桌面端可保持多个连接并批量 Pull/Validate/Plan/Apply；客户端提供 `BatchPushService` |
 | 浏览器/移动客户端 | 不支持 | 硬性要求 `X-Dn42-Client: desktop` |
@@ -57,7 +58,7 @@
 15. **`refs/` 导入是一次性快照**：旧 updater 之后的上游变更不会自动进入项目。
 16. **导入启发式**：非 include 顶层文本按规则分类，可能落到 `Raw` 并警告；顶层注释/空行可能丢失。
 17. **`ProjectDefinition.sharedBirdDirectory`/`nodesDirectory` 暂不生效**：加载器固定 `shared/bird` 与 `nodes`。
-18. **审计哈希链非远端锚定**：每行有 `previousHash`/`hash`，可检测本地篡改；root 仍可整体重写，尚未做远端锚定。`history.jsonl` 不含哈希链。
+18. **审计哈希链与远端锚定**：每行有 `previousHash`/`hash`，可检测本地单行篡改；启用 `auditAnchor` 后会把签名链头发布到远端。root 仍可在发布前整体重写本地文件，远端只能证明“曾经看到过”某个链头；`history.jsonl` 不含哈希链。
 19. **密钥空口令**：`init` 生成的节点密钥无口令，依赖文件权限与磁盘加密。
 20. **secret 仅文件权限保护**：无静态加密、无 HSM。
 21. **桌面端设置文件可能明文保存指纹**（仅影响可用性/防误报，不泄露私钥）。
@@ -70,7 +71,7 @@
 ## 3. 后续计划（优先级建议）
 
 1. 将 X25519 协商升级为协议 v2 并重新编号握手前缀。
-2. 审计日志远端锚定与签名发布。
+2. 远端锚点接收端参考实现/验证工具与链头长期归档。
 3. 打包：`.deb`/`.rpm`、校验和签名、发布流水线。
 
 ---

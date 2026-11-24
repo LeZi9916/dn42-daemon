@@ -53,6 +53,14 @@
     "gpgBinary": "gpg",
     "sshKeygenBinary": "ssh-keygen"
   },
+  "auditAnchor": {
+    "enabled": false,
+    "endpoint": "https://anchor.example.dn42/v1/audit-anchor",
+    "bearerToken": null,
+    "intervalSeconds": 300,
+    "timeoutSeconds": 15,
+    "maxPending": 100
+  },
   "tools": {
     "ipBinary": "ip",
     "wgBinary": "wg",
@@ -97,6 +105,12 @@
 | `security.trustedRoot` | `trusted` | 相对 `storage.root` 的信任库目录（`trust.json` + `ssh/`） |
 | `security.gpgHome` | `gnupg` | 相对 `storage.root` 的专用 GNUPGHOME |
 | `security.gpgBinary` / `sshKeygenBinary` | `gpg` / `ssh-keygen` | 可通过绝对路径固定版本 |
+| `auditAnchor.enabled` | `false` | 是否周期发布签名审计锚点 |
+| `auditAnchor.endpoint` | 空 | 远端接收 URL（启用时必填，http/https） |
+| `auditAnchor.bearerToken` | `null` | 可选 `Authorization: Bearer`；注意保护 `daemon.json` |
+| `auditAnchor.intervalSeconds` | `300` | 发布周期，5–86400 秒 |
+| `auditAnchor.timeoutSeconds` | `15` | POST 超时，1–120 秒 |
+| `auditAnchor.maxPending` | `100` | 每次最多重试多少个未确认锚点 |
 | `tools.*` | `ip`/`wg`/`sh`/`ifup`/`ifquery` | 外部工具路径 |
 | `logging.level` | `Information` | 计划级别：`Trace`/`Debug`/`Information`/`Warning`/`Error`/`Critical`/`None`；当前宿主尚未按该值过滤（实现中） |
 
@@ -115,7 +129,9 @@
 - `maxBodyBytes < 1024`；
 - `sessionIdleMinutes < 1`、`sessionMaxHours < 1`、`clockSkewSeconds < 0`；
 - `bird.configFile` 不是简单相对文件名；
-- `commitConfirmSeconds` 不在 `0..3600`。
+- `commitConfirmSeconds` 不在 `0..3600`；
+- `auditAnchor.enabled=true` 但 `endpoint` 为空/非 http(s)；
+- `auditAnchor.intervalSeconds` 不在 `5..86400`、`timeoutSeconds` 不在 `1..120` 或 `maxPending` 不在 `1..10000`。
 
 ### 1.4 生成与检查
 

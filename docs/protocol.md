@@ -532,7 +532,7 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 - **错误响应形态不统一**：业务错误目前以明文 `ErrorResponse` 返回（见 6 节），客户端需兼容。
 - **`/v1/files` 只返回已有 blob**：新内容仍需随 manifest 提交。
 - **回滚范围有限**：`/v1/apply/rollback` 只撤销待确认的接口变更；Bird 块/generation 的历史恢复使用 `/v1/generations/rollback`。
-- **无速率限制与审计查询**（后续）。
+- **审计远端锚点**：`auditAnchor.endpoint` 接收 `AuditAnchorDocument`，签名对象为 `dn42-daemon-audit-anchor-v1` 规范字节；详见 `docs/operations.md`。
 
 ---
 

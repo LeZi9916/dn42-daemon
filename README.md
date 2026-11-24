@@ -2,7 +2,7 @@
 
 dn42 多节点 Bird 配置与网络资源管理守护进程。用一个集中的桌面客户端管理多台 Linux 节点的 Bird 配置块、隧道与接口，由节点上的守护进程（Native AOT）落地并自动重载 Bird。
 
-> 状态：**0.2.0 MVP**。已实现：Bird 块合并/生成/落盘、`bird -p` 校验与重载失败恢复、`refs/` 导入、项目/状态/历史/审计、节点身份生成与 `identity`/`trust` CLI、会话握手 + AES-GCM 信封 + 信任库、X25519 前向保密、`plan/validate/apply`、接口/ifupdown/commit-confirm、WireGuard/GRE/IPIP 隧道、周期对账与自动修复、`/v1/bird/*` 查询、`/v1/files`、`/v1/bird/config`、`/v1/network/state`、`/v1/generations/rollback`、`/v1/audit`（哈希链）、跨进程限流、认证失败锁定、多节点批量推送、桌面端连接/推送/状态 UI。未实现：`logging.level` 过滤、`maxTotalBytes` 强制清理；AOT 发布需在 Linux/CI 构建。
+> 状态：**0.2.0 MVP**。已实现：Bird 块合并/生成/落盘、`bird -p` 校验与重载失败恢复、`refs/` 导入、项目/状态/历史/审计、节点身份生成与 `identity`/`trust` CLI、会话握手 + AES-GCM 信封 + 信任库、X25519 前向保密、`plan/validate/apply`、接口/ifupdown/commit-confirm、WireGuard/GRE/IPIP 隧道、周期对账与自动修复、`/v1/bird/*` 查询、`/v1/files`、`/v1/bird/config`、`/v1/network/state`、`/v1/generations/rollback`、`/v1/audit`（哈希链）、审计远端签名锚定、跨进程限流、认证失败锁定、多节点批量推送、桌面端连接/推送/状态 UI。未实现：`logging.level` 过滤、`maxTotalBytes` 强制清理；AOT 发布需在 Linux/CI 构建。
 
 ---
 

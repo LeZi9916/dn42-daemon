@@ -398,6 +398,17 @@ jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.js
 
 审计文件权限 `0600`；日志轮转由外部 logrotate/归档负责，守护进程按月分文件、只追加。
 
+#### 远端锚定与签名发布
+
+配置 `auditAnchor.enabled=true` 并提供 `endpoint` 后，守护进程按 `intervalSeconds`：
+
+1. 读取本地审计链头（`entryCount`、`headHash`、最后一条 request/timestamp/month）；
+2. 用节点 PGP 密钥对规范字节 `dn42-daemon-audit-anchor-v1\n...` 做 detached signature；
+3. 将 `AuditAnchorDocument` 写入 `<storage>/audit/anchors/anchor-<unix>-<hash前缀>.json`（0600）；
+4. 以 JSON POST 到 `endpoint`，成功后在本地文件旁写 `.sent` 标记；失败保留文件并在下一轮重试（最多 `maxPending` 个）。
+
+接收端应固定节点 PGP 公钥/指纹，使用同一规范字节验证 `signature`，并持久化 `payload.headHash`/`entryCount` 作为外部锚点。可选 `bearerToken` 会以 `Authorization: Bearer` 发送；建议端点使用 HTTPS。
+
 ### 6.3 日志级别
 
 `daemon.json` 的 `logging.level` 计划支持 `Trace`/`Debug`/`Information`/`Warning`/`Error`/`Critical`/`None`；**当前版本宿主尚未按该值过滤**，排障时仍以 `journalctl` 为准（实现中）。
