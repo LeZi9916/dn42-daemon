@@ -1,0 +1,125 @@
+using Dn42Daemon.Contracts.Hashing;
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
+using Xunit;
+
+namespace Dn42Daemon.Core.Tests
+{
+    public sealed class LegacyBirdImporterTests
+    {
+        private readonly ITestOutputHelper _output;
+
+        public LegacyBirdImporterTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
+        [Fact]
+        public void ImportRefsProducesNodesAndGeneratesBirdConf()
+        {
+            var imported = new LegacyBirdImporter(TestPaths.RefsRoot).Import();
+
+            _output.WriteLine($"Nodes: {imported.Project.Nodes.Count}");
+            _output.WriteLine($"Global blocks: {imported.GlobalBlocks.Blocks.Count}");
+            _output.WriteLine($"Warnings: {imported.Warnings.Count}");
+            foreach (var warning in imported.Warnings)
+            {
+                _output.WriteLine("WARN " + warning);
+            }
+
+            foreach (var node in imported.Project.Nodes)
+            {
+                _output.WriteLine($"NODE {node}: blocks={imported.NodeBlocks[node].Blocks.Count} protocols={imported.NodeBlocks[node].Blocks.Count(static b => b.Kind == BirdBlockKind.Protocol)}");
+            }
+            Assert.Equal(12, imported.Project.Nodes.Count);
+            Assert.NotEmpty(imported.GlobalBlocks.Blocks);
+            Assert.Single(imported.Assets);
+
+            foreach (var node in imported.Project.Nodes)
+            {
+                Assert.True(imported.NodeBlocks.ContainsKey(node));
+                Assert.True(imported.Nodes.ContainsKey(node));
+                Assert.Contains(imported.NodeBlocks[node].Blocks, static block => block.Id == "node.id");
+                Assert.Equal(4, imported.NodeBlocks[node].Blocks.Count(static block => block.Kind == BirdBlockKind.Protocol));
+            }
+
+            var nodeName = "cn1";
+            var blocks = new List<BirdBlockDescriptor>();
+            var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            AddBlocks(imported.GlobalBlocks.Blocks, BirdBlockScope.Global, blocks, blobs);
+            AddBlocks(imported.NodeBlocks[nodeName].Blocks, BirdBlockScope.Node, blocks, blobs);
+
+            var assets = imported.Assets
+                .Select(static asset => new BirdAssetDescriptor
+                {
+                    Id = asset.Id,
+                    Path = asset.Path,
+                    Sha256 = ContentHash.Sha256Hex(asset.Content),
+                    Size = System.Text.Encoding.UTF8.GetByteCount(asset.Content)
+                })
+                .ToList();
+            foreach (var asset in imported.Assets)
+            {
+                blobs[ContentHash.Sha256Hex(asset.Content)] = System.Text.Encoding.UTF8.GetBytes(asset.Content);
+            }
+
+            var generated = BirdConfigGenerator.Generate(
+                nodeName,
+                "/etc/bird",
+                "bird.conf",
+                blocks,
+                [],
+                assets,
+                blobs);
+
+            Assert.Contains("include \"/etc/bird/blocks/nodes/cn1/node.id.conf\";", generated.BirdConf, StringComparison.Ordinal);
+            Assert.Contains("include \"/etc/bird/blocks/global/", generated.BirdConf, StringComparison.Ordinal);
+            Assert.True(generated.Files.Count > 5);
+
+            _output.WriteLine($"Global blocks: {imported.GlobalBlocks.Blocks.Count}");
+            _output.WriteLine($"Node blocks: {imported.NodeBlocks[nodeName].Blocks.Count}");
+            _output.WriteLine($"Assets: {imported.Assets.Count}");
+            _output.WriteLine($"Warnings: {imported.Warnings.Count}");
+            foreach (var warning in imported.Warnings)
+            {
+                _output.WriteLine("WARN " + warning);
+            }
+
+            _output.WriteLine(generated.BirdConf);
+        }
+
+        [Fact]
+        public void ImportRefsPreservesNodeSpecificCommunityOverrides()
+        {
+            var imported = new LegacyBirdImporter(TestPaths.RefsRoot).Import();
+
+            Assert.Equal("(4242423377, 1, 4)", imported.Nodes["internal"].Identity.RouteOriginLargeCommunity);
+            Assert.Equal("(4242423377, 1, 2)", imported.Nodes["us2"].Identity.RouteOriginLargeCommunity);
+        }
+
+        private static void AddBlocks(
+            IEnumerable<BirdBlockDefinition> definitions,
+            BirdBlockScope scope,
+            List<BirdBlockDescriptor> descriptors,
+            Dictionary<string, byte[]> blobs)
+        {
+            foreach (var block in definitions)
+            {
+                var content = System.Text.Encoding.UTF8.GetBytes(block.Content);
+                var hash = ContentHash.Sha256Hex(content);
+                blobs[hash] = content;
+                descriptors.Add(new BirdBlockDescriptor
+                {
+                    Id = block.Id,
+                    Scope = scope,
+                    Kind = block.Kind,
+                    Order = block.Order,
+                    Enabled = block.Enabled,
+                    ReplacesGlobalBlockId = block.ReplacesGlobalBlockId,
+                    Sha256 = hash,
+                    Size = content.LongLength
+                });
+            }
+        }
+    }
+}
