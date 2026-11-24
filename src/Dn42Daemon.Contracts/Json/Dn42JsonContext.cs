@@ -1,0 +1,140 @@
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Protocol;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Dn42Daemon.Contracts.Json
+{
+
+    [JsonSourceGenerationOptions(
+        PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        WriteIndented = false)]
+    [JsonSerializable(typeof(BirdBlockDefinition))]
+    [JsonSerializable(typeof(BirdBlockSet))]
+    [JsonSerializable(typeof(ProjectDefinition))]
+    [JsonSerializable(typeof(BirdBlockDescriptor))]
+    [JsonSerializable(typeof(BirdAssetDefinition))]
+    [JsonSerializable(typeof(BirdAssetDescriptor))]
+    [JsonSerializable(typeof(BirdProjectDocument))]
+    [JsonSerializable(typeof(BirdDesiredState))]
+    [JsonSerializable(typeof(InterfaceAddress))]
+    [JsonSerializable(typeof(InterfaceDesired))]
+    [JsonSerializable(typeof(WireGuardPeer))]
+    [JsonSerializable(typeof(WireGuardSettings))]
+    [JsonSerializable(typeof(GreSettings))]
+    [JsonSerializable(typeof(IpIpSettings))]
+    [JsonSerializable(typeof(TunnelDesired))]
+    [JsonSerializable(typeof(SecretDescriptor))]
+    [JsonSerializable(typeof(DesiredResources))]
+    [JsonSerializable(typeof(InetIdentity))]
+    [JsonSerializable(typeof(NodeIdentity))]
+    [JsonSerializable(typeof(NodeConfiguration))]
+    [JsonSerializable(typeof(ManifestOptions))]
+    [JsonSerializable(typeof(ApplyManifest))]
+    [JsonSerializable(typeof(DaemonConfiguration))]
+    [JsonSerializable(typeof(StateSnapshot))]
+    [JsonSerializable(typeof(GenerationRecord))]
+    [JsonSerializable(typeof(AuditEntry))]
+    [JsonSerializable(typeof(AuditRequest))]
+    [JsonSerializable(typeof(AuditResponse))]
+    [JsonSerializable(typeof(PendingConfirmation))]
+    [JsonSerializable(typeof(LastApplySummary))]
+    [JsonSerializable(typeof(DriftItem))]
+    [JsonSerializable(typeof(PlanOperation))]
+    [JsonSerializable(typeof(PlanResult))]
+    [JsonSerializable(typeof(ApplyResult))]
+    [JsonSerializable(typeof(OperationSnapshot))]
+    [JsonSerializable(typeof(HistoryEntry))]
+    [JsonSerializable(typeof(AckResponse))]
+    [JsonSerializable(typeof(HealthResponse))]
+    [JsonSerializable(typeof(IdentityResponse))]
+    [JsonSerializable(typeof(StateRequest))]
+    [JsonSerializable(typeof(StateResponse))]
+    [JsonSerializable(typeof(FilesRequest))]
+    [JsonSerializable(typeof(FilesResponse))]
+    [JsonSerializable(typeof(PlanRequest))]
+    [JsonSerializable(typeof(PlanResponse))]
+    [JsonSerializable(typeof(ValidateRequest))]
+    [JsonSerializable(typeof(ValidationMessage))]
+    [JsonSerializable(typeof(ValidateResponse))]
+    [JsonSerializable(typeof(ApplyRequest))]
+    [JsonSerializable(typeof(ApplyResponse))]
+    [JsonSerializable(typeof(OperationRequest))]
+    [JsonSerializable(typeof(OperationResponse))]
+    [JsonSerializable(typeof(ConfirmRequest))]
+    [JsonSerializable(typeof(RollbackRequest))]
+    [JsonSerializable(typeof(RollbackResponse))]
+    [JsonSerializable(typeof(HistoryRequest))]
+    [JsonSerializable(typeof(HistoryResponse))]
+    [JsonSerializable(typeof(BirdStatusRequest))]
+    [JsonSerializable(typeof(BirdStatusSnapshot))]
+    [JsonSerializable(typeof(BirdStatusResponse))]
+    [JsonSerializable(typeof(BirdProtocolRow))]
+    [JsonSerializable(typeof(BirdProtocolsRequest))]
+    [JsonSerializable(typeof(BirdProtocolsResponse))]
+    [JsonSerializable(typeof(BirdRoutesRequest))]
+    [JsonSerializable(typeof(BirdRouteRow))]
+    [JsonSerializable(typeof(BirdRoutesResponse))]
+    [JsonSerializable(typeof(BirdRawRequest))]
+    [JsonSerializable(typeof(BirdRawResponse))]
+    [JsonSerializable(typeof(GeneratedBirdConfResponse))]
+    [JsonSerializable(typeof(NetworkInterfaceState))]
+    [JsonSerializable(typeof(WireGuardPeerState))]
+    [JsonSerializable(typeof(TunnelLiveState))]
+    [JsonSerializable(typeof(NetworkStateResponse))]
+    [JsonSerializable(typeof(ErrorResponse))]
+    [JsonSerializable(typeof(SessionRequest))]
+    [JsonSerializable(typeof(SessionKeyPayload))]
+    [JsonSerializable(typeof(SessionResponse))]
+    [JsonSerializable(typeof(EncryptedEnvelope))]
+    [JsonSerializable(typeof(TrustEntry))]
+    [JsonSerializable(typeof(TrustStoreDocument))]
+    [JsonSerializable(typeof(List<BirdBlockDescriptor>))]
+    [JsonSerializable(typeof(List<BirdAssetDescriptor>))]
+    [JsonSerializable(typeof(List<PlanOperation>))]
+    [JsonSerializable(typeof(List<HistoryEntry>))]
+    [JsonSerializable(typeof(List<ValidationMessage>))]
+    [JsonSerializable(typeof(List<BirdProtocolRow>))]
+    [JsonSerializable(typeof(List<BirdRouteRow>))]
+    [JsonSerializable(typeof(List<NetworkInterfaceState>))]
+    [JsonSerializable(typeof(List<TunnelLiveState>))]
+    [JsonSerializable(typeof(List<TrustEntry>))]
+    [JsonSerializable(typeof(List<string>))]
+    [JsonSerializable(typeof(Dictionary<string, byte[]>))]
+    [JsonSerializable(typeof(Dictionary<string, string>))]
+    public partial class Dn42JsonContext : JsonSerializerContext
+    {
+    }
+
+    public static class Dn42Json
+    {
+        public static JsonSerializerOptions Options { get; } = CreateOptions();
+
+        public static JsonSerializerOptions IndentedOptions { get; } = CreateIndentedOptions();
+
+        private static JsonSerializerOptions CreateIndentedOptions()
+        {
+            var options = new JsonSerializerOptions(Options)
+            {
+                WriteIndented = true
+            };
+
+            return options;
+        }
+
+        private static JsonSerializerOptions CreateOptions()
+        {
+            var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            {
+                TypeInfoResolver = Dn42JsonContext.Default,
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+                WriteIndented = false
+            };
+
+            return options;
+        }
+    }
+}
