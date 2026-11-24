@@ -391,6 +391,10 @@ namespace Dn42Daemon.Daemon.Apply
                     return _operations.Get(operationId)!;
                 }
 
+                // Block content changes keep the generated bird.conf include list identical, but Bird
+                // must still re-read the include files, so any block change needs a reload too.
+                var birdReloadNeeded = plan.BirdConfChanged || plan.BlocksChanged > 0;
+
                 _operations.Update(operationId, OperationState.Validating, 10);
                 var production = Generate(manifest, blobs, _configuration.Bird.Root);
                 if (_configuration.Bird.Enabled)
@@ -449,7 +453,7 @@ namespace Dn42Daemon.Daemon.Apply
                     try
                     {
                         await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, production, cancellationToken).ConfigureAwait(false);
-                        if (plan.BirdConfChanged)
+                        if (birdReloadNeeded)
                         {
                             await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
                         }
@@ -512,7 +516,7 @@ namespace Dn42Daemon.Daemon.Apply
                     Resources = manifest.Resources,
                     GeneratedBirdConfHash = production.BirdConfHash,
                     BirdVersion = current?.BirdVersion,
-                    LastBirdReloadAt = _configuration.Bird.Enabled && plan.BirdConfChanged ? now : current?.LastBirdReloadAt,
+                    LastBirdReloadAt = _configuration.Bird.Enabled && birdReloadNeeded ? now : current?.LastBirdReloadAt,
                     Pending = pending,
                     Drift = [],
                     LastApply = new LastApplySummary

@@ -101,6 +101,62 @@ namespace Dn42Daemon.Core.Tests
         }
 
         [Fact]
+        public void VariablePlaceholderIsOneTokenAndDoesNotBreakBraceTracking()
+        {
+            const string text = """
+                define PEER_AS = {{PEER_AS}};
+                protocol bgp {{PEER_NAME}} {
+                    local as {{INTAS}};
+                    neighbor {{PEER_IP}} as 4242420002;
+                }
+                router id {{ROUTER_ID}};
+                """;
+
+            var result = BirdConfigSyntaxChecker.Analyze(text);
+
+            Assert.Empty(result.Diagnostics);
+            var variableTokens = result.Tokens.Where(static token => token.Kind == BirdSyntaxTokenKind.Variable).ToList();
+            Assert.Equal(5, variableTokens.Count);
+            Assert.All(variableTokens, static token => Assert.StartsWith("{{", token.Text));
+            Assert.All(variableTokens, static token => Assert.EndsWith("}}", token.Text));
+            Assert.Contains(variableTokens, static token => token.Text == "{{PEER_IP}}");
+        }
+
+        [Fact]
+        public void VariablePlaceholderMayStandInForAWholeStatement()
+        {
+            const string text = """
+                filter pick {
+                    {{ FILTER_BODY }}
+                }
+                {{ EXTRA_STATEMENTS }}
+                """;
+
+            var result = BirdConfigSyntaxChecker.Analyze(text);
+
+            Assert.Empty(result.Diagnostics);
+        }
+
+        [Fact]
+        public void UnterminatedVariablePlaceholderIsReportedOnce()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze("define PEER_AS = {{PEER_AS;\n");
+
+            var diagnostic = Assert.Single(result.Diagnostics);
+            Assert.Equal("BIRD035", diagnostic.Code);
+            Assert.Equal(1, diagnostic.Line);
+        }
+
+        [Fact]
+        public void InvalidVariablePlaceholderNameIsReported()
+        {
+            var result = BirdConfigSyntaxChecker.Analyze("define PEER_AS = {{PEER-AS}};\n");
+
+            var diagnostic = Assert.Single(result.Diagnostics);
+            Assert.Equal("BIRD036", diagnostic.Code);
+        }
+
+        [Fact]
         public void LexerClassifiesTheImportantBirdTokenKinds()
         {
             const string text = """

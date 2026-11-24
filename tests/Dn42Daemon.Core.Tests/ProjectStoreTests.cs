@@ -1,3 +1,4 @@
+using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Project;
 using Xunit;
 
@@ -58,6 +59,133 @@ namespace Dn42Daemon.Core.Tests
             {
                 Directory.Delete(root, recursive: true);
             }
+        }
+
+        [Fact]
+        public void LoadAcceptsNodeSchemaVersionsOneAndTwoAndRejectsOthers()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                WriteNodeProject(root, schemaVersion: 1);
+                var legacy = ProjectStore.Load(root);
+                Assert.Equal(1, legacy.Nodes["cn1"].SchemaVersion);
+
+                WriteNodeProject(root, schemaVersion: 2);
+                var current = ProjectStore.Load(root);
+                Assert.Equal(2, current.Nodes["cn1"].SchemaVersion);
+
+                WriteNodeProject(root, schemaVersion: 3);
+                Assert.Throws<InvalidDataException>(() => ProjectStore.Load(root));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void SaveAndLoadPreservesNodeConnectionSettingsAndVariables()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var snapshot = new ProjectSnapshot
+                {
+                    Project = new ProjectDefinition { Name = "dn42", Nodes = ["cn1"] },
+                    GlobalBlocks = new BirdBlockSet(),
+                    NodeBlocks = new Dictionary<string, BirdBlockSet>(StringComparer.Ordinal)
+                    {
+                        ["cn1"] = new BirdBlockSet()
+                    },
+                    Nodes = new Dictionary<string, NodeConfiguration>(StringComparer.Ordinal)
+                    {
+                        ["cn1"] = new NodeConfiguration
+                        {
+                            Name = "cn1",
+                            Connection = new NodeConnectionSettings
+                            {
+                                BaseUrl = "https://daemon.example/",
+                                PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
+                                ClientPgpSecretKeyPath = "/keys/admin.asc",
+                                ClientSshPrivateKeyPath = "/keys/id_ed25519",
+                                ClientSshPrincipal = "admin@example"
+                            },
+                            Variables = new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["PEER_AS"] = "4242420002",
+                                ["NODE_LABEL"] = "edge"
+                            }
+                        }
+                    }
+                };
+
+                ProjectStore.Save(root, snapshot);
+                var loaded = ProjectStore.Load(root);
+
+                Assert.Equal("https://daemon.example/", loaded.Nodes["cn1"].Connection!.BaseUrl);
+                Assert.Equal("admin@example", loaded.Nodes["cn1"].Connection!.ClientSshPrincipal);
+                Assert.Equal("4242420002", loaded.Nodes["cn1"].Variables["PEER_AS"]);
+                Assert.Equal("edge", loaded.Nodes["cn1"].Variables["NODE_LABEL"]);
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void SaveWritesTheProjectManifestAfterNodePayloads()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var initial = new ProjectSnapshot
+                {
+                    Project = new ProjectDefinition { Name = "first", Nodes = ["cn1"] },
+                    GlobalBlocks = new BirdBlockSet(),
+                    NodeBlocks = new Dictionary<string, BirdBlockSet>(StringComparer.Ordinal)
+                    {
+                        ["cn1"] = new BirdBlockSet()
+                    },
+                    Nodes = new Dictionary<string, NodeConfiguration>(StringComparer.Ordinal)
+                    {
+                        ["cn1"] = new NodeConfiguration { Name = "cn1" }
+                    }
+                };
+                ProjectStore.Save(root, initial);
+                var projectPath = Path.Combine(root, ProjectPaths.ProjectFile);
+                Assert.Contains("\"first\"", File.ReadAllText(projectPath), StringComparison.Ordinal);
+
+                var incomplete = new ProjectSnapshot
+                {
+                    Project = new ProjectDefinition { Name = "second", Nodes = ["cn1", "cn2"] },
+                    GlobalBlocks = initial.GlobalBlocks,
+                    NodeBlocks = initial.NodeBlocks,
+                    Nodes = initial.Nodes
+                };
+
+                Assert.Throws<InvalidDataException>(() => ProjectStore.Save(root, incomplete));
+                var persisted = File.ReadAllText(projectPath);
+                Assert.Contains("\"first\"", persisted, StringComparison.Ordinal);
+                Assert.DoesNotContain("\"second\"", persisted, StringComparison.Ordinal);
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        private static void WriteNodeProject(string root, int schemaVersion)
+        {
+            File.WriteAllText(
+                Path.Combine(root, ProjectPaths.ProjectFile),
+                "{\"schemaVersion\":1,\"name\":\"dn42\",\"nodes\":[\"cn1\"]}");
+            var nodePath = ProjectPaths.GetNodePath(root, "cn1");
+            Directory.CreateDirectory(nodePath);
+            File.WriteAllText(
+                Path.Combine(nodePath, ProjectPaths.NodeFile),
+                "{\"schemaVersion\":" + schemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"name\":\"cn1\"}");
         }
 
         private static string CreateTempDirectory()

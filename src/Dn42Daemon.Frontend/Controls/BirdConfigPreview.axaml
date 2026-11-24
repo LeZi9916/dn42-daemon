@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             x:Class="Dn42Daemon.Frontend.Controls.BirdConfigPreview"
+             x:DataType="vm:BirdPreviewViewModel"
+             AutomationProperties.Name="Bird 配置预览">
+  <Border Classes="card">
+    <Grid RowDefinitions="Auto,12,Auto,12,*,Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Border Classes="iconChip">
+            <Path Classes="icon" Data="{StaticResource IconTerminal}" />
+          </Border>
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="bird.conf 预览" Classes="cardTitle" />
+            <TextBlock Text="{Binding StatusText}" Classes="helper" />
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="chip warning" IsVisible="{Binding IsStale}">
+            <TextBlock Text="已过期" />
+          </Border>
+          <Border Classes="chip accent" IsVisible="{Binding IsDirty}">
+            <TextBlock Text="含草稿" />
+          </Border>
+          <Button Classes="secondary"
+                  Command="{Binding RefreshPreviewCommand}"
+                  AutomationProperties.Name="刷新 Bird 配置预览">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+              <TextBlock Text="刷新预览" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <Grid ColumnDefinitions="Auto,*">
+            <TextBlock Text="bird.conf SHA-256" Classes="caption" VerticalAlignment="Top" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding PreviewHash}"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding PreviewHash}"
+                       Margin="6,0,0,0"
+                       Classes="mono" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*">
+            <TextBlock Text="有效哈希" Classes="caption" VerticalAlignment="Top" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding EffectiveHash}"
+                       TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{Binding EffectiveHash}"
+                       Margin="6,0,0,0"
+                       Classes="mono" />
+          </Grid>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Top"
+                    Margin="12,0,0,0">
+          <Border Classes="chip neutral">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="{Binding BlockCount}" />
+              <TextBlock Text="块" />
+            </StackPanel>
+          </Border>
+          <Border Classes="chip neutral">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="{Binding FileCount}" />
+              <TextBlock Text="文件" />
+            </StackPanel>
+          </Border>
+          <Border Classes="chip neutral">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <TextBlock Text="{Binding DraftCount}" />
+              <TextBlock Text="草稿" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+
+      <Border Grid.Row="4"
+              Classes="card flush"
+              Background="{DynamicResource AppCodeBackground}"
+              MinHeight="240">
+        <Grid>
+          <TextBox Text="{Binding PreviewText, Mode=OneWay}"
+                   IsReadOnly="True"
+                   AcceptsReturn="True"
+                   TextWrapping="NoWrap"
+                   Classes="mono"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   Padding="14"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                   AutomationProperties.Name="生成的 bird.conf 内容" />
+
+          <StackPanel IsVisible="{Binding IsEmpty}"
+                      Spacing="4"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+            <TextBlock Text="还没有可预览的配置。" Classes="helper" HorizontalAlignment="Center" />
+            <TextBlock Text="点击“刷新预览”生成当前节点的 bird.conf。" Classes="caption" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="5"
+              Classes="notice danger"
+              Margin="0,10,0,0"
+              IsVisible="{Binding HasError}">
+        <StackPanel Spacing="3">
+          <TextBlock Text="无法生成预览" Classes="noticeTitle" />
+          <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Row="6"
+              Classes="notice warning"
+              Margin="0,10,0,0"
+              IsVisible="{Binding HasWarnings}">
+        <StackPanel Spacing="3">
+          <TextBlock Text="预览警告" Classes="noticeTitle" />
+          <TextBlock Text="{Binding WarningsText}" Classes="noticeBody" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

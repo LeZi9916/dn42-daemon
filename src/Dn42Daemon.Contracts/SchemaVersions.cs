@@ -5,7 +5,7 @@ namespace Dn42Daemon.Contracts
     {
         public const int Project = 1;
 
-        public const int Node = 1;
+        public const int Node = 2;
 
         public const int BirdBlocks = 1;
 

@@ -19,7 +19,6 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly PeersViewModel _peers;
         private readonly BirdBlocksViewModel _blocks;
         private readonly SettingsViewModel _settingsViewModel;
-        private readonly ConnectionViewModel _connectionViewModel;
         private readonly PushViewModel _push;
         private readonly StatusViewModel _status;
         private bool _syncingNodeSelection;
@@ -32,7 +31,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             Blocks,
             Push,
             Status,
-            Connection,
             Settings
         }
 
@@ -53,9 +51,6 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         [ObservableProperty]
         private bool _isStatusSelected;
-
-        [ObservableProperty]
-        private bool _isConnectionSelected;
 
         [ObservableProperty]
         private bool _isSettingsSelected;
@@ -99,7 +94,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             PeersViewModel peers,
             BirdBlocksViewModel blocks,
             SettingsViewModel settingsViewModel,
-            ConnectionViewModel connectionViewModel,
             PushViewModel push,
             StatusViewModel status)
         {
@@ -111,7 +105,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             ArgumentNullException.ThrowIfNull(peers);
             ArgumentNullException.ThrowIfNull(blocks);
             ArgumentNullException.ThrowIfNull(settingsViewModel);
-            ArgumentNullException.ThrowIfNull(connectionViewModel);
             ArgumentNullException.ThrowIfNull(push);
             ArgumentNullException.ThrowIfNull(status);
 
@@ -123,7 +116,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             _peers = peers;
             _blocks = blocks;
             _settingsViewModel = settingsViewModel;
-            _connectionViewModel = connectionViewModel;
             _push = push;
             _status = status;
 
@@ -135,6 +127,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _push.PropertyChanged += OnPushPropertyChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
             _project.DirtyChanged += OnProjectDirtyChanged;
+            _project.NodesChanged += OnNodesChanged;
             ThemeManager.ThemeChanged += OnThemeChanged;
 
             CurrentPage = _fleet;
@@ -156,8 +149,6 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public SettingsViewModel Settings => _settingsViewModel;
 
-        public ConnectionViewModel Connection => _connectionViewModel;
-
         public PushViewModel Push => _push;
 
         public StatusViewModel Status => _status;
@@ -177,12 +168,13 @@ namespace Dn42Daemon.Frontend.ViewModels
             _push.PropertyChanged -= OnPushPropertyChanged;
             _connection.ConnectionChanged -= OnConnectionChanged;
             _project.DirtyChanged -= OnProjectDirtyChanged;
+            _project.NodesChanged -= OnNodesChanged;
             ThemeManager.ThemeChanged -= OnThemeChanged;
             _push.Dispose();
-            _connectionViewModel.Dispose();
             _status.Dispose();
             _peers.OpenBlockRequested -= OnPeerOpenBlockRequested;
             _peers.Dispose();
+            _fleet.Dispose();
         }
 
         [RelayCommand]
@@ -214,12 +206,6 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void ShowStatus()
         {
             SetCurrentPage(_status, PageKind.Status);
-        }
-
-        [RelayCommand]
-        private void ShowConnection()
-        {
-            SetCurrentPage(_connectionViewModel, PageKind.Connection);
         }
 
         [RelayCommand]
@@ -437,7 +423,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             IsBlocksSelected = pageKind == PageKind.Blocks;
             IsPushSelected = pageKind == PageKind.Push;
             IsStatusSelected = pageKind == PageKind.Status;
-            IsConnectionSelected = pageKind == PageKind.Connection;
             IsSettingsSelected = pageKind == PageKind.Settings;
         }
 
@@ -510,6 +495,13 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void OnBlocksChanged(object? sender, EventArgs e)
         {
             _fleet.Load(_project.Snapshot);
+            _push.Load(_project.Snapshot);
+            RefreshCommandStates();
+        }
+
+        private void OnNodesChanged(object? sender, EventArgs e)
+        {
+            _blocks.Load(_project.Snapshot);
             _push.Load(_project.Snapshot);
             RefreshCommandStates();
         }

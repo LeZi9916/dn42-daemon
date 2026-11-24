@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using Dn42Daemon.Core.Bird;
@@ -69,6 +70,7 @@ namespace Dn42Daemon.Frontend.Controls
                 [BirdSyntaxTokenKind.Prefix] = Resolve("AppSyntaxNumber", "#C2410C"),
                 [BirdSyntaxTokenKind.Operator] = Resolve("AppSyntaxOperator", "#64748B"),
                 [BirdSyntaxTokenKind.Punctuation] = Resolve("AppSyntaxOperator", "#64748B"),
+                [BirdSyntaxTokenKind.Variable] = Resolve("AppSyntaxVariable", "#A21CAF", "#F0ABFC"),
                 [BirdSyntaxTokenKind.Unknown] = Resolve("AppSyntaxError", "#C23B3B")
             };
             _defaultForeground = Resolve("AppTextPrimary", "#0F1B2D");
@@ -124,14 +126,16 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
-        private static IBrush Resolve(string key, string fallback)
+        private static IBrush Resolve(string key, string fallback, string? darkFallback = null)
         {
             if (Application.Current?.TryFindResource(key, out var value) == true && value is IBrush brush)
             {
                 return brush;
             }
 
-            return new SolidColorBrush(Color.Parse(fallback));
+            var isDark = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+            var color = isDark && darkFallback is not null ? darkFallback : fallback;
+            return new SolidColorBrush(Color.Parse(color));
         }
     }
 }

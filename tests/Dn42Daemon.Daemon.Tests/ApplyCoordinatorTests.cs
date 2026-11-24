@@ -173,6 +173,100 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        [Fact]
+        public async Task ApplyReloadsBirdWhenOnlyBlockContentChanges()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var configuration = CreateConfiguration(root, birdEnabled: true);
+                var store = new StateStore(root);
+                var runner = new RecordingProcessRunner();
+                var time = new TestTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+                var coordinator = new ApplyCoordinator(
+                    configuration,
+                    store,
+                    runner,
+                    new OperationManager(),
+                    NullLogger<ApplyCoordinator>.Instance,
+                    time);
+
+                var first = await coordinator.ApplyAsync(
+                    CreateManifest(0, "define OWNIP = 172.22.137.97;\n"),
+                    "admin",
+                    TestContext.Current.CancellationToken);
+                Assert.Equal(OperationState.Succeeded, first.State);
+                Assert.Equal(1, CountReloads(runner, configuration.Bird.Ctl));
+                var firstReload = store.LoadState()?.LastBirdReloadAt;
+                Assert.NotNull(firstReload);
+
+                time.SetUtcNow(time.GetUtcNow().AddMinutes(1));
+                var secondManifest = CreateManifest(1, "define OWNIP = 172.22.137.98;\n");
+
+                // Changing block content does not alter the bird.conf include list, so only the
+                // block list changes; Bird still has to re-read the include file.
+                var plan = coordinator.Plan(secondManifest);
+                Assert.Equal(1, plan.BlocksChanged);
+                Assert.False(plan.BirdConfChanged);
+
+                var second = await coordinator.ApplyAsync(
+                    secondManifest,
+                    "admin",
+                    TestContext.Current.CancellationToken);
+                Assert.Equal(OperationState.Succeeded, second.State);
+                Assert.Equal(2, CountReloads(runner, configuration.Bird.Ctl));
+
+                var state = store.LoadState();
+                Assert.NotNull(state);
+                Assert.Equal(2, state.CurrentGeneration);
+                Assert.NotNull(state.LastBirdReloadAt);
+                Assert.Equal(time.GetUtcNow(), state.LastBirdReloadAt.Value);
+                Assert.True(state.LastBirdReloadAt.Value > firstReload!.Value);
+                await coordinator.DisposeAsync();
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        private static ApplyManifest CreateManifest(long baseGeneration, string blockContent)
+        {
+            var content = System.Text.Encoding.UTF8.GetBytes(blockContent);
+            var hash = ContentHash.Sha256Hex(content);
+            return new ApplyManifest
+            {
+                NodeName = "cn1",
+                BaseGeneration = baseGeneration,
+                RequestId = Guid.NewGuid().ToString("N"),
+                Bird = new BirdDesiredState
+                {
+                    Blocks =
+                    [
+                        new BirdBlockDescriptor
+                        {
+                            Id = "node.id",
+                            Scope = BirdBlockScope.Node,
+                            Kind = BirdBlockKind.Defines,
+                            Order = 10,
+                            Sha256 = hash,
+                            Size = content.LongLength
+                        }
+                    ]
+                },
+                Resources = new DesiredResources(),
+                Blobs = new Dictionary<string, byte[]> { [hash] = content }
+            };
+        }
+
+        private static int CountReloads(RecordingProcessRunner runner, string birdCtl)
+        {
+            return runner.Calls.Count(call =>
+                string.Equals(call.FileName, birdCtl, StringComparison.Ordinal) &&
+                call.Arguments.Count > 0 &&
+                string.Equals(call.Arguments[0], "configure", StringComparison.Ordinal));
+        }
+
         private static DaemonConfiguration CreateConfiguration(string root, bool birdEnabled = false)
         {
             return new DaemonConfiguration
@@ -213,6 +307,44 @@ namespace Dn42Daemon.Daemon.Tests
                 CancellationToken cancellationToken)
             {
                 return Task.FromResult(new ProcessResult { ExitCode = 0 });
+            }
+        }
+
+        private sealed class RecordingProcessRunner : IProcessRunner
+        {
+            public List<(string FileName, IReadOnlyList<string> Arguments)> Calls { get; } = [];
+
+            public Task<ProcessResult> RunAsync(
+                string fileName,
+                IReadOnlyList<string> arguments,
+                TimeSpan timeout,
+                string? workingDirectory,
+                CancellationToken cancellationToken)
+            {
+                Calls.Add((fileName, arguments.ToList()));
+                return Task.FromResult(new ProcessResult { ExitCode = 0 });
+            }
+        }
+
+        private sealed class TestTimeProvider : TimeProvider
+        {
+            private DateTimeOffset _utcNow;
+
+            public TestTimeProvider(DateTimeOffset utcNow)
+            {
+                _utcNow = utcNow;
+            }
+
+            public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+            public override DateTimeOffset GetUtcNow()
+            {
+                return _utcNow;
+            }
+
+            public void SetUtcNow(DateTimeOffset value)
+            {
+                _utcNow = value;
             }
         }
     }

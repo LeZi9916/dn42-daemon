@@ -30,6 +30,7 @@ namespace Dn42Daemon.Contracts.Json
     [JsonSerializable(typeof(DesiredResources))]
     [JsonSerializable(typeof(InetIdentity))]
     [JsonSerializable(typeof(NodeIdentity))]
+    [JsonSerializable(typeof(NodeConnectionSettings))]
     [JsonSerializable(typeof(NodeConfiguration))]
     [JsonSerializable(typeof(ManifestOptions))]
     [JsonSerializable(typeof(ApplyManifest))]

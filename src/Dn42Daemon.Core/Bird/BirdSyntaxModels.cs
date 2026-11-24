@@ -16,7 +16,8 @@ namespace Dn42Daemon.Core.Bird
         StringLiteral,
         Operator,
         Punctuation,
-        Unknown
+        Unknown,
+        Variable
     }
 
     public sealed class BirdSyntaxToken

@@ -58,6 +58,14 @@ namespace Dn42Daemon.Core.Project
                     throw new InvalidDataException($"Node file '{nodeFile}' has name '{node.Name}'.");
                 }
 
+                // Version 1 remains readable so projects written before node variables and
+                // connection settings were introduced keep loading.
+                if (node.SchemaVersion is not (1 or SchemaVersions.Node))
+                {
+                    throw new InvalidDataException(
+                        $"Unsupported node schema version {node.SchemaVersion} in '{nodeFile}'.");
+                }
+
                 var nodeBirdPath = ProjectPaths.GetNodeBirdPath(root, nodeName);
                 var nodeDocument = ReadBirdDocument(nodeBirdPath);
                 nodeBlocks[nodeName] = LoadBlocks(root, BirdBlockScope.Node, nodeName, nodeDocument);
@@ -86,8 +94,6 @@ namespace Dn42Daemon.Core.Project
             {
                 throw new InvalidDataException("Project node list is empty or contains duplicates.");
             }
-
-            WriteJson(Path.Combine(root, ProjectPaths.ProjectFile), project);
 
             var sharedBirdPath = ProjectPaths.GetSharedBirdPath(root);
             Directory.CreateDirectory(sharedBirdPath);
@@ -127,6 +133,10 @@ namespace Dn42Daemon.Core.Project
                 WriteJson(Path.Combine(nodeBirdPath, ProjectPaths.BirdDocumentFile), nodeDocument);
                 SaveBlocks(root, BirdBlockScope.Node, nodeName, nodeBlocks.Blocks);
             }
+
+            // Write the project manifest last: if a node payload or block file fails, the
+            // previously saved project file keeps pointing at the last complete layout.
+            WriteJson(Path.Combine(root, ProjectPaths.ProjectFile), project);
         }
 
         public static ImportedProject Import(string refsRoot, string projectRoot)

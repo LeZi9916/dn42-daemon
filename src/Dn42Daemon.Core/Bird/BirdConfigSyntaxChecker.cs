@@ -26,6 +26,7 @@ namespace Dn42Daemon.Core.Bird
             CheckDeclarations(meaningful, depthBefore, diagnostics, symbols, symbolTable);
             CheckUnknownTopLevelStatements(meaningful, depthBefore, diagnostics, symbolTable);
             CheckNetworkLiterals(meaningful, diagnostics);
+            CheckVariableTokens(tokens, diagnostics);
             CheckStatementSemicolons(meaningful, diagnostics);
 
             return new BirdSyntaxResult
@@ -105,6 +106,13 @@ namespace Dn42Daemon.Core.Bird
                 var token = tokens[index];
                 if (!IsStatementBoundary(tokens, index))
                 {
+                    continue;
+                }
+
+                if (StatementHasUnterminatedVariable(tokens, index))
+                {
+                    // The lexer already reported the missing '}}'; do not cascade into
+                    // "missing name"/"missing =" diagnostics for the same statement.
                     continue;
                 }
 
@@ -440,6 +448,44 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        private static void CheckVariableTokens(
+            List<BirdSyntaxToken> tokens,
+            List<BirdSyntaxDiagnostic> diagnostics)
+        {
+            foreach (var token in tokens)
+            {
+                if (token.Kind != BirdSyntaxTokenKind.Variable)
+                {
+                    continue;
+                }
+
+                var text = token.Text;
+                if (text.Length < 4 ||
+                    !text.StartsWith("{{", StringComparison.Ordinal) ||
+                    !text.EndsWith("}}", StringComparison.Ordinal))
+                {
+                    // An unterminated placeholder was already reported by the lexer.
+                    continue;
+                }
+
+                var name = text[2..^2].Trim(' ', '\t');
+                if (BirdVariableRenderer.IsValidName(name))
+                {
+                    continue;
+                }
+
+                diagnostics.Add(new BirdSyntaxDiagnostic
+                {
+                    Severity = BirdSyntaxSeverity.Error,
+                    Message = $"变量占位符中的名称 '{name}' 无效；变量名必须以字母或下划线开头，仅包含字母、数字和下划线，且不超过 64 个字符。",
+                    Line = token.Line,
+                    Column = token.Column,
+                    Length = token.Length,
+                    Code = "BIRD036"
+                });
+            }
+        }
+
         private static void CheckStatementSemicolons(
             List<BirdSyntaxToken> tokens,
             List<BirdSyntaxDiagnostic> diagnostics)
@@ -464,7 +510,8 @@ namespace Dn42Daemon.Core.Bird
 
                 var first = lineTokens[0];
                 var last = lineTokens[^1];
-                if (IsSemicolonExemptFirstToken(first.Text) ||
+                if (lineTokens.Any(static token => IsUnterminatedVariable(token)) ||
+                    IsSemicolonExemptFirstToken(first.Text) ||
                     IsSemicolonExemptLastToken(last))
                 {
                     continue;
@@ -484,6 +531,32 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        private static bool IsUnterminatedVariable(BirdSyntaxToken token)
+        {
+            if (token.Kind != BirdSyntaxTokenKind.Variable)
+            {
+                return false;
+            }
+
+            return token.Text.Length < 4 ||
+                !token.Text.StartsWith("{{", StringComparison.Ordinal) ||
+                !token.Text.EndsWith("}}", StringComparison.Ordinal);
+        }
+
+        private static bool StatementHasUnterminatedVariable(List<BirdSyntaxToken> tokens, int index)
+        {
+            var line = tokens[index].Line;
+            for (var current = index; current < tokens.Count && tokens[current].Line == line; current++)
+            {
+                if (IsUnterminatedVariable(tokens[current]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static bool IsSemicolonExemptFirstToken(string text)
         {
             return text is
@@ -495,7 +568,10 @@ namespace Dn42Daemon.Core.Bird
 
         private static bool IsSemicolonExemptLastToken(BirdSyntaxToken token)
         {
-            return token.Text is ";" or "{" or "}" or "," or "(" or "[" or ":" or "." or "then" or "else" ||
+            // A placeholder can expand to an arbitrary fragment (including whole statements),
+            // so it must not trigger a missing-semicolon diagnostic on its own.
+            return token.Kind == BirdSyntaxTokenKind.Variable ||
+                token.Text is ";" or "{" or "}" or "," or "(" or "[" or ":" or "." or "then" or "else" ||
                 token.Kind == BirdSyntaxTokenKind.Operator;
         }
 

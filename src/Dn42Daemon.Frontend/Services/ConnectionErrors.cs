@@ -51,7 +51,7 @@ namespace Dn42Daemon.Frontend.Services
                 "encrypt_failed" => "请求加密失败，会话密钥可能已失效。请重新连接。",
                 "decrypt_failed" => "响应解密失败，会话密钥可能已失效。请断开并重新连接。",
                 "invalid_response" => "daemon 返回了无法解析的响应。请确认 daemon 版本与前端兼容。",
-                "not_connected" => "尚未连接 daemon，请先在“连接 daemon”页面建立连接。",
+                "not_connected" => "尚未连接 daemon，请先在节点集群页面连接目标节点。",
                 "invalid_profile" => "连接参数不完整：SSH 隧道需要填写主机与用户名。",
                 "generation_conflict" => "远端代次已变化（可能有人同时推送）。请重新拉取状态并重新生成计划，避免覆盖他人的变更。",
                 "pending_confirmation" => "节点上已有待确认操作。请先确认或回滚该操作，再发起新的推送。",

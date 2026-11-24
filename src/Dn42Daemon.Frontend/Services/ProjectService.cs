@@ -1,9 +1,16 @@
+using Dn42Daemon.Contracts;
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Project;
+using System.Globalization;
 
 namespace Dn42Daemon.Frontend.Services
 {
     public sealed class ProjectService : IProjectService
     {
+        private const string IdentityBlockId = "node.id";
+
         public ProjectSnapshot? Snapshot { get; private set; }
 
         public string? ProjectRoot { get; private set; }
@@ -17,6 +24,8 @@ namespace Dn42Daemon.Frontend.Services
         public string StatusMessage { get; private set; } = "尚未加载项目。";
 
         public event EventHandler? DirtyChanged;
+
+        public event EventHandler? NodesChanged;
 
         public void Load(string projectRoot)
         {
@@ -58,6 +67,76 @@ namespace Dn42Daemon.Frontend.Services
             return ImportWarnings;
         }
 
+        public NodeConfiguration AddNode(NodeConfiguration node, BirdBlockSet? blocks = null)
+        {
+            ArgumentNullException.ThrowIfNull(node);
+            var snapshot = Snapshot ?? throw new InvalidOperationException("尚未加载项目，无法添加节点。");
+
+            var name = node.Name;
+            if (!PathRules.IsValidNodeName(name))
+            {
+                throw new ArgumentException(
+                    "节点名称无效：需以小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符，最长 32 个字符。",
+                    nameof(node));
+            }
+
+            if (snapshot.Nodes.ContainsKey(name) ||
+                snapshot.NodeBlocks.ContainsKey(name) ||
+                snapshot.Project.Nodes.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"节点“{name}”已存在。");
+            }
+
+            var configuration = NormalizeConfiguration(node, existing: null);
+            var blockSet = blocks is null
+                ? CreateIdentityBlockSet(name, configuration.Identity)
+                : NormalizeBlockSet(blocks);
+
+            snapshot.Project.Nodes.Add(name);
+            snapshot.Nodes[name] = configuration;
+            snapshot.NodeBlocks[name] = blockSet;
+
+            MarkDirty();
+            StatusMessage = $"已添加节点 {name}（尚未保存到磁盘）。";
+            NodesChanged?.Invoke(this, EventArgs.Empty);
+            return configuration;
+        }
+
+        public void UpdateNode(NodeConfiguration node)
+        {
+            ArgumentNullException.ThrowIfNull(node);
+            var snapshot = Snapshot ?? throw new InvalidOperationException("尚未加载项目，无法更新节点。");
+
+            var name = node.Name;
+            if (!PathRules.IsValidNodeName(name))
+            {
+                throw new ArgumentException(
+                    "节点名称无效：需以小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符，最长 32 个字符。",
+                    nameof(node));
+            }
+
+            if (!snapshot.Nodes.TryGetValue(name, out var existing) ||
+                !snapshot.Project.Nodes.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"节点“{name}”不存在，无法更新。");
+            }
+
+            var configuration = NormalizeConfiguration(node, existing);
+            snapshot.Nodes[name] = configuration;
+
+            if (!snapshot.NodeBlocks.TryGetValue(name, out var blockSet))
+            {
+                blockSet = new BirdBlockSet();
+                snapshot.NodeBlocks[name] = blockSet;
+            }
+
+            SyncIdentityBlock(name, existing.Identity, configuration.Identity, blockSet);
+
+            MarkDirty();
+            StatusMessage = $"已更新节点 {name}（尚未保存到磁盘）。";
+            NodesChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         public void Save()
         {
             if (Snapshot is null || ProjectRoot is null)
@@ -79,6 +158,234 @@ namespace Dn42Daemon.Frontend.Services
 
             IsDirty = true;
             DirtyChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static NodeConfiguration NormalizeConfiguration(NodeConfiguration node, NodeConfiguration? existing)
+        {
+            var identity = node.Identity ?? new NodeIdentity();
+            var variables = node.Variables is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(node.Variables, StringComparer.Ordinal);
+            return new NodeConfiguration
+            {
+                SchemaVersion = SchemaVersions.Node,
+                Name = node.Name,
+                Identity = ToFormIdentity(identity),
+                Connection = node.Connection,
+                Variables = variables,
+                // The node editor never edits interfaces or tunnels; updates keep the existing lists.
+                Interfaces = existing is null
+                    ? new List<InterfaceDesired>(node.Interfaces ?? new List<InterfaceDesired>())
+                    : new List<InterfaceDesired>(existing.Interfaces ?? new List<InterfaceDesired>()),
+                Tunnels = existing is null
+                    ? new List<TunnelDesired>(node.Tunnels ?? new List<TunnelDesired>())
+                    : new List<TunnelDesired>(existing.Tunnels ?? new List<TunnelDesired>())
+            };
+        }
+
+        private static NodeIdentity ToFormIdentity(NodeIdentity identity)
+        {
+            var inet = identity.Inet;
+            return new NodeIdentity
+            {
+                Source = IdentitySource.Form,
+                OwnIpv4 = identity.OwnIpv4,
+                OwnIpv6 = identity.OwnIpv6,
+                InternalAsn = identity.InternalAsn,
+                Inet = new InetIdentity
+                {
+                    Member = inet?.Member ?? false,
+                    OwnIpv4 = inet?.OwnIpv4 ?? string.Empty,
+                    OwnIpv6 = inet?.OwnIpv6 ?? string.Empty
+                },
+                NodeId = identity.NodeId,
+                Region = identity.Region,
+                Country = identity.Country,
+                MinBandwidth = identity.MinBandwidth,
+                RouteOriginLargeCommunity = identity.RouteOriginLargeCommunity,
+                RouteRegionLargeCommunity = identity.RouteRegionLargeCommunity,
+                NodeOwnIpLargeCommunity = identity.NodeOwnIpLargeCommunity,
+                ExtraDefines = identity.ExtraDefines is null
+                    ? new Dictionary<string, string>(StringComparer.Ordinal)
+                    : new Dictionary<string, string>(identity.ExtraDefines, StringComparer.Ordinal),
+                RouterId = identity.RouterId
+            };
+        }
+
+        private static BirdBlockSet CreateIdentityBlockSet(string nodeName, NodeIdentity identity)
+        {
+            return new BirdBlockSet
+            {
+                SchemaVersion = SchemaVersions.BirdBlocks,
+                Blocks =
+                [
+                    new BirdBlockDefinition
+                    {
+                        Id = IdentityBlockId,
+                        Title = nodeName + " identity",
+                        Kind = BirdBlockKind.Defines,
+                        Order = 0,
+                        Enabled = true,
+                        Content = IdConfWriter.Create(identity, nodeName)
+                    }
+                ]
+            };
+        }
+
+        private static BirdBlockSet NormalizeBlockSet(BirdBlockSet blocks)
+        {
+            var sourceBlocks = blocks.Blocks ?? new List<BirdBlockDefinition>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            var normalized = new List<BirdBlockDefinition>(sourceBlocks.Count);
+            foreach (var block in sourceBlocks)
+            {
+                ArgumentNullException.ThrowIfNull(block);
+                if (!PathRules.IsValidBlockId(block.Id))
+                {
+                    throw new ArgumentException($"配置块 ID 无效：'{block.Id}'。", nameof(blocks));
+                }
+
+                if (!ids.Add(block.Id))
+                {
+                    throw new ArgumentException($"配置块 ID 重复：'{block.Id}'。", nameof(blocks));
+                }
+
+                normalized.Add(block);
+            }
+
+            return new BirdBlockSet
+            {
+                SchemaVersion = SchemaVersions.BirdBlocks,
+                Blocks = normalized,
+                DisabledGlobalBlockIds = blocks.DisabledGlobalBlockIds is null
+                    ? new List<string>()
+                    : new List<string>(blocks.DisabledGlobalBlockIds)
+            };
+        }
+
+        private static void SyncIdentityBlock(
+            string nodeName,
+            NodeIdentity previous,
+            NodeIdentity current,
+            BirdBlockSet blockSet)
+        {
+            if (IdentityEquals(previous, current))
+            {
+                return;
+            }
+
+            var index = blockSet.Blocks.FindIndex(
+                static block => string.Equals(block.Id, IdentityBlockId, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                blockSet.Blocks.Add(new BirdBlockDefinition
+                {
+                    Id = CreateUniqueBlockId(blockSet.Blocks, IdentityBlockId),
+                    Title = nodeName + " identity",
+                    Kind = BirdBlockKind.Defines,
+                    Order = 0,
+                    Enabled = true,
+                    Content = IdConfWriter.Create(current, nodeName)
+                });
+                return;
+            }
+
+            var block = blockSet.Blocks[index];
+            blockSet.Blocks[index] = new BirdBlockDefinition
+            {
+                Id = block.Id,
+                Title = block.Title,
+                Kind = block.Kind,
+                Order = block.Order,
+                Enabled = block.Enabled,
+                ReplacesGlobalBlockId = block.ReplacesGlobalBlockId,
+                Content = IdConfWriter.Update(block.Content, current, nodeName)
+            };
+        }
+
+        private static string CreateUniqueBlockId(IReadOnlyList<BirdBlockDefinition> blocks, string preferred)
+        {
+            var ids = new HashSet<string>(blocks.Select(static block => block.Id), StringComparer.Ordinal);
+            if (ids.Add(preferred))
+            {
+                return preferred;
+            }
+
+            for (var suffix = 2; ; suffix++)
+            {
+                var candidate = preferred + "." + suffix.ToString(CultureInfo.InvariantCulture);
+                if (ids.Add(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        private static bool IdentityEquals(NodeIdentity? left, NodeIdentity? right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left is null || right is null)
+            {
+                return false;
+            }
+
+            return string.Equals(left.OwnIpv4, right.OwnIpv4, StringComparison.Ordinal) &&
+                   string.Equals(left.OwnIpv6, right.OwnIpv6, StringComparison.Ordinal) &&
+                   left.InternalAsn == right.InternalAsn &&
+                   InetEquals(left.Inet, right.Inet) &&
+                   left.NodeId == right.NodeId &&
+                   left.Region == right.Region &&
+                   left.Country == right.Country &&
+                   left.MinBandwidth == right.MinBandwidth &&
+                   string.Equals(left.RouteOriginLargeCommunity, right.RouteOriginLargeCommunity, StringComparison.Ordinal) &&
+                   string.Equals(left.RouteRegionLargeCommunity, right.RouteRegionLargeCommunity, StringComparison.Ordinal) &&
+                   string.Equals(left.NodeOwnIpLargeCommunity, right.NodeOwnIpLargeCommunity, StringComparison.Ordinal) &&
+                   string.Equals(left.RouterId, right.RouterId, StringComparison.Ordinal) &&
+                   ExtraDefinesEqual(left.ExtraDefines, right.ExtraDefines);
+        }
+
+        private static bool InetEquals(InetIdentity? left, InetIdentity? right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left is null || right is null)
+            {
+                return false;
+            }
+
+            return left.Member == right.Member &&
+                   string.Equals(left.OwnIpv4, right.OwnIpv4, StringComparison.Ordinal) &&
+                   string.Equals(left.OwnIpv6, right.OwnIpv6, StringComparison.Ordinal);
+        }
+
+        private static bool ExtraDefinesEqual(
+            Dictionary<string, string>? left,
+            Dictionary<string, string>? right)
+        {
+            var leftDefines = left ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            var rightDefines = right ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            if (leftDefines.Count != rightDefines.Count)
+            {
+                return false;
+            }
+
+            foreach (var pair in leftDefines)
+            {
+                if (!rightDefines.TryGetValue(pair.Key, out var value) ||
+                    !string.Equals(pair.Value, value, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

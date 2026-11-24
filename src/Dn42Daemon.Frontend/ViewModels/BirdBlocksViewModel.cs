@@ -82,6 +82,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _settings = settings;
             _editor = editor;
             _editor.Saved += OnEditorSaved;
+            Preview = new BirdPreviewViewModel(BuildPreviewResult);
             SelectedTemplate = BlockTemplateOption.All[0];
         }
 
@@ -96,6 +97,8 @@ namespace Dn42Daemon.Frontend.ViewModels
         public IReadOnlyList<BlockTemplateOption> Templates => _templates;
 
         public BlockEditorViewModel BlockEditor => _editor;
+
+        public BirdPreviewViewModel Preview { get; }
 
         public bool HasNode => SelectedNodeName is not null && _snapshot is not null;
 
@@ -434,6 +437,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 VisibleBlocks.Clear();
                 OnPropertyChanged(nameof(HasVisibleBlocks));
+                Preview.Clear("尚未加载项目。");
                 NodeSummary = "尚未加载项目。";
                 PreviewText = "尚未加载项目。";
                 PreviewHash = "—";
@@ -470,6 +474,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             RefreshRowStates();
             RefreshVisibleBlocks();
+            Preview.Clear("点击预览面板的刷新按钮生成当前节点配置。");
             NodeSummary = $"{SelectedNodeName} · {_snapshot.GlobalBlocks.Blocks.Count} 个全局块 · {nodeSet?.Blocks.Count ?? 0} 个节点块";
             PreviewText = "点击“生成预览”查看合并后的 bird.conf。";
             PreviewHash = "—";
@@ -646,6 +651,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             IsPreviewStale = true;
             PreviewStatus = "配置已修改，请重新生成预览。";
+            Preview.MarkStale("配置已修改，请刷新预览。");
         }
 
         private void ApplyBlock(BlockRowViewModel row)
@@ -866,6 +872,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private void BuildPreview()
         {
+            Preview.Refresh();
             if (_snapshot is null || SelectedNodeName is null)
             {
                 PreviewText = "尚未加载项目或未选择节点。";
@@ -890,10 +897,13 @@ namespace Dn42Daemon.Frontend.ViewModels
                 }
 
                 var nodeName = SelectedNodeName;
+                var variables = _snapshot.Nodes.TryGetValue(nodeName, out var nodeConfiguration)
+                    ? BirdVariableRenderer.BuildValues(nodeConfiguration)
+                    : BirdVariableRenderer.BuildValues(new NodeConfiguration { Name = nodeName });
                 var descriptors = new List<BirdBlockDescriptor>();
                 var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-                AddBlockDescriptors(_snapshot.GlobalBlocks.Blocks, BirdBlockScope.Global, descriptors, blobs);
-                AddBlockDescriptors(nodeSet.Blocks, BirdBlockScope.Node, descriptors, blobs);
+                AddBlockDescriptors(_snapshot.GlobalBlocks.Blocks, BirdBlockScope.Global, descriptors, blobs, variables);
+                AddBlockDescriptors(nodeSet.Blocks, BirdBlockScope.Node, descriptors, blobs, variables);
 
                 var assets = new List<BirdAssetDescriptor>();
                 foreach (var asset in _snapshot.Assets)
@@ -941,15 +951,46 @@ namespace Dn42Daemon.Frontend.ViewModels
             HasPreviewWarnings = warnings.Count > 0;
         }
 
+        private BirdPreviewResult BuildPreviewResult()
+        {
+            if (_snapshot is null || SelectedNodeName is null)
+            {
+                return new BirdPreviewResult
+                {
+                    Success = false,
+                    ErrorMessage = "尚未加载项目或未选择节点。"
+                };
+            }
+
+            _snapshot.Nodes.TryGetValue(SelectedNodeName, out var node);
+            return BirdPreviewBuilder.Build(new BirdPreviewRequest
+            {
+                Snapshot = _snapshot,
+                NodeName = SelectedNodeName,
+                Node = node,
+                BirdRoot = string.IsNullOrWhiteSpace(_settings.BirdRoot)
+                    ? AppSettings.DefaultBirdRoot
+                    : _settings.BirdRoot
+            });
+        }
+
         private static void AddBlockDescriptors(
             IEnumerable<BirdBlockDefinition> blocks,
             BirdBlockScope scope,
             List<BirdBlockDescriptor> descriptors,
-            Dictionary<string, byte[]> blobs)
+            Dictionary<string, byte[]> blobs,
+            IReadOnlyDictionary<string, string> variables)
         {
             foreach (var block in blocks)
             {
-                var bytes = Encoding.UTF8.GetBytes(block.Content);
+                var rendered = BirdVariableRenderer.Render(block.Content, variables);
+                if (!rendered.Success)
+                {
+                    var detail = string.Join("；", rendered.Issues.Select(static issue => issue.Message));
+                    throw new InvalidOperationException($"配置块“{block.Id}”包含无法解析的节点变量：{detail}");
+                }
+
+                var bytes = Encoding.UTF8.GetBytes(rendered.Text);
                 var hash = ContentHash.Sha256Hex(bytes);
                 blobs[hash] = bytes;
                 descriptors.Add(new BirdBlockDescriptor

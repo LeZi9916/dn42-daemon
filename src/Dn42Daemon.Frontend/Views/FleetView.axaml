@@ -10,12 +10,26 @@
         <TextBlock Text="节点集群" Classes="pageTitle" />
         <TextBlock Text="{Binding Summary}" Classes="pageSubtitle" />
       </StackPanel>
-      <Button Grid.Column="1" Classes="secondary" Command="{Binding RefreshCommand}" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="7">
-          <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
-          <TextBlock Text="刷新" VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="secondary" Command="{Binding EditNodeCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
+            <TextBlock Text="编辑节点" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary" Command="{Binding AddNodeCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+            <TextBlock Text="新增节点" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="secondary" Command="{Binding RefreshCommand}" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+            <TextBlock Text="刷新" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
     </Grid>
 
     <Grid Grid.Row="2" ColumnDefinitions="1.4*,16,1*">
@@ -27,7 +41,7 @@
               <TextBlock Text="选择一行查看节点身份与地址" Classes="helper" />
             </StackPanel>
             <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
-              <TextBlock Text="只读视图" />
+              <TextBlock Text="项目节点" />
             </Border>
           </Grid>
 
@@ -98,7 +112,7 @@
               </StackPanel>
             </StackPanel>
             <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
-              <TextBlock Text="只读" />
+              <TextBlock Text="可编辑" />
             </Border>
           </Grid>
 
@@ -124,7 +138,7 @@
 
               <StackPanel Spacing="16" IsVisible="{Binding HasSelection}">
                 <Border Classes="section">
-                  <Grid ColumnDefinitions="*,Auto">
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
                     <StackPanel Spacing="2">
                       <TextBlock Text="{Binding SelectedNode.Name}" Classes="sectionTitle" />
                       <TextBlock Text="{Binding SelectedNode.BlockSummary}" Classes="helper" />
@@ -132,6 +146,45 @@
                     <Border Grid.Column="1" Classes="badge accent" VerticalAlignment="Center">
                       <TextBlock Text="{Binding SelectedNode.SourceLabel}" FontSize="10" />
                     </Border>
+
+                    <StackPanel Grid.Row="1"
+                                Grid.ColumnSpan="2"
+                                Orientation="Horizontal"
+                                Spacing="6"
+                                Margin="0,9,0,0">
+                      <Border Classes="chip"
+                              Classes.success="{Binding Connection.IsConnected}"
+                              VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Connection.ConnectionStateText}" />
+                      </Border>
+                      <Button Classes="primary sm"
+                              Command="{Binding Connection.ConnectCommand}">
+                        <TextBlock Text="连接" />
+                      </Button>
+                      <Button Classes="secondary sm"
+                              Command="{Binding Connection.TestCommand}">
+                        <TextBlock Text="测试" />
+                      </Button>
+                      <Button Classes="danger sm"
+                              Command="{Binding Connection.DisconnectCommand}">
+                        <TextBlock Text="断开" />
+                      </Button>
+                    </StackPanel>
+
+                    <TextBox Grid.Row="2"
+                             Grid.ColumnSpan="2"
+                             Margin="0,8,0,0"
+                             Text="{Binding Connection.Passphrase, Mode=TwoWay}"
+                             PasswordChar="●"
+                             IsVisible="{Binding Connection.IsPgp}"
+                             PlaceholderText="PGP 口令（仅本次连接使用）" />
+
+                    <TextBlock Grid.Row="3"
+                               Grid.ColumnSpan="2"
+                               Margin="0,6,0,0"
+                               Text="{Binding Connection.StatusText}"
+                               Classes="helper"
+                               TextWrapping="Wrap" />
                   </Grid>
                 </Border>
 
@@ -190,6 +243,62 @@
                   <TextBlock Text="额外 defines" Classes="label" />
                   <TextBlock Grid.Column="1" Text="{Binding SelectedNode.ExtraDefinesLabel}" Classes="helper" />
                 </Grid>
+
+                <Border Classes="divider" />
+
+                <Border Classes="section">
+                  <StackPanel Spacing="9">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="iconChip">
+                          <Path Classes="icon" Data="{StaticResource IconConnection}" />
+                        </Border>
+                        <StackPanel Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="daemon 连接" Classes="sectionTitle" />
+                          <TextBlock Text="{Binding Connection.ConfigurationSourceText}" Classes="helper" />
+                        </StackPanel>
+                      </StackPanel>
+                      <Border Grid.Column="1"
+                              Classes="chip"
+                              Classes.success="{Binding Connection.IsConnected}"
+                              VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Connection.ConnectionStateText}" />
+                      </Border>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto">
+                      <TextBlock Text="地址" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Connection.AddressText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="mono" />
+
+                      <TextBlock Grid.Row="1" Text="PGP 指纹" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="1"
+                                 Grid.Column="1"
+                                 Text="{Binding Connection.FingerprintText}"
+                                 Margin="0,3"
+                                 Classes="mono" />
+
+                      <TextBlock Grid.Row="2" Text="客户端密钥" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="2"
+                                 Grid.Column="1"
+                                 Text="{Binding Connection.KeySourceText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="helper" />
+                    </Grid>
+
+                    <TextBlock Text="{Binding Connection.StatusText}" Classes="helper" TextWrapping="Wrap" />
+
+                    <Border Classes="notice danger" IsVisible="{Binding Connection.HasError}">
+                      <TextBlock Text="{Binding Connection.ErrorText}"
+                                 Classes="noticeBody"
+                                 TextWrapping="Wrap" />
+                    </Border>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </StackPanel>
           </ScrollViewer>

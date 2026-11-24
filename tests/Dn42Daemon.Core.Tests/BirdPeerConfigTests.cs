@@ -191,6 +191,55 @@ namespace Dn42Daemon.Core.Tests
         }
 
         [Fact]
+        public void PeerFieldsCanUseNodeVariablesWithoutLosingSourceTokens()
+        {
+            var peer = new BirdPeerDefinition
+            {
+                Name = "peer_variable",
+                RemoteAddress = "{{REMOTE_IP}}",
+                RemoteAs = "{{REMOTE_AS}}",
+                LocalAs = "4242420001",
+                Ipv4 = new BirdPeerChannel { Enabled = true, Import = "none", Export = "none" }
+            };
+            var context = new BirdPeerValidationContext
+            {
+                Variables = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["REMOTE_IP"] = "198.51.100.20",
+                    ["REMOTE_AS"] = "4242420020"
+                }
+            };
+
+            var issues = BirdPeerConfigValidator.Validate(peer, context);
+            Assert.DoesNotContain(issues, static issue => issue.Severity == BirdPeerValidationSeverity.Error);
+
+            var source = BirdPeerConfigWriter.Write(peer);
+            Assert.Contains("{{REMOTE_IP}}", source, StringComparison.Ordinal);
+            Assert.Contains("{{REMOTE_AS}}", source, StringComparison.Ordinal);
+
+            var parsed = BirdPeerConfigParser.Parse(source);
+            Assert.True(parsed.IsSupported, string.Join(" | ", parsed.Warnings));
+            Assert.Equal("{{REMOTE_IP}}", parsed.Peer!.RemoteAddress);
+        }
+
+        [Fact]
+        public void UndefinedPeerVariableIsAValidationError()
+        {
+            var peer = new BirdPeerDefinition
+            {
+                Name = "peer_variable",
+                RemoteAddress = "{{MISSING_IP}}",
+                RemoteAs = "4242420002",
+                LocalAs = "4242420001",
+                Ipv4 = new BirdPeerChannel { Enabled = true }
+            };
+
+            var issues = BirdPeerConfigValidator.Validate(peer, new BirdPeerValidationContext());
+
+            Assert.Contains(issues, static issue => issue.Severity == BirdPeerValidationSeverity.Error);
+        }
+
+        [Fact]
         public void ValidatorRejectsInvalidPeerFields()
         {
             var peer = new BirdPeerDefinition

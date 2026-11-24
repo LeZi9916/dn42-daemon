@@ -1,3 +1,4 @@
+using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Project;
 
 namespace Dn42Daemon.Frontend.Services
@@ -18,9 +19,27 @@ namespace Dn42Daemon.Frontend.Services
 
         event EventHandler? DirtyChanged;
 
+        /// <summary>
+        /// Raised after a node was added or updated in the in-memory snapshot.
+        /// The project is not written to disk until <see cref="Save"/> is called.
+        /// </summary>
+        event EventHandler? NodesChanged;
+
         void Load(string projectRoot);
 
         IReadOnlyList<string> Import(string refsRoot, string projectRoot);
+
+        /// <summary>
+        /// Adds a node to the in-memory snapshot. When <paramref name="blocks"/> is null a
+        /// <c>node.id</c> Defines block is generated from the node identity.
+        /// </summary>
+        NodeConfiguration AddNode(NodeConfiguration node, BirdBlockSet? blocks = null);
+
+        /// <summary>
+        /// Replaces the node configuration in the in-memory snapshot. Interfaces and tunnels are
+        /// preserved and an existing <c>node.id</c> block is refreshed when the identity changed.
+        /// </summary>
+        void UpdateNode(NodeConfiguration node);
 
         void Save();
 

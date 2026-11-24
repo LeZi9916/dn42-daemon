@@ -1,0 +1,409 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             x:Class="Dn42Daemon.Frontend.Views.NodeEditorView"
+             x:DataType="vm:NodeEditorViewModel">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="{StaticResource PagePadding}">
+    <!-- Header -->
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+      <StackPanel Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="{Binding Title}"
+                     FontSize="20"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource AppTextPrimary}" />
+          <Border Classes="chip accent" VerticalAlignment="Center">
+            <TextBlock Text="{Binding ModeLabel}" />
+          </Border>
+        </StackPanel>
+        <TextBlock Text="节点身份写入 node.id 定义块；连接参数只保存非密文字段，密钥路径留空时继承全局设置。"
+                   Classes="helper" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Border Classes="chip">
+          <TextBlock Text="{Binding IdentitySourceLabel}" />
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- Form and preview -->
+    <Grid Grid.Row="1" ColumnDefinitions="500,18,*">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12">
+          <!-- Basic info -->
+          <Border Classes="section">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="iconChip">
+                  <Path Classes="icon" Data="{StaticResource IconFleet}" />
+                </Border>
+                <StackPanel Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="节点名称" Classes="cardTitle" />
+                  <TextBlock Text="名称用于节点目录与项目节点列表，创建后不可修改。" Classes="helper" />
+                </StackPanel>
+              </StackPanel>
+
+              <TextBox Text="{Binding NodeName, Mode=TwoWay}"
+                       IsReadOnly="{Binding !IsNameEditable}"
+                       PlaceholderText="例如 cn1"
+                       AutomationProperties.Name="节点名称" />
+              <TextBlock Text="规则：小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符，最长 32 个字符。"
+                         Classes="helper" />
+            </StackPanel>
+          </Border>
+
+          <!-- Identity -->
+          <Border Classes="section">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="iconChip">
+                  <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+                </Border>
+                <StackPanel Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="节点身份定义" Classes="cardTitle" />
+                  <TextBlock Text="对应 node.id 块中的 define 值；保存后来源切换为表单。" Classes="helper" />
+                </StackPanel>
+              </StackPanel>
+
+              <Grid ColumnDefinitions="*,10,*" RowDefinitions="Auto,8,Auto,8,Auto,8,Auto,8,Auto">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="节点 IPv4（OWNIP）" Classes="label" />
+                  <TextBox Text="{Binding OwnIpv4, Mode=TwoWay}" Classes="mono" PlaceholderText="172.22.137.104" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <TextBlock Text="节点 IPv6（OWNIPv6）" Classes="label" />
+                  <TextBox Text="{Binding OwnIpv6, Mode=TwoWay}" Classes="mono" PlaceholderText="fdb6:..." />
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Spacing="4">
+                  <TextBlock Text="INET IPv4" Classes="label" />
+                  <TextBox Text="{Binding InetOwnIpv4, Mode=TwoWay}" Classes="mono" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="2" Spacing="4">
+                  <TextBlock Text="INET IPv6" Classes="label" />
+                  <TextBox Text="{Binding InetOwnIpv6, Mode=TwoWay}" Classes="mono" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="4" Spacing="4">
+                  <TextBlock Text="内部 ASN（INTAS）" Classes="label" />
+                  <TextBox Text="{Binding InternalAsn, Mode=TwoWay}" Classes="mono" PlaceholderText="4233770007" />
+                </StackPanel>
+                <StackPanel Grid.Row="4" Grid.Column="2" Spacing="4">
+                  <TextBlock Text="节点 ID（NODE_ID）" Classes="label" />
+                  <TextBox Text="{Binding NodeId, Mode=TwoWay}" Classes="mono" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="6" Spacing="4">
+                  <TextBlock Text="区域（NODE_REGION）" Classes="label" />
+                  <TextBox Text="{Binding Region, Mode=TwoWay}" Classes="mono" />
+                </StackPanel>
+                <StackPanel Grid.Row="6" Grid.Column="2" Spacing="4">
+                  <TextBlock Text="国家（NODE_COUNTRY）" Classes="label" />
+                  <TextBox Text="{Binding Country, Mode=TwoWay}" Classes="mono" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="8" Spacing="4">
+                  <TextBlock Text="最小带宽（NODE_MIN_BANDWIDTH）" Classes="label" />
+                  <TextBox Text="{Binding MinBandwidth, Mode=TwoWay}" Classes="mono" />
+                </StackPanel>
+                <StackPanel Grid.Row="8" Grid.Column="2" Spacing="4">
+                  <TextBlock Text="Router ID" Classes="label" />
+                  <TextBox Text="{Binding RouterId, Mode=TwoWay}" Classes="mono" PlaceholderText="OWNIP" />
+                </StackPanel>
+              </Grid>
+
+              <CheckBox Content="是 INET 成员（IS_INET_MEMBER）"
+                        IsChecked="{Binding InetMember, Mode=TwoWay}" />
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="路由起源 Large Community" Classes="label" />
+                <TextBox Text="{Binding RouteOriginLargeCommunity, Mode=TwoWay}" Classes="mono" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="路由区域 Large Community" Classes="label" />
+                <TextBox Text="{Binding RouteRegionLargeCommunity, Mode=TwoWay}" Classes="mono" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="节点自身 IP Large Community" Classes="label" />
+                <TextBox Text="{Binding NodeOwnIpLargeCommunity, Mode=TwoWay}" Classes="mono" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Connection -->
+          <Border Classes="section">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Border Classes="iconChip">
+                  <Path Classes="icon" Data="{StaticResource IconConnection}" />
+                </Border>
+                <StackPanel Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="daemon 连接" Classes="cardTitle" />
+                  <TextBlock Text="只保存地址、路径与固定指纹，不保存口令或私钥内容。"
+                             Classes="helper" />
+                </StackPanel>
+              </StackPanel>
+
+              <CheckBox Content="为节点保存连接参数（可选）"
+                        IsChecked="{Binding HasConnection, Mode=TwoWay}" />
+
+              <StackPanel Spacing="10" IsVisible="{Binding HasConnection}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="节点地址（BaseUrl）" Classes="label" />
+                  <TextBox Text="{Binding BaseUrl, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="http://127.0.0.1:8787/" />
+                </StackPanel>
+
+                <CheckBox Content="通过 SSH 隧道连接"
+                          IsChecked="{Binding UseSshTunnel, Mode=TwoWay}" />
+
+                <Grid ColumnDefinitions="*,10,*" IsVisible="{Binding UseSshTunnel}">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="SSH 主机" Classes="label" />
+                    <TextBox Text="{Binding SshHost, Mode=TwoWay}" Classes="mono" PlaceholderText="vps.example.com" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="4">
+                    <TextBlock Text="SSH 用户名" Classes="label" />
+                    <TextBox Text="{Binding SshUser, Mode=TwoWay}" Classes="mono" PlaceholderText="dn42" />
+                  </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,10,*">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="SSH 端口" Classes="label" />
+                    <TextBox Text="{Binding SshPortText, Mode=TwoWay}" Classes="mono" PlaceholderText="22" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="4">
+                    <TextBlock Text="远程 daemon 端口" Classes="label" />
+                    <TextBox Text="{Binding RemotePortText, Mode=TwoWay}" Classes="mono" PlaceholderText="8787" />
+                  </StackPanel>
+                </Grid>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="认证方式" Classes="label" />
+                  <ComboBox ItemsSource="{Binding AuthenticationMethods}"
+                            SelectedItem="{Binding SelectedAuthMethod, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="认证方式">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:AuthMethodOption">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="{Binding AuthenticationHint}" Classes="helper" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="固定 PGP 指纹（daemon 身份）" Classes="label" />
+                  <TextBox Text="{Binding PinnedPgpFingerprint, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="40 或 64 位十六进制指纹" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="固定 PGP 公钥（可选，需与指纹一致）" Classes="label" />
+                  <TextBox Text="{Binding PinnedPgpPublicKeyArmored, Mode=TwoWay}"
+                           Classes="mono"
+                           AcceptsReturn="True"
+                           TextWrapping="NoWrap"
+                           Height="88"
+                           PlaceholderText="-----BEGIN PGP PUBLIC KEY BLOCK-----" />
+                </StackPanel>
+
+                <StackPanel Spacing="4" IsVisible="{Binding IsOpenPgp}">
+                  <TextBlock Text="节点 PGP 私钥路径（可选）" Classes="label" />
+                  <TextBox Text="{Binding ClientPgpSecretKeyPath, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="留空继承全局设置" />
+                  <TextBlock Text="{Binding PgpSecretKeyHint}" Classes="helper" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="SSH principal（SSH 认证）" Classes="label" />
+                  <TextBox Text="{Binding ClientSshPrincipal, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="留空继承全局设置" />
+                  <TextBlock Text="{Binding SshPrincipalHint}" Classes="helper" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="节点 SSH 私钥路径（可选）" Classes="label" />
+                  <TextBox Text="{Binding ClientSshPrivateKeyPath, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="留空继承全局设置" />
+                  <TextBlock Text="{Binding SshPrivateKeyHint}" Classes="helper" />
+                </StackPanel>
+
+                <TextBlock Text="出于安全原因，节点配置不包含 daemon 的 SSH 公钥，也不保存任何口令。" Classes="helper" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Variables -->
+          <Border Classes="section">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Border Classes="iconChip">
+                    <Path Classes="icon" Data="{StaticResource IconTerminal}" />
+                  </Border>
+                  <StackPanel Spacing="1" VerticalAlignment="Center">
+                    <TextBlock Text="节点变量" Classes="cardTitle" />
+                    <TextBlock Text="内置身份变量只读；自定义变量写入 node.id define。" Classes="helper" />
+                  </StackPanel>
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Classes="secondary sm"
+                        Command="{Binding AddVariableCommand}"
+                        VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+                    <TextBlock Text="添加变量" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+
+              <TextBlock Text="{Binding VariablesHint}" Classes="helper" />
+
+              <ItemsControl ItemsSource="{Binding Variables}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeVariableRowViewModel">
+                    <Grid ColumnDefinitions="1.1*,10,1.5*,Auto" Margin="0,0,0,6">
+                      <TextBox Text="{Binding Name, Mode=TwoWay}"
+                               IsReadOnly="{Binding IsBuiltIn}"
+                               Classes="mono"
+                               PlaceholderText="变量名" />
+                      <TextBox Grid.Column="2"
+                               Text="{Binding Value, Mode=TwoWay}"
+                               IsReadOnly="{Binding IsBuiltIn}"
+                               Classes="mono"
+                               PlaceholderText="变量值" />
+                      <Button Grid.Column="3"
+                              Classes="ghost icon"
+                              Width="30"
+                              Height="30"
+                              Margin="4,0,0,0"
+                              Command="{Binding RemoveCommand}"
+                              IsVisible="{Binding IsEditable}"
+                              ToolTip.Tip="删除变量"
+                              AutomationProperties.Name="删除变量">
+                        <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="内置变量由上方身份字段生成，不能直接编辑。" Classes="helper" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Preview -->
+      <Border Grid.Column="2" Classes="card flush">
+        <Grid RowDefinitions="Auto,*">
+          <Border Classes="tableHeader">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="配置预览" Classes="cardTitle" />
+                  <Border Classes="chip warning" IsVisible="{Binding IsPreviewStale}">
+                    <TextBlock Text="预览已过期" />
+                  </Border>
+                </StackPanel>
+                <TextBlock Text="{Binding PreviewStatus}" Classes="helper" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="ghost sm"
+                      Command="{Binding RefreshPreviewCommand}"
+                      VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+                  <TextBlock Text="刷新预览" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Border>
+
+          <TabControl Grid.Row="1"
+                      Margin="10,4,10,10"
+                      HorizontalContentAlignment="Stretch"
+                      VerticalContentAlignment="Stretch">
+            <TabItem Header="Peer"
+                     HorizontalContentAlignment="Stretch"
+                     VerticalContentAlignment="Stretch">
+              <TextBox Text="{Binding PeerPreviewText}"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="Wrap"
+                       Classes="mono"
+                       BorderThickness="0"
+                       Background="{DynamicResource AppCodeBackground}" />
+            </TabItem>
+            <TabItem Header="Bird Blocks"
+                     HorizontalContentAlignment="Stretch"
+                     VerticalContentAlignment="Stretch">
+              <TextBox Text="{Binding BlocksPreviewText}"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="NoWrap"
+                       Classes="mono"
+                       BorderThickness="0"
+                       Background="{DynamicResource AppCodeBackground}" />
+            </TabItem>
+            <TabItem Header="bird.conf"
+                     HorizontalContentAlignment="Stretch"
+                     VerticalContentAlignment="Stretch">
+              <TextBox Text="{Binding BirdConfPreviewText}"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="NoWrap"
+                       Classes="mono"
+                       BorderThickness="0"
+                       Background="{DynamicResource AppCodeBackground}" />
+            </TabItem>
+          </TabControl>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Footer -->
+    <Border Grid.Row="2" Classes="section" Margin="0,16,0,0" Padding="14,12">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Text="{Binding StatusMessage}"
+                     FontSize="12"
+                     TextWrapping="Wrap"
+                     Classes="muted" />
+          <TextBlock Text="{Binding ErrorText}"
+                     IsVisible="{Binding HasErrors}"
+                     FontSize="11"
+                     LineHeight="17"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource AppDanger}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center"
+                    Margin="16,0,0,0">
+          <Button Classes="secondary"
+                  x:Name="CancelButton"
+                  Content="取消"
+                  Command="{Binding CancelCommand}" />
+          <Button Classes="primary"
+                  x:Name="SaveButton"
+                  Command="{Binding SaveCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Classes="icon sm" Data="{StaticResource IconSave}" />
+              <TextBlock Text="保存节点" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

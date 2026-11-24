@@ -7,6 +7,7 @@ namespace Dn42Daemon.Frontend.Services
     {
         private readonly ConnectionProfileStore _profiles;
         private readonly Dictionary<string, DaemonClient> _clients = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ConnectionProfileModel> _nodeProfiles = new(StringComparer.Ordinal);
         private DaemonClient? _client;
         private bool _disposed;
 
@@ -28,17 +29,36 @@ namespace Dn42Daemon.Frontend.Services
 
         public event EventHandler? ConnectionChanged;
 
+        public bool IsNodeConnected(string nodeName)
+        {
+            return !string.IsNullOrWhiteSpace(nodeName) && _clients.ContainsKey(nodeName.Trim());
+        }
+
         public async Task<IdentityResponse> ConnectAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool persistLegacyProfile = true)
         {
             ArgumentNullException.ThrowIfNull(profile);
             ArgumentNullException.ThrowIfNull(identity);
 
-            if (_clients.TryGetValue(profile.NodeName, out var existing))
+            var nodeName = profile.NodeName?.Trim() ?? string.Empty;
+            if (nodeName.Length == 0)
             {
-                _clients.Remove(profile.NodeName);
+                throw new ArgumentException("Node name must not be blank.", nameof(profile));
+            }
+
+            if (_clients.TryGetValue(nodeName, out var existing))
+            {
+                _clients.Remove(nodeName);
+                _nodeProfiles.Remove(nodeName);
+                if (ReferenceEquals(_client, existing))
+                {
+                    _client = null;
+                    ActiveProfile = null;
+                }
+
                 await existing.DisposeAsync().ConfigureAwait(false);
             }
 
@@ -46,16 +66,31 @@ namespace Dn42Daemon.Frontend.Services
             try
             {
                 var identityResponse = await client.ConnectAsync(ToClientProfile(profile), identity, cancellationToken);
-                _clients[profile.NodeName] = client;
+                _clients[nodeName] = client;
+                _nodeProfiles[nodeName] = profile;
                 _client = client;
                 ActiveProfile = profile;
-                TrySaveProfile(profile);
+                if (persistLegacyProfile)
+                {
+                    TrySaveProfile(profile);
+                }
+
                 RaiseConnectionChanged();
                 return identityResponse;
             }
             catch
             {
-                await client.DisposeAsync();
+                await client.DisposeAsync().ConfigureAwait(false);
+                if (_clients.Count == 0)
+                {
+                    _client = null;
+                    ActiveProfile = null;
+                }
+                else if (_client is null)
+                {
+                    BindActiveNode(_clients.Keys.First());
+                }
+
                 throw;
             }
         }
@@ -63,7 +98,8 @@ namespace Dn42Daemon.Frontend.Services
         public async Task<IdentityResponse> TestAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool persistLegacyProfile = true)
         {
             ArgumentNullException.ThrowIfNull(profile);
             ArgumentNullException.ThrowIfNull(identity);
@@ -74,7 +110,11 @@ namespace Dn42Daemon.Frontend.Services
                 var identityResponse = await client
                     .ConnectAsync(ToClientProfile(profile), identity, cancellationToken)
                     .ConfigureAwait(false);
-                TrySaveProfile(profile);
+                if (persistLegacyProfile)
+                {
+                    TrySaveProfile(profile);
+                }
+
                 return identityResponse;
             }
             finally
@@ -87,6 +127,7 @@ namespace Dn42Daemon.Frontend.Services
         {
             var clients = _clients.Values.ToList();
             _clients.Clear();
+            _nodeProfiles.Clear();
             _client = null;
             ActiveProfile = null;
             foreach (var client in clients)
@@ -94,6 +135,69 @@ namespace Dn42Daemon.Frontend.Services
                 await client.DisposeAsync().ConfigureAwait(false);
             }
 
+            RaiseConnectionChanged();
+        }
+
+        public async Task DisconnectAsync(string nodeName)
+        {
+            if (string.IsNullOrWhiteSpace(nodeName))
+            {
+                return;
+            }
+
+            var key = nodeName.Trim();
+            if (!_clients.TryGetValue(key, out var client))
+            {
+                return;
+            }
+
+            _clients.Remove(key);
+            _nodeProfiles.Remove(key);
+            var wasActive = ReferenceEquals(_client, client);
+            if (wasActive)
+            {
+                _client = null;
+                ActiveProfile = null;
+            }
+
+            await client.DisposeAsync().ConfigureAwait(false);
+
+            if (wasActive)
+            {
+                RebindActiveNode();
+            }
+
+            RaiseConnectionChanged();
+        }
+
+        public void SetActiveNode(string? nodeName)
+        {
+            if (string.IsNullOrWhiteSpace(nodeName))
+            {
+                if (_client is null && ActiveProfile is null)
+                {
+                    return;
+                }
+
+                _client = null;
+                ActiveProfile = null;
+                RaiseConnectionChanged();
+                return;
+            }
+
+            var key = nodeName.Trim();
+            if (!_clients.TryGetValue(key, out var client))
+            {
+                throw new ArgumentException($"The node '{key}' is not connected.", nameof(nodeName));
+            }
+
+            if (ReferenceEquals(_client, client))
+            {
+                return;
+            }
+
+            _client = client;
+            ActiveProfile = _nodeProfiles.GetValueOrDefault(key);
             RaiseConnectionChanged();
         }
 
@@ -197,6 +301,7 @@ namespace Dn42Daemon.Frontend.Services
             _disposed = true;
             var clients = _clients.Values.ToList();
             _clients.Clear();
+            _nodeProfiles.Clear();
             _client = null;
             ActiveProfile = null;
             foreach (var client in clients)
@@ -212,9 +317,28 @@ namespace Dn42Daemon.Frontend.Services
 
         private DaemonClient RequireClient(string nodeName)
         {
-            return _clients.TryGetValue(nodeName, out var client)
+            var key = nodeName?.Trim() ?? string.Empty;
+            return _clients.TryGetValue(key, out var client)
                 ? client
-                : throw new DaemonClientException("not_connected", $"The node '{nodeName}' is not connected.");
+                : throw new DaemonClientException("not_connected", $"The node '{key}' is not connected.");
+        }
+
+        private void RebindActiveNode()
+        {
+            if (_clients.Count == 0)
+            {
+                _client = null;
+                ActiveProfile = null;
+                return;
+            }
+
+            BindActiveNode(_clients.Keys.First());
+        }
+
+        private void BindActiveNode(string nodeName)
+        {
+            _client = _clients.GetValueOrDefault(nodeName);
+            ActiveProfile = _nodeProfiles.GetValueOrDefault(nodeName);
         }
 
         private void RaiseConnectionChanged()

@@ -266,7 +266,7 @@
               <Grid Grid.Row="5" RowDefinitions="Auto,*" RowSpacing="4">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="内容（Bird 配置片段）" Classes="label" />
-                  <TextBlock Grid.Column="1" Text="语法高亮 · 行号 · 补全 · 本地检查" FontSize="10" Classes="subtle" />
+                  <TextBlock Grid.Column="1" Text="语法高亮 · 行号 · 补全 · 变量 {{NAME}} · 本地检查" FontSize="10" Classes="subtle" />
                 </Grid>
                 <controls:BirdConfigEditor Grid.Row="1"
                                            Text="{Binding BlockEditor.Content, Mode=TwoWay}"
@@ -294,62 +294,7 @@
       </TabItem>
 
       <TabItem Header="bird.conf 预览">
-        <Grid RowDefinitions="Auto,12,*,Auto" Margin="0,12,0,0">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="3">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="iconChip">
-                  <Path Classes="icon" Data="{StaticResource IconTerminal}" />
-                </Border>
-                <StackPanel Spacing="1" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding PreviewStatus}" Classes="cardTitle" />
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock Text="SHA-256" Classes="caption" />
-                    <TextBlock Text="{Binding PreviewHash}"
-                               MaxWidth="760"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Classes="mono" />
-                  </StackPanel>
-                </StackPanel>
-              </StackPanel>
-            </StackPanel>
-            <Button Grid.Column="1"
-                    Classes="secondary"
-                    Command="{Binding GeneratePreviewCommand}"
-                    VerticalAlignment="Center">
-              <StackPanel Orientation="Horizontal" Spacing="7">
-                <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
-                <TextBlock Text="生成预览" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </Grid>
-
-          <Border Grid.Row="2"
-                  Classes="card flush"
-                  Background="{DynamicResource AppCodeBackground}">
-            <TextBox Text="{Binding PreviewText, Mode=OneWay}"
-                     IsReadOnly="True"
-                     AcceptsReturn="True"
-                     TextWrapping="NoWrap"
-                     Classes="mono"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     Padding="14"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto" />
-          </Border>
-
-          <Border Grid.Row="3"
-                  Classes="notice warning"
-                  Margin="0,10,0,0"
-                  IsVisible="{Binding HasPreviewWarnings}">
-            <StackPanel Spacing="3">
-              <TextBlock Text="预览警告" Classes="noticeTitle" />
-              <TextBlock Text="{Binding PreviewWarnings}" Classes="noticeBody" />
-            </StackPanel>
-          </Border>
-        </Grid>
+        <controls:BirdConfigPreview DataContext="{Binding Preview}" Margin="0,12,0,0" />
       </TabItem>
     </TabControl>
   </Grid>

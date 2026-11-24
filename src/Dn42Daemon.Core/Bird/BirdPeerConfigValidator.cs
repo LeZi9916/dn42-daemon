@@ -19,6 +19,22 @@ namespace Dn42Daemon.Core.Bird
             ArgumentNullException.ThrowIfNull(context);
 
             var issues = new List<BirdPeerValidationIssue>();
+            if (BirdVariableRenderer.ContainsVariable(peer.Name) ||
+                BirdVariableRenderer.ContainsVariable(peer.Template))
+            {
+                Error(issues, "Name", "Peer 名称和模板不支持变量；请在地址、AS、通道或额外配置中使用变量。");
+                return issues;
+            }
+
+            var resolved = ResolvePeer(peer, context, issues);
+            if (resolved is null)
+            {
+                return issues
+                    .OrderBy(static issue => issue.Severity)
+                    .ToList();
+            }
+
+            peer = resolved;
             var name = peer.Name?.Trim() ?? string.Empty;
             if (name.Length == 0)
             {
@@ -114,6 +130,90 @@ namespace Dn42Daemon.Core.Bird
             return issues
                 .OrderBy(static issue => issue.Severity)
                 .ToList();
+        }
+
+        private static BirdPeerDefinition? ResolvePeer(
+            BirdPeerDefinition peer,
+            BirdPeerValidationContext context,
+            List<BirdPeerValidationIssue> issues)
+        {
+            var resolved = new BirdPeerDefinition
+            {
+                Name = peer.Name,
+                Template = peer.Template,
+                RemoteAddress = ResolveText(peer.RemoteAddress, "RemoteAddress", context, issues),
+                RemoteAs = ResolveText(peer.RemoteAs, "RemoteAs", context, issues),
+                LocalAs = ResolveText(peer.LocalAs, "LocalAs", context, issues),
+                SourceAddress = ResolveText(peer.SourceAddress, "SourceAddress", context, issues),
+                Description = ResolveText(peer.Description, "Description", context, issues),
+                Passive = peer.Passive,
+                Multihop = peer.Multihop,
+                MultihopHops = peer.MultihopHops,
+                Bfd = peer.Bfd,
+                HoldTime = peer.HoldTime,
+                KeepaliveTime = peer.KeepaliveTime,
+                Ipv4 = ResolveChannel(peer.Ipv4, "Ipv4", context, issues),
+                Ipv6 = ResolveChannel(peer.Ipv6, "Ipv6", context, issues),
+                ExtraConfig = ResolveText(peer.ExtraConfig, "ExtraConfig", context, issues)
+            };
+
+            return HasNullResolvedFields(resolved) ? null : resolved;
+        }
+
+        private static BirdPeerChannel ResolveChannel(
+            BirdPeerChannel channel,
+            string prefix,
+            BirdPeerValidationContext context,
+            List<BirdPeerValidationIssue> issues)
+        {
+            return new BirdPeerChannel
+            {
+                Enabled = channel.Enabled,
+                Table = ResolveText(channel.Table, prefix + ".Table", context, issues),
+                Import = ResolveText(channel.Import, prefix + ".Import", context, issues),
+                Export = ResolveText(channel.Export, prefix + ".Export", context, issues),
+                Extra = ResolveText(channel.Extra, prefix + ".Extra", context, issues)
+            };
+        }
+
+        private static string ResolveText(
+            string value,
+            string field,
+            BirdPeerValidationContext context,
+            List<BirdPeerValidationIssue> issues)
+        {
+            var result = BirdVariableRenderer.Render(value ?? string.Empty, context.Variables);
+            if (result.Success)
+            {
+                return result.Text;
+            }
+
+            foreach (var issue in result.Issues)
+            {
+                Error(issues, field, issue.Message);
+            }
+
+            return null!;
+        }
+
+        private static bool HasNullResolvedFields(BirdPeerDefinition peer)
+        {
+            return peer.RemoteAddress is null ||
+                peer.RemoteAs is null ||
+                peer.LocalAs is null ||
+                peer.SourceAddress is null ||
+                peer.Description is null ||
+                peer.ExtraConfig is null ||
+                HasNullResolvedChannel(peer.Ipv4) ||
+                HasNullResolvedChannel(peer.Ipv6);
+        }
+
+        private static bool HasNullResolvedChannel(BirdPeerChannel channel)
+        {
+            return channel.Table is null ||
+                channel.Import is null ||
+                channel.Export is null ||
+                channel.Extra is null;
         }
 
         public static bool TryParseAddress(string value, out IPAddress? address)

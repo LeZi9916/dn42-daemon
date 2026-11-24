@@ -45,14 +45,12 @@ namespace Dn42Daemon.Frontend.Tests
                 var blocksNav = window.FindControl<Button>("BlocksNav");
                 var pushNav = window.FindControl<Button>("PushNav");
                 var statusNav = window.FindControl<Button>("StatusNav");
-                var connectionNav = window.FindControl<Button>("ConnectionNav");
                 var settingsNav = window.FindControl<Button>("SettingsNav");
                 Assert.NotNull(fleetNav);
                 Assert.NotNull(peersNav);
                 Assert.NotNull(blocksNav);
                 Assert.NotNull(pushNav);
                 Assert.NotNull(statusNav);
-                Assert.NotNull(connectionNav);
                 Assert.NotNull(settingsNav);
                 Assert.Contains("active", fleetNav!.Classes);
                 Assert.DoesNotContain("active", peersNav!.Classes);
@@ -102,12 +100,6 @@ namespace Dn42Daemon.Frontend.Tests
                 AssertViewPresent<StatusView>(content);
                 Assert.Contains("active", statusNav.Classes);
 
-                main.ShowConnectionCommand.Execute(null);
-                Assert.IsType<ConnectionViewModel>(content.Content);
-                window.UpdateLayout();
-                AssertViewPresent<ConnectionView>(content);
-                Assert.Contains("active", connectionNav.Classes);
-
                 main.ShowSettingsCommand.Execute(null);
                 Assert.IsType<SettingsViewModel>(content.Content);
                 window.UpdateLayout();
@@ -153,13 +145,10 @@ namespace Dn42Daemon.Frontend.Tests
                 window.UpdateLayout();
                 var pushNav = window.FindControl<Button>("PushNav");
                 var statusNav = window.FindControl<Button>("StatusNav");
-                var connectionNav = window.FindControl<Button>("ConnectionNav");
                 Assert.NotNull(pushNav);
                 Assert.NotNull(statusNav);
-                Assert.NotNull(connectionNav);
                 Assert.False(pushNav!.IsEnabled);
                 Assert.False(statusNav!.IsEnabled);
-                Assert.True(connectionNav!.IsEnabled);
             }
             finally
             {

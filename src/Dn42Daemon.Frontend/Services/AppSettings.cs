@@ -1,3 +1,4 @@
+using Dn42Daemon.Contracts.Protocol;
 using System.Text;
 using System.Text.Json;
 
@@ -29,6 +30,29 @@ namespace Dn42Daemon.Frontend.Services
         public bool AutoLoad { get; set; } = true;
 
         public string Theme { get; set; } = ThemeSystem;
+
+        /// <summary>
+        /// Fallback authentication method used when a node configuration does not define its own
+        /// connection settings and no legacy connection profile exists.
+        /// </summary>
+        public AuthenticationMethod DefaultAuthenticationMethod { get; set; } = AuthenticationMethod.OpenPgp;
+
+        /// <summary>
+        /// Fallback client PGP secret key file path. The file is only read on demand; its contents
+        /// are never persisted here.
+        /// </summary>
+        public string DefaultPgpSecretKeyPath { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Fallback client SSH private key file path. Node connection settings and legacy profiles
+        /// take precedence when they define a path.
+        /// </summary>
+        public string DefaultSshPrivateKeyPath { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Fallback SSH principal used by SSH client identities.
+        /// </summary>
+        public string DefaultSshPrincipal { get; set; } = string.Empty;
 
         public static string SettingsPath => Path.Combine(GetAppDataDirectory(), SettingsFileName);
 
@@ -111,6 +135,20 @@ namespace Dn42Daemon.Frontend.Services
             {
                 Theme = ThemeSystem;
             }
+
+            if (!Enum.IsDefined(DefaultAuthenticationMethod))
+            {
+                DefaultAuthenticationMethod = AuthenticationMethod.OpenPgp;
+            }
+
+            DefaultPgpSecretKeyPath = NormalizeOptionalText(DefaultPgpSecretKeyPath);
+            DefaultSshPrivateKeyPath = NormalizeOptionalText(DefaultSshPrivateKeyPath);
+            DefaultSshPrincipal = NormalizeOptionalText(DefaultSshPrincipal);
+        }
+
+        private static string NormalizeOptionalText(string? value)
+        {
+            return value?.Trim() ?? string.Empty;
         }
 
         private static string GetAppDataDirectory()

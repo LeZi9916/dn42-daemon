@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Hashing;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Project;
 using System.Text;
 
@@ -49,18 +50,19 @@ namespace Dn42Daemon.Frontend.Services
             var nodeConfiguration = snapshot.Nodes.TryGetValue(nodeName, out var configuration)
                 ? configuration
                 : new NodeConfiguration { Name = nodeName };
+            var variables = BirdVariableRenderer.BuildValues(nodeConfiguration);
 
             var blocks = new List<BirdBlockDescriptor>();
             var desiredBlobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
             var blockIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var block in snapshot.GlobalBlocks.Blocks)
             {
-                AddBlock(block, BirdBlockScope.Global, blocks, desiredBlobs, blockIds);
+                AddBlock(block, BirdBlockScope.Global, blocks, desiredBlobs, blockIds, variables);
             }
 
             foreach (var block in nodeBlocks.Blocks)
             {
-                AddBlock(block, BirdBlockScope.Node, blocks, desiredBlobs, blockIds);
+                AddBlock(block, BirdBlockScope.Node, blocks, desiredBlobs, blockIds, variables);
             }
 
             var assets = new List<BirdAssetDescriptor>();
@@ -151,14 +153,23 @@ namespace Dn42Daemon.Frontend.Services
             BirdBlockScope scope,
             List<BirdBlockDescriptor> descriptors,
             Dictionary<string, byte[]> blobs,
-            HashSet<string> blockIds)
+            HashSet<string> blockIds,
+            IReadOnlyDictionary<string, string> variables)
         {
             if (!blockIds.Add(block.Id))
             {
                 throw new InvalidOperationException($"配置块 ID 重复：“{block.Id}”，请先在“配置块”页面修改。");
             }
 
-            var bytes = Encoding.UTF8.GetBytes(block.Content);
+            var rendered = BirdVariableRenderer.Render(block.Content, variables);
+            if (!rendered.Success)
+            {
+                var detail = string.Join("；", rendered.Issues.Select(static issue => issue.Message));
+                throw new InvalidOperationException(
+                    $"配置块“{block.Id}”包含无法解析的节点变量：{detail}");
+            }
+
+            var bytes = Encoding.UTF8.GetBytes(rendered.Text);
             var hash = ContentHash.Sha256Hex(bytes);
             blobs[hash] = bytes;
             descriptors.Add(new BirdBlockDescriptor

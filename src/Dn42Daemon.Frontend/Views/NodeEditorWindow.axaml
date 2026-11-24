@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:Dn42Daemon.Frontend.Views"
+        xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        x:Class="Dn42Daemon.Frontend.Views.NodeEditorWindow"
+        x:DataType="vm:NodeEditorViewModel"
+        Title="节点编辑器"
+        Width="1120"
+        Height="740"
+        MinWidth="1000"
+        MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppWindowBackground}">
+  <views:NodeEditorView />
+</Window>

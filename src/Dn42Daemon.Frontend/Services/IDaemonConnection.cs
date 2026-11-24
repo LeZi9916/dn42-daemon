@@ -17,15 +17,27 @@ namespace Dn42Daemon.Frontend.Services
 
         event EventHandler? ConnectionChanged;
 
+        /// <summary>
+        /// Opens a session for <paramref name="profile"/>. When <paramref name="persistLegacyProfile"/>
+        /// is true (the default for the legacy connection page) the profile is also written to
+        /// <c>connections.json</c>. Fleet/node.json callers pass false because node.json is
+        /// authoritative and must not be duplicated into the legacy store.
+        /// </summary>
         Task<IdentityResponse> ConnectAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
-            CancellationToken cancellationToken);
+            CancellationToken cancellationToken,
+            bool persistLegacyProfile = true);
 
+        /// <summary>
+        /// Tests a connection without keeping the session. <paramref name="persistLegacyProfile"/>
+        /// has the same meaning as on <see cref="ConnectAsync"/>.
+        /// </summary>
         Task<IdentityResponse> TestAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
-            CancellationToken cancellationToken);
+            CancellationToken cancellationToken,
+            bool persistLegacyProfile = true);
 
         Task DisconnectAsync();
 
@@ -52,12 +64,36 @@ namespace Dn42Daemon.Frontend.Services
     }
 
     /// <summary>
-    /// Stateful connection owner. It additionally exposes the active profile so the UI can show
-    /// which node configuration is currently in use.
+    /// Stateful connection owner. It additionally exposes the active profile and per-node session
+    /// management so the UI can show which node configuration is currently in use.
     /// </summary>
     public interface IConnectionService : IDaemonConnection
     {
         ConnectionProfileModel? ActiveProfile { get; }
+
+        /// <summary>
+        /// Names of all nodes with an open daemon session.
+        /// </summary>
+        IReadOnlyList<string> ConnectedNodeNames { get; }
+
+        /// <summary>
+        /// True when a session for <paramref name="nodeName"/> is open. Matching is ordinal on the
+        /// trimmed node name.
+        /// </summary>
+        bool IsNodeConnected(string nodeName);
+
+        /// <summary>
+        /// Closes only the session for <paramref name="nodeName"/>. If it was the active node, the
+        /// active client is rebound to another connected node or cleared. Unknown nodes are ignored.
+        /// </summary>
+        Task DisconnectAsync(string nodeName);
+
+        /// <summary>
+        /// Selects which connected node receives the non node-scoped operations (state, plan, apply,
+        /// etc.). Passing <c>null</c> or a blank name clears the active node but keeps the sessions
+        /// open.
+        /// </summary>
+        void SetActiveNode(string? nodeName);
     }
 
     /// <summary>

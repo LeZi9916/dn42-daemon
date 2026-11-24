@@ -4,8 +4,6 @@ using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Security.Pgp;
-using Dn42Daemon.Security.Processes;
-using Dn42Daemon.Security.Ssh;
 using System.Collections.ObjectModel;
 using System.Globalization;
 
@@ -441,8 +439,8 @@ namespace Dn42Daemon.Frontend.ViewModels
             ConnectedFingerprint = IsConnected && !string.IsNullOrWhiteSpace(_connection.Fingerprint)
                 ? ShortenFingerprint(_connection.Fingerprint)
                 : "—";
-            ConnectedNodesText = _connection is IMultiNodeConnection multi && multi.ConnectedNodeNames.Count > 0
-                ? string.Join(", ", multi.ConnectedNodeNames)
+            ConnectedNodesText = _connection.ConnectedNodeNames.Count > 0
+                ? string.Join(", ", _connection.ConnectedNodeNames)
                 : "—";
         }
 
@@ -511,29 +509,14 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private bool TryCreateIdentity(ConnectionProfileModel profile, out IClientIdentity? identity)
         {
-            identity = null;
             ClearError();
-
-            if (profile.AuthenticationMethod == AuthenticationMethod.Ssh)
+            if (ClientIdentityFactory.TryCreate(profile, Passphrase, out identity, out var error))
             {
-                identity = new SshClientIdentity(
-                    new SshKeygenService(new ExternalProcessRunner()),
-                    profile.SshPrincipal,
-                    profile.SshPrivateKeyPath);
                 return true;
             }
 
-            try
-            {
-                var armored = File.ReadAllText(profile.AdminSecretKeyPath);
-                identity = OpenPgpClientIdentity.Import(armored, Passphrase);
-                return true;
-            }
-            catch (Exception exception)
-            {
-                SetError(ConnectionErrors.Describe(exception));
-                return false;
-            }
+            SetError(string.IsNullOrWhiteSpace(error) ? "无法创建客户端身份，请检查密钥配置。" : error);
+            return false;
         }
 
         private bool TryParsePort(string text, string label, out int port)

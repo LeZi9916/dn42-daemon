@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              xmlns:bird="using:Dn42Daemon.Core.Bird"
+             xmlns:controls="using:Dn42Daemon.Frontend.Controls"
              x:Class="Dn42Daemon.Frontend.Views.PeersView"
              x:DataType="vm:PeersViewModel">
   <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,12,*,Auto">
@@ -193,7 +194,9 @@
             </StackPanel>
           </Grid>
 
-          <ScrollViewer x:Name="PeerEditorScroll" Grid.Row="1" Margin="16,10,16,16" VerticalScrollBarVisibility="Auto">
+          <TabControl Grid.Row="1" Margin="16,10,16,16">
+            <TabItem Header="编辑">
+              <ScrollViewer x:Name="PeerEditorScroll" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
               <StackPanel IsVisible="{Binding !Editor.HasPeer}" Spacing="10" Margin="0,18,0,0">
                 <Border Classes="iconChip lg" HorizontalAlignment="Center">
@@ -444,6 +447,9 @@
                   <Border Classes="section">
                     <StackPanel Spacing="8">
                       <TextBlock Text="描述与额外配置" Classes="sectionTitle" />
+                      <TextBlock Text="字段支持节点变量，例如 {{NODE_ID}}；未定义变量会阻止保存和推送。"
+                                 Classes="helper"
+                                 TextWrapping="Wrap" />
                       <StackPanel Spacing="4">
                         <TextBlock Text="描述" Classes="label" />
                         <TextBox Text="{Binding Editor.Description, Mode=TwoWay}"
@@ -535,6 +541,11 @@
               </StackPanel>
             </StackPanel>
           </ScrollViewer>
+            </TabItem>
+            <TabItem Header="预览">
+              <controls:BirdConfigPreview DataContext="{Binding Preview}" Margin="2" />
+            </TabItem>
+          </TabControl>
         </Grid>
       </Border>
     </Grid>

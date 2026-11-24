@@ -7,7 +7,8 @@ namespace Dn42Daemon.Core.Bird
     /// <summary>
     /// A small, allocation-conscious lexer for Bird 2/3 configuration files.
     /// It understands comments, strings, numbers, IPv4/IPv6 addresses, prefixes,
-    /// identifiers and the punctuation used by the filter language.
+    /// identifiers, the punctuation used by the filter language and <c>{{NAME}}</c>
+    /// variable placeholders (emitted as a single <see cref="BirdSyntaxTokenKind.Variable"/> token).
     /// </summary>
     public static class BirdConfigLexer
     {
@@ -81,6 +82,51 @@ namespace Dn42Daemon.Core.Bird
                         });
                     }
 
+                    continue;
+                }
+
+                if (current == '{' && index + 1 < text.Length && text[index + 1] == '{')
+                {
+                    if (BirdVariableRenderer.TryReadPlaceholder(text, index, out var placeholderEnd, out _))
+                    {
+                        while (index < placeholderEnd)
+                        {
+                            Consume();
+                        }
+
+                        Add(BirdSyntaxTokenKind.Variable);
+                        continue;
+                    }
+
+                    // Keep an unterminated placeholder in one token without swallowing the rest of
+                    // the line, so the missing '}}' is the only diagnostic it produces.
+                    var prefixEnd = index + 2;
+                    while (prefixEnd < text.Length && text[prefixEnd] is ' ' or '\t')
+                    {
+                        prefixEnd++;
+                    }
+
+                    while (prefixEnd < text.Length &&
+                           (char.IsAsciiLetterOrDigit(text[prefixEnd]) || text[prefixEnd] == '_'))
+                    {
+                        prefixEnd++;
+                    }
+
+                    while (index < prefixEnd)
+                    {
+                        Consume();
+                    }
+
+                    Add(BirdSyntaxTokenKind.Variable);
+                    diagnostics?.Add(new BirdSyntaxDiagnostic
+                    {
+                        Severity = BirdSyntaxSeverity.Error,
+                        Message = $"变量占位符以 '{{{{' 开始但缺少 '}}}}'；占位符必须写在同一行内，格式为 {BirdVariableRenderer.SyntaxExample}。",
+                        Line = startLine,
+                        Column = startColumn,
+                        Length = Math.Max(1, index - start),
+                        Code = "BIRD035"
+                    });
                     continue;
                 }
 

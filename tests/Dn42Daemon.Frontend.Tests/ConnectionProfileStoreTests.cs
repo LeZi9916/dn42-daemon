@@ -8,6 +8,11 @@ namespace Dn42Daemon.Frontend.Tests
 {
     public sealed class ConnectionProfileStoreTests
     {
+        private static readonly JsonSerializerOptions s_testJsonOptions = new()
+        {
+            WriteIndented = true
+        };
+
         [Fact]
         public void SaveProfilePersistsOnlyNonSecretMaterial()
         {
@@ -124,6 +129,94 @@ namespace Dn42Daemon.Frontend.Tests
             var json = File.ReadAllText(session.ProfileStore.StorePath);
             Assert.DoesNotContain("do-not-persist-this-passphrase", json, StringComparison.Ordinal);
             Assert.DoesNotContain("passphrase", json, StringComparison.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void RemoveDeletesOnlyRequestedProfileAndUpdatesLastNodeName()
+        {
+            using var project = new TemporaryProject();
+            var store = new ConnectionProfileStore(Path.Combine(project.Root, "connections.json"));
+            store.SaveProfile(new ConnectionProfileModel
+            {
+                NodeName = "cn1",
+                BaseUrl = "http://10.0.0.1:8787/",
+                PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
+            });
+            store.SaveProfile(new ConnectionProfileModel
+            {
+                NodeName = "cn2",
+                BaseUrl = "http://10.0.0.2:8787/",
+                PinnedPgpFingerprint = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+            });
+
+            Assert.True(store.Remove(" cn1 "));
+            var document = store.Load();
+            var remaining = Assert.Single(document.Profiles);
+            Assert.Equal("cn2", remaining.NodeName);
+            Assert.Equal("cn2", document.LastNodeName);
+            Assert.Null(store.Find("cn1"));
+
+            Assert.True(store.Remove("cn2"));
+            Assert.Empty(store.Load().Profiles);
+            Assert.Null(store.Load().LastNodeName);
+            Assert.False(store.Remove("cn2"));
+            Assert.False(store.Remove(""));
+        }
+
+        [Fact]
+        public void LoadCanonicalizesDuplicateAndPaddedProfiles()
+        {
+            using var project = new TemporaryProject();
+            var path = Path.Combine(project.Root, "connections.json");
+            var store = new ConnectionProfileStore(path);
+            var document = new ConnectionProfileDocument
+            {
+                SchemaVersion = 1,
+                LastNodeName = "cn1",
+                Profiles =
+                [
+                    new ConnectionProfileModel
+                    {
+                        NodeName = " cn1 ",
+                        BaseUrl = " http://10.0.0.1:8787/ ",
+                        PinnedPgpFingerprint = " 0123456789ABCDEF0123456789ABCDEF01234567 "
+                    },
+                    new ConnectionProfileModel
+                    {
+                        NodeName = "cn1",
+                        BaseUrl = "http://duplicate/"
+                    }
+                ]
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(document, s_testJsonOptions));
+
+            var loaded = store.Load();
+
+            var profile = Assert.Single(loaded.Profiles);
+            Assert.Equal("cn1", profile.NodeName);
+            Assert.Equal("http://10.0.0.1:8787/", profile.BaseUrl);
+            Assert.Equal("0123456789ABCDEF0123456789ABCDEF01234567", profile.PinnedPgpFingerprint);
+            Assert.Equal("cn1", loaded.LastNodeName);
+        }
+
+        [Fact]
+        public void SaveProfileCanonicalizesNodeNameAndFindMatchesTrimmedName()
+        {
+            using var project = new TemporaryProject();
+            var store = new ConnectionProfileStore(Path.Combine(project.Root, "connections.json"));
+
+            store.SaveProfile(new ConnectionProfileModel
+            {
+                NodeName = " cn1 ",
+                BaseUrl = " http://127.0.0.1:8787/ ",
+                PinnedPgpFingerprint = "0123:4567:89ab:cdef:0123:4567:89ab:cdef:0123:4567"
+            });
+
+            var loaded = Assert.Single(store.Load().Profiles);
+            Assert.Equal("cn1", loaded.NodeName);
+            Assert.Equal("http://127.0.0.1:8787/", loaded.BaseUrl);
+            Assert.Equal("0123456789ABCDEF0123456789ABCDEF01234567", loaded.PinnedPgpFingerprint);
+            Assert.NotNull(store.Find(" cn1 "));
         }
 
         private static ConnectionProfileModel CreateProfile()

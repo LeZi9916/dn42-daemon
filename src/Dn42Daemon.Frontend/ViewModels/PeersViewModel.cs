@@ -17,6 +17,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly BirdBlocksViewModel _blocks;
         private readonly IProjectService _project;
         private readonly IDaemonConnection _connection;
+        private readonly AppSettings _settings;
         private readonly IReadOnlyList<ScopeFilterOption> _scopeFilters = ScopeFilterOption.Options;
         private bool _disposed;
         private bool _syncingGlobalOverride;
@@ -24,16 +25,20 @@ namespace Dn42Daemon.Frontend.ViewModels
         public PeersViewModel(
             BirdBlocksViewModel blocks,
             IProjectService project,
-            IDaemonConnection connection)
+            IDaemonConnection connection,
+            AppSettings settings)
         {
             ArgumentNullException.ThrowIfNull(blocks);
             ArgumentNullException.ThrowIfNull(project);
             ArgumentNullException.ThrowIfNull(connection);
+            ArgumentNullException.ThrowIfNull(settings);
 
             _blocks = blocks;
             _project = project;
             _connection = connection;
+            _settings = settings;
             Editor = new PeerEditorViewModel();
+            Preview = new BirdPreviewViewModel(BuildPreviewResult);
             Editor.Saved += OnEditorSaved;
             Editor.DeleteRequested += OnEditorDeleteRequested;
             _blocks.BlockListChanged += OnBlockListChanged;
@@ -53,6 +58,8 @@ namespace Dn42Daemon.Frontend.ViewModels
         public IReadOnlyList<ScopeFilterOption> ScopeFilters => _scopeFilters;
 
         public PeerEditorViewModel Editor { get; }
+
+        public BirdPreviewViewModel Preview { get; }
 
         public bool HasProject => IsProjectLoaded;
 
@@ -150,6 +157,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 UpCount = 0;
                 DownCount = 0;
                 PendingCount = 0;
+                Preview.Clear("尚未加载项目或当前节点没有配置块。");
                 Summary = IsProjectLoaded ? $"{NodeName} · 尚未加载配置块" : "尚未加载项目。";
                 StatusText = IsProjectLoaded ? "请选择一个节点。" : "打开项目后可管理 Peer。";
                 NotifyPeerCollectionChanged();
@@ -180,6 +188,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedPeer = VisiblePeers.FirstOrDefault(peer =>
                     string.Equals(peer.Key, previousKey, StringComparison.Ordinal))
                 ?? VisiblePeers.FirstOrDefault();
+            Preview.Refresh();
             StatusText = Peers.Count == 0
                 ? "当前节点没有 BGP Peer；点击“新增 Peer”开始配置。"
                 : $"已加载 {Peers.Count} 个 Peer。";
@@ -438,15 +447,45 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedPeer = VisiblePeers.FirstOrDefault();
         }
 
+        private BirdPreviewResult BuildPreviewResult()
+        {
+            if (_project.Snapshot is null || _blocks.SelectedNodeName is null)
+            {
+                return new BirdPreviewResult
+                {
+                    Success = false,
+                    ErrorMessage = "尚未加载项目或未选择节点。"
+                };
+            }
+
+            var nodeName = _blocks.SelectedNodeName;
+            _project.Snapshot.Nodes.TryGetValue(nodeName, out var node);
+            return BirdPreviewBuilder.Build(new BirdPreviewRequest
+            {
+                Snapshot = _project.Snapshot,
+                NodeName = nodeName,
+                Node = node,
+                BirdRoot = string.IsNullOrWhiteSpace(_settings.BirdRoot)
+                    ? AppSettings.DefaultBirdRoot
+                    : _settings.BirdRoot
+            });
+        }
+
         private BirdPeerValidationContext BuildContext(PeerRowViewModel? selected)
         {
             var nodeName = _blocks.SelectedNodeName;
+            NodeConfiguration? configuration = null;
             NodeIdentity identity = new();
             if (nodeName is not null &&
-                _project.Snapshot?.Nodes.TryGetValue(nodeName, out var configuration) == true)
+                _project.Snapshot?.Nodes.TryGetValue(nodeName, out var nodeConfiguration) == true)
             {
-                identity = configuration.Identity;
+                configuration = nodeConfiguration;
+                identity = nodeConfiguration.Identity;
             }
+
+            var variables = configuration is null
+                ? BirdVariableRenderer.BuildValues(new NodeConfiguration { Name = nodeName ?? string.Empty })
+                : BirdVariableRenderer.BuildValues(configuration);
 
             var names = new HashSet<string>(StringComparer.Ordinal);
             var addresses = new HashSet<string>(StringComparer.Ordinal);
@@ -458,7 +497,9 @@ namespace Dn42Daemon.Frontend.ViewModels
                 }
 
                 names.Add(peer.Name);
-                if (BirdPeerConfigValidator.TryParseAddress(peer.RemoteAddress, out var address))
+                var rendered = BirdVariableRenderer.Render(peer.RemoteAddress, variables);
+                if (rendered.Success &&
+                    BirdPeerConfigValidator.TryParseAddress(rendered.Text, out var address))
                 {
                     addresses.Add(address!.ToString());
                 }
@@ -471,7 +512,8 @@ namespace Dn42Daemon.Frontend.ViewModels
                 ExistingRemoteAddresses = addresses,
                 DefaultLocalAsn = identity.InternalAsn > 0 ? identity.InternalAsn : null,
                 DefaultSourceAddress4 = identity.OwnIpv4,
-                DefaultSourceAddress6 = identity.OwnIpv6
+                DefaultSourceAddress6 = identity.OwnIpv6,
+                Variables = variables
             };
         }
 
@@ -492,6 +534,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             Editor.Load(value, BuildContext(value), Templates);
             OpenInBlocksCommand.NotifyCanExecuteChanged();
             RefreshGlobalOverrideState();
+            Preview.MarkStale("已切换 Peer，预览可能已过期。");
         }
 
         partial void OnSelectedScopeFilterChanged(ScopeFilterOption value)
@@ -580,6 +623,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void OnEditorSaved(object? sender, EventArgs e)
         {
             UpdateSummary();
+            Preview.MarkStale("Peer 已应用，请刷新预览。");
             StatusText = "Peer 已应用，点击顶部“保存项目”写入磁盘。";
         }
 

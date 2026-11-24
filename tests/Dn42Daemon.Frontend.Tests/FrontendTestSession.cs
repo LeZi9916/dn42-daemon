@@ -21,6 +21,7 @@ namespace Dn42Daemon.Frontend.Tests
             };
             Dialogs = new NullDialogService();
             ProfileStore = new ConnectionProfileStore(Path.Combine(_project.Root, "connections.json"));
+            NodeEditorService = new NullNodeEditorService();
             Connection = new FakeDaemonConnection();
             Connection.SimulateConnected("cn1");
             ConnectionViewModel = new ConnectionViewModel(Connection, Dialogs, ProfileStore);
@@ -28,11 +29,11 @@ namespace Dn42Daemon.Frontend.Tests
             Status = new StatusViewModel(Connection);
             Editor = new BlockEditorViewModel(Service);
             Blocks = new BirdBlocksViewModel(Service, Settings, Editor);
-            Fleet = new FleetViewModel(Service);
+            Fleet = new FleetViewModel(Service, Connection, ProfileStore, Settings, NodeEditorService);
             Fleet.Load(Service.Snapshot);
             Blocks.Load(Service.Snapshot);
             Push.Load(Service.Snapshot);
-            Peers = new PeersViewModel(Blocks, Service, Connection);
+            Peers = new PeersViewModel(Blocks, Service, Connection, Settings);
             Peers.RebuildPeers();
         }
 
@@ -47,6 +48,8 @@ namespace Dn42Daemon.Frontend.Tests
         public FakeDaemonConnection Connection { get; }
 
         public ConnectionViewModel ConnectionViewModel { get; }
+
+        public NullNodeEditorService NodeEditorService { get; }
 
         public PushViewModel Push { get; }
 
@@ -74,7 +77,6 @@ namespace Dn42Daemon.Frontend.Tests
                 Peers,
                 Blocks,
                 settingsViewModel,
-                ConnectionViewModel,
                 Push,
                 Status);
         }
@@ -85,6 +87,7 @@ namespace Dn42Daemon.Frontend.Tests
             Status.Dispose();
             ConnectionViewModel.Dispose();
             Peers.Dispose();
+            Fleet.Dispose();
             _project.Dispose();
         }
     }

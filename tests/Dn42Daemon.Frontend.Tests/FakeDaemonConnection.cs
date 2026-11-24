@@ -6,6 +6,10 @@ namespace Dn42Daemon.Frontend.Tests
 {
     internal sealed class FakeDaemonConnection : IConnectionService
     {
+        private readonly List<string> _connectedNodeNames = [];
+        private readonly Dictionary<string, ConnectionProfileModel> _nodeProfiles = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _fingerprints = new(StringComparer.Ordinal);
+
         public bool IsConnected { get; private set; }
 
         public string NodeName { get; private set; } = string.Empty;
@@ -13,6 +17,8 @@ namespace Dn42Daemon.Frontend.Tests
         public string Fingerprint { get; private set; } = string.Empty;
 
         public ConnectionProfileModel? ActiveProfile { get; private set; }
+
+        public IReadOnlyList<string> ConnectedNodeNames => [.. _connectedNodeNames];
 
         public event EventHandler? ConnectionChanged;
 
@@ -72,28 +78,52 @@ namespace Dn42Daemon.Frontend.Tests
 
         public void SimulateConnected(string nodeName, string fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567")
         {
-            IsConnected = true;
-            NodeName = nodeName;
-            Fingerprint = fingerprint;
-            ActiveProfile = new ConnectionProfileModel
+            var key = nodeName.Trim();
+            if (!_connectedNodeNames.Contains(key, StringComparer.Ordinal))
             {
-                NodeName = nodeName,
+                _connectedNodeNames.Add(key);
+            }
+
+            var profile = new ConnectionProfileModel
+            {
+                NodeName = key,
                 PinnedPgpFingerprint = fingerprint
             };
+            _nodeProfiles[key] = profile;
+            _fingerprints[key] = fingerprint;
+            IsConnected = true;
+            NodeName = key;
+            Fingerprint = fingerprint;
+            ActiveProfile = profile;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        public bool IsNodeConnected(string nodeName)
+        {
+            return !string.IsNullOrWhiteSpace(nodeName) &&
+                   _connectedNodeNames.Contains(nodeName.Trim(), StringComparer.Ordinal);
         }
 
         public Task<IdentityResponse> ConnectAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool persistLegacyProfile = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ConnectCount++;
             ThrowIfFailing();
             ArgumentNullException.ThrowIfNull(profile);
+            var key = profile.NodeName.Trim();
+            if (!_connectedNodeNames.Contains(key, StringComparer.Ordinal))
+            {
+                _connectedNodeNames.Add(key);
+            }
+
+            _nodeProfiles[key] = profile;
+            _fingerprints[key] = profile.PinnedPgpFingerprint;
             IsConnected = true;
-            NodeName = profile.NodeName;
+            NodeName = key;
             Fingerprint = profile.PinnedPgpFingerprint;
             ActiveProfile = profile;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
@@ -103,7 +133,8 @@ namespace Dn42Daemon.Frontend.Tests
         public Task<IdentityResponse> TestAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool persistLegacyProfile = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             TestCount++;
@@ -115,12 +146,65 @@ namespace Dn42Daemon.Frontend.Tests
         public Task DisconnectAsync()
         {
             DisconnectCount++;
+            _connectedNodeNames.Clear();
+            _nodeProfiles.Clear();
+            _fingerprints.Clear();
             IsConnected = false;
             NodeName = string.Empty;
             Fingerprint = string.Empty;
             ActiveProfile = null;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
             return Task.CompletedTask;
+        }
+
+        public Task DisconnectAsync(string nodeName)
+        {
+            DisconnectCount++;
+            var key = nodeName?.Trim() ?? string.Empty;
+            if (key.Length == 0 || !_connectedNodeNames.Remove(key))
+            {
+                return Task.CompletedTask;
+            }
+
+            _nodeProfiles.Remove(key);
+            _fingerprints.Remove(key);
+            if (string.Equals(NodeName, key, StringComparison.Ordinal))
+            {
+                RebindActiveNode();
+            }
+            else if (_connectedNodeNames.Count == 0)
+            {
+                IsConnected = false;
+                ActiveProfile = null;
+            }
+
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
+            return Task.CompletedTask;
+        }
+
+        public void SetActiveNode(string? nodeName)
+        {
+            if (string.IsNullOrWhiteSpace(nodeName))
+            {
+                NodeName = string.Empty;
+                Fingerprint = string.Empty;
+                ActiveProfile = null;
+                IsConnected = _connectedNodeNames.Count > 0;
+                ConnectionChanged?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            var key = nodeName.Trim();
+            if (!_connectedNodeNames.Contains(key, StringComparer.Ordinal))
+            {
+                throw new ArgumentException($"The node '{key}' is not connected.", nameof(nodeName));
+            }
+
+            NodeName = key;
+            Fingerprint = _fingerprints.GetValueOrDefault(key, string.Empty);
+            ActiveProfile = _nodeProfiles.GetValueOrDefault(key);
+            IsConnected = true;
+            ConnectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
         public Task<StateSnapshot> GetStateAsync(CancellationToken cancellationToken)
@@ -198,6 +282,24 @@ namespace Dn42Daemon.Frontend.Tests
             cancellationToken.ThrowIfCancellationRequested();
             ThrowIfFailing();
             return Task.FromResult<IReadOnlyList<HistoryEntry>>([.. History.Take(limit)]);
+        }
+
+        private void RebindActiveNode()
+        {
+            if (_connectedNodeNames.Count == 0)
+            {
+                IsConnected = false;
+                NodeName = string.Empty;
+                Fingerprint = string.Empty;
+                ActiveProfile = null;
+                return;
+            }
+
+            var key = _connectedNodeNames[0];
+            IsConnected = true;
+            NodeName = key;
+            Fingerprint = _fingerprints.GetValueOrDefault(key, string.Empty);
+            ActiveProfile = _nodeProfiles.GetValueOrDefault(key);
         }
 
         public static StateSnapshot CreateState(string nodeName, long generation)

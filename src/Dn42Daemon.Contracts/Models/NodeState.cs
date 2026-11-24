@@ -1,3 +1,4 @@
+using Dn42Daemon.Contracts.Protocol;
 using System.Text.Json.Serialization;
 
 namespace Dn42Daemon.Contracts.Models
@@ -50,13 +51,44 @@ namespace Dn42Daemon.Contracts.Models
         public string RouterId { get; init; } = "OWNIP";
     }
 
+    public sealed class NodeConnectionSettings
+    {
+        public string BaseUrl { get; init; } = string.Empty;
+
+        public bool UseSshTunnel { get; init; }
+
+        public string SshHost { get; init; } = string.Empty;
+
+        public string SshUser { get; init; } = string.Empty;
+
+        public int SshPort { get; init; } = 22;
+
+        public int RemotePort { get; init; } = 8787;
+
+        public AuthenticationMethod AuthenticationMethod { get; init; } = AuthenticationMethod.OpenPgp;
+
+        public string PinnedPgpFingerprint { get; init; } = string.Empty;
+
+        public string PinnedPgpPublicKeyArmored { get; init; } = string.Empty;
+
+        public string ClientPgpSecretKeyPath { get; init; } = string.Empty;
+
+        public string ClientSshPrincipal { get; init; } = string.Empty;
+
+        public string ClientSshPrivateKeyPath { get; init; } = string.Empty;
+    }
+
     public sealed class NodeConfiguration
     {
-        public int SchemaVersion { get; init; } = 1;
+        public int SchemaVersion { get; init; } = 2;
 
         public required string Name { get; init; }
 
         public NodeIdentity Identity { get; init; } = new();
+
+        public NodeConnectionSettings? Connection { get; init; }
+
+        public Dictionary<string, string> Variables { get; init; } = [];
 
         public List<InterfaceDesired> Interfaces { get; init; } = [];
 

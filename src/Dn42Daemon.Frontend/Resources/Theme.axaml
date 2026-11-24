@@ -61,6 +61,7 @@
       <SolidColorBrush x:Key="AppSyntaxComment" Color="#6B7A8F" />
       <SolidColorBrush x:Key="AppSyntaxNumber" Color="#C2410C" />
       <SolidColorBrush x:Key="AppSyntaxOperator" Color="#64748B" />
+  <SolidColorBrush x:Key="AppSyntaxVariable" Color="#A21CAF" />
       <SolidColorBrush x:Key="AppSyntaxError" Color="#C23B3B" />
       <SolidColorBrush x:Key="AppSyntaxErrorBackground" Color="#26F87171" />
       <SolidColorBrush x:Key="TextAreaSelectionBrush" Color="#402F64E8" />
@@ -145,6 +146,7 @@
       <SolidColorBrush x:Key="AppSyntaxComment" Color="#8494AA" />
       <SolidColorBrush x:Key="AppSyntaxNumber" Color="#FDBA74" />
       <SolidColorBrush x:Key="AppSyntaxOperator" Color="#93A1B5" />
+  <SolidColorBrush x:Key="AppSyntaxVariable" Color="#F0ABFC" />
       <SolidColorBrush x:Key="AppSyntaxError" Color="#F87171" />
       <SolidColorBrush x:Key="AppSyntaxErrorBackground" Color="#33F87171" />
       <SolidColorBrush x:Key="TextAreaSelectionBrush" Color="#507FA9FF" />

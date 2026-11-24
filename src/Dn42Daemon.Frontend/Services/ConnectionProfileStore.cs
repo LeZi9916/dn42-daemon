@@ -65,8 +65,14 @@ namespace Dn42Daemon.Frontend.Services
                     return new ConnectionProfileDocument();
                 }
 
-                document.Profiles.RemoveAll(static profile => string.IsNullOrWhiteSpace(profile.NodeName));
-                return document;
+                return new ConnectionProfileDocument
+                {
+                    SchemaVersion = document.SchemaVersion,
+                    LastNodeName = string.IsNullOrWhiteSpace(document.LastNodeName)
+                        ? null
+                        : document.LastNodeName.Trim(),
+                    Profiles = Canonicalize(document.Profiles)
+                };
             }
             catch (IOException)
             {
@@ -102,17 +108,54 @@ namespace Dn42Daemon.Frontend.Services
             ArgumentNullException.ThrowIfNull(profile);
             ArgumentException.ThrowIfNullOrWhiteSpace(profile.NodeName);
 
+            var canonical = NormalizeProfile(profile);
             var document = Load();
             var profiles = document.Profiles
-                .Where(existing => !string.Equals(existing.NodeName, profile.NodeName, StringComparison.Ordinal))
+                .Where(existing => !string.Equals(existing.NodeName, canonical.NodeName, StringComparison.Ordinal))
                 .ToList();
-            profiles.Insert(0, profile);
+            profiles.Insert(0, canonical);
             Save(new ConnectionProfileDocument
             {
                 SchemaVersion = document.SchemaVersion,
-                LastNodeName = profile.NodeName,
+                LastNodeName = canonical.NodeName,
                 Profiles = profiles
             });
+        }
+
+        /// <summary>
+        /// Removes the profile for <paramref name="nodeName"/>. Returns true when a profile was
+        /// removed. When the removed node was the last selected node, the selection moves to the
+        /// first remaining profile.
+        /// </summary>
+        public bool Remove(string? nodeName)
+        {
+            if (string.IsNullOrWhiteSpace(nodeName))
+            {
+                return false;
+            }
+
+            var key = nodeName.Trim();
+            var document = Load();
+            var removed = document.Profiles.RemoveAll(
+                profile => string.Equals(profile.NodeName, key, StringComparison.Ordinal)) > 0;
+            if (!removed)
+            {
+                return false;
+            }
+
+            var lastNodeName = document.LastNodeName;
+            if (string.Equals(lastNodeName, key, StringComparison.Ordinal))
+            {
+                lastNodeName = document.Profiles.FirstOrDefault()?.NodeName;
+            }
+
+            Save(new ConnectionProfileDocument
+            {
+                SchemaVersion = document.SchemaVersion,
+                LastNodeName = lastNodeName,
+                Profiles = document.Profiles
+            });
+            return true;
         }
 
         public ConnectionProfileModel? Find(string? nodeName)
@@ -122,8 +165,60 @@ namespace Dn42Daemon.Frontend.Services
                 return null;
             }
 
+            var key = nodeName.Trim();
             return Load().Profiles.FirstOrDefault(
-                profile => string.Equals(profile.NodeName, nodeName, StringComparison.Ordinal));
+                profile => string.Equals(profile.NodeName, key, StringComparison.Ordinal));
+        }
+
+        /// <summary>
+        /// Trims profile text fields, drops blank node names and keeps the first profile for each
+        /// node name. Serialized connections.json entries from older builds may contain duplicates
+        /// or padded values.
+        /// </summary>
+        public static List<ConnectionProfileModel> Canonicalize(IEnumerable<ConnectionProfileModel>? profiles)
+        {
+            var result = new List<ConnectionProfileModel>();
+            if (profiles is null)
+            {
+                return result;
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var profile in profiles)
+            {
+                if (profile is null || string.IsNullOrWhiteSpace(profile.NodeName))
+                {
+                    continue;
+                }
+
+                var canonical = NormalizeProfile(profile);
+                if (seen.Add(canonical.NodeName))
+                {
+                    result.Add(canonical);
+                }
+            }
+
+            return result;
+        }
+
+        private static ConnectionProfileModel NormalizeProfile(ConnectionProfileModel profile)
+        {
+            return new ConnectionProfileModel
+            {
+                NodeName = profile.NodeName?.Trim() ?? string.Empty,
+                BaseUrl = profile.BaseUrl?.Trim() ?? string.Empty,
+                UseSshTunnel = profile.UseSshTunnel,
+                SshHost = profile.SshHost?.Trim() ?? string.Empty,
+                SshUser = profile.SshUser?.Trim() ?? string.Empty,
+                SshPort = profile.SshPort,
+                RemotePort = profile.RemotePort,
+                SshPrincipal = profile.SshPrincipal?.Trim() ?? string.Empty,
+                SshPrivateKeyPath = profile.SshPrivateKeyPath?.Trim() ?? string.Empty,
+                AuthenticationMethod = profile.AuthenticationMethod,
+                PinnedPgpFingerprint = NodeConnectionResolver.NormalizeFingerprintOrEmpty(profile.PinnedPgpFingerprint),
+                PinnedPgpPublicKeyArmored = profile.PinnedPgpPublicKeyArmored?.Trim() ?? string.Empty,
+                AdminSecretKeyPath = profile.AdminSecretKeyPath?.Trim() ?? string.Empty
+            };
         }
     }
 }

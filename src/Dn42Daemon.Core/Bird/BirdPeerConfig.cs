@@ -96,5 +96,8 @@ namespace Dn42Daemon.Core.Bird
         public string DefaultSourceAddress4 { get; init; } = string.Empty;
 
         public string DefaultSourceAddress6 { get; init; } = string.Empty;
+
+        public IReadOnlyDictionary<string, string> Variables { get; init; } =
+            new Dictionary<string, string>(StringComparer.Ordinal);
     }
 }
