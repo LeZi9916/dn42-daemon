@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+#
+# Publish the dn42-daemon Native AOT binary for Linux.
+#
+# Must run on Linux: Native AOT cannot cross-compile the operating system from
+# Windows. Use an Ubuntu container/CI runner, or scripts/publish-aot.ps1 for
+# a win-x64 analysis build only.
+#
+# Usage:
+#   scripts/publish-aot.sh                      # linux-x64
+#   scripts/publish-aot.sh --runtime linux-arm64
+#   scripts/publish-aot.sh --runtime all
+#
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_ROOT=$(cd -- "${SCRIPT_DIR}/.." && pwd)
+PROJECT="${REPO_ROOT}/src/Dn42Daemon.Daemon/Dn42Daemon.Daemon.csproj"
+ARTIFACTS_ROOT="${REPO_ROOT}/artifacts"
+
+RUNTIME="linux-x64"
+CONFIGURATION="Release"
+PACKAGE=1
+
+usage() {
+    cat <<'EOF'
+dn42-daemon Linux Native AOT publish script
+
+Usage:
+  scripts/publish-aot.sh [options]
+
+Options:
+  -r, --runtime <rid>      linux-x64 (default), linux-arm64, or all
+  -c, --configuration <c>  Build configuration (default Release)
+  -o, --output <dir>       Output directory (default artifacts/aot/<rid>)
+      --no-package         Do not create artifacts/dn42-daemon-<rid>.tar.gz
+  -h, --help               Show this help
+
+Requirements:
+  * Linux host (any distribution with a supported clang/libc toolchain)
+  * .NET SDK 10.0.4xx (see global.json)
+  * clang, zlib development headers (zlib1g-dev / zlib-devel)
+EOF
+}
+
+log() { printf '[publish] %s\n' "$*"; }
+warn() { printf '[publish] warning: %s\n' "$*" >&2; }
+die() { printf '[publish] error: %s\n' "$*" >&2; exit 1; }
+
+OUTPUT_DIR=""
+
+while (($# > 0)); do
+    case "$1" in
+        -r|--runtime)
+            [[ $# -ge 2 ]] || die "--runtime requires a value"
+            RUNTIME=$2
+            shift 2
+            ;;
+        -c|--configuration)
+            [[ $# -ge 2 ]] || die "--configuration requires a value"
+            CONFIGURATION=$2
+            shift 2
+            ;;
+        -o|--output)
+            [[ $# -ge 2 ]] || die "--output requires a value"
+            OUTPUT_DIR=$2
+            shift 2
+            ;;
+        --no-package)
+            PACKAGE=0
+            shift
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            die "unknown argument: $1"
+            ;;
+    esac
+done
+
+case "$RUNTIME" in
+    linux-x64|linux-arm64) RUNTIMES=("$RUNTIME") ;;
+    all) RUNTIMES=("linux-x64" "linux-arm64") ;;
+    *) die "unsupported runtime '${RUNTIME}' (expected linux-x64, linux-arm64, or all)" ;;
+esac
+
+if (( ${#RUNTIMES[@]} > 1 )) && [[ -n $OUTPUT_DIR ]]; then
+    die "--output cannot be combined with --runtime all"
+fi
+
+# ---------------------------------------------------------------- preflight
+
+[[ $(uname -s) == "Linux" ]] || die "Native AOT for Linux must be built on Linux (Windows cannot cross-build the OS)."
+
+command -v dotnet >/dev/null 2>&1 || die "dotnet SDK not found in PATH"
+[[ -f $PROJECT ]] || die "project not found: ${PROJECT}"
+[[ -f ${REPO_ROOT}/global.json ]] || warn "global.json not found; SDK version is not pinned"
+
+log "dotnet: $(dotnet --version)"
+if ! dotnet --list-sdks | grep -q '^10\.'; then
+    warn "no .NET 10 SDK detected; global.json requires 10.0.401 (rollForward latestFeature)"
+fi
+
+command -v clang >/dev/null 2>&1 || die "clang not found. Install it, e.g.: apt-get install -y clang"
+
+ZLIB_OK=0
+for header in /usr/include/zlib.h /usr/local/include/zlib.h; do
+    if [[ -f $header ]]; then
+        ZLIB_OK=1
+        break
+    fi
+done
+if (( ! ZLIB_OK )) && command -v pkg-config >/dev/null 2>&1 && pkg-config --exists zlib 2>/dev/null; then
+    ZLIB_OK=1
+fi
+if (( ! ZLIB_OK )); then
+    die "zlib development files not found. Install them, e.g.: apt-get install -y zlib1g-dev (Debian/Ubuntu) or zlib-devel (RHEL/Fedora)"
+fi
+
+if (( EUID == 0 )); then
+    warn "building as root; prefer a normal user (root-owned obj/bin files may break later builds)"
+fi
+
+# ---------------------------------------------------------------- publish
+
+read_version() {
+    local file="${REPO_ROOT}/src/Dn42Daemon.Daemon/Versioning/DaemonVersionInfo.cs"
+    if [[ -f $file ]]; then
+        sed -n 's/.*Version = "\([^"]*\)".*/\1/p' "$file" | head -n 1
+    fi
+}
+
+VERSION=$(read_version)
+[[ -n $VERSION ]] || VERSION="0.0.0"
+log "daemon version: ${VERSION}"
+
+mkdir -p "$ARTIFACTS_ROOT"
+
+for RID in "${RUNTIMES[@]}"; do
+    DEST="${OUTPUT_DIR:-${ARTIFACTS_ROOT}/aot/${RID}}"
+    log "publishing ${RID} (${CONFIGURATION}) -> ${DEST}"
+    rm -rf -- "$DEST"
+    mkdir -p "$DEST"
+
+    dotnet publish "$PROJECT" \
+        --configuration "$CONFIGURATION" \
+        --runtime "$RID" \
+        --self-contained true \
+        -p:PublishAot=true \
+        -p:StripSymbols=true \
+        -p:InvariantGlobalization=true \
+        -p:DebugType=None \
+        -p:DebugSymbols=false \
+        --output "$DEST"
+
+    BINARY="${DEST}/dn42-daemon"
+    [[ -f $BINARY ]] || die "publish did not produce ${BINARY}"
+    chmod 0755 "$BINARY"
+
+    if command -v file >/dev/null 2>&1 && ! file -b "$BINARY" | grep -q 'ELF'; then
+        die "published binary is not a Linux ELF file: ${BINARY}"
+    fi
+
+    HOST_ARCH=$(uname -m)
+    if [[ ($RID == "linux-x64" && $HOST_ARCH == "x86_64") || ($RID == "linux-arm64" && ($HOST_ARCH == "aarch64" || $HOST_ARCH == "arm64")) ]]; then
+        log "smoke check: ${BINARY} version"
+        "$BINARY" version || die "published binary failed to run 'version'"
+    else
+        warn "skipping execution check for ${RID} on ${HOST_ARCH}"
+    fi
+
+    (
+        cd "$DEST"
+        sha256sum dn42-daemon > SHA256SUMS
+    )
+    log "sha256: $(cut -d' ' -f1 "${DEST}/SHA256SUMS")"
+    log "binary size: $(du -h "$BINARY" | cut -f1)"
+
+    if (( PACKAGE )); then
+        BUNDLE="${ARTIFACTS_ROOT}/dn42-daemon-${RID}.tar.gz"
+        STAGE=$(mktemp -d)
+        trap 'rm -rf -- "${STAGE:-}"' EXIT
+        install -m 0755 "$BINARY" "${STAGE}/dn42-daemon"
+        install -m 0644 "${DEST}/SHA256SUMS" "${STAGE}/SHA256SUMS"
+        install -m 0755 "${REPO_ROOT}/deploy/install.sh" "${STAGE}/install.sh"
+        install -m 0755 "${REPO_ROOT}/deploy/uninstall.sh" "${STAGE}/uninstall.sh"
+        install -d -m 0755 "${STAGE}/systemd"
+        install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon.service" "${STAGE}/systemd/dn42-daemon.service"
+        tar -C "$STAGE" -czf "$BUNDLE" .
+        rm -rf -- "$STAGE"
+        trap - EXIT
+        log "bundle: ${BUNDLE} ($(du -h "$BUNDLE" | cut -f1))"
+    fi
+done
+
+log "done"

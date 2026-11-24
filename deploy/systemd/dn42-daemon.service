@@ -1,0 +1,79 @@
+[Unit]
+Description=dn42-daemon - dn42 Bird configuration and network manager
+After=network-online.target bird.service
+Wants=network-online.target
+# Do not restart forever when the configuration is missing.
+ConditionPathExists=/etc/dn42-daemon/daemon.json
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+Group=root
+
+# A failing doctor run must not block startup; it only records diagnostics.
+ExecStartPre=-/usr/local/bin/dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
+ExecStart=/usr/local/bin/dn42-daemon run --config /etc/dn42-daemon/daemon.json
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=60s
+TimeoutStopSec=30s
+# SIGINT triggers .NET Console.CancelKeyPress for a graceful shutdown.
+KillSignal=SIGINT
+KillMode=mixed
+
+# Default permissions for generated files; the daemon also sets 0600/0700
+# explicitly for state and secrets.
+UMask=0077
+LimitNOFILE=65536
+
+# State, runtime and log directories are created and owned by systemd.
+StateDirectory=dn42-daemon
+StateDirectoryMode=0700
+RuntimeDirectory=dn42-daemon
+RuntimeDirectoryMode=0750
+LogsDirectory=dn42-daemon
+LogsDirectoryMode=0750
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dn42-daemon
+
+# --- sandbox ------------------------------------------------------------
+# Only Bird configuration, ifupdown fragments and hooks are writable; the
+# rest of the filesystem is read-only.
+# When bird.root or storage.root is customized, add ReadWritePaths through a
+# drop-in (deploy/install.sh handles storage.root and config path overrides).
+# The "-" prefix tolerates missing directories (e.g. no ifupdown installed).
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# Not using PrivateDevices: tunnels need /dev/net/tun and real net devices.
+PrivateDevices=false
+# If ifupdown hooks need to write /proc/sys (sysctl), set this to false or
+# override it in a drop-in.
+ProtectKernelTunables=true
+# WireGuard/GRE may need the kernel to autoload a module on first use.
+ProtectKernelModules=false
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+# Running as root but with a narrowed capability bounding set. Extend this if
+# ifupdown hooks need more capabilities.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID
+
+ReadWritePaths=/etc/bird -/etc/network/interfaces.d -/etc/network/if-up.d
+# Add extra paths (custom config dir, etc.) through a drop-in, for example:
+# ReadWritePaths=/etc/dn42-daemon
+
+[Install]
+WantedBy=multi-user.target

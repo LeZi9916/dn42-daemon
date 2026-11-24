@@ -1,0 +1,140 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'NuGet.config', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: dotnet info
+        run: dotnet --info
+
+      - name: restore
+        run: dotnet restore Dn42Daemon.sln
+
+      - name: build
+        run: dotnet build Dn42Daemon.sln -c Release --no-restore
+
+      # Format is verified on Linux only: the repository pins *.cs to CRLF via
+      # .gitattributes/.editorconfig, and both runners check out the same bytes.
+      - name: format check
+        if: runner.os == 'Linux'
+        run: dotnet format Dn42Daemon.sln --verify-no-changes --no-restore --verbosity minimal
+
+      # Tests are unit/integration tests only. No test requires root, opens a
+      # listening socket, or changes host network/Bird configuration.
+      - name: test
+        run: dotnet test Dn42Daemon.sln -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: shell syntax check
+        if: runner.os == 'Linux'
+        run: |
+          bash -n deploy/install.sh deploy/uninstall.sh
+          bash -n scripts/publish-aot.sh scripts/smoke-test.sh
+
+      - name: powershell syntax check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem -Path scripts -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              Write-Host "::error file=$($_.FullName)::$($errors[0].Message)"
+              $errors | ForEach-Object { Write-Host $_.Extent.StartLineNumber $_ }
+            }
+          }
+          if ($failed) { exit 1 }
+
+  aot-linux:
+    name: aot publish (linux-x64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: build-test
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: install AOT toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
+      - name: cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'NuGet.config', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: restore
+        run: dotnet restore src/Dn42Daemon.Daemon/Dn42Daemon.Daemon.csproj
+
+      - name: publish linux-x64 AOT
+        run: |
+          chmod +x scripts/publish-aot.sh
+          ./scripts/publish-aot.sh --runtime linux-x64
+
+      # Runs without root; `version` only prints the compiled version string.
+      - name: verify binary
+        run: |
+          ./artifacts/aot/linux-x64/dn42-daemon version
+          file artifacts/aot/linux-x64/dn42-daemon
+          sha256sum artifacts/aot/linux-x64/dn42-daemon
+
+      - name: upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dn42-daemon-linux-x64
+          path: |
+            artifacts/aot/linux-x64/
+            artifacts/dn42-daemon-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
