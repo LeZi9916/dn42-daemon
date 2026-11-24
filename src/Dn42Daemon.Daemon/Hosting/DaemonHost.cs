@@ -1,0 +1,107 @@
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
+using Dn42Daemon.Core.Process;
+using Dn42Daemon.Core.State;
+using Dn42Daemon.Daemon.Api;
+using Dn42Daemon.Daemon.Apply;
+using Dn42Daemon.Daemon.LocalControl;
+using Dn42Daemon.Daemon.Versioning;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Dn42Daemon.Daemon.Hosting
+{
+    public static partial class DaemonHost
+    {
+        public static async Task RunAsync(
+            DaemonConfiguration configuration,
+            DaemonIdentity identity,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(configuration);
+            ArgumentNullException.ThrowIfNull(identity);
+
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+            {
+                Args = [],
+                ApplicationName = typeof(DaemonHost).Assembly.GetName().Name
+            });
+
+            builder.Logging.ClearProviders();
+            builder.Logging.AddSimpleConsole(options =>
+            {
+                options.SingleLine = true;
+                options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ ";
+                options.UseUtcTimestamp = true;
+            });
+            builder.WebHost.UseUrls([.. configuration.Listen]);
+            builder.WebHost.ConfigureKestrel(options =>
+            {
+                options.Limits.MaxRequestBodySize = configuration.Security.MaxBodyBytes;
+                options.AddServerHeader = false;
+            });
+
+            var app = builder.Build();
+            var stateStore = new StateStore(configuration.Storage.Root);
+            using var securityRuntime = await SecurityRuntime.CreateAsync(configuration, identity, cancellationToken)
+                .ConfigureAwait(false);
+            var processRunner = new ProcessRunner();
+            var operationManager = new OperationManager();
+            await using var applyCoordinator = new ApplyCoordinator(
+                configuration,
+                stateStore,
+                processRunner,
+                operationManager,
+                app.Services.GetRequiredService<ILogger<ApplyCoordinator>>());
+            await applyCoordinator.InitializeAsync(cancellationToken).ConfigureAwait(false);
+            var birdStatusReader = new BirdStatusReader(
+                processRunner,
+                configuration.Bird.Ctl,
+                null,
+                TimeSpan.FromSeconds(5));
+            var historyStore = new HistoryStore(configuration.Storage.Root);
+            var auditLog = new AuditLog(configuration.Storage.Root);
+            var ipAccessControl = new IpAccessControl(configuration.AllowedCidrs);
+            var router = new ApiRouter(
+                configuration,
+                identity,
+                ipAccessControl,
+                securityRuntime.Sessions,
+                stateStore,
+                applyCoordinator,
+                birdStatusReader,
+                historyStore,
+                auditLog,
+                app.Services.GetRequiredService<ILogger<ApiRouter>>());
+
+            var controlSocketPath = Path.Combine(configuration.Storage.RuntimeDirectory, "control.sock");
+            await using var controlServer = new ControlSocketServer(
+                controlSocketPath,
+                new LocalControlHandler(applyCoordinator, stateStore),
+                app.Services.GetRequiredService<ILogger<ControlSocketServer>>());
+            await controlServer.StartAsync(cancellationToken).ConfigureAwait(false);
+
+            app.Run(router.HandleAsync);
+
+            LogStarting(
+                app.Logger,
+                DaemonVersionInfo.Version,
+                configuration.NodeName,
+                configuration.Listen.Count);
+
+            await app.StartAsync(cancellationToken).ConfigureAwait(false);
+            await app.WaitForShutdownAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        [LoggerMessage(
+            EventId = 1,
+            Level = LogLevel.Information,
+            Message = "dn42-daemon {Version} starting for node {NodeName} with {ListenerCount} listener(s)")]
+        private static partial void LogStarting(
+            ILogger logger,
+            string version,
+            string nodeName,
+            int listenerCount);
+    }
+}

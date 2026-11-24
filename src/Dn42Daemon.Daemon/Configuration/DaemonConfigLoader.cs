@@ -1,0 +1,118 @@
+using Dn42Daemon.Contracts;
+using Dn42Daemon.Contracts.Json;
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Validation;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+
+namespace Dn42Daemon.Daemon.Configuration
+{
+    public static class DaemonConfigLoader
+    {
+        public static DaemonConfiguration Load(string path)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(path);
+            var fullPath = Path.GetFullPath(path);
+            if (!File.Exists(fullPath))
+            {
+                throw new FileNotFoundException("daemon.json was not found.", fullPath);
+            }
+
+            var text = File.ReadAllText(fullPath);
+            var typeInfo = Dn42JsonContext.Default.GetTypeInfo(typeof(DaemonConfiguration)) as JsonTypeInfo<DaemonConfiguration>
+                ?? throw new InvalidOperationException("DaemonConfiguration JSON type info is missing.");
+            var configuration = JsonSerializer.Deserialize(text, typeInfo)
+                ?? throw new InvalidDataException("Unable to deserialize daemon.json.");
+
+            Validate(configuration);
+            return configuration;
+        }
+
+        public static void Validate(DaemonConfiguration configuration)
+        {
+            ArgumentNullException.ThrowIfNull(configuration);
+
+            if (configuration.SchemaVersion != SchemaVersions.DaemonConfig)
+            {
+                throw new InvalidDataException($"Unsupported daemon config schema version {configuration.SchemaVersion}.");
+            }
+
+            if (!PathRules.IsValidNodeName(configuration.NodeName))
+            {
+                throw new InvalidDataException($"Invalid node name '{configuration.NodeName}'.");
+            }
+
+            if (configuration.Listen.Count == 0)
+            {
+                throw new InvalidDataException("At least one listen URL is required.");
+            }
+
+            var hasNonLoopback = false;
+            foreach (var listen in configuration.Listen)
+            {
+                if (!Uri.TryCreate(listen, UriKind.Absolute, out var uri) ||
+                    !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Listen URL '{listen}' must be an absolute http:// URL.");
+                }
+
+                if (!IsLoopback(uri.Host))
+                {
+                    hasNonLoopback = true;
+                }
+            }
+
+            if (hasNonLoopback && configuration.AllowedCidrs.Count == 0)
+            {
+                throw new InvalidDataException("Non-loopback listen URLs require at least one allowed CIDR.");
+            }
+
+            foreach (var cidr in configuration.AllowedCidrs)
+            {
+                if (!NetworkRules.TryParseCidr(cidr, out _))
+                {
+                    throw new InvalidDataException($"Invalid allowed CIDR '{cidr}'.");
+                }
+            }
+
+            if (configuration.Storage.KeepGenerations < 1)
+            {
+                throw new InvalidDataException("storage.keepGenerations must be at least 1.");
+            }
+
+            if (configuration.Security.MaxBodyBytes < 1024)
+            {
+                throw new InvalidDataException("security.maxBodyBytes is too small.");
+            }
+
+            if (configuration.Security.SessionIdleMinutes < 1 ||
+                configuration.Security.SessionMaxHours < 1 ||
+                configuration.Security.ClockSkewSeconds < 0)
+            {
+                throw new InvalidDataException("Invalid session security limits.");
+            }
+
+            if (string.IsNullOrWhiteSpace(configuration.Bird.ConfigFile) ||
+                !PathRules.TryNormalizeRelativePath(configuration.Bird.ConfigFile, out _))
+            {
+                throw new InvalidDataException("bird.configFile must be a simple relative file name.");
+            }
+
+            if (configuration.Network.CommitConfirmSeconds is < 0 or > 3600)
+            {
+                throw new InvalidDataException("network.commitConfirmSeconds must be between 0 and 3600.");
+            }
+        }
+
+        public static bool IsLoopback(string host)
+        {
+            if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address);
+        }
+    }
+}
