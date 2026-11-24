@@ -76,6 +76,8 @@ namespace Dn42Daemon.Contracts.Protocol
 
         public byte[] EncryptedSessionKey { get; init; } = [];
 
+        public byte[] ClientEphemeralPublicKey { get; init; } = [];
+
         public byte[] Signature { get; set; } = [];
     }
 
@@ -105,6 +107,8 @@ namespace Dn42Daemon.Contracts.Protocol
         public byte[] SessionId { get; init; } = [];
 
         public byte[] ServerNonce { get; init; } = [];
+
+        public byte[] ServerEphemeralPublicKey { get; init; } = [];
 
         public required string ServerIdentity { get; init; }
 

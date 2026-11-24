@@ -48,6 +48,11 @@ namespace Dn42Daemon.Security.Protocol
                 Base64Url.Encode(ComputeEncryptedSessionKeyDigest(request.EncryptedSessionKey))
             };
 
+            if (request.ClientEphemeralPublicKey.Length > 0)
+            {
+                lines.Add(Base64Url.Encode(request.ClientEphemeralPublicKey));
+            }
+
             return JoinLines(lines);
         }
 
@@ -68,6 +73,11 @@ namespace Dn42Daemon.Security.Protocol
                 Base64Url.Encode(response.Hmac),
                 Base64Url.Encode(transcriptHash)
             };
+
+            if (response.ServerEphemeralPublicKey.Length > 0)
+            {
+                lines.Add(Base64Url.Encode(response.ServerEphemeralPublicKey));
+            }
 
             return JoinLines(lines);
         }

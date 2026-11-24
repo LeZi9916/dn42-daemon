@@ -181,18 +181,48 @@ namespace Dn42Daemon.Security.Sessions
                 return SessionCreationResult.Failed(SessionFailureReason.TrustChanged);
             }
 
-            var sessionKey = payload.SessionKey;
+            var payloadSessionKey = payload.SessionKey;
             byte[]? requestKey = null;
             byte[]? responseKey = null;
+            byte[]? serverEphemeralPrivate = null;
+            byte[]? serverEphemeralPublic = null;
+            byte[]? ephemeralSharedSecret = null;
+            byte[]? effectiveSessionKey = null;
             var committed = false;
 
             try
             {
+                var usesEphemeral = request.ClientEphemeralPublicKey.Length == X25519.KeyBytes;
+                if (usesEphemeral)
+                {
+                    var pair = X25519.GenerateKeyPair();
+                    serverEphemeralPrivate = pair.PrivateKey;
+                    serverEphemeralPublic = pair.PublicKey;
+                    try
+                    {
+                        ephemeralSharedSecret = X25519.DeriveSharedSecret(
+                            serverEphemeralPrivate,
+                            request.ClientEphemeralPublicKey);
+                    }
+                    catch (CryptographicException)
+                    {
+                        return SessionCreationResult.Failed(SessionFailureReason.PayloadInvalid);
+                    }
+
+                    effectiveSessionKey = SessionKeyDerivation.DeriveForwardSecretKey(
+                        ephemeralSharedSecret,
+                        payloadSessionKey);
+                }
+                else
+                {
+                    effectiveSessionKey = payloadSessionKey;
+                }
+
                 var transcriptHash = SessionCanonicalizer.ComputeTranscriptHash(handshake);
-                requestKey = SessionKeyDerivation.DeriveRequestKey(sessionKey, transcriptHash);
-                responseKey = SessionKeyDerivation.DeriveResponseKey(sessionKey, transcriptHash);
+                requestKey = SessionKeyDerivation.DeriveRequestKey(effectiveSessionKey, transcriptHash);
+                responseKey = SessionKeyDerivation.DeriveResponseKey(effectiveSessionKey, transcriptHash);
                 var serverNonce = RandomNumberGenerator.GetBytes(ProtocolConstants.NonceBytes);
-                var hmac = SessionKeyDerivation.ComputeServerConfirmation(sessionKey, transcriptHash, serverNonce);
+                var hmac = SessionKeyDerivation.ComputeServerConfirmation(effectiveSessionKey, transcriptHash, serverNonce);
 
                 var serverExpiresAt = now.Add(_options.MaxLifetime);
                 var response = new SessionResponse
@@ -200,6 +230,7 @@ namespace Dn42Daemon.Security.Sessions
                     V = ProtocolConstants.Version,
                     SessionId = [.. request.SessionId],
                     ServerNonce = serverNonce,
+                    ServerEphemeralPublicKey = serverEphemeralPublic ?? [],
                     ServerIdentity = _options.ServerIdentity ?? _options.NodeName,
                     IssuedAt = now.ToUnixTimeSeconds(),
                     ExpiresAt = serverExpiresAt.ToUnixTimeSeconds(),
@@ -259,7 +290,22 @@ namespace Dn42Daemon.Security.Sessions
             }
             finally
             {
-                CryptographicOperations.ZeroMemory(sessionKey);
+                CryptographicOperations.ZeroMemory(payloadSessionKey);
+                if (effectiveSessionKey is not null &&
+                    !ReferenceEquals(effectiveSessionKey, payloadSessionKey))
+                {
+                    CryptographicOperations.ZeroMemory(effectiveSessionKey);
+                }
+
+                if (serverEphemeralPrivate is not null)
+                {
+                    CryptographicOperations.ZeroMemory(serverEphemeralPrivate);
+                }
+
+                if (ephemeralSharedSecret is not null)
+                {
+                    CryptographicOperations.ZeroMemory(ephemeralSharedSecret);
+                }
 
                 if (!committed)
                 {
@@ -532,7 +578,9 @@ namespace Dn42Daemon.Security.Sessions
             }
 
             if (request.SessionId.Length != ProtocolConstants.SessionIdBytes ||
-                request.ClientNonce.Length != ProtocolConstants.NonceBytes)
+                request.ClientNonce.Length != ProtocolConstants.NonceBytes ||
+                (request.ClientEphemeralPublicKey.Length != 0 &&
+                 request.ClientEphemeralPublicKey.Length != X25519.KeyBytes))
             {
                 return SessionFailureReason.InvalidRequest;
             }
@@ -687,6 +735,7 @@ namespace Dn42Daemon.Security.Sessions
                 V = response.V,
                 SessionId = response.SessionId,
                 ServerNonce = response.ServerNonce,
+                ServerEphemeralPublicKey = response.ServerEphemeralPublicKey,
                 ServerIdentity = response.ServerIdentity,
                 IssuedAt = response.IssuedAt,
                 ExpiresAt = response.ExpiresAt,
