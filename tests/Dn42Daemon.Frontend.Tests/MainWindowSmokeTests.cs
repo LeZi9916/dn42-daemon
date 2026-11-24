@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
@@ -55,6 +56,17 @@ namespace Dn42Daemon.Frontend.Tests
                 Assert.DoesNotContain("active", blocksNav!.Classes);
                 Assert.True(pushNav!.IsEnabled);
                 Assert.True(statusNav!.IsEnabled);
+
+                var nodeSelector = window.FindControl<ComboBox>("NodeSelector");
+                Assert.NotNull(nodeSelector);
+                Assert.True(nodeSelector!.IsEnabled);
+                Assert.Same(main.Fleet.SelectedNode, nodeSelector.SelectedItem);
+
+                var targetNode = main.Fleet.Nodes.Last();
+                nodeSelector.SelectedItem = targetNode;
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(targetNode.Name, main.Blocks.SelectedNodeName);
+                Assert.Equal(targetNode.Name, main.Push.SelectedNodeName);
 
                 var content = window.FindControl<ContentControl>("MainContent");
                 Assert.NotNull(content);

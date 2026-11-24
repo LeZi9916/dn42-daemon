@@ -13,11 +13,7 @@
       </StackPanel>
 
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <TextBlock Text="节点" VerticalAlignment="Center" Classes="label" />
-        <ComboBox Width="140"
-                  ItemsSource="{Binding NodeNames}"
-                  SelectedItem="{Binding SelectedNodeName, Mode=TwoWay}"
-                  IsEnabled="{Binding HasNode}" />
+        <TextBlock Text="模板" VerticalAlignment="Center" Classes="label" />
         <ComboBox Width="188"
                   ItemsSource="{Binding Templates}"
                   SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}">

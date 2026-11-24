@@ -197,39 +197,80 @@
             </Button>
           </StackPanel>
 
-          <Border Grid.Row="2" Classes="section" Padding="12,11">
-            <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <Ellipse Classes="dot" Classes.success="{Binding IsConnected}" />
-                <TextBlock Grid.Column="1"
-                           Text="{Binding ConnectionSummary}"
-                           Margin="8,0,0,0"
-                           FontSize="12"
-                           FontWeight="Medium"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{DynamicResource AppTextSecondary}" />
-                <Border Grid.Column="2" Classes="chip" Padding="6,1">
-                  <TextBlock Text="daemon" />
-                </Border>
-              </Grid>
+          <StackPanel Grid.Row="2" Spacing="10">
+            <Border Classes="section" Padding="12,10">
+              <StackPanel Spacing="7">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Path Classes="icon sm" Data="{StaticResource IconFleet}" />
+                    <TextBlock Text="当前节点"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppTextSecondary}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Fleet.Nodes.Count}" FontSize="10" Classes="subtle" />
+                    <TextBlock Text="个节点" FontSize="10" Classes="subtle" />
+                  </StackPanel>
+                </Grid>
 
-              <TextBlock Text="离线时仍可编辑项目与预览 bird.conf；推送与运行状态需要先连接 daemon。"
-                         FontSize="11"
-                         LineHeight="17"
-                         TextWrapping="Wrap"
-                         Classes="helper" />
+                <ComboBox x:Name="NodeSelector"
+                          ItemsSource="{Binding Fleet.Nodes}"
+                          SelectedItem="{Binding Fleet.SelectedNode, Mode=TwoWay}"
+                          IsEnabled="{Binding IsProjectLoaded}"
+                          PlaceholderText="未加载项目"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="选择节点">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NodeItemViewModel">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
 
-              <Border Classes="divider" />
-
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Path Classes="icon sm" Data="{StaticResource IconShield}" />
-                <TextBlock Text="会话加密 · 指纹固定"
+                <TextBlock Text="切换节点会同步配置块、推送与运行状态页面。"
                            FontSize="10"
-                           VerticalAlignment="Center"
-                           Classes="subtle" />
+                           LineHeight="15"
+                           TextWrapping="Wrap"
+                           Classes="helper" />
               </StackPanel>
-            </StackPanel>
-          </Border>
+            </Border>
+
+            <Border Classes="section" Padding="12,11">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Ellipse Classes="dot" Classes.success="{Binding IsConnected}" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding ConnectionSummary}"
+                             Margin="8,0,0,0"
+                             FontSize="12"
+                             FontWeight="Medium"
+                             TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource AppTextSecondary}" />
+                  <Border Grid.Column="2" Classes="chip" Padding="6,1">
+                    <TextBlock Text="daemon" />
+                  </Border>
+                </Grid>
+
+                <TextBlock Text="离线时仍可编辑项目与预览 bird.conf；推送与运行状态需要先连接 daemon。"
+                           FontSize="11"
+                           LineHeight="17"
+                           TextWrapping="Wrap"
+                           Classes="helper" />
+
+                <Border Classes="divider" />
+
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon sm" Data="{StaticResource IconShield}" />
+                  <TextBlock Text="会话加密 · 指纹固定"
+                             FontSize="10"
+                             VerticalAlignment="Center"
+                             Classes="subtle" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </Grid>
       </Border>
 

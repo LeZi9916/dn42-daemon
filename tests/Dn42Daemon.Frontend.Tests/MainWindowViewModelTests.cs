@@ -58,6 +58,19 @@ namespace Dn42Daemon.Frontend.Tests
         }
 
         [Fact]
+        public void SelectingFleetNodeSynchronizesEditorAndPushPages()
+        {
+            using var session = new FrontendTestSession();
+            var main = session.CreateMainViewModel();
+            var target = main.Fleet.Nodes.Last();
+
+            main.Fleet.SelectedNode = target;
+
+            Assert.Equal(target.Name, main.Blocks.SelectedNodeName);
+            Assert.Equal(target.Name, main.Push.SelectedNodeName);
+        }
+
+        [Fact]
         public async Task DisconnectDisablesConnectedNavigation()
         {
             using var session = new FrontendTestSession();
