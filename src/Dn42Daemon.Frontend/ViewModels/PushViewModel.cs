@@ -11,6 +11,7 @@ namespace Dn42Daemon.Frontend.ViewModels
     public sealed partial class PushViewModel : ObservableObject, IDisposable
     {
         private readonly IDaemonConnection _connection;
+        private readonly IMultiNodeConnection? _multiNode;
         private readonly string _incrementExplanation =
             "增量：只上传缺失/变化的 blob。远端已存在的 SHA-256 内容不会重复传输，descriptor 仍然完整下发以描述期望状态。";
         private ProjectSnapshot? _snapshot;
@@ -125,6 +126,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             ArgumentNullException.ThrowIfNull(connection);
 
             _connection = connection;
+            _multiNode = connection as IMultiNodeConnection;
             _connection.ConnectionChanged += OnConnectionChanged;
             UpdateConnectionState();
         }
@@ -362,6 +364,83 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        [RelayCommand(CanExecute = nameof(CanBatchPush))]
+        private async Task BatchPushAsync()
+        {
+            if (_snapshot is null || _multiNode is null)
+            {
+                return;
+            }
+
+            var connected = _multiNode.ConnectedNodeNames;
+            var targets = _snapshot.Project.Nodes
+                .Where(node => connected.Contains(node, StringComparer.Ordinal))
+                .ToList();
+            if (targets.Count == 0)
+            {
+                SetError("没有已连接的节点可批量推送。请先在“连接 daemon”页面连接至少一个节点。");
+                return;
+            }
+
+            IsBusy = true;
+            ClearError();
+            var summary = new List<string>();
+            var hadFailure = false;
+            try
+            {
+                foreach (var node in targets)
+                {
+                    try
+                    {
+                        StatusText = $"正在批量推送 {node} ...";
+                        var state = await _multiNode.GetStateAsync(node, CancellationToken.None);
+                        var build = ApplyManifestBuilder.Build(_snapshot, node, state);
+                        var validation = await _multiNode.ValidateAsync(node, build.Manifest, CancellationToken.None);
+                        if (!validation.Valid)
+                        {
+                            hadFailure = true;
+                            summary.Add($"{node}: 校验失败");
+                            continue;
+                        }
+
+                        var plan = await _multiNode.PlanAsync(node, build.Manifest, CancellationToken.None);
+                        if (!plan.Changed)
+                        {
+                            summary.Add($"{node}: 无变更");
+                            continue;
+                        }
+
+                        var operation = await _multiNode.ApplyAsync(node, build.Manifest, CancellationToken.None);
+                        if (operation.State is OperationState.Failed or OperationState.RollbackFailed)
+                        {
+                            hadFailure = true;
+                            summary.Add($"{node}: 失败 ({operation.Error ?? operation.State.ToString()})");
+                        }
+                        else
+                        {
+                            summary.Add($"{node}: {operation.State}");
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        hadFailure = true;
+                        summary.Add($"{node}: {ConnectionErrors.Describe(exception)}");
+                    }
+                }
+
+                StatusText = "批量推送完成：" + string.Join("；", summary);
+                if (hadFailure)
+                {
+                    SetError(StatusText);
+                }
+            }
+            finally
+            {
+                IsBusy = false;
+                RefreshCommands();
+            }
+        }
+
         [RelayCommand(CanExecute = nameof(CanConfirmOrRollback))]
         private async Task ConfirmAsync()
         {
@@ -469,6 +548,14 @@ namespace Dn42Daemon.Frontend.ViewModels
             return IsConnected && !IsBusy && HasNode && !HasPendingConfirmation;
         }
 
+        private bool CanBatchPush()
+        {
+            return _multiNode is not null &&
+                   _multiNode.ConnectedNodeNames.Count > 0 &&
+                   _snapshot is not null &&
+                   !IsBusy;
+        }
+
         private bool CanApply()
         {
             return IsConnected && !IsBusy && HasNode && !HasPendingConfirmation;
@@ -485,6 +572,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             ValidateCommand.NotifyCanExecuteChanged();
             PlanCommand.NotifyCanExecuteChanged();
             ApplyCommand.NotifyCanExecuteChanged();
+            BatchPushCommand.NotifyCanExecuteChanged();
             ConfirmCommand.NotifyCanExecuteChanged();
             RollbackCommand.NotifyCanExecuteChanged();
         }

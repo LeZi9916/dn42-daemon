@@ -3,9 +3,10 @@ using Dn42Daemon.Contracts.Models;
 
 namespace Dn42Daemon.Frontend.Services
 {
-    public sealed class ConnectionService : IConnectionService, IDisposable
+    public sealed class ConnectionService : IConnectionService, IMultiNodeConnection, IDisposable
     {
         private readonly ConnectionProfileStore _profiles;
+        private readonly Dictionary<string, DaemonClient> _clients = new(StringComparer.Ordinal);
         private DaemonClient? _client;
         private bool _disposed;
 
@@ -23,6 +24,8 @@ namespace Dn42Daemon.Frontend.Services
 
         public ConnectionProfileModel? ActiveProfile { get; private set; }
 
+        public IReadOnlyList<string> ConnectedNodeNames => [.. _clients.Keys];
+
         public event EventHandler? ConnectionChanged;
 
         public async Task<IdentityResponse> ConnectAsync(
@@ -33,12 +36,17 @@ namespace Dn42Daemon.Frontend.Services
             ArgumentNullException.ThrowIfNull(profile);
             ArgumentNullException.ThrowIfNull(identity);
 
-            await DisconnectAsync();
+            if (_clients.TryGetValue(profile.NodeName, out var existing))
+            {
+                _clients.Remove(profile.NodeName);
+                await existing.DisposeAsync().ConfigureAwait(false);
+            }
 
             var client = new DaemonClient();
             try
             {
                 var identityResponse = await client.ConnectAsync(ToClientProfile(profile), identity, cancellationToken);
+                _clients[profile.NodeName] = client;
                 _client = client;
                 ActiveProfile = profile;
                 TrySaveProfile(profile);
@@ -77,12 +85,13 @@ namespace Dn42Daemon.Frontend.Services
 
         public async Task DisconnectAsync()
         {
-            var client = _client;
+            var clients = _clients.Values.ToList();
+            _clients.Clear();
             _client = null;
             ActiveProfile = null;
-            if (client is not null)
+            foreach (var client in clients)
             {
-                await client.DisposeAsync();
+                await client.DisposeAsync().ConfigureAwait(false);
             }
 
             RaiseConnectionChanged();
@@ -94,9 +103,24 @@ namespace Dn42Daemon.Frontend.Services
             return response.State;
         }
 
+        public async Task<StateSnapshot> GetStateAsync(string nodeName, CancellationToken cancellationToken)
+        {
+            var response = await RequireClient(nodeName).GetStateAsync(cancellationToken).ConfigureAwait(false);
+            return response.State;
+        }
+
         public async Task<PlanResult> PlanAsync(ApplyManifest manifest, CancellationToken cancellationToken)
         {
             var response = await RequireClient().PlanAsync(manifest, cancellationToken).ConfigureAwait(false);
+            return response.Plan;
+        }
+
+        public async Task<PlanResult> PlanAsync(
+            string nodeName,
+            ApplyManifest manifest,
+            CancellationToken cancellationToken)
+        {
+            var response = await RequireClient(nodeName).PlanAsync(manifest, cancellationToken).ConfigureAwait(false);
             return response.Plan;
         }
 
@@ -105,9 +129,26 @@ namespace Dn42Daemon.Frontend.Services
             return RequireClient().ValidateAsync(manifest, cancellationToken);
         }
 
+        public Task<ValidateResponse> ValidateAsync(
+            string nodeName,
+            ApplyManifest manifest,
+            CancellationToken cancellationToken)
+        {
+            return RequireClient(nodeName).ValidateAsync(manifest, cancellationToken);
+        }
+
         public async Task<OperationSnapshot> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
         {
             var response = await RequireClient().ApplyAsync(manifest, cancellationToken).ConfigureAwait(false);
+            return response.Operation;
+        }
+
+        public async Task<OperationSnapshot> ApplyAsync(
+            string nodeName,
+            ApplyManifest manifest,
+            CancellationToken cancellationToken)
+        {
+            var response = await RequireClient(nodeName).ApplyAsync(manifest, cancellationToken).ConfigureAwait(false);
             return response.Operation;
         }
 
@@ -154,10 +195,11 @@ namespace Dn42Daemon.Frontend.Services
             }
 
             _disposed = true;
-            var client = _client;
+            var clients = _clients.Values.ToList();
+            _clients.Clear();
             _client = null;
             ActiveProfile = null;
-            if (client is not null)
+            foreach (var client in clients)
             {
                 client.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }
@@ -166,6 +208,13 @@ namespace Dn42Daemon.Frontend.Services
         private DaemonClient RequireClient()
         {
             return _client ?? throw new DaemonClientException("not_connected", "The client is not connected.");
+        }
+
+        private DaemonClient RequireClient(string nodeName)
+        {
+            return _clients.TryGetValue(nodeName, out var client)
+                ? client
+                : throw new DaemonClientException("not_connected", $"The node '{nodeName}' is not connected.");
         }
 
         private void RaiseConnectionChanged()

@@ -59,4 +59,30 @@ namespace Dn42Daemon.Frontend.Services
     {
         ConnectionProfileModel? ActiveProfile { get; }
     }
+
+    /// <summary>
+    /// Optional capability for a connection service that can keep several daemon sessions open
+    /// at once. Batch push uses this to address each connected node explicitly.
+    /// </summary>
+    public interface IMultiNodeConnection
+    {
+        IReadOnlyList<string> ConnectedNodeNames { get; }
+
+        Task<StateSnapshot> GetStateAsync(string nodeName, CancellationToken cancellationToken);
+
+        Task<ValidateResponse> ValidateAsync(
+            string nodeName,
+            ApplyManifest manifest,
+            CancellationToken cancellationToken);
+
+        Task<PlanResult> PlanAsync(
+            string nodeName,
+            ApplyManifest manifest,
+            CancellationToken cancellationToken);
+
+        Task<OperationSnapshot> ApplyAsync(
+            string nodeName,
+            ApplyManifest manifest,
+            CancellationToken cancellationToken);
+    }
 }

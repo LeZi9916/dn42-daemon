@@ -12,7 +12,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Client
 {
-    public sealed class DaemonClient : IAsyncDisposable
+    public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     {
         private HttpClient? _http;
         private SshTunnel? _tunnel;
@@ -93,6 +93,7 @@ namespace Dn42Daemon.Client
             var sessionId = RandomNumberGenerator.GetBytes(ProtocolConstants.SessionIdBytes);
             var clientNonce = RandomNumberGenerator.GetBytes(ProtocolConstants.NonceBytes);
             var sessionKey = RandomNumberGenerator.GetBytes(ProtocolConstants.SessionKeyBytes);
+            var ephemeral = X25519.GenerateKeyPair();
             var issuedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var expiresAt = issuedAt + ProtocolConstants.MaxHandshakeLifetimeSeconds;
             var payload = new SessionKeyPayload
@@ -119,7 +120,8 @@ namespace Dn42Daemon.Client
                 ClientNonce = clientNonce,
                 IssuedAt = issuedAt,
                 ExpiresAt = expiresAt,
-                EncryptedSessionKey = encryptedSessionKey
+                EncryptedSessionKey = encryptedSessionKey,
+                ClientEphemeralPublicKey = ephemeral.PublicKey
             };
             var handshakeBytes = SessionCanonicalizer.BuildHandshakeBytes(request, profile.NodeName);
             request.Signature = await identity.SignAsync(handshakeBytes, cancellationToken).ConfigureAwait(false);
@@ -133,8 +135,21 @@ namespace Dn42Daemon.Client
                 throw new DaemonClientException("session_mismatch", "Server returned a different session id.");
             }
 
+            if (response.ServerEphemeralPublicKey.Length != X25519.KeyBytes)
+            {
+                throw new DaemonClientException(
+                    "forward_secrecy_unavailable",
+                    "Server did not return an X25519 ephemeral public key.");
+            }
+
+            var ephemeralSharedSecret = X25519.DeriveSharedSecret(
+                ephemeral.PrivateKey,
+                response.ServerEphemeralPublicKey);
+            var effectiveSessionKey = SessionKeyDerivation.DeriveForwardSecretKey(
+                ephemeralSharedSecret,
+                sessionKey);
             var transcriptHash = SessionCanonicalizer.ComputeTranscriptHash(handshakeBytes);
-            var expectedHmac = SessionKeyDerivation.ComputeServerConfirmation(sessionKey, transcriptHash, response.ServerNonce);
+            var expectedHmac = SessionKeyDerivation.ComputeServerConfirmation(effectiveSessionKey, transcriptHash, response.ServerNonce);
             if (!CryptographicOperations.FixedTimeEquals(expectedHmac, response.Hmac))
             {
                 throw new DaemonClientException("session_hmac_invalid", "Server confirmation HMAC is invalid.");
@@ -159,10 +174,13 @@ namespace Dn42Daemon.Client
             _session = new ClientSession
             {
                 SessionId = sessionId,
-                RequestKey = SessionKeyDerivation.DeriveRequestKey(sessionKey, transcriptHash),
-                ResponseKey = SessionKeyDerivation.DeriveResponseKey(sessionKey, transcriptHash)
+                RequestKey = SessionKeyDerivation.DeriveRequestKey(effectiveSessionKey, transcriptHash),
+                ResponseKey = SessionKeyDerivation.DeriveResponseKey(effectiveSessionKey, transcriptHash)
             };
             CryptographicOperations.ZeroMemory(sessionKey);
+            CryptographicOperations.ZeroMemory(effectiveSessionKey);
+            CryptographicOperations.ZeroMemory(ephemeralSharedSecret);
+            CryptographicOperations.ZeroMemory(ephemeral.PrivateKey);
             return identityResponse;
         }
 
@@ -182,6 +200,7 @@ namespace Dn42Daemon.Client
         public async Task<IdentityResponse> GetIdentityAsync(CancellationToken cancellationToken)
         {
             using var response = await GetAsync("/v1/identity", cancellationToken).ConfigureAwait(false);
+            await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
             return await ReadJsonAsync<IdentityResponse>(response, cancellationToken).ConfigureAwait(false);
         }
 
@@ -354,7 +373,53 @@ namespace Dn42Daemon.Client
             };
             httpRequest.Headers.Add(ProtocolConstants.SessionHeader, Base64Url.Encode(session.SessionId));
             using var httpResponse = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-            var responseEnvelope = await ReadJsonAsync<EncryptedEnvelope>(httpResponse, cancellationToken).ConfigureAwait(false);
+            var responseBytes = await ReadResponseBytesAsync(httpResponse, cancellationToken).ConfigureAwait(false);
+            var responseEnvelope = Deserialize<EncryptedEnvelope>(responseBytes);
+
+            if (!httpResponse.IsSuccessStatusCode)
+            {
+                if (responseEnvelope is not null &&
+                    string.Equals(responseEnvelope.Sid, Base64Url.Encode(session.SessionId), StringComparison.Ordinal) &&
+                    responseEnvelope.Counter == session.NextResponseCounter)
+                {
+                    var errorDecrypted = EnvelopeCrypto.Decrypt(
+                        session.ResponseKey,
+                        EnvelopeDirection.ServerToClient,
+                        ProtocolConstants.Version,
+                        responseEnvelope.Counter,
+                        session.SessionId,
+                        "POST",
+                        path,
+                        responseEnvelope.RequestId,
+                        responseEnvelope.Ciphertext,
+                        responseEnvelope.Tag);
+                    var statusError = errorDecrypted.Success
+                        ? Deserialize<ErrorResponse>(errorDecrypted.Plaintext)
+                        : null;
+                    if (statusError is not null && !string.IsNullOrWhiteSpace(statusError.Code))
+                    {
+                        session.NextRequestCounter++;
+                        session.NextResponseCounter++;
+                        throw new DaemonClientException(statusError.Code, statusError.Message);
+                    }
+                }
+
+                var plaintextError = Deserialize<ErrorResponse>(responseBytes);
+                if (plaintextError is not null && !string.IsNullOrWhiteSpace(plaintextError.Code))
+                {
+                    throw new DaemonClientException(plaintextError.Code, plaintextError.Message);
+                }
+
+                throw new DaemonClientException(
+                    "http_error",
+                    $"Server returned HTTP {(int)httpResponse.StatusCode} without a decryptable error response.");
+            }
+
+            if (responseEnvelope is null)
+            {
+                throw new DaemonClientException("invalid_response", "Server returned an invalid encrypted envelope.");
+            }
+
             if (!string.Equals(responseEnvelope.Sid, Base64Url.Encode(session.SessionId), StringComparison.Ordinal) ||
                 responseEnvelope.Counter != session.NextResponseCounter)
             {
@@ -377,6 +442,14 @@ namespace Dn42Daemon.Client
                 throw new DaemonClientException("decrypt_failed", $"Unable to decrypt response: {decrypted.Failure}.");
             }
 
+            var encryptedError = Deserialize<ErrorResponse>(decrypted.Plaintext);
+            if (encryptedError is not null && !string.IsNullOrWhiteSpace(encryptedError.Code))
+            {
+                session.NextRequestCounter++;
+                session.NextResponseCounter++;
+                throw new DaemonClientException(encryptedError.Code, encryptedError.Message);
+            }
+
             session.NextRequestCounter++;
             session.NextResponseCounter++;
             return JsonSerializer.Deserialize(decrypted.Plaintext, GetTypeInfo<TResponse>())
@@ -394,18 +467,8 @@ namespace Dn42Daemon.Client
             CancellationToken cancellationToken)
         {
             var http = _http ?? throw new DaemonClientException("not_connected", "The HTTP client is not initialized.");
-            var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
-            {
-                return response;
-            }
-
-            var error = await TryReadErrorAsync(response, cancellationToken).ConfigureAwait(false);
-            response.Dispose();
-            throw new DaemonClientException(
-                error?.Code ?? "http_error",
-                error?.Message ?? $"Server returned HTTP {(int)response.StatusCode}.");
         }
 
         private async Task<TResponse> PostJsonAsync<TRequest, TResponse>(
@@ -418,6 +481,7 @@ namespace Dn42Daemon.Client
                 Content = CreateJsonContent(request, GetTypeInfo<TRequest>())
             };
             using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+            await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
             return await ReadJsonAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
         }
 
@@ -425,9 +489,51 @@ namespace Dn42Daemon.Client
             HttpResponseMessage response,
             CancellationToken cancellationToken)
         {
+            var bytes = await ReadResponseBytesAsync(response, cancellationToken).ConfigureAwait(false);
+            return Deserialize<T>(bytes)
+                   ?? throw new DaemonClientException("invalid_response", "Server returned an empty JSON response.");
+        }
+
+        private static async Task<byte[]> ReadResponseBytesAsync(
+            HttpResponseMessage response,
+            CancellationToken cancellationToken)
+        {
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var value = await JsonSerializer.DeserializeAsync(stream, GetTypeInfo<T>(), cancellationToken).ConfigureAwait(false);
-            return value ?? throw new DaemonClientException("invalid_response", "Server returned an empty JSON response.");
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+            return buffer.ToArray();
+        }
+
+        private static T? Deserialize<T>(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length == 0)
+            {
+                return default;
+            }
+
+            try
+            {
+                return JsonSerializer.Deserialize(bytes, GetTypeInfo<T>());
+            }
+            catch (JsonException)
+            {
+                return default;
+            }
+        }
+
+        private static async Task EnsureSuccessAsync(
+            HttpResponseMessage response,
+            CancellationToken cancellationToken)
+        {
+            if (response.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            var error = await TryReadErrorAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new DaemonClientException(
+                error?.Code ?? "http_error",
+                error?.Message ?? $"Server returned HTTP {(int)response.StatusCode}.");
         }
 
         private static async Task<ErrorResponse?> TryReadErrorAsync(

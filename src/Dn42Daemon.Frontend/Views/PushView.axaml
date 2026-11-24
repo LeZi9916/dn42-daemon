@@ -20,6 +20,7 @@
         <Button Content="校验" Command="{Binding ValidateCommand}" />
         <Button Content="计划" Command="{Binding PlanCommand}" />
         <Button Content="应用" Command="{Binding ApplyCommand}" FontWeight="SemiBold" />
+        <Button Content="批量推送已连接节点" Command="{Binding BatchPushCommand}" />
       </StackPanel>
     </Grid>
 

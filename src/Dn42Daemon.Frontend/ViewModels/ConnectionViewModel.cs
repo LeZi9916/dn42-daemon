@@ -84,6 +84,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         private string _connectedFingerprint = "—";
 
         [ObservableProperty]
+        private string _connectedNodesText = "—";
+
+        [ObservableProperty]
         private string _statusText = "尚未连接 daemon。连接成功后配置会保存在本机（不含口令与私钥内容）。";
 
         [ObservableProperty]
@@ -437,6 +440,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             ConnectedNodeName = IsConnected && !string.IsNullOrWhiteSpace(_connection.NodeName) ? _connection.NodeName : "—";
             ConnectedFingerprint = IsConnected && !string.IsNullOrWhiteSpace(_connection.Fingerprint)
                 ? ShortenFingerprint(_connection.Fingerprint)
+                : "—";
+            ConnectedNodesText = _connection is IMultiNodeConnection multi && multi.ConnectedNodeNames.Count > 0
+                ? string.Join(", ", multi.ConnectedNodeNames)
                 : "—";
         }
 
