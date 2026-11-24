@@ -144,6 +144,15 @@
                 </StackPanel>
               </StackPanel>
 
+              <Border Classes="notice" IsVisible="{Binding IsConnectionImported}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Path Classes="icon sm" Data="{StaticResource IconImport}" />
+                  <TextBlock Text="已从旧 connections.json 预填连接参数；保存节点后会写入 node.json。"
+                             Classes="noticeBody"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+
               <CheckBox Content="为节点保存连接参数（可选）"
                         IsChecked="{Binding HasConnection, Mode=TwoWay}" />
 
@@ -241,62 +250,12 @@
             </StackPanel>
           </Border>
 
-          <!-- Variables -->
-          <Border Classes="section">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                  <Border Classes="iconChip">
-                    <Path Classes="icon" Data="{StaticResource IconTerminal}" />
-                  </Border>
-                  <StackPanel Spacing="1" VerticalAlignment="Center">
-                    <TextBlock Text="节点变量" Classes="cardTitle" />
-                    <TextBlock Text="内置身份变量只读；自定义变量写入 node.id define。" Classes="helper" />
-                  </StackPanel>
-                </StackPanel>
-                <Button Grid.Column="1"
-                        Classes="secondary sm"
-                        Command="{Binding AddVariableCommand}"
-                        VerticalAlignment="Center">
-                  <StackPanel Orientation="Horizontal" Spacing="5">
-                    <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
-                    <TextBlock Text="添加变量" />
-                  </StackPanel>
-                </Button>
-              </Grid>
-
-              <TextBlock Text="{Binding VariablesHint}" Classes="helper" />
-
-              <ItemsControl ItemsSource="{Binding Variables}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:NodeVariableRowViewModel">
-                    <Grid ColumnDefinitions="1.1*,10,1.5*,Auto" Margin="0,0,0,6">
-                      <TextBox Text="{Binding Name, Mode=TwoWay}"
-                               IsReadOnly="{Binding IsBuiltIn}"
-                               Classes="mono"
-                               PlaceholderText="变量名" />
-                      <TextBox Grid.Column="2"
-                               Text="{Binding Value, Mode=TwoWay}"
-                               IsReadOnly="{Binding IsBuiltIn}"
-                               Classes="mono"
-                               PlaceholderText="变量值" />
-                      <Button Grid.Column="3"
-                              Classes="ghost icon"
-                              Width="30"
-                              Height="30"
-                              Margin="4,0,0,0"
-                              Command="{Binding RemoveCommand}"
-                              IsVisible="{Binding IsEditable}"
-                              ToolTip.Tip="删除变量"
-                              AutomationProperties.Name="删除变量">
-                        <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                      </Button>
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <TextBlock Text="内置变量由上方身份字段生成，不能直接编辑。" Classes="helper" />
+          <Border Classes="notice">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Path Classes="icon sm" Data="{StaticResource IconTerminal}" />
+              <TextBlock Text="节点变量已移至侧边栏的“节点变量”页面；保存节点时会保留已有变量。"
+                         Classes="noticeBody"
+                         TextWrapping="Wrap" />
             </StackPanel>
           </Border>
         </StackPanel>

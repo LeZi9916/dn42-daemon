@@ -176,6 +176,47 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        [Fact]
+        public void SaveRemovesDeletedNodeDirectoriesAfterWritingTheManifest()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var snapshot = new ProjectSnapshot
+                {
+                    Project = new ProjectDefinition { Name = "dn42", Nodes = ["cn1", "cn2"] },
+                    GlobalBlocks = new BirdBlockSet(),
+                    NodeBlocks = new Dictionary<string, BirdBlockSet>(StringComparer.Ordinal)
+                    {
+                        ["cn1"] = new BirdBlockSet(),
+                        ["cn2"] = new BirdBlockSet()
+                    },
+                    Nodes = new Dictionary<string, NodeConfiguration>(StringComparer.Ordinal)
+                    {
+                        ["cn1"] = new NodeConfiguration { Name = "cn1" },
+                        ["cn2"] = new NodeConfiguration { Name = "cn2" }
+                    }
+                };
+                ProjectStore.Save(root, snapshot);
+                var deletedPath = ProjectPaths.GetNodePath(root, "cn2");
+                Assert.True(Directory.Exists(deletedPath));
+
+                snapshot.Project.Nodes.Remove("cn2");
+                snapshot.Nodes.Remove("cn2");
+                snapshot.NodeBlocks.Remove("cn2");
+                ProjectStore.Save(root, snapshot, ["cn2"]);
+
+                Assert.False(Directory.Exists(deletedPath));
+                var reloaded = ProjectStore.Load(root);
+                Assert.Equal(["cn1"], reloaded.Project.Nodes);
+                Assert.DoesNotContain("cn2", reloaded.Nodes.Keys);
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
         private static void WriteNodeProject(string root, int schemaVersion)
         {
             File.WriteAllText(

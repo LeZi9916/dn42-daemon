@@ -7,6 +7,68 @@ namespace Dn42Daemon.Frontend.Tests
     public sealed class FleetNodeTests
     {
         [Fact]
+        public async Task FleetRowCanConnectAndDisconnectItsNode()
+        {
+            using var session = new FrontendTestSession();
+            var keyPath = Path.Combine(session.ProjectRoot, "fixture-id-ed25519");
+            await File.WriteAllTextAsync(keyPath, "not-a-real-key");
+            var nodeName = session.Fleet.Nodes.Last().Name;
+            var existing = session.Service.Snapshot!.Nodes[nodeName];
+            session.Service.Snapshot.Nodes[nodeName] = new NodeConfiguration
+            {
+                Name = nodeName,
+                Identity = existing.Identity,
+                Connection = new NodeConnectionSettings
+                {
+                    BaseUrl = "http://127.0.0.1:8787/",
+                    AuthenticationMethod = Dn42Daemon.Contracts.Protocol.AuthenticationMethod.Ssh,
+                    PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
+                    ClientSshPrivateKeyPath = keyPath,
+                    ClientSshPrincipal = "admin@example"
+                }
+            };
+            session.Fleet.Load(session.Service.Snapshot);
+            var row = session.Fleet.Nodes.Single(node => node.Name == nodeName);
+
+            Assert.False(row.IsConnected);
+            Assert.True(row.ConnectCommand.CanExecute(null));
+            await row.ConnectCommand.ExecuteAsync(null);
+
+            Assert.True(row.IsConnected);
+            Assert.True(session.Connection.IsNodeConnected(nodeName));
+            Assert.True(row.DisconnectCommand.CanExecute(null));
+
+            await row.DisconnectCommand.ExecuteAsync(null);
+
+            Assert.False(row.IsConnected);
+            Assert.False(session.Connection.IsNodeConnected(nodeName));
+        }
+
+        [Fact]
+        public async Task FleetDeleteRequiresConfirmationAndProtectsTheLastNode()
+        {
+            using var session = new FrontendTestSession();
+            var deleted = session.Fleet.SelectedNode!.Name;
+            session.Dialogs.ConfirmResult = false;
+            await session.Fleet.DeleteNodeCommand.ExecuteAsync(null);
+            Assert.Contains(deleted, session.Service.Snapshot!.Project.Nodes);
+
+            session.Dialogs.ConfirmResult = true;
+            await session.Fleet.DeleteNodeCommand.ExecuteAsync(null);
+            Assert.DoesNotContain(deleted, session.Service.Snapshot.Project.Nodes);
+            Assert.True(session.Fleet.Nodes.Count > 0);
+
+            while (session.Service.Snapshot.Project.Nodes.Count > 1)
+            {
+                session.Service.DeleteNode(session.Service.Snapshot.Project.Nodes[0]);
+            }
+
+            session.Fleet.Load(session.Service.Snapshot);
+            Assert.Single(session.Fleet.Nodes);
+            Assert.False(session.Fleet.DeleteNodeCommand.CanExecute(null));
+        }
+
+        [Fact]
         public async Task FleetCanAddAndEditANodeThroughTheEditorService()
         {
             using var session = new FrontendTestSession();

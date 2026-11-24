@@ -155,6 +155,19 @@
               </Grid>
             </Button>
 
+            <Button x:Name="VariablesNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsVariablesSelected}"
+                    Command="{Binding ShowVariablesCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconTerminal}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="节点变量" Classes="navTitle" />
+                  <TextBlock Text="Variables" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="PushNav"
                     Classes="nav"
                     Classes.active="{Binding IsPushSelected}"

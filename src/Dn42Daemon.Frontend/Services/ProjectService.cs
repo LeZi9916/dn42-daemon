@@ -11,6 +11,8 @@ namespace Dn42Daemon.Frontend.Services
     {
         private const string IdentityBlockId = "node.id";
 
+        private readonly HashSet<string> _deletedNodeNames = new(StringComparer.Ordinal);
+
         public ProjectSnapshot? Snapshot { get; private set; }
 
         public string? ProjectRoot { get; private set; }
@@ -36,6 +38,7 @@ namespace Dn42Daemon.Frontend.Services
             Snapshot = snapshot;
             ProjectRoot = root;
             ImportWarnings = [];
+            _deletedNodeNames.Clear();
             IsDirty = false;
             StatusMessage = $"已加载项目 {snapshot.Project.Name}：{snapshot.Nodes.Count} 个节点，{snapshot.GlobalBlocks.Blocks.Count} 个全局块。";
         }
@@ -62,6 +65,7 @@ namespace Dn42Daemon.Frontend.Services
             Snapshot = snapshot;
             ProjectRoot = root;
             ImportWarnings = [.. imported.Warnings];
+            _deletedNodeNames.Clear();
             IsDirty = false;
             StatusMessage = $"已从 refs 导入 {snapshot.Nodes.Count} 个节点（{ImportWarnings.Count} 条警告）。";
             return ImportWarnings;
@@ -95,6 +99,7 @@ namespace Dn42Daemon.Frontend.Services
             snapshot.Project.Nodes.Add(name);
             snapshot.Nodes[name] = configuration;
             snapshot.NodeBlocks[name] = blockSet;
+            _deletedNodeNames.Remove(name);
 
             MarkDirty();
             StatusMessage = $"已添加节点 {name}（尚未保存到磁盘）。";
@@ -137,6 +142,86 @@ namespace Dn42Daemon.Frontend.Services
             NodesChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        public void UpdateNodeVariables(string nodeName, IReadOnlyDictionary<string, string> variables)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
+            ArgumentNullException.ThrowIfNull(variables);
+
+            var snapshot = Snapshot ?? throw new InvalidOperationException("尚未加载项目，无法更新节点变量。");
+            if (!snapshot.Nodes.TryGetValue(nodeName, out var existing))
+            {
+                throw new InvalidOperationException($"节点“{nodeName}”不存在，无法更新变量。");
+            }
+
+            var normalized = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in variables)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    throw new ArgumentException("变量名不能为空。", nameof(variables));
+                }
+
+                if (BirdVariableRenderer.BuiltInVariableNames.Contains(pair.Key, StringComparer.Ordinal))
+                {
+                    throw new ArgumentException($"变量“{pair.Key}”与内置变量重名。", nameof(variables));
+                }
+
+                normalized[pair.Key] = pair.Value ?? string.Empty;
+            }
+
+            if (normalized.Count > 64)
+            {
+                throw new ArgumentException("自定义变量不能超过 64 项。", nameof(variables));
+            }
+
+            var validation = BirdVariableRenderer.Render(string.Empty, normalized);
+            if (!validation.Success)
+            {
+                throw new ArgumentException(
+                    string.Join(Environment.NewLine, validation.Issues.Select(static issue => issue.Message)),
+                    nameof(variables));
+            }
+
+            var updated = new NodeConfiguration
+            {
+                SchemaVersion = SchemaVersions.Node,
+                Name = existing.Name,
+                Identity = ToFormIdentity(existing.Identity, normalized),
+                Connection = existing.Connection,
+                Variables = normalized,
+                Interfaces = new List<InterfaceDesired>(existing.Interfaces ?? []),
+                Tunnels = new List<TunnelDesired>(existing.Tunnels ?? [])
+            };
+
+            UpdateNode(updated);
+        }
+
+        public void DeleteNode(string nodeName)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
+            var snapshot = Snapshot ?? throw new InvalidOperationException("尚未加载项目，无法删除节点。");
+
+            if (!snapshot.Nodes.ContainsKey(nodeName) ||
+                !snapshot.Project.Nodes.Contains(nodeName, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"节点“{nodeName}”不存在，无法删除。");
+            }
+
+            if (snapshot.Project.Nodes.Count <= 1)
+            {
+                throw new InvalidOperationException("项目至少需要保留一个节点，不能删除最后一个节点。");
+            }
+
+            snapshot.Project.Nodes.RemoveAll(name => string.Equals(name, nodeName, StringComparison.Ordinal));
+            snapshot.Nodes.Remove(nodeName);
+            snapshot.NodeBlocks.Remove(nodeName);
+            _deletedNodeNames.Add(nodeName);
+
+            MarkDirty();
+            StatusMessage = $"已删除节点 {nodeName}（保存项目后删除磁盘文件）。";
+            NodesChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         public void Save()
         {
             if (Snapshot is null || ProjectRoot is null)
@@ -144,7 +229,8 @@ namespace Dn42Daemon.Frontend.Services
                 throw new InvalidOperationException("尚未加载项目，无法保存。");
             }
 
-            ProjectStore.Save(ProjectRoot, Snapshot);
+            ProjectStore.Save(ProjectRoot, Snapshot, _deletedNodeNames);
+            _deletedNodeNames.Clear();
             IsDirty = false;
             StatusMessage = $"项目已保存：{ProjectRoot}";
         }
@@ -183,7 +269,9 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
-        private static NodeIdentity ToFormIdentity(NodeIdentity identity)
+        private static NodeIdentity ToFormIdentity(
+            NodeIdentity identity,
+            IReadOnlyDictionary<string, string>? extraDefines = null)
         {
             var inet = identity.Inet;
             return new NodeIdentity
@@ -205,9 +293,11 @@ namespace Dn42Daemon.Frontend.Services
                 RouteOriginLargeCommunity = identity.RouteOriginLargeCommunity,
                 RouteRegionLargeCommunity = identity.RouteRegionLargeCommunity,
                 NodeOwnIpLargeCommunity = identity.NodeOwnIpLargeCommunity,
-                ExtraDefines = identity.ExtraDefines is null
-                    ? new Dictionary<string, string>(StringComparer.Ordinal)
-                    : new Dictionary<string, string>(identity.ExtraDefines, StringComparer.Ordinal),
+                ExtraDefines = extraDefines is not null
+                    ? new Dictionary<string, string>(extraDefines, StringComparer.Ordinal)
+                    : identity.ExtraDefines is null
+                        ? new Dictionary<string, string>(StringComparer.Ordinal)
+                        : new Dictionary<string, string>(identity.ExtraDefines, StringComparer.Ordinal),
                 RouterId = identity.RouterId
             };
         }
@@ -290,6 +380,13 @@ namespace Dn42Daemon.Frontend.Services
                 return;
             }
 
+            var currentExtra = current.ExtraDefines ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            IReadOnlyCollection<string> removedExtra = previous.ExtraDefines is null
+                ? Array.Empty<string>()
+                : previous.ExtraDefines.Keys
+                    .Where(name => !currentExtra.ContainsKey(name))
+                    .ToArray();
+
             var block = blockSet.Blocks[index];
             blockSet.Blocks[index] = new BirdBlockDefinition
             {
@@ -299,7 +396,7 @@ namespace Dn42Daemon.Frontend.Services
                 Order = block.Order,
                 Enabled = block.Enabled,
                 ReplacesGlobalBlockId = block.ReplacesGlobalBlockId,
-                Content = IdConfWriter.Update(block.Content, current, nodeName)
+                Content = IdConfWriter.Update(block.Content, current, nodeName, removedExtra)
             };
         }
 

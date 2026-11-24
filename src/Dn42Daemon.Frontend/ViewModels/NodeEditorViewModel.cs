@@ -108,30 +108,16 @@ namespace Dn42Daemon.Frontend.ViewModels
     {
         public const int MaxVariables = 64;
 
-        public const int MaxVariableNameLength = 64;
+        public const int MaxVariableNameLength = BirdVariableRenderer.MaxNameLength;
 
-        public const int MaxVariableValueLength = 256;
+        public const int MaxVariableValueLength = BirdVariableRenderer.MaxValueLength;
 
         private const int MaxServerNameLength = 253;
 
         private const string RouterIdOwnIp = "OWNIP";
 
         private static readonly string[] s_builtInVariableNames =
-        [
-            "OWNIP",
-            "OWNIPv6",
-            "INTAS",
-            "INET_OWNIP",
-            "INET_OWNIPv6",
-            "IS_INET_MEMBER",
-            "NODE_ID",
-            "NODE_REGION",
-            "NODE_COUNTRY",
-            "NODE_MIN_BANDWIDTH",
-            "ROUTE_ORIGIN_LARGE_COMM",
-            "ROUTE_REGION_LARGE_COMM",
-            "NODE_OWN_IP_LARGE_COMM"
-        ];
+            [.. BirdVariableRenderer.BuiltInVariableNames];
 
         private AppSettings? _settings;
         private NodeConfiguration? _existingConfiguration;
@@ -246,6 +232,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         private bool _hasConnection;
 
         [ObservableProperty]
+        private bool _isConnectionImported;
+
+        [ObservableProperty]
         private string _baseUrl = ConnectionProfileModel.DefaultBaseUrl;
 
         [ObservableProperty]
@@ -349,7 +338,8 @@ namespace Dn42Daemon.Frontend.ViewModels
             NodeIdentity? identity,
             NodeConnectionSettings? connection,
             AppSettings settings,
-            ProjectSnapshot? snapshot = null)
+            ProjectSnapshot? snapshot = null,
+            ConnectionProfileModel? legacyConnection = null)
         {
             ArgumentNullException.ThrowIfNull(settings);
 
@@ -362,7 +352,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             var resolvedIdentity = identity ?? existing?.Identity ?? new NodeIdentity();
             LoadIdentity(resolvedIdentity);
-            LoadConnection(connection ?? existing?.Connection, settings);
+            LoadConnection(connection ?? existing?.Connection, legacyConnection, settings);
             LoadVariables(existing, resolvedIdentity);
             RefreshBuiltInVariables();
             RefreshHints();
@@ -626,9 +616,19 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : "表单";
         }
 
-        private void LoadConnection(NodeConnectionSettings? connection, AppSettings settings)
+        private void LoadConnection(
+            NodeConnectionSettings? connection,
+            ConnectionProfileModel? legacyConnection,
+            AppSettings settings)
         {
+            IsConnectionImported = false;
             HasConnection = connection is not null;
+            if (connection is null && legacyConnection is not null)
+            {
+                LoadLegacyConnection(legacyConnection);
+                return;
+            }
+
             if (connection is null)
             {
                 BaseUrl = ConnectionProfileModel.DefaultBaseUrl;
@@ -660,6 +660,29 @@ namespace Dn42Daemon.Frontend.ViewModels
             ClientPgpSecretKeyPath = connection.ClientPgpSecretKeyPath ?? string.Empty;
             ClientSshPrincipal = connection.ClientSshPrincipal ?? string.Empty;
             ClientSshPrivateKeyPath = connection.ClientSshPrivateKeyPath ?? string.Empty;
+        }
+
+        private void LoadLegacyConnection(ConnectionProfileModel legacy)
+        {
+            HasConnection = true;
+            IsConnectionImported = true;
+            BaseUrl = string.IsNullOrWhiteSpace(legacy.BaseUrl)
+                ? ConnectionProfileModel.DefaultBaseUrl
+                : legacy.BaseUrl;
+            UseSshTunnel = legacy.UseSshTunnel;
+            SshHost = legacy.SshHost ?? string.Empty;
+            SshUser = legacy.SshUser ?? string.Empty;
+            SshPortText = (legacy.SshPort > 0 ? legacy.SshPort : ConnectionProfileModel.DefaultSshPort)
+                .ToString(CultureInfo.InvariantCulture);
+            RemotePortText = (legacy.RemotePort > 0 ? legacy.RemotePort : ConnectionProfileModel.DefaultRemotePort)
+                .ToString(CultureInfo.InvariantCulture);
+            SelectedAuthMethod = AuthMethodOption.Find(legacy.AuthenticationMethod);
+            PinnedPgpFingerprint = legacy.PinnedPgpFingerprint ?? string.Empty;
+            PinnedPgpPublicKeyArmored = legacy.PinnedPgpPublicKeyArmored ?? string.Empty;
+            ClientPgpSecretKeyPath = legacy.AdminSecretKeyPath ?? string.Empty;
+            ClientSshPrincipal = legacy.SshPrincipal ?? string.Empty;
+            ClientSshPrivateKeyPath = legacy.SshPrivateKeyPath ?? string.Empty;
+            RefreshHints();
         }
 
         private void LoadVariables(NodeConfiguration? existing, NodeIdentity identity)
@@ -744,6 +767,8 @@ namespace Dn42Daemon.Frontend.ViewModels
                 "INET_OWNIP" => InetOwnIpv4.Trim(),
                 "INET_OWNIPv6" => InetOwnIpv6.Trim(),
                 "IS_INET_MEMBER" => InetMember ? "true" : "false",
+                "NODE_NAME" => NodeName.Trim(),
+                "ROUTER_ID" => RouterId.Trim(),
                 "NODE_ID" => NodeId.Trim(),
                 "NODE_REGION" => Region.Trim(),
                 "NODE_COUNTRY" => Country.Trim(),

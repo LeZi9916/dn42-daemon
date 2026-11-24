@@ -3,7 +3,7 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.FleetView"
              x:DataType="vm:FleetViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,18,*">
+  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,12,Auto,12,*">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="5">
         <TextBlock Text="DN42 · FLEET" Classes="eyebrow" />
@@ -11,6 +11,12 @@
         <TextBlock Text="{Binding Summary}" Classes="pageSubtitle" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="danger" Command="{Binding DeleteNodeCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+            <TextBlock Text="删除节点" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <Button Classes="secondary" Command="{Binding EditNodeCommand}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
@@ -32,7 +38,60 @@
       </StackPanel>
     </Grid>
 
-    <Grid Grid.Row="2" ColumnDefinitions="1.4*,16,1*">
+    <Border Grid.Row="2" Classes="section" Padding="12,9" IsVisible="{Binding HasSelection}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Border Classes="iconChip">
+            <Path Classes="icon" Data="{StaticResource IconConnection}" />
+          </Border>
+          <StackPanel Spacing="1" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <TextBlock Text="当前节点" Classes="label" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding SelectedNode.Name}"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource AppTextPrimary}"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Text="{Binding Connection.AddressText}"
+                       FontSize="10"
+                       TextTrimming="CharacterEllipsis"
+                       MaxWidth="360"
+                       Classes="subtle" />
+          </StackPanel>
+          <Border Classes="chip"
+                  Classes.success="{Binding Connection.IsConnected}"
+                  VerticalAlignment="Center">
+            <TextBlock Text="{Binding Connection.ConnectionStateText}" />
+          </Border>
+        </StackPanel>
+
+        <TextBlock Grid.Column="1"
+                   Text="{Binding Connection.StatusText}"
+                   Margin="16,0"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Classes="helper" />
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBox Width="168"
+                   Text="{Binding Connection.Passphrase, Mode=TwoWay}"
+                   PasswordChar="●"
+                   IsVisible="{Binding Connection.IsPgp}"
+                   PlaceholderText="PGP 口令（仅本次连接）" />
+          <Button Classes="primary sm" Command="{Binding Connection.ConnectCommand}">
+            <TextBlock Text="连接" />
+          </Button>
+          <Button Classes="secondary sm" Command="{Binding Connection.TestCommand}">
+            <TextBlock Text="测试" />
+          </Button>
+          <Button Classes="danger sm" Command="{Binding Connection.DisconnectCommand}">
+            <TextBlock Text="断开连接" />
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="4" ColumnDefinitions="1.4*,16,1*">
       <Border Classes="card flush">
         <Grid RowDefinitions="Auto,Auto,*">
           <Grid Margin="16,14" ColumnDefinitions="*,Auto">
@@ -46,12 +105,13 @@
           </Grid>
 
           <Border Grid.Row="1" Classes="tableHeader">
-            <Grid ColumnDefinitions="1.2*,110,*,64,56">
+            <Grid ColumnDefinitions="1.2*,100,*,58,50,98">
               <TextBlock Text="节点" Classes="th" />
               <TextBlock Grid.Column="1" Text="内部 ASN" Classes="th" />
               <TextBlock Grid.Column="2" Text="IPv4" Classes="th" />
               <TextBlock Grid.Column="3" Text="节点块" Classes="th" HorizontalAlignment="Right" />
               <TextBlock Grid.Column="4" Text="协议" Classes="th" HorizontalAlignment="Right" />
+              <TextBlock Grid.Column="5" Text="连接" Classes="th" HorizontalAlignment="Center" />
             </Grid>
           </Border>
 
@@ -65,12 +125,22 @@
                 <Border Padding="16,9"
                         BorderBrush="{DynamicResource AppDividerBrush}"
                         BorderThickness="0,0,0,1">
-                  <Grid ColumnDefinitions="1.2*,110,*,64,56">
-                    <TextBlock Text="{Binding Name}"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource AppTextPrimary}" />
+                  <Grid ColumnDefinitions="1.2*,100,*,58,50,98">
+                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}"
+                                 FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis"
+                                 Foreground="{DynamicResource AppTextPrimary}" />
+                      <StackPanel Orientation="Horizontal" Spacing="5">
+                        <Ellipse Classes="dot"
+                                 Width="6"
+                                 Height="6"
+                                 Classes.success="{Binding IsConnected}" />
+                        <TextBlock Text="{Binding ConnectionStateText}"
+                                   FontSize="10"
+                                   Classes="subtle" />
+                      </StackPanel>
+                    </StackPanel>
                     <TextBlock Grid.Column="1"
                                Text="{Binding AsnLabel}"
                                VerticalAlignment="Center"
@@ -91,6 +161,26 @@
                                HorizontalAlignment="Right"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource AppTextSecondary}" />
+                    <StackPanel Grid.Column="5"
+                                Orientation="Horizontal"
+                                Spacing="4"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center">
+                      <Button Classes="primary sm"
+                              Command="{Binding ConnectCommand}"
+                              IsVisible="{Binding CanConnect}"
+                              ToolTip.Tip="连接此节点"
+                              AutomationProperties.Name="连接此节点">
+                        <TextBlock Text="连接" />
+                      </Button>
+                      <Button Classes="danger sm"
+                              Command="{Binding DisconnectCommand}"
+                              IsVisible="{Binding IsConnected}"
+                              ToolTip.Tip="断开此节点"
+                              AutomationProperties.Name="断开此节点">
+                        <TextBlock Text="断开" />
+                      </Button>
+                    </StackPanel>
                   </Grid>
                 </Border>
               </DataTemplate>
@@ -138,7 +228,7 @@
 
               <StackPanel Spacing="16" IsVisible="{Binding HasSelection}">
                 <Border Classes="section">
-                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
                     <StackPanel Spacing="2">
                       <TextBlock Text="{Binding SelectedNode.Name}" Classes="sectionTitle" />
                       <TextBlock Text="{Binding SelectedNode.BlockSummary}" Classes="helper" />
@@ -171,15 +261,7 @@
                       </Button>
                     </StackPanel>
 
-                    <TextBox Grid.Row="2"
-                             Grid.ColumnSpan="2"
-                             Margin="0,8,0,0"
-                             Text="{Binding Connection.Passphrase, Mode=TwoWay}"
-                             PasswordChar="●"
-                             IsVisible="{Binding Connection.IsPgp}"
-                             PlaceholderText="PGP 口令（仅本次连接使用）" />
-
-                    <TextBlock Grid.Row="3"
+                    <TextBlock Grid.Row="2"
                                Grid.ColumnSpan="2"
                                Margin="0,6,0,0"
                                Text="{Binding Connection.StatusText}"

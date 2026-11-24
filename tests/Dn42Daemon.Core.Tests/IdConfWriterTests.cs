@@ -167,6 +167,53 @@ namespace Dn42Daemon.Core.Tests
         }
 
         [Fact]
+        public void UpdateRemovesExtraDefinesThatWereDeleted()
+        {
+            const string existing =
+                "# keep this comment\n" +
+                "define NODE_ID = 1;\n" +
+                "define CUSTOM_OLD = 7;\n" +
+                "define CUSTOM_KEEP = 8;\n" +
+                "define LEGACY_ONLY = 9;\n" +
+                "router id OWNIP;\n";
+
+            var identity = CreateIdentity();
+            identity.ExtraDefines["CUSTOM_KEEP"] = "8";
+            var updated = IdConfWriter.Update(
+                existing,
+                identity,
+                "cn1",
+                ["CUSTOM_OLD"]);
+
+            Assert.Contains("# keep this comment", updated, StringComparison.Ordinal);
+            Assert.DoesNotContain("CUSTOM_OLD", updated, StringComparison.Ordinal);
+            Assert.Contains("define CUSTOM_KEEP = 8;", updated, StringComparison.Ordinal);
+            Assert.Contains("define LEGACY_ONLY = 9;", updated, StringComparison.Ordinal);
+            AssertNoDuplicateDefines(updated);
+            Assert.Empty(BirdConfigSyntaxChecker.Analyze(updated).Diagnostics);
+        }
+
+        [Fact]
+        public void UpdateDoesNotRemoveKnownOrStillPresentExtraDefines()
+        {
+            const string existing =
+                "define NODE_ID = 1;\n" +
+                "define CUSTOM_KEEP = 8;\n" +
+                "router id OWNIP;\n";
+
+            var identity = CreateIdentity();
+            identity.ExtraDefines["CUSTOM_KEEP"] = "8";
+            var updated = IdConfWriter.Update(
+                existing,
+                identity,
+                "cn1",
+                ["NODE_ID", "CUSTOM_KEEP"]);
+
+            Assert.Contains("define NODE_ID = 1;", updated, StringComparison.Ordinal);
+            Assert.Contains("define CUSTOM_KEEP = 8;", updated, StringComparison.Ordinal);
+        }
+
+        [Fact]
         public void UpdateAppendsMissingKnownDefinesBeforeTheRouterIdStatement()
         {
             const string existing =

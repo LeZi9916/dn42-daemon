@@ -1,17 +1,25 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Contracts.Models;
 using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
-    public sealed class NodeItemViewModel
+    public sealed partial class NodeItemViewModel : ObservableObject
     {
+        private readonly Func<NodeItemViewModel, Task>? _connect;
+        private readonly Func<NodeItemViewModel, Task>? _disconnect;
+
         public NodeItemViewModel(
             string name,
             NodeConfiguration configuration,
             NodeIdentity identity,
             int nodeBlockCount,
             int protocolCount,
-            int globalBlockCount)
+            int globalBlockCount,
+            bool isConnected = false,
+            Func<NodeItemViewModel, Task>? connect = null,
+            Func<NodeItemViewModel, Task>? disconnect = null)
         {
             Name = name;
             Configuration = configuration;
@@ -19,6 +27,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             NodeBlockCount = nodeBlockCount;
             ProtocolCount = protocolCount;
             GlobalBlockCount = globalBlockCount;
+            _isConnected = isConnected;
+            _connect = connect;
+            _disconnect = disconnect;
         }
 
         public string Name { get; }
@@ -32,6 +43,15 @@ namespace Dn42Daemon.Frontend.ViewModels
         public int ProtocolCount { get; }
 
         public int GlobalBlockCount { get; }
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ConnectionStateText))]
+        [NotifyPropertyChangedFor(nameof(CanConnect))]
+        private bool _isConnected;
+
+        public bool CanConnect => !IsConnected;
+
+        public string ConnectionStateText => IsConnected ? "已连接" : "未连接";
 
         public string AsnLabel => Identity.InternalAsn == 0
             ? "—"
@@ -66,6 +86,34 @@ namespace Dn42Daemon.Frontend.ViewModels
             : Identity.ExtraDefines.Count.ToString(CultureInfo.InvariantCulture) + " 项";
 
         public string BlockSummary => $"节点块 {NodeBlockCount} · 协议 {ProtocolCount} · 全局块 {GlobalBlockCount}";
+
+        [RelayCommand(CanExecute = nameof(CanConnectNode))]
+        private Task ConnectAsync()
+        {
+            return _connect?.Invoke(this) ?? Task.CompletedTask;
+        }
+
+        [RelayCommand(CanExecute = nameof(CanDisconnectNode))]
+        private Task DisconnectAsync()
+        {
+            return _disconnect?.Invoke(this) ?? Task.CompletedTask;
+        }
+
+        private bool CanConnectNode()
+        {
+            return CanConnect;
+        }
+
+        private bool CanDisconnectNode()
+        {
+            return IsConnected;
+        }
+
+        partial void OnIsConnectedChanged(bool value)
+        {
+            ConnectCommand.NotifyCanExecuteChanged();
+            DisconnectCommand.NotifyCanExecuteChanged();
+        }
 
         private static string ValueOrDash(string? value)
         {

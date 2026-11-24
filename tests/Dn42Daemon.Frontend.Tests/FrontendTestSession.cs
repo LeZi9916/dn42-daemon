@@ -29,9 +29,11 @@ namespace Dn42Daemon.Frontend.Tests
             Status = new StatusViewModel(Connection);
             Editor = new BlockEditorViewModel(Service);
             Blocks = new BirdBlocksViewModel(Service, Settings, Editor);
-            Fleet = new FleetViewModel(Service, Connection, ProfileStore, Settings, NodeEditorService);
+            Variables = new NodeVariablesViewModel(Service);
+            Fleet = new FleetViewModel(Service, Connection, ProfileStore, Settings, NodeEditorService, Dialogs);
             Fleet.Load(Service.Snapshot);
             Blocks.Load(Service.Snapshot);
+            Variables.Load(Service.Snapshot);
             Push.Load(Service.Snapshot);
             Peers = new PeersViewModel(Blocks, Service, Connection, Settings);
             Peers.RebuildPeers();
@@ -59,6 +61,8 @@ namespace Dn42Daemon.Frontend.Tests
 
         public BirdBlocksViewModel Blocks { get; }
 
+        public NodeVariablesViewModel Variables { get; }
+
         public PeersViewModel Peers { get; }
 
         public FleetViewModel Fleet { get; }
@@ -76,6 +80,7 @@ namespace Dn42Daemon.Frontend.Tests
                 Fleet,
                 Peers,
                 Blocks,
+                Variables,
                 settingsViewModel,
                 Push,
                 Status);

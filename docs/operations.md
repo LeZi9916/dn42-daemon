@@ -169,7 +169,7 @@ sudo dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT> \
 
 ### 3.1 推送配置（守护进程 API 与桌面端均已接入）
 
-守护进程侧的 `plan`/`validate`/`apply` 已可用；桌面端「节点集群 → 连接 → 推送部署」已接入（MVP）。仍可用 `Dn42Daemon.Client`（`DaemonClient`）编写自动化：
+守护进程侧的 `plan`/`validate`/`apply` 已可用；桌面端「节点集群 → 选择节点 → 连接 → 推送部署」已接入（MVP），节点清单行内和详情区都提供连接/断开按钮。仍可用 `Dn42Daemon.Client`（`DaemonClient`）编写自动化：
 
 ```
 连接（握手）→ GET state（记录 baseGeneration）→ POST plan（审阅差异）

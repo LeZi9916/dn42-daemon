@@ -233,7 +233,7 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "name": "ca1",
   "identity": {
     "source": "File",
@@ -254,6 +254,24 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
     "nodeOwnIpLargeCommunity": "(4242423377, 2, 1)",
     "extraDefines": {},
     "routerId": "OWNIP"
+  },
+  "variables": {
+    "PEER_AS": "4242420002",
+    "NODE_LABEL": "edge"
+  },
+  "connection": {
+    "baseUrl": "http://127.0.0.1:8787/",
+    "useSshTunnel": true,
+    "sshHost": "vps.example.com",
+    "sshUser": "dn42",
+    "sshPort": 22,
+    "remotePort": 8787,
+    "authenticationMethod": "Ssh",
+    "pinnedPgpFingerprint": "0123456789ABCDEF0123456789ABCDEF01234567",
+    "pinnedPgpPublicKeyArmored": "",
+    "clientPgpSecretKeyPath": "",
+    "clientSshPrincipal": "admin@example",
+    "clientSshPrivateKeyPath": "/home/user/.ssh/id_ed25519"
   },
   "interfaces": [
     {
@@ -316,7 +334,26 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 
 导入时会解析 `id.conf` 中的 `define` 与 `router id`；无法解析的值给出警告并沿用默认值。
 
-### 3.2 接口（`InterfaceDesired`）
+`schemaVersion` 2 新增 `variables` 与 `connection`。读取器仍接受 schema 1；保存时统一写为 2。
+
+### 3.2 节点变量与连接
+
+`variables` 是节点级变量，可在 Peer 字段和 Bird Blocks 中以 `{{NAME}}` 引用。内置变量（如 `NODE_ID`、`OWNIP`、`INTAS`、`ROUTER_ID`、`NODE_NAME`、`IS_INET_MEMBER`、`ROUTE_ORIGIN_LARGE_COMM`）由身份自动生成，自定义变量会同步写入节点 `node.id` 的 `define`。
+
+| 字段 | 说明 |
+| --- | --- |
+| `variables` | 自定义变量名值对；名称匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`，值不能包含换行、引号、反斜杠、分号、`#` 或花括号 |
+| `connection.baseUrl` | daemon 的 HTTP 根地址 |
+| `connection.useSshTunnel` / `sshHost` / `sshUser` / `sshPort` / `remotePort` | 可选的 SSH 隧道参数；SSH 主机密钥使用系统 `known_hosts` |
+| `connection.authenticationMethod` | `OpenPgp` 或 `Ssh` |
+| `connection.pinnedPgpFingerprint` | 节点固定的 daemon PGP 指纹；不会从全局设置继承 |
+| `connection.pinnedPgpPublicKeyArmored` | 可选的 daemon PGP 公钥，必须与指纹一致 |
+| `connection.clientPgpSecretKeyPath` / `clientSshPrivateKeyPath` | 客户端私钥**路径引用**；留空时继承桌面端设置，不保存私钥内容或口令 |
+| `connection.clientSshPrincipal` | SSH 认证 principal；留空时继承桌面端设置 |
+
+桌面端「节点集群」可逐节点连接、测试和断开；「节点变量」页面集中编辑上述变量。编辑尚未配置节点连接的节点时，会从旧的 `connections.json` 预填并在保存后迁移到 `node.json`。保存项目时，从项目移除的节点目录也会被删除。
+
+### 3.3 接口（`InterfaceDesired`）
 
 | 字段 | 说明 |
 | --- | --- |
@@ -330,7 +367,7 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 
 > 物理接口管理仅支持「额外地址 / MTU / up-down」等增量操作，**不重写**整个 `/etc/network/interfaces`；变更走 commit-confirm（默认 120s）；持久化由 `network.backend` 选择。
 
-### 3.3 隧道（`TunnelDesired`）
+### 3.4 隧道（`TunnelDesired`）
 
 | 字段 | 说明 |
 | --- | --- |

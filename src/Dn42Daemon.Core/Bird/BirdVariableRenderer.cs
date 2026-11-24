@@ -33,10 +33,34 @@ namespace Dn42Daemon.Core.Bird
         public const string SyntaxExample = "{{NODE_ID}}";
 
         /// <summary>Maximum length of a variable name, matching the placeholder grammar.</summary>
-        internal const int MaxNameLength = 64;
+        public const int MaxNameLength = 64;
 
         /// <summary>Maximum length of a substituted value.</summary>
-        internal const int MaxValueLength = 512;
+        public const int MaxValueLength = 512;
+
+        /// <summary>
+        /// Identity-derived variable names. Values are generated from the node identity and
+        /// cannot be edited directly, although a node variable with the same name overrides
+        /// the built-in value.
+        /// </summary>
+        public static IReadOnlyList<string> BuiltInVariableNames { get; } =
+        [
+            "NODE_ID",
+            "NODE_NAME",
+            "INTAS",
+            "OWNIP",
+            "OWNIPv6",
+            "INET_OWNIP",
+            "INET_OWNIPv6",
+            "IS_INET_MEMBER",
+            "ROUTER_ID",
+            "NODE_REGION",
+            "NODE_COUNTRY",
+            "NODE_MIN_BANDWIDTH",
+            "ROUTE_ORIGIN_LARGE_COMM",
+            "ROUTE_REGION_LARGE_COMM",
+            "NODE_OWN_IP_LARGE_COMM"
+        ];
 
         private static readonly char[] s_forbiddenValueCharacters = ['"', '\\', ';', '{', '}', '#'];
 
@@ -182,6 +206,7 @@ namespace Dn42Daemon.Core.Bird
             AddBuiltIn(values, "OWNIPv6", identity.OwnIpv6, issues);
             AddBuiltIn(values, "INET_OWNIP", inet.OwnIpv4, issues);
             AddBuiltIn(values, "INET_OWNIPv6", inet.OwnIpv6, issues);
+            AddBuiltIn(values, "IS_INET_MEMBER", inet.Member ? "true" : "false", issues);
             AddBuiltIn(values, "ROUTER_ID", identity.RouterId, issues);
             AddBuiltIn(values, "NODE_REGION", identity.Region != 0 ? FormatInt(identity.Region) : string.Empty, issues);
             AddBuiltIn(values, "NODE_COUNTRY", identity.Country != 0 ? FormatInt(identity.Country) : string.Empty, issues);
@@ -190,6 +215,17 @@ namespace Dn42Daemon.Core.Bird
                 "NODE_MIN_BANDWIDTH",
                 identity.MinBandwidth != 0 ? FormatInt(identity.MinBandwidth) : string.Empty,
                 issues);
+
+            // Match IdConfWriter: the default route-origin community references NODE_ID, so it
+            // is only usable once the identity actually has a node id.
+            if (identity.NodeId != 0 ||
+                !(identity.RouteOriginLargeCommunity?.Contains("NODE_ID", StringComparison.Ordinal) ?? false))
+            {
+                AddBuiltIn(values, "ROUTE_ORIGIN_LARGE_COMM", identity.RouteOriginLargeCommunity, issues);
+            }
+
+            AddBuiltIn(values, "ROUTE_REGION_LARGE_COMM", identity.RouteRegionLargeCommunity, issues);
+            AddBuiltIn(values, "NODE_OWN_IP_LARGE_COMM", identity.NodeOwnIpLargeCommunity, issues);
 
             // Node variables override built-ins, but only when both the name and the value are valid.
             if (node.Variables is { Count: > 0 } variables)

@@ -148,6 +148,77 @@ namespace Dn42Daemon.Frontend.Services
             await window.ShowDialog(owner);
         }
 
+        public async Task<bool> ConfirmAsync(
+            string title,
+            string message,
+            string confirmText = "确定",
+            string cancelText = "取消")
+        {
+            var owner = GetOwner();
+            if (owner is null)
+            {
+                return false;
+            }
+
+            var confirmed = false;
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var confirmButton = new Button
+            {
+                Content = confirmText,
+                MinWidth = 88,
+                IsDefault = true
+            };
+            var cancelButton = new Button
+            {
+                Content = cancelText,
+                MinWidth = 88,
+                IsCancel = true
+            };
+
+            var window = new Window
+            {
+                Title = title,
+                Width = 520,
+                Height = 240,
+                CanResize = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(24),
+                    Spacing = 16,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = message,
+                            TextWrapping = TextWrapping.Wrap
+                        },
+                        new StackPanel
+                        {
+                            Orientation = Orientation.Horizontal,
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            Spacing = 8,
+                            Children =
+                            {
+                                cancelButton,
+                                confirmButton
+                            }
+                        }
+                    }
+                }
+            };
+
+            confirmButton.Click += (_, _) =>
+            {
+                confirmed = true;
+                window.Close();
+            };
+            cancelButton.Click += (_, _) => window.Close();
+            window.Closed += (_, _) => completion.TrySetResult(confirmed);
+            await window.ShowDialog(owner);
+            return await completion.Task;
+        }
+
         private static Window? GetOwner()
         {
             return (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;

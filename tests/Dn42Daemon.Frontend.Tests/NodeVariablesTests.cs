@@ -1,0 +1,130 @@
+using Dn42Daemon.Core.Bird;
+using Dn42Daemon.Frontend.ViewModels;
+using Xunit;
+
+namespace Dn42Daemon.Frontend.Tests
+{
+    public sealed class NodeVariablesTests
+    {
+        [Fact]
+        public void BuiltInsAreReadOnlyAndCustomVariablesRoundTripToNodeId()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var nodeName = viewModel.SelectedNodeName!;
+            var builtIn = viewModel.Variables.First(static row => row.IsBuiltIn);
+            Assert.False(builtIn.IsEditable);
+            Assert.DoesNotContain(viewModel.Variables, static row => row.IsBuiltIn && row.IsEditable);
+
+            viewModel.AddVariableCommand.Execute(null);
+            var custom = viewModel.Variables.Last();
+            custom.Name = "PEER_AS";
+            custom.Value = "4242420002";
+            Assert.True(viewModel.IsDirty);
+
+            viewModel.SaveCommand.Execute(null);
+
+            Assert.False(viewModel.HasErrors, viewModel.ErrorText);
+            Assert.False(viewModel.IsDirty);
+            var configuration = session.Service.Snapshot!.Nodes[nodeName];
+            Assert.Equal("4242420002", configuration.Variables["PEER_AS"]);
+            Assert.Equal("4242420002", configuration.Identity.ExtraDefines["PEER_AS"]);
+            var identityBlock = session.Service.Snapshot.NodeBlocks[nodeName].Blocks
+                .Single(static block => block.Id == "node.id");
+            Assert.Contains("define PEER_AS = 4242420002;", identityBlock.Content, StringComparison.Ordinal);
+
+            custom.RemoveCommand.Execute(null);
+            Assert.True(viewModel.IsDirty);
+            viewModel.SaveCommand.Execute(null);
+
+            configuration = session.Service.Snapshot.Nodes[nodeName];
+            Assert.DoesNotContain("PEER_AS", configuration.Variables.Keys);
+            Assert.DoesNotContain("PEER_AS", configuration.Identity.ExtraDefines.Keys);
+            identityBlock = session.Service.Snapshot.NodeBlocks[nodeName].Blocks
+                .Single(static block => block.Id == "node.id");
+            Assert.DoesNotContain("PEER_AS", identityBlock.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void DraftIsPreservedWhenSwitchingNodes()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var first = viewModel.SelectedNodeName!;
+            viewModel.AddVariableCommand.Execute(null);
+            var custom = viewModel.Variables.Last();
+            custom.Name = "DRAFT_VALUE";
+            custom.Value = "edge";
+
+            var second = viewModel.NodeNames.First(name => !string.Equals(name, first, StringComparison.Ordinal));
+            viewModel.SelectedNodeName = second;
+            Assert.False(viewModel.IsDirty);
+
+            viewModel.SelectedNodeName = first;
+            Assert.True(viewModel.IsDirty);
+            Assert.Contains(
+                viewModel.Variables,
+                row => !row.IsBuiltIn && row.Name == "DRAFT_VALUE" && row.Value == "edge");
+        }
+
+        [Fact]
+        public void InvalidVariableNamesBlockSave()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var nodeName = viewModel.SelectedNodeName!;
+            viewModel.AddVariableCommand.Execute(null);
+            var custom = viewModel.Variables.Last();
+            custom.Name = "BAD-NAME";
+            custom.Value = "1";
+
+            viewModel.SaveCommand.Execute(null);
+
+            Assert.True(viewModel.HasErrors);
+            Assert.True(viewModel.IsDirty);
+            Assert.False(session.Service.Snapshot!.Nodes[nodeName].Variables.ContainsKey("BAD-NAME"));
+        }
+
+        [Fact]
+        public void SavingAfterDeleteRemovesTheNodeDirectory()
+        {
+            using var session = new FrontendTestSession();
+            var deleted = session.Service.Snapshot!.Project.Nodes[0];
+            var deletedPath = Path.Combine(session.ProjectRoot, "nodes", deleted);
+            Assert.True(Directory.Exists(deletedPath));
+
+            session.Service.DeleteNode(deleted);
+            session.Service.Save();
+
+            Assert.False(Directory.Exists(deletedPath));
+            var reloaded = new Dn42Daemon.Frontend.Services.ProjectService();
+            reloaded.Load(session.ProjectRoot);
+            Assert.DoesNotContain(deleted, reloaded.Snapshot!.Project.Nodes);
+        }
+
+        [Fact]
+        public void DeleteNodeRemovesTheNodeAndProtectsTheLastNode()
+        {
+            using var session = new FrontendTestSession();
+            var names = session.Service.Snapshot!.Project.Nodes.ToList();
+            var deleted = names[0];
+            session.Fleet.SelectedNode = session.Fleet.Nodes.Single(node => node.Name == deleted);
+
+            session.Service.DeleteNode(deleted);
+
+            Assert.DoesNotContain(deleted, session.Service.Snapshot.Project.Nodes);
+            Assert.DoesNotContain(deleted, session.Service.Snapshot.Nodes.Keys);
+            Assert.DoesNotContain(deleted, session.Service.Snapshot.NodeBlocks.Keys);
+            Assert.True(session.Service.IsDirty);
+            Assert.Equal(names.Count - 1, session.Fleet.Nodes.Count);
+
+            while (session.Service.Snapshot.Project.Nodes.Count > 1)
+            {
+                session.Service.DeleteNode(session.Service.Snapshot.Project.Nodes[0]);
+            }
+
+            Assert.Throws<InvalidOperationException>(
+                () => session.Service.DeleteNode(session.Service.Snapshot.Project.Nodes[0]));
+        }
+    }
+}

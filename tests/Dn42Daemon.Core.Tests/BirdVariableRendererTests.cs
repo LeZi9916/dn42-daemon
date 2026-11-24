@@ -18,10 +18,14 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("fdb6:fc6a:e66c:1100::f430", values["OWNIPv6"]);
             Assert.Equal("172.22.137.97", values["INET_OWNIP"]);
             Assert.Equal("2a14:7583:f22f:8c00::a39f", values["INET_OWNIPv6"]);
+            Assert.Equal("true", values["IS_INET_MEMBER"]);
             Assert.Equal("OWNIP", values["ROUTER_ID"]);
             Assert.Equal("52", values["NODE_REGION"]);
             Assert.Equal("1156", values["NODE_COUNTRY"]);
             Assert.Equal("23", values["NODE_MIN_BANDWIDTH"]);
+            Assert.Equal("(4242423377, 1, NODE_ID)", values["ROUTE_ORIGIN_LARGE_COMM"]);
+            Assert.Equal("(4242423377, 644, 145)", values["ROUTE_REGION_LARGE_COMM"]);
+            Assert.Equal("(4242423377, 2, 1)", values["NODE_OWN_IP_LARGE_COMM"]);
         }
 
         [Fact]
@@ -29,11 +33,16 @@ namespace Dn42Daemon.Core.Tests
         {
             var values = BirdVariableRenderer.BuildValues(new NodeConfiguration { Name = string.Empty });
 
-            // ROUTER_ID is the only built-in that is non-empty for a default identity.
-            Assert.Single(values);
+            // Default communities and the boolean member flag remain usable; identity-specific
+            // values such as NODE_ID and NODE_NAME stay absent.
+            Assert.Equal(4, values.Count);
+            Assert.Equal("false", values["IS_INET_MEMBER"]);
             Assert.Equal("OWNIP", values["ROUTER_ID"]);
+            Assert.Equal("(4242423377, 644, 145)", values["ROUTE_REGION_LARGE_COMM"]);
+            Assert.Equal("(4242423377, 2, 1)", values["NODE_OWN_IP_LARGE_COMM"]);
             Assert.False(values.ContainsKey("NODE_NAME"));
             Assert.False(values.ContainsKey("NODE_ID"));
+            Assert.False(values.ContainsKey("ROUTE_ORIGIN_LARGE_COMM"));
         }
 
         [Fact]

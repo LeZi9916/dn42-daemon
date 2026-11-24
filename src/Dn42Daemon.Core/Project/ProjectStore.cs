@@ -82,7 +82,10 @@ namespace Dn42Daemon.Core.Project
             };
         }
 
-        public static void Save(string projectRoot, ProjectSnapshot snapshot)
+        public static void Save(
+            string projectRoot,
+            ProjectSnapshot snapshot,
+            IReadOnlyCollection<string>? deletedNodeNames = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(projectRoot);
             ArgumentNullException.ThrowIfNull(snapshot);
@@ -137,6 +140,24 @@ namespace Dn42Daemon.Core.Project
             // Write the project manifest last: if a node payload or block file fails, the
             // previously saved project file keeps pointing at the last complete layout.
             WriteJson(Path.Combine(root, ProjectPaths.ProjectFile), project);
+
+            if (deletedNodeNames is { Count: > 0 })
+            {
+                var activeNodes = new HashSet<string>(project.Nodes, StringComparer.Ordinal);
+                foreach (var nodeName in deletedNodeNames)
+                {
+                    if (!PathRules.IsValidNodeName(nodeName) || activeNodes.Contains(nodeName))
+                    {
+                        continue;
+                    }
+
+                    var nodePath = ProjectPaths.GetNodePath(root, nodeName);
+                    if (Directory.Exists(nodePath))
+                    {
+                        Directory.Delete(nodePath, recursive: true);
+                    }
+                }
+            }
         }
 
         public static ImportedProject Import(string refsRoot, string projectRoot)

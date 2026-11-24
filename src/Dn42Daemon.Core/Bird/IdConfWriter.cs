@@ -99,9 +99,14 @@ namespace Dn42Daemon.Core.Bird
         /// Updates the known define values, the identity's extra defines and the <c>router id</c>
         /// statement of an existing <c>id.conf</c> in place. Comments, blank lines and unknown
         /// statements are preserved and missing known defines are appended. Defines are never
-        /// duplicated.
+        /// duplicated. Names listed in <paramref name="removedExtraDefines"/> are deleted so a
+        /// removed node variable does not leave a stale define behind.
         /// </summary>
-        public static string Update(string existingContent, NodeIdentity identity, string nodeName)
+        public static string Update(
+            string existingContent,
+            NodeIdentity identity,
+            string nodeName,
+            IReadOnlyCollection<string>? removedExtraDefines = null)
         {
             ArgumentNullException.ThrowIfNull(existingContent);
             ArgumentNullException.ThrowIfNull(identity);
@@ -125,6 +130,36 @@ namespace Dn42Daemon.Core.Bird
             foreach (var define in extra)
             {
                 extraByName[define.Name] = define.Value;
+            }
+
+            var changed = false;
+            var removed = new HashSet<string>(StringComparer.Ordinal);
+            if (removedExtraDefines is { Count: > 0 })
+            {
+                var knownNames = new HashSet<string>(s_knownDefineOrder, StringComparer.Ordinal);
+                foreach (var name in removedExtraDefines)
+                {
+                    if (!string.IsNullOrWhiteSpace(name) &&
+                        !knownNames.Contains(name) &&
+                        !extraByName.ContainsKey(name) &&
+                        DefineNameRegex().IsMatch(name))
+                    {
+                        removed.Add(name);
+                    }
+                }
+            }
+
+            if (removed.Count > 0)
+            {
+                for (var index = lines.Count - 1; index >= 0; index--)
+                {
+                    var match = DefineLineRegex().Match(lines[index]);
+                    if (match.Success && removed.Contains(match.Groups["name"].Value))
+                    {
+                        lines.RemoveAt(index);
+                        changed = true;
+                    }
+                }
             }
 
             var presentNames = new HashSet<string>(StringComparer.Ordinal);
@@ -163,7 +198,6 @@ namespace Dn42Daemon.Core.Bird
 
             var routerId = NormalizeRouterId(identity.RouterId);
             var routerIdUsable = routerId.Length > 0 && IsRouterIdUsable(routerId, definedNames);
-            var changed = false;
             var routerIdIndex = -1;
 
             for (var index = 0; index < lines.Count; index++)

@@ -78,6 +78,6 @@
 
 ## 4. 兼容性说明
 
-- `schemaVersion` 目前全部为 `1`；变更 schema 时需提供迁移或明确拒绝旧数据。
+- 项目与 Bird blocks 的 `schemaVersion` 为 `1`，节点配置为 `2`；读取器仍接受节点 schema `1`，保存时写为 `2`。其他 schema 变更需提供迁移或明确拒绝旧数据。
 - 协议 `v1` 稳定前，握手前缀与信封格式可能微调；以 [protocol.md](protocol.md) 与源码常量为准。
 - 版本号：`DaemonVersionInfo.Version`（当前 `0.2.0`），`/v1/health` 与 `/v1/identity` 均返回。

@@ -149,6 +149,45 @@ namespace Dn42Daemon.Frontend.Tests
         }
 
         [Fact]
+        public void LegacyConnectionProfilePrefillsNodeConnectionSettings()
+        {
+            using var session = new FrontendTestSession();
+            var existing = session.Service.Snapshot!.Nodes.Values.First();
+            var keyPath = Path.Combine(session.ProjectRoot, "id_ed25519");
+            var legacy = new Dn42Daemon.Frontend.Services.ConnectionProfileModel
+            {
+                NodeName = existing.Name,
+                BaseUrl = "http://127.0.0.1:8787/",
+                UseSshTunnel = true,
+                SshHost = "vps.example.com",
+                SshUser = "dn42",
+                SshPort = 2222,
+                RemotePort = 8787,
+                AuthenticationMethod = Dn42Daemon.Contracts.Protocol.AuthenticationMethod.Ssh,
+                PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
+                SshPrincipal = "admin@example",
+                SshPrivateKeyPath = keyPath
+            };
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(
+                existing,
+                existing.Identity,
+                connection: null,
+                session.Settings,
+                session.Service.Snapshot,
+                legacy);
+
+            Assert.True(viewModel.HasConnection);
+            Assert.True(viewModel.IsConnectionImported);
+            Assert.Equal("vps.example.com", viewModel.SshHost);
+            Assert.Equal("2222", viewModel.SshPortText);
+            Assert.Equal(keyPath, viewModel.ClientSshPrivateKeyPath);
+            Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
+            Assert.NotNull(result!.Configuration.Connection);
+            Assert.Equal("admin@example", result.Configuration.Connection!.ClientSshPrincipal);
+        }
+
+        [Fact]
         public void AddNodeCreatesIdentityBlockAndRaisesNodesChanged()
         {
             using var project = new TemporaryProject();

@@ -43,18 +43,21 @@ namespace Dn42Daemon.Frontend.Tests
                 var fleetNav = window.FindControl<Button>("FleetNav");
                 var peersNav = window.FindControl<Button>("PeersNav");
                 var blocksNav = window.FindControl<Button>("BlocksNav");
+                var variablesNav = window.FindControl<Button>("VariablesNav");
                 var pushNav = window.FindControl<Button>("PushNav");
                 var statusNav = window.FindControl<Button>("StatusNav");
                 var settingsNav = window.FindControl<Button>("SettingsNav");
                 Assert.NotNull(fleetNav);
                 Assert.NotNull(peersNav);
                 Assert.NotNull(blocksNav);
+                Assert.NotNull(variablesNav);
                 Assert.NotNull(pushNav);
                 Assert.NotNull(statusNav);
                 Assert.NotNull(settingsNav);
                 Assert.Contains("active", fleetNav!.Classes);
                 Assert.DoesNotContain("active", peersNav!.Classes);
                 Assert.DoesNotContain("active", blocksNav!.Classes);
+                Assert.DoesNotContain("active", variablesNav!.Classes);
                 Assert.True(pushNav!.IsEnabled);
                 Assert.True(statusNav!.IsEnabled);
 
@@ -87,6 +90,12 @@ namespace Dn42Daemon.Frontend.Tests
                 AssertViewPresent<BirdBlocksView>(content);
                 Assert.Contains("active", blocksNav.Classes);
                 Assert.DoesNotContain("active", fleetNav.Classes);
+
+                main.ShowVariablesCommand.Execute(null);
+                Assert.IsType<NodeVariablesViewModel>(content.Content);
+                window.UpdateLayout();
+                AssertViewPresent<NodeVariablesView>(content);
+                Assert.Contains("active", variablesNav.Classes);
 
                 main.ShowPushCommand.Execute(null);
                 Assert.IsType<PushViewModel>(content.Content);

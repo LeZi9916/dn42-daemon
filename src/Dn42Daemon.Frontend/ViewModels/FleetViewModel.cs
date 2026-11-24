@@ -12,6 +12,9 @@ namespace Dn42Daemon.Frontend.ViewModels
     public sealed partial class FleetViewModel : ObservableObject, IDisposable
     {
         private readonly IProjectService _project;
+        private readonly IConnectionService _connection;
+        private readonly IDialogService _dialogs;
+        private readonly ConnectionProfileStore _profiles;
         private readonly AppSettings _settings;
         private readonly INodeEditorService _nodeEditor;
         private bool _disposed;
@@ -27,19 +30,25 @@ namespace Dn42Daemon.Frontend.ViewModels
             IConnectionService connection,
             ConnectionProfileStore profiles,
             AppSettings settings,
-            INodeEditorService nodeEditor)
+            INodeEditorService nodeEditor,
+            IDialogService dialogs)
         {
             ArgumentNullException.ThrowIfNull(project);
             ArgumentNullException.ThrowIfNull(connection);
             ArgumentNullException.ThrowIfNull(profiles);
             ArgumentNullException.ThrowIfNull(settings);
             ArgumentNullException.ThrowIfNull(nodeEditor);
+            ArgumentNullException.ThrowIfNull(dialogs);
 
             _project = project;
+            _connection = connection;
+            _dialogs = dialogs;
+            _profiles = profiles;
             _settings = settings;
             _nodeEditor = nodeEditor;
             Connection = new FleetConnectionViewModel(project, connection, profiles, settings);
             _project.NodesChanged += OnNodesChanged;
+            _connection.ConnectionChanged += OnConnectionChanged;
         }
 
         public FleetConnectionViewModel Connection { get; }
@@ -53,6 +62,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             _disposed = true;
             _project.NodesChanged -= OnNodesChanged;
+            _connection.ConnectionChanged -= OnConnectionChanged;
             Connection.Dispose();
         }
 
@@ -69,6 +79,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             if (snapshot is null)
             {
                 Summary = "尚未加载项目。";
+                AddNodeCommand.NotifyCanExecuteChanged();
+                EditNodeCommand.NotifyCanExecuteChanged();
+                DeleteNodeCommand.NotifyCanExecuteChanged();
                 return;
             }
 
@@ -94,14 +107,19 @@ namespace Dn42Daemon.Frontend.ViewModels
                     identity,
                     nodeBlockCount,
                     protocolCount,
-                    snapshot.GlobalBlocks.Blocks.Count));
+                    snapshot.GlobalBlocks.Blocks.Count,
+                    _connection.IsNodeConnected(nodeName),
+                    ConnectNodeAsync,
+                    DisconnectNodeAsync));
             }
 
             SelectedNode = Nodes.FirstOrDefault(node => string.Equals(node.Name, previousName, StringComparison.Ordinal)) ?? Nodes.FirstOrDefault();
             Connection.Load(SelectedNode);
+            RefreshNodeConnectionStates();
             Summary = $"{Nodes.Count} 个节点 · {snapshot.GlobalBlocks.Blocks.Count} 个全局块 · {snapshot.Assets.Count} 个资产";
             AddNodeCommand.NotifyCanExecuteChanged();
             EditNodeCommand.NotifyCanExecuteChanged();
+            DeleteNodeCommand.NotifyCanExecuteChanged();
         }
 
         [RelayCommand]
@@ -151,7 +169,13 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 IsNodeNameTaken = name => _project.Snapshot?.Nodes.ContainsKey(name) == true
             };
-            editor.Load(existing, existing.Identity, existing.Connection, _settings, _project.Snapshot);
+            editor.Load(
+                existing,
+                existing.Identity,
+                existing.Connection,
+                _settings,
+                _project.Snapshot,
+                _profiles.Find(existing.Name));
             var result = await _nodeEditor.ShowAsync(editor);
             if (result is null)
             {
@@ -172,9 +196,75 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        [RelayCommand(CanExecute = nameof(CanDeleteNode))]
+        private async Task DeleteNodeAsync()
+        {
+            var node = SelectedNode;
+            if (node is null || _project.Snapshot is null)
+            {
+                return;
+            }
+
+            var confirmed = await _dialogs.ConfirmAsync(
+                "删除节点",
+                $"确定删除节点“{node.Name}”吗？\n\n" +
+                "该操作会移除节点身份、配置块与连接设置；保存项目后会同时删除磁盘上的节点目录。",
+                "删除节点",
+                "取消");
+            if (!confirmed)
+            {
+                return;
+            }
+
+            try
+            {
+                if (_connection.IsNodeConnected(node.Name))
+                {
+                    await _connection.DisconnectAsync(node.Name);
+                }
+
+                _project.DeleteNode(node.Name);
+                Load(_project.Snapshot);
+                SelectedNode = Nodes.FirstOrDefault();
+                Summary = $"{Nodes.Count} 个节点 · 已删除 {node.Name}";
+            }
+            catch (Exception ex)
+            {
+                Summary = "删除节点失败：" + ex.Message;
+            }
+        }
+
         private bool CanEditNode()
         {
             return _project.IsLoaded;
+        }
+
+        private bool CanDeleteNode()
+        {
+            return _project.IsLoaded && SelectedNode is not null && Nodes.Count > 1;
+        }
+
+        private async Task ConnectNodeAsync(NodeItemViewModel node)
+        {
+            SelectedNode = node;
+            if (!Connection.CanConnect)
+            {
+                Summary = string.IsNullOrWhiteSpace(Connection.ErrorText)
+                    ? "该节点连接配置不完整，请先编辑节点。"
+                    : Connection.ErrorText;
+                return;
+            }
+
+            await Connection.ConnectCommand.ExecuteAsync(null);
+        }
+
+        private async Task DisconnectNodeAsync(NodeItemViewModel node)
+        {
+            SelectedNode = node;
+            if (Connection.DisconnectCommand.CanExecute(null))
+            {
+                await Connection.DisconnectCommand.ExecuteAsync(null);
+            }
         }
 
         private void OnNodesChanged(object? sender, EventArgs e)
@@ -182,10 +272,25 @@ namespace Dn42Daemon.Frontend.ViewModels
             Load(_project.Snapshot);
         }
 
+        private void OnConnectionChanged(object? sender, EventArgs e)
+        {
+            RefreshNodeConnectionStates();
+            DeleteNodeCommand.NotifyCanExecuteChanged();
+        }
+
+        private void RefreshNodeConnectionStates()
+        {
+            foreach (var node in Nodes)
+            {
+                node.IsConnected = _connection.IsNodeConnected(node.Name);
+            }
+        }
+
         partial void OnSelectedNodeChanged(NodeItemViewModel? value)
         {
             OnPropertyChanged(nameof(HasSelection));
             Connection.Load(value);
+            DeleteNodeCommand.NotifyCanExecuteChanged();
         }
     }
 }

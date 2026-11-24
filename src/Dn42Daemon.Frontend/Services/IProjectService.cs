@@ -41,6 +41,18 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         void UpdateNode(NodeConfiguration node);
 
+        /// <summary>
+        /// Replaces the custom node variables and mirrors them into the identity's extra defines
+        /// so the generated <c>node.id</c> block stays in sync.
+        /// </summary>
+        void UpdateNodeVariables(string nodeName, IReadOnlyDictionary<string, string> variables);
+
+        /// <summary>
+        /// Removes a node from the in-memory snapshot. The project must keep at least one node;
+        /// the node directory is deleted when the project is saved.
+        /// </summary>
+        void DeleteNode(string nodeName);
+
         void Save();
 
         void MarkDirty();

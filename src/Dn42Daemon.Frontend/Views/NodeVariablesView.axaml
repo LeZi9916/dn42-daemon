@@ -1,0 +1,240 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             x:Class="Dn42Daemon.Frontend.Views.NodeVariablesView"
+             x:DataType="vm:NodeVariablesViewModel">
+  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,16,*">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="5">
+        <TextBlock Text="DN42 · NODE VARIABLES" Classes="eyebrow" />
+        <TextBlock Text="节点变量" Classes="pageTitle" />
+        <TextBlock Text="{Binding NodeSummary}" Classes="pageSubtitle" />
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="secondary"
+                Command="{Binding DiscardCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+            <TextBlock Text="放弃修改" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary"
+                Command="{Binding SaveCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconSave}" />
+            <TextBlock Text="保存变量" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="1.35*,16,*">
+      <Border Classes="card flush">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+          <Grid Margin="16,14" ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="变量列表" Classes="cardTitle" />
+                <Border Classes="chip warning" IsVisible="{Binding IsDirty}">
+                  <TextBlock Text="未保存" />
+                </Border>
+              </StackPanel>
+              <TextBlock Text="{Binding VariablesHint}" Classes="helper" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="节点" Classes="label" VerticalAlignment="Center" />
+              <ComboBox Width="178"
+                        ItemsSource="{Binding NodeNames}"
+                        SelectedItem="{Binding SelectedNodeName, Mode=TwoWay}"
+                        PlaceholderText="选择节点"
+                        AutomationProperties.Name="选择节点变量所属节点" />
+            </StackPanel>
+          </Grid>
+
+          <Border Grid.Row="1" Classes="tableHeader">
+            <Grid ColumnDefinitions="1.2*,10,1.7*,82,34">
+              <TextBlock Text="变量名" Classes="th" />
+              <TextBlock Grid.Column="2" Text="变量值" Classes="th" />
+              <TextBlock Grid.Column="3" Text="来源" Classes="th" />
+              <TextBlock Grid.Column="4" Text="" Classes="th" />
+            </Grid>
+          </Border>
+
+          <ScrollViewer Grid.Row="2"
+                        IsVisible="{Binding HasNode}"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Variables}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NodeVariableRowViewModel">
+                  <Border Padding="16,7"
+                          BorderBrush="{DynamicResource AppDividerBrush}"
+                          BorderThickness="0,0,0,1">
+                    <Grid ColumnDefinitions="1.2*,10,1.7*,82,34">
+                      <TextBox Text="{Binding Name, Mode=TwoWay}"
+                               IsReadOnly="{Binding IsBuiltIn}"
+                               Classes="mono"
+                               PlaceholderText="变量名" />
+                      <TextBox Grid.Column="2"
+                               Text="{Binding Value, Mode=TwoWay}"
+                               IsReadOnly="{Binding IsBuiltIn}"
+                               Classes="mono"
+                               PlaceholderText="变量值" />
+                      <Border Grid.Column="3"
+                              Classes="chip"
+                              HorizontalAlignment="Left"
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding IsBuiltIn}">
+                        <TextBlock Text="内置" />
+                      </Border>
+                      <Border Grid.Column="3"
+                              Classes="chip accent"
+                              HorizontalAlignment="Left"
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding IsEditable}">
+                        <TextBlock Text="自定义" />
+                      </Border>
+                      <Button Grid.Column="4"
+                              Classes="ghost icon"
+                              Width="30"
+                              Height="30"
+                              Command="{Binding RemoveCommand}"
+                              IsVisible="{Binding IsEditable}"
+                              ToolTip.Tip="删除变量"
+                              AutomationProperties.Name="删除变量">
+                        <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="2"
+                      IsVisible="{Binding !HasNode}"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Spacing="10"
+                      Margin="24">
+            <Border Classes="iconChip lg">
+              <Path Classes="icon" Data="{StaticResource IconTerminal}" />
+            </Border>
+            <TextBlock Text="选择一个节点" Classes="cardTitle" HorizontalAlignment="Center" />
+            <TextBlock Text="从上方下拉框选择节点后，可以查看内置变量并编辑自定义变量。"
+                       Classes="helper"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       MaxWidth="280" />
+          </StackPanel>
+
+          <Border Grid.Row="3"
+                  Padding="16,10"
+                  BorderBrush="{DynamicResource AppDividerBrush}"
+                  BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="4" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StatusMessage}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Classes="helper" />
+                <TextBlock Text="{Binding ErrorText}"
+                           IsVisible="{Binding HasErrors}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource AppDanger}" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="secondary"
+                      Command="{Binding AddVariableCommand}"
+                      VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+                  <TextBlock Text="添加变量" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="2" Classes="card">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Border Classes="iconChip">
+                <Path Classes="icon" Data="{StaticResource IconTerminal}" />
+              </Border>
+              <StackPanel Spacing="1" VerticalAlignment="Center">
+                <TextBlock Text="变量参考" Classes="cardTitle" />
+                <TextBlock Text="节点级作用域" Classes="helper" />
+              </StackPanel>
+            </StackPanel>
+
+            <Border Classes="section" Padding="12,10">
+              <StackPanel Spacing="6">
+                <TextBlock Text="引用语法" Classes="label" />
+                <TextBlock Text="在配置中写 {{NAME}}，例如："
+                           Classes="helper"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="local as {{INTAS}};"
+                           Classes="mono"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource AppTextPrimary}" />
+                <TextBlock Text="neighbor {{PEER_IP}} as {{PEER_AS}};"
+                           Classes="mono"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource AppTextPrimary}" />
+              </StackPanel>
+            </Border>
+
+            <StackPanel Spacing="5">
+              <TextBlock Text="生效范围" Classes="label" />
+              <TextBlock Text="• BGP Peer 的地址、ASN、描述与额外配置"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 所有 Bird 配置块内容"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 全局块会按当前节点变量分别渲染"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 预览与 Push 生成前替换，源文件保留占位符"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="divider" />
+
+            <StackPanel Spacing="5">
+              <TextBlock Text="规则" Classes="label" />
+              <TextBlock Text="• 变量名以字母或下划线开头，仅含字母、数字、下划线，最长 64 个字符。"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 变量值不能包含换行、引号、反斜杠、分号、井号或花括号；不支持递归展开。"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 内置变量由节点身份生成，只读；自定义变量同步写入 node.id define。"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 删除自定义变量并保存后，对应 define 也会从 node.id 中移除。"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Classes="notice warning">
+              <StackPanel Spacing="4">
+                <TextBlock Text="未定义变量" Classes="noticeTitle" />
+                <TextBlock Text="引用未定义变量会阻止预览与推送。请先在左侧添加变量，或使用内置变量。"
+                           Classes="noticeBody"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

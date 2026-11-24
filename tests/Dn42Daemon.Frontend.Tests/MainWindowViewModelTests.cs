@@ -67,7 +67,12 @@ namespace Dn42Daemon.Frontend.Tests
             main.Fleet.SelectedNode = target;
 
             Assert.Equal(target.Name, main.Blocks.SelectedNodeName);
+            Assert.Equal(target.Name, main.Variables.SelectedNodeName);
             Assert.Equal(target.Name, main.Push.SelectedNodeName);
+
+            main.Variables.SelectedNodeName = main.Fleet.Nodes.First().Name;
+            Assert.Equal(main.Variables.SelectedNodeName, main.Fleet.SelectedNode!.Name);
+            Assert.Equal(main.Variables.SelectedNodeName, main.Blocks.SelectedNodeName);
         }
 
         [Fact]

@@ -18,6 +18,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly FleetViewModel _fleet;
         private readonly PeersViewModel _peers;
         private readonly BirdBlocksViewModel _blocks;
+        private readonly NodeVariablesViewModel _variables;
         private readonly SettingsViewModel _settingsViewModel;
         private readonly PushViewModel _push;
         private readonly StatusViewModel _status;
@@ -29,6 +30,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             Fleet,
             Peers,
             Blocks,
+            Variables,
             Push,
             Status,
             Settings
@@ -45,6 +47,9 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         [ObservableProperty]
         private bool _isBlocksSelected;
+
+        [ObservableProperty]
+        private bool _isVariablesSelected;
 
         [ObservableProperty]
         private bool _isPushSelected;
@@ -93,6 +98,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             FleetViewModel fleet,
             PeersViewModel peers,
             BirdBlocksViewModel blocks,
+            NodeVariablesViewModel variables,
             SettingsViewModel settingsViewModel,
             PushViewModel push,
             StatusViewModel status)
@@ -104,6 +110,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             ArgumentNullException.ThrowIfNull(fleet);
             ArgumentNullException.ThrowIfNull(peers);
             ArgumentNullException.ThrowIfNull(blocks);
+            ArgumentNullException.ThrowIfNull(variables);
             ArgumentNullException.ThrowIfNull(settingsViewModel);
             ArgumentNullException.ThrowIfNull(push);
             ArgumentNullException.ThrowIfNull(status);
@@ -115,12 +122,14 @@ namespace Dn42Daemon.Frontend.ViewModels
             _fleet = fleet;
             _peers = peers;
             _blocks = blocks;
+            _variables = variables;
             _settingsViewModel = settingsViewModel;
             _push = push;
             _status = status;
 
             _fleet.PropertyChanged += OnFleetPropertyChanged;
             _blocks.PropertyChanged += OnBlocksPropertyChanged;
+            _variables.PropertyChanged += OnVariablesPropertyChanged;
             _blocks.BlocksChanged += OnBlocksChanged;
             _blocks.ProjectSaved += OnProjectSaved;
             _peers.OpenBlockRequested += OnPeerOpenBlockRequested;
@@ -147,6 +156,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public BirdBlocksViewModel Blocks => _blocks;
 
+        public NodeVariablesViewModel Variables => _variables;
+
         public SettingsViewModel Settings => _settingsViewModel;
 
         public PushViewModel Push => _push;
@@ -163,6 +174,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _disposed = true;
             _fleet.PropertyChanged -= OnFleetPropertyChanged;
             _blocks.PropertyChanged -= OnBlocksPropertyChanged;
+            _variables.PropertyChanged -= OnVariablesPropertyChanged;
             _blocks.BlocksChanged -= OnBlocksChanged;
             _blocks.ProjectSaved -= OnProjectSaved;
             _push.PropertyChanged -= OnPushPropertyChanged;
@@ -194,6 +206,12 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void ShowBlocks()
         {
             SetCurrentPage(_blocks, PageKind.Blocks);
+        }
+
+        [RelayCommand]
+        private void ShowVariables()
+        {
+            SetCurrentPage(_variables, PageKind.Variables);
         }
 
         [RelayCommand(CanExecute = nameof(CanShowConnectedPage))]
@@ -398,6 +416,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             ProjectPath = _project.ProjectRoot ?? "请导入 refs 或打开已有项目";
             _fleet.Load(snapshot);
             _blocks.Load(snapshot);
+            _variables.Load(snapshot);
             _push.Load(snapshot);
             _settingsViewModel.SyncFromSettings();
             RefreshCommandStates();
@@ -421,6 +440,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             IsFleetSelected = pageKind == PageKind.Fleet;
             IsPeersSelected = pageKind == PageKind.Peers;
             IsBlocksSelected = pageKind == PageKind.Blocks;
+            IsVariablesSelected = pageKind == PageKind.Variables;
             IsPushSelected = pageKind == PageKind.Push;
             IsStatusSelected = pageKind == PageKind.Status;
             IsSettingsSelected = pageKind == PageKind.Settings;
@@ -444,6 +464,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             try
             {
                 _blocks.SelectedNodeName = _fleet.SelectedNode?.Name;
+                _variables.SelectedNodeName = _fleet.SelectedNode?.Name;
                 _push.SelectedNodeName = _fleet.SelectedNode?.Name;
             }
             finally
@@ -464,7 +485,29 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 _fleet.SelectedNode = _fleet.Nodes.FirstOrDefault(
                     node => string.Equals(node.Name, _blocks.SelectedNodeName, StringComparison.Ordinal));
+                _variables.SelectedNodeName = _blocks.SelectedNodeName;
                 _push.SelectedNodeName = _blocks.SelectedNodeName;
+            }
+            finally
+            {
+                _syncingNodeSelection = false;
+            }
+        }
+
+        private void OnVariablesPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(NodeVariablesViewModel.SelectedNodeName) || _syncingNodeSelection)
+            {
+                return;
+            }
+
+            _syncingNodeSelection = true;
+            try
+            {
+                _fleet.SelectedNode = _fleet.Nodes.FirstOrDefault(
+                    node => string.Equals(node.Name, _variables.SelectedNodeName, StringComparison.Ordinal));
+                _blocks.SelectedNodeName = _variables.SelectedNodeName;
+                _push.SelectedNodeName = _variables.SelectedNodeName;
             }
             finally
             {
@@ -483,6 +526,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             try
             {
                 _blocks.SelectedNodeName = _push.SelectedNodeName;
+                _variables.SelectedNodeName = _push.SelectedNodeName;
                 _fleet.SelectedNode = _fleet.Nodes.FirstOrDefault(
                     node => string.Equals(node.Name, _push.SelectedNodeName, StringComparison.Ordinal));
             }
@@ -502,6 +546,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void OnNodesChanged(object? sender, EventArgs e)
         {
             _blocks.Load(_project.Snapshot);
+            _variables.Load(_project.Snapshot);
             _push.Load(_project.Snapshot);
             RefreshCommandStates();
         }
@@ -511,6 +556,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             IsProjectDirty = _project.IsDirty;
             StatusText = _project.StatusMessage;
             _fleet.Load(_project.Snapshot);
+            _variables.Load(_project.Snapshot);
             _push.Load(_project.Snapshot);
             RefreshCommandStates();
         }
