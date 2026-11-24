@@ -142,6 +142,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public bool IsRaw => HasPeer && !IsManaged;
 
+        public string EnabledLabel => IsGlobal ? "全局启用（所有节点）" : "启用此 Peer";
+
         public void Load(
             PeerRowViewModel? peer,
             BirdPeerValidationContext context,
@@ -261,15 +263,6 @@ namespace Dn42Daemon.Frontend.ViewModels
                 _peer.Block.Content = content;
                 _peer.Block.Enabled = Enabled;
                 _peer.Refresh();
-                if (Enabled)
-                {
-                    _peer.SetUnrefreshed();
-                }
-                else
-                {
-                    _peer.SetDisabled();
-                }
-
                 StatusMessage = "已应用到项目；点击顶部“保存项目”写入磁盘。";
                 Saved?.Invoke(this, EventArgs.Empty);
             }
@@ -423,6 +416,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(IsRaw));
             OnPropertyChanged(nameof(CanApply));
             ApplyCommand.NotifyCanExecuteChanged();
+        }
+
+        partial void OnIsGlobalChanged(bool value)
+        {
+            OnPropertyChanged(nameof(EnabledLabel));
         }
     }
 }

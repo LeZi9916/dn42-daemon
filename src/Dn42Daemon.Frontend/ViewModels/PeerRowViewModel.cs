@@ -128,7 +128,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(ScopeLabel));
             OnPropertyChanged(nameof(BlockKindLabel));
             OnPropertyChanged(nameof(TemplateLabel));
-            SetUnrefreshed();
+            RefreshBlockState();
         }
 
         public BirdPeerDefinition? GetDefinition()
@@ -185,7 +185,12 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public void SetDisabled()
         {
-            ApplyState("已停用", established: false, pending: false, down: false, unknown: true);
+            SetDisabled("已停用");
+        }
+
+        public void SetDisabled(string text)
+        {
+            ApplyState(text, established: false, pending: false, down: false, unknown: true);
             SinceText = string.Empty;
             SessionInfo = string.Empty;
         }
@@ -218,17 +223,35 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 Refresh();
             }
-            else if (e.PropertyName == nameof(BlockRowViewModel.Enabled))
+            else if (e.PropertyName == nameof(BlockRowViewModel.Enabled) ||
+                     e.PropertyName == nameof(BlockRowViewModel.StateText))
             {
                 OnPropertyChanged(nameof(Enabled));
-                if (!Block.Enabled)
-                {
-                    SetDisabled();
-                }
-                else
-                {
-                    SetUnrefreshed();
-                }
+                RefreshBlockState();
+            }
+        }
+
+        private void RefreshBlockState()
+        {
+            if (Block.IsGloballyDisabled)
+            {
+                SetDisabled("全局停用");
+            }
+            else if (Block.IsReplacedForSelectedNode)
+            {
+                SetDisabled("被节点块替换");
+            }
+            else if (Block.IsDisabledForSelectedNode)
+            {
+                SetDisabled("本节点停用");
+            }
+            else if (!Block.Enabled)
+            {
+                SetDisabled("已停用");
+            }
+            else
+            {
+                SetUnrefreshed();
             }
         }
 

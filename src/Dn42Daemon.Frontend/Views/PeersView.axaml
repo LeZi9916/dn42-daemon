@@ -47,15 +47,25 @@
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="BGP Peer" Classes="cardTitle" />
                 <Border Classes="badge accent" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Peers.Count}" />
+                  <TextBlock Text="{Binding VisiblePeers.Count}" />
                 </Border>
               </StackPanel>
               <TextBlock Text="全局 Peer 与当前节点 Peer" Classes="helper" />
             </StackPanel>
-            <TextBox Grid.Column="1"
-                     Width="196"
-                     Text="{Binding SearchText, Mode=TwoWay}"
-                     PlaceholderText="搜索名称 / 地址 / ASN" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <ComboBox Width="132"
+                        ItemsSource="{Binding ScopeFilters}"
+                        SelectedItem="{Binding SelectedScopeFilter, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ScopeFilterOption">
+                    <TextBlock Text="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBox Width="176"
+                       Text="{Binding SearchText, Mode=TwoWay}"
+                       PlaceholderText="搜索名称 / 地址 / ASN" />
+            </StackPanel>
           </Grid>
 
           <Border Grid.Row="1" Classes="tableHeader">
@@ -248,11 +258,24 @@
 
                 <StackPanel IsVisible="{Binding Editor.IsManaged}" Spacing="12">
                   <Border Classes="notice warning" IsVisible="{Binding Editor.IsGlobal}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Path Classes="icon sm" Data="{StaticResource IconGlobe}" Stroke="{DynamicResource AppWarning}" />
-                      <TextBlock Text="这是全局 Peer，修改会影响所有节点。"
-                                 Classes="noticeBody"
-                                 VerticalAlignment="Center" />
+                    <StackPanel Spacing="8">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Classes="icon sm" Data="{StaticResource IconGlobe}" Stroke="{DynamicResource AppWarning}" />
+                        <TextBlock Text="这是全局 Peer，修改会影响所有节点。"
+                                   Classes="noticeBody"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding SelectedGlobalOverrideText}"
+                                   Classes="helper"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <CheckBox Grid.Column="1"
+                                  Content="在当前节点停用"
+                                  IsChecked="{Binding SelectedGlobalDisabledForNode, Mode=TwoWay}"
+                                  IsEnabled="{Binding CanToggleSelectedGlobalForNode}"
+                                  Margin="10,0,0,0" />
+                      </Grid>
                     </StackPanel>
                   </Border>
 
@@ -285,8 +308,12 @@
                         </Grid>
                       </StackPanel>
 
-                      <CheckBox Content="启用此 Peer"
+                      <CheckBox Content="{Binding Editor.EnabledLabel}"
                                 IsChecked="{Binding Editor.Enabled, Mode=TwoWay}" />
+                      <TextBlock Text="取消勾选并点击“应用 Peer”后，所有节点都会停用。"
+                                 Classes="helper"
+                                 IsVisible="{Binding Editor.IsGlobal}"
+                                 TextWrapping="Wrap" />
                     </StackPanel>
                   </Border>
 

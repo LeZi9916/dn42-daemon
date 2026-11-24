@@ -56,6 +56,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public IReadOnlyList<BlockKindOption> Kinds => _kinds;
 
+        public string EnabledLabel => IsGlobal ? "全局启用（所有节点）" : "启用此块";
+
         public event EventHandler? Saved;
 
         public void NotifyProjectSaved()
@@ -109,6 +111,11 @@ namespace Dn42Daemon.Frontend.ViewModels
         partial void OnHasBlockChanged(bool value)
         {
             SaveToProjectCommand.NotifyCanExecuteChanged();
+        }
+
+        partial void OnIsGlobalChanged(bool value)
+        {
+            OnPropertyChanged(nameof(EnabledLabel));
         }
 
         partial void OnTitleChanged(string value)

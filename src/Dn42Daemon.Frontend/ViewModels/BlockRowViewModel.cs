@@ -96,10 +96,31 @@ namespace Dn42Daemon.Frontend.ViewModels
             _onEdited(this);
         }
 
-        public void SetState(string stateText, double opacity)
+        public bool IsGloballyDisabled { get; private set; }
+
+        public bool IsDisabledForSelectedNode { get; private set; }
+
+        public bool IsReplacedForSelectedNode { get; private set; }
+
+        public bool IsInactiveForSelectedNode =>
+            IsGloballyDisabled || IsDisabledForSelectedNode || IsReplacedForSelectedNode || !Enabled;
+
+        public void SetState(
+            string stateText,
+            double opacity,
+            bool globallyDisabled = false,
+            bool disabledForNode = false,
+            bool replacedForNode = false)
         {
+            IsGloballyDisabled = globallyDisabled;
+            IsDisabledForSelectedNode = disabledForNode;
+            IsReplacedForSelectedNode = replacedForNode;
             StateText = stateText;
             RowOpacity = opacity;
+            OnPropertyChanged(nameof(IsGloballyDisabled));
+            OnPropertyChanged(nameof(IsDisabledForSelectedNode));
+            OnPropertyChanged(nameof(IsReplacedForSelectedNode));
+            OnPropertyChanged(nameof(IsInactiveForSelectedNode));
         }
     }
 }

@@ -42,9 +42,18 @@
                   <TextBlock Text="配置块列表" Classes="cardTitle" />
                   <TextBlock Text="按顺序合并到节点 bird.conf" Classes="helper" />
                 </StackPanel>
-                <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
-                  <TextBlock Text="拖拽顺序请使用右侧上下按钮" />
-                </Border>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="范围" Classes="label" VerticalAlignment="Center" />
+                  <ComboBox Width="132"
+                            ItemsSource="{Binding ScopeFilters}"
+                            SelectedItem="{Binding SelectedScopeFilter, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ScopeFilterOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
               </Grid>
 
               <Border Grid.Row="1" Classes="tableHeader">
@@ -60,8 +69,9 @@
 
               <ListBox Grid.Row="2"
                        Classes="table"
-                       ItemsSource="{Binding Blocks}"
+                       ItemsSource="{Binding VisibleBlocks}"
                        SelectedItem="{Binding SelectedBlock, Mode=TwoWay}"
+                       IsVisible="{Binding HasVisibleBlocks}"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:BlockRowViewModel">
@@ -127,6 +137,23 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+
+              <StackPanel Grid.Row="2"
+                          IsVisible="{Binding !HasVisibleBlocks}"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Spacing="10"
+                          Margin="24">
+                <Border Classes="iconChip lg">
+                  <Path Classes="icon" Data="{StaticResource IconBlocks}" />
+                </Border>
+                <TextBlock Text="没有符合筛选的配置块" Classes="cardTitle" HorizontalAlignment="Center" />
+                <TextBlock Text="切换上方范围筛选，或新增一个配置块。"
+                           Classes="helper"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           MaxWidth="280" />
+              </StackPanel>
             </Grid>
           </Border>
 
@@ -199,7 +226,8 @@
               </Grid>
 
               <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16">
-                <CheckBox Content="启用此块" IsChecked="{Binding BlockEditor.Enabled, Mode=TwoWay}" />
+                <CheckBox Content="{Binding BlockEditor.EnabledLabel}"
+                          IsChecked="{Binding BlockEditor.Enabled, Mode=TwoWay}" />
                 <TextBlock Text="{Binding BlockEditor.ReplacesText}"
                            VerticalAlignment="Center"
                            FontSize="11"
@@ -211,13 +239,27 @@
                       IsVisible="{Binding BlockEditor.IsGlobal}"
                       Background="{DynamicResource AppAccentSoft}"
                       CornerRadius="{StaticResource RadiusMd}"
-                      Padding="10,6">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
-                  <TextBlock Text="全局块会参与所有节点的合并结果。"
-                             FontSize="11"
-                             TextWrapping="Wrap"
-                             Foreground="{DynamicResource AppAccentText}" />
+                      Padding="10,8">
+                <StackPanel Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
+                    <TextBlock Text="全局块会参与所有节点的合并结果。"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppAccentText}" />
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding GlobalOverrideText}"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource AppAccentText}" />
+                    <CheckBox Grid.Column="1"
+                              Content="在当前节点停用"
+                              IsChecked="{Binding IsSelectedGlobalForNodeDisabled, Mode=TwoWay}"
+                              IsEnabled="{Binding CanOverrideSelectedGlobal}"
+                              Margin="10,0,0,0" />
+                  </Grid>
                 </StackPanel>
               </Border>
 

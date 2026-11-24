@@ -17,7 +17,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly BirdBlocksViewModel _blocks;
         private readonly IProjectService _project;
         private readonly IDaemonConnection _connection;
+        private readonly IReadOnlyList<ScopeFilterOption> _scopeFilters = ScopeFilterOption.Options;
         private bool _disposed;
+        private bool _syncingGlobalOverride;
 
         public PeersViewModel(
             BirdBlocksViewModel blocks,
@@ -35,6 +37,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             Editor.Saved += OnEditorSaved;
             Editor.DeleteRequested += OnEditorDeleteRequested;
             _blocks.BlockListChanged += OnBlockListChanged;
+            _blocks.BlockStateChanged += OnBlockStateChanged;
             _blocks.ProjectSaved += OnProjectSaved;
             _connection.ConnectionChanged += OnConnectionChanged;
             IsConnected = connection.IsConnected;
@@ -47,6 +50,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public ObservableCollection<string> Templates { get; } = [];
 
+        public IReadOnlyList<ScopeFilterOption> ScopeFilters => _scopeFilters;
+
         public PeerEditorViewModel Editor { get; }
 
         public bool HasProject => IsProjectLoaded;
@@ -57,6 +62,18 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         [ObservableProperty]
         private PeerRowViewModel? _selectedPeer;
+
+        [ObservableProperty]
+        private ScopeFilterOption _selectedScopeFilter = ScopeFilterOption.Default;
+
+        [ObservableProperty]
+        private bool _selectedGlobalDisabledForNode;
+
+        [ObservableProperty]
+        private bool _canToggleSelectedGlobalForNode;
+
+        [ObservableProperty]
+        private string _selectedGlobalOverrideText = string.Empty;
 
         [ObservableProperty]
         private string _searchText = string.Empty;
@@ -160,9 +177,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             ApplyFilter();
             UpdateSummary();
             ApplyPeerStates();
-            SelectedPeer = Peers.FirstOrDefault(peer =>
+            SelectedPeer = VisiblePeers.FirstOrDefault(peer =>
                     string.Equals(peer.Key, previousKey, StringComparison.Ordinal))
-                ?? Peers.FirstOrDefault();
+                ?? VisiblePeers.FirstOrDefault();
             StatusText = Peers.Count == 0
                 ? "当前节点没有 BGP Peer；点击“新增 Peer”开始配置。"
                 : $"已加载 {Peers.Count} 个 Peer。";
@@ -218,6 +235,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 StatusText = "新增 Peer 失败：无法创建配置块。";
                 return;
+            }
+
+            if (SelectedScopeFilter.Value == BlockScopeFilter.Global)
+            {
+                SelectedScopeFilter = ScopeFilterOption.Default;
             }
 
             RebuildPeers(block.Key);
@@ -299,9 +321,21 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             foreach (var peer in Peers)
             {
-                if (!peer.Block.Enabled)
+                if (peer.Block.IsGloballyDisabled)
                 {
-                    peer.SetDisabled();
+                    peer.SetDisabled("全局停用");
+                }
+                else if (peer.Block.IsReplacedForSelectedNode)
+                {
+                    peer.SetDisabled("被节点块替换");
+                }
+                else if (peer.Block.IsDisabledForSelectedNode)
+                {
+                    peer.SetDisabled("本节点停用");
+                }
+                else if (!peer.Block.Enabled)
+                {
+                    peer.SetDisabled("已停用");
                 }
                 else if (!_connection.IsConnected)
                 {
@@ -318,12 +352,56 @@ namespace Dn42Daemon.Frontend.ViewModels
             PendingCount = Peers.Count(static peer => peer.IsPending);
         }
 
+        private void RefreshGlobalOverrideState()
+        {
+            var peer = SelectedPeer;
+            var isGlobal = peer?.IsGlobal == true;
+            BirdBlockSet? nodeSet = null;
+            if (_blocks.SelectedNodeName is { } nodeName)
+            {
+                _project.Snapshot?.NodeBlocks.TryGetValue(nodeName, out nodeSet);
+            }
+
+            var globallyDisabled = isGlobal && !peer!.Block.Enabled;
+            var replacedForNode = isGlobal && peer!.Block.IsReplacedForSelectedNode;
+            var canOverride = isGlobal && nodeSet is not null && !globallyDisabled && !replacedForNode;
+            var disabledForNode = canOverride &&
+                nodeSet!.DisabledGlobalBlockIds.Contains(peer!.Block.Id);
+
+            _syncingGlobalOverride = true;
+            try
+            {
+                CanToggleSelectedGlobalForNode = canOverride;
+                SelectedGlobalDisabledForNode = disabledForNode;
+                SelectedGlobalOverrideText = !isGlobal
+                    ? string.Empty
+                    : globallyDisabled
+                        ? "全局已停用；节点级覆盖不会生效。"
+                        : replacedForNode
+                            ? "当前节点已有替换块；节点级停用不适用。"
+                            : nodeSet is null
+                                ? "请选择节点以设置节点级覆盖。"
+                                : disabledForNode
+                                    ? "当前节点已停用此全局 Peer。"
+                                    : "当前节点使用此全局 Peer。";
+            }
+            finally
+            {
+                _syncingGlobalOverride = false;
+            }
+        }
+
         private void ApplyFilter()
         {
             VisiblePeers.Clear();
             var query = SearchText.Trim();
             foreach (var peer in Peers)
             {
+                if (!SelectedScopeFilter.Matches(peer.IsGlobal))
+                {
+                    continue;
+                }
+
                 if (query.Length == 0 ||
                     peer.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                     peer.RemoteAddress.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -348,6 +426,16 @@ namespace Dn42Daemon.Frontend.ViewModels
             Summary = Peers.Count == 0
                 ? $"{NodeName} · 0 个 Peer"
                 : $"{NodeName} · {Peers.Count} 个 Peer · {UpCount} 个 Established · {PendingCount} 个连接中 · {DownCount} 个断开";
+        }
+
+        private void EnsureSelectionVisible()
+        {
+            if (SelectedPeer is not null && VisiblePeers.Contains(SelectedPeer))
+            {
+                return;
+            }
+
+            SelectedPeer = VisiblePeers.FirstOrDefault();
         }
 
         private BirdPeerValidationContext BuildContext(PeerRowViewModel? selected)
@@ -403,11 +491,37 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             Editor.Load(value, BuildContext(value), Templates);
             OpenInBlocksCommand.NotifyCanExecuteChanged();
+            RefreshGlobalOverrideState();
+        }
+
+        partial void OnSelectedScopeFilterChanged(ScopeFilterOption value)
+        {
+            ApplyFilter();
+            EnsureSelectionVisible();
+            OnPropertyChanged(nameof(HasVisiblePeers));
+        }
+
+        partial void OnSelectedGlobalDisabledForNodeChanged(bool value)
+        {
+            if (_syncingGlobalOverride || SelectedPeer is null)
+            {
+                return;
+            }
+
+            if (_blocks.SetGlobalBlockDisabledForNode(SelectedPeer.Block, value))
+            {
+                StatusText = value
+                    ? $"已在节点 {NodeName} 停用全局 Peer '{SelectedPeer.Name}'。"
+                    : $"已在节点 {NodeName} 恢复全局 Peer '{SelectedPeer.Name}'。";
+            }
+
+            RefreshGlobalOverrideState();
         }
 
         partial void OnSearchTextChanged(string value)
         {
             ApplyFilter();
+            EnsureSelectionVisible();
         }
 
         partial void OnIsConnectedChanged(bool value)
@@ -434,6 +548,13 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             IsProjectLoaded = _project.IsLoaded;
             RebuildPeers();
+        }
+
+        private void OnBlockStateChanged(object? sender, EventArgs e)
+        {
+            RefreshGlobalOverrideState();
+            ApplyPeerStates();
+            UpdateSummary();
         }
 
         private void OnConnectionChanged(object? sender, EventArgs e)
@@ -511,6 +632,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             Editor.Saved -= OnEditorSaved;
             Editor.DeleteRequested -= OnEditorDeleteRequested;
             _blocks.BlockListChanged -= OnBlockListChanged;
+            _blocks.BlockStateChanged -= OnBlockStateChanged;
             _blocks.ProjectSaved -= OnProjectSaved;
             _connection.ConnectionChanged -= OnConnectionChanged;
         }

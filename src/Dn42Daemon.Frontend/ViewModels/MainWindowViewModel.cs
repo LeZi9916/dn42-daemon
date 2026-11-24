@@ -443,6 +443,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private void OnPeerOpenBlockRequested(BlockRowViewModel block)
         {
+            _blocks.SelectedScopeFilter = ScopeFilterOption.Default;
             _blocks.SelectedBlock = block;
             SetCurrentPage(_blocks, PageKind.Blocks);
         }

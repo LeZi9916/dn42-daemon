@@ -22,6 +22,22 @@ namespace Dn42Daemon.Frontend.ViewModels
         private ProjectSnapshot? _snapshot;
         private bool _isLoadingProject;
         private bool _isAdjustingOrder;
+        private bool _syncingGlobalOverride;
+        private readonly IReadOnlyList<ScopeFilterOption> _scopeFilters = ScopeFilterOption.Options;
+
+        [ObservableProperty]
+        private ScopeFilterOption _selectedScopeFilter = ScopeFilterOption.Default;
+
+        [ObservableProperty]
+        private bool _isSelectedGlobalForNodeDisabled;
+
+        [ObservableProperty]
+        private bool _canOverrideSelectedGlobal;
+
+        [ObservableProperty]
+        private string _globalOverrideText = string.Empty;
+
+        public IReadOnlyList<ScopeFilterOption> ScopeFilters => _scopeFilters;
 
         [ObservableProperty]
         private string? _selectedNodeName;
@@ -73,6 +89,10 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public ObservableCollection<BlockRowViewModel> Blocks { get; } = [];
 
+        public ObservableCollection<BlockRowViewModel> VisibleBlocks { get; } = [];
+
+        public bool HasVisibleBlocks => VisibleBlocks.Count > 0;
+
         public IReadOnlyList<BlockTemplateOption> Templates => _templates;
 
         public BlockEditorViewModel BlockEditor => _editor;
@@ -84,6 +104,8 @@ namespace Dn42Daemon.Frontend.ViewModels
         public event EventHandler? BlocksChanged;
 
         public event EventHandler? BlockListChanged;
+
+        public event EventHandler? BlockStateChanged;
 
         public void Load(ProjectSnapshot? snapshot)
         {
@@ -187,6 +209,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                 string.Equals(candidate.Id, id, StringComparison.Ordinal) &&
                 candidate.Scope == (global ? BirdBlockScope.Global : BirdBlockScope.Node) &&
                 string.Equals(candidate.NodeName, nodeName, StringComparison.Ordinal));
+            if (row is not null && !VisibleBlocks.Contains(row))
+            {
+                SelectedScopeFilter = ScopeFilterOption.Default;
+            }
+
             if (row is not null)
             {
                 SelectedBlock = row;
@@ -385,6 +412,12 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             _editor.Load(value);
             UpdateMoveCommands();
+            SyncGlobalOverrideState();
+        }
+
+        partial void OnSelectedScopeFilterChanged(ScopeFilterOption value)
+        {
+            RefreshVisibleBlocks();
         }
 
         partial void OnSelectedTemplateChanged(BlockTemplateOption? value)
@@ -399,6 +432,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             if (_snapshot is null || SelectedNodeName is null)
             {
+                VisibleBlocks.Clear();
+                OnPropertyChanged(nameof(HasVisibleBlocks));
                 NodeSummary = "尚未加载项目。";
                 PreviewText = "尚未加载项目。";
                 PreviewHash = "—";
@@ -407,6 +442,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 IsPreviewStale = false;
                 OnPropertyChanged(nameof(HasNode));
                 AddBlockCommand.NotifyCanExecuteChanged();
+                SyncGlobalOverrideState();
                 BlockListChanged?.Invoke(this, EventArgs.Empty);
                 return;
             }
@@ -433,7 +469,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
 
             RefreshRowStates();
-            SelectedBlock = Blocks.FirstOrDefault();
+            RefreshVisibleBlocks();
             NodeSummary = $"{SelectedNodeName} · {_snapshot.GlobalBlocks.Blocks.Count} 个全局块 · {nodeSet?.Blocks.Count ?? 0} 个节点块";
             PreviewText = "点击“生成预览”查看合并后的 bird.conf。";
             PreviewHash = "—";
@@ -443,6 +479,147 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(HasNode));
             AddBlockCommand.NotifyCanExecuteChanged();
             BlockListChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private bool MatchesScope(BlockRowViewModel row)
+        {
+            return SelectedScopeFilter.Matches(row.IsGlobal);
+        }
+
+        private void RefreshVisibleBlocks()
+        {
+            var previous = SelectedBlock;
+            SelectedBlock = null;
+            VisibleBlocks.Clear();
+            foreach (var row in Blocks)
+            {
+                if (MatchesScope(row))
+                {
+                    VisibleBlocks.Add(row);
+                }
+            }
+
+            if (previous is not null && VisibleBlocks.Contains(previous))
+            {
+                SelectedBlock = previous;
+            }
+            else
+            {
+                SelectedBlock = VisibleBlocks.FirstOrDefault();
+            }
+
+            OnPropertyChanged(nameof(HasVisibleBlocks));
+            UpdateMoveCommands();
+            SyncGlobalOverrideState();
+        }
+
+        private void SyncVisibleBlocksOrder()
+        {
+            var ordered = Blocks.Where(MatchesScope).ToList();
+            for (var target = 0; target < ordered.Count; target++)
+            {
+                var currentIndex = VisibleBlocks.IndexOf(ordered[target]);
+                if (currentIndex >= 0 && currentIndex != target)
+                {
+                    VisibleBlocks.Move(currentIndex, target);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Disables or re-enables a shared global block for the selected node only.
+        /// The project-level <see cref="BirdBlockDefinition.Enabled"/> flag remains the
+        /// "disable for every node" switch.
+        /// </summary>
+        public bool SetGlobalBlockDisabledForNode(BlockRowViewModel block, bool disabled)
+        {
+            ArgumentNullException.ThrowIfNull(block);
+            if (_snapshot is null || SelectedNodeName is null || !block.IsGlobal)
+            {
+                return false;
+            }
+
+            if (!_snapshot.NodeBlocks.TryGetValue(SelectedNodeName, out var nodeSet))
+            {
+                return false;
+            }
+
+            if (disabled && nodeSet.Blocks.Any(candidate =>
+                    candidate.Enabled &&
+                    string.Equals(candidate.ReplacesGlobalBlockId, block.Id, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            var contains = nodeSet.DisabledGlobalBlockIds.Contains(block.Id);
+            if (disabled == contains)
+            {
+                return true;
+            }
+
+            if (disabled)
+            {
+                nodeSet.DisabledGlobalBlockIds.Add(block.Id);
+            }
+            else
+            {
+                nodeSet.DisabledGlobalBlockIds.RemoveAll(id =>
+                    string.Equals(id, block.Id, StringComparison.Ordinal));
+            }
+
+            _project.MarkDirty();
+            RefreshRowStates();
+            IsPreviewStale = true;
+            PreviewStatus = "节点级全局块覆盖已修改，请重新生成预览。";
+            return true;
+        }
+
+        private void SyncGlobalOverrideState()
+        {
+            var block = SelectedBlock;
+            var nodeSet = GetSelectedNodeSet();
+            var isGlobal = block?.IsGlobal == true;
+            var globallyDisabled = isGlobal && block is { Enabled: false };
+            var replacedForNode = isGlobal && nodeSet is not null && block is not null &&
+                nodeSet.Blocks.Any(candidate =>
+                    candidate.Enabled &&
+                    string.Equals(candidate.ReplacesGlobalBlockId, block.Id, StringComparison.Ordinal));
+            var canOverride = isGlobal && nodeSet is not null && !globallyDisabled && !replacedForNode;
+            var disabledForNode = canOverride &&
+                nodeSet!.DisabledGlobalBlockIds.Contains(block!.Id);
+
+            _syncingGlobalOverride = true;
+            try
+            {
+                CanOverrideSelectedGlobal = canOverride;
+                IsSelectedGlobalForNodeDisabled = disabledForNode;
+                GlobalOverrideText = !isGlobal
+                    ? string.Empty
+                    : globallyDisabled
+                        ? "全局块已停用；节点级覆盖不会生效。"
+                        : replacedForNode
+                            ? "当前节点已有替换块；节点级停用不适用。"
+                            : nodeSet is null
+                                ? "请选择节点以设置节点级覆盖。"
+                                : disabledForNode
+                                    ? "当前节点已停用此全局块。"
+                                    : "当前节点使用此全局块。";
+            }
+            finally
+            {
+                _syncingGlobalOverride = false;
+            }
+        }
+
+        partial void OnIsSelectedGlobalForNodeDisabledChanged(bool value)
+        {
+            if (_syncingGlobalOverride ||
+                SelectedBlock is not { IsGlobal: true } block)
+            {
+                return;
+            }
+
+            SetGlobalBlockDisabledForNode(block, value);
         }
 
         private BirdBlockSet? GetSelectedNodeSet()
@@ -566,6 +743,12 @@ namespace Dn42Daemon.Frontend.ViewModels
                     }
 
                     inactive |= isReplaced || isDisabled;
+                    row.SetState(
+                        state,
+                        inactive ? 0.55 : 1.0,
+                        globallyDisabled: !row.Enabled,
+                        disabledForNode: isDisabled,
+                        replacedForNode: isReplaced);
                 }
                 else
                 {
@@ -581,10 +764,12 @@ namespace Dn42Daemon.Frontend.ViewModels
                     }
 
                     inactive |= !row.Enabled;
+                    row.SetState(state, inactive ? 0.55 : 1.0);
                 }
-
-                row.SetState(state, inactive ? 0.55 : 1.0);
             }
+
+            SyncGlobalOverrideState();
+            BlockStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
         private void SortBlocks()
@@ -603,6 +788,8 @@ namespace Dn42Daemon.Frontend.ViewModels
                     Blocks.Move(currentIndex, target);
                 }
             }
+
+            SyncVisibleBlocksOrder();
         }
 
         private void UpdateMoveCommands()
