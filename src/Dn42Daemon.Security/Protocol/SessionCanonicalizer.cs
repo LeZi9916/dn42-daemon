@@ -45,13 +45,9 @@ namespace Dn42Daemon.Security.Protocol
                 GetAuthenticationMethodName(request.AuthMethod),
                 request.ClientIdentity,
                 nodeName,
-                Base64Url.Encode(ComputeEncryptedSessionKeyDigest(request.EncryptedSessionKey))
+                Base64Url.Encode(ComputeEncryptedSessionKeyDigest(request.EncryptedSessionKey)),
+                Base64Url.Encode(request.ClientEphemeralPublicKey)
             };
-
-            if (request.ClientEphemeralPublicKey.Length > 0)
-            {
-                lines.Add(Base64Url.Encode(request.ClientEphemeralPublicKey));
-            }
 
             return JoinLines(lines);
         }
@@ -71,13 +67,9 @@ namespace Dn42Daemon.Security.Protocol
                 Base64Url.Encode(response.SessionId),
                 Base64Url.Encode(response.ServerNonce),
                 Base64Url.Encode(response.Hmac),
-                Base64Url.Encode(transcriptHash)
+                Base64Url.Encode(transcriptHash),
+                Base64Url.Encode(response.ServerEphemeralPublicKey)
             };
-
-            if (response.ServerEphemeralPublicKey.Length > 0)
-            {
-                lines.Add(Base64Url.Encode(response.ServerEphemeralPublicKey));
-            }
 
             return JoinLines(lines);
         }

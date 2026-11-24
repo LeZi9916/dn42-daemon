@@ -34,7 +34,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.True(response.ExpiresAt > response.IssuedAt);
 
             var expectedHmac = SessionKeyDerivation.ComputeServerConfirmation(
-                client.SessionKey,
+                client.EffectiveSessionKey(response),
                 client.TranscriptHash,
                 response.ServerNonce);
 
@@ -103,7 +103,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.True(created.Success);
 
             var firstBody = Encoding.UTF8.GetBytes("{\"state\":true}");
-            var first = TestData.CreateEnvelope(client.RequestKey, client.SessionId, 0, "req-0", firstBody);
+            var first = TestData.CreateEnvelope(client.RequestKey(created.Response!), client.SessionId, 0, "req-0", firstBody);
 
             var opened = harness.Service.OpenRequest(client.SessionId, first, "POST", "/v1/state");
             Assert.True(opened.Success, opened.Failure.ToString());
@@ -115,7 +115,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.False(replayed.Success);
             Assert.Equal(SessionFailureReason.CounterRejected, replayed.Failure);
 
-            var second = TestData.CreateEnvelope(client.RequestKey, client.SessionId, 1, "req-1", [1, 2, 3]);
+            var second = TestData.CreateEnvelope(client.RequestKey(created.Response!), client.SessionId, 1, "req-1", [1, 2, 3]);
             var tamperedEnvelope = CloneEnvelope(second);
             tamperedEnvelope.Tag[0] ^= 0xFF;
             var tampered = harness.Service.OpenRequest(client.SessionId, tamperedEnvelope, "POST", "/v1/state");
@@ -126,7 +126,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.True(openedSecond.Success, openedSecond.Failure.ToString());
             Assert.Equal(1, openedSecond.Counter);
 
-            var skipped = TestData.CreateEnvelope(client.RequestKey, client.SessionId, 3, "req-3", [1]);
+            var skipped = TestData.CreateEnvelope(client.RequestKey(created.Response!), client.SessionId, 3, "req-3", [1]);
             var skippedResult = harness.Service.OpenRequest(client.SessionId, skipped, "POST", "/v1/state");
             Assert.False(skippedResult.Success);
             Assert.Equal(SessionFailureReason.CounterRejected, skippedResult.Failure);
@@ -156,7 +156,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(
                 firstPlaintext,
                 TestData.DecryptEnvelope(
-                    client.ResponseKey,
+                    client.ResponseKey(created.Response!),
                     EnvelopeDirection.ServerToClient,
                     client.SessionId,
                     first.Envelope));
@@ -178,9 +178,9 @@ namespace Dn42Daemon.Security.Tests
             var harness = CreateHarness();
             var client = TestData.CreateHandshake();
             harness.Gpg.DecryptOutput = client.PayloadBytes;
-            await harness.Service.CreateSessionAsync(client.Request, CancellationToken.None);
+            var created = await harness.Service.CreateSessionAsync(client.Request, CancellationToken.None);
 
-            var envelope = TestData.CreateEnvelope(client.RequestKey, client.SessionId, 0, "req-0", [1, 2, 3]);
+            var envelope = TestData.CreateEnvelope(client.RequestKey(created.Response!), client.SessionId, 0, "req-0", [1, 2, 3]);
 
             var wrongSid = new EncryptedEnvelope
             {
@@ -236,7 +236,7 @@ namespace Dn42Daemon.Security.Tests
             var harness = CreateHarness(options: options);
             var client = TestData.CreateHandshake();
             harness.Gpg.DecryptOutput = client.PayloadBytes;
-            await harness.Service.CreateSessionAsync(client.Request, CancellationToken.None);
+            var created = await harness.Service.CreateSessionAsync(client.Request, CancellationToken.None);
 
             var unknown = harness.Service.Lookup(TestData.SessionId(0x70));
             Assert.False(unknown.Success);
@@ -257,7 +257,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.SessionExpired, idle.Failure);
             Assert.Equal(0, harness.Service.ActiveSessionCount);
 
-            var envelope = TestData.CreateEnvelope(client.RequestKey, client.SessionId, 0, "req-0", [1]);
+            var envelope = TestData.CreateEnvelope(client.RequestKey(created.Response!), client.SessionId, 0, "req-0", [1]);
             var opened = harness.Service.OpenRequest(client.SessionId, envelope, "POST", "/v1/state");
             Assert.Equal(SessionFailureReason.UnknownSession, opened.Failure);
         }
@@ -290,11 +290,11 @@ namespace Dn42Daemon.Security.Tests
             var harness = CreateHarness();
             var client = TestData.CreateHandshake();
             harness.Gpg.DecryptOutput = client.PayloadBytes;
-            await harness.Service.CreateSessionAsync(client.Request, CancellationToken.None);
+            var created = await harness.Service.CreateSessionAsync(client.Request, CancellationToken.None);
 
             harness.Trust.Version = "trust-v2";
 
-            var envelope = TestData.CreateEnvelope(client.RequestKey, client.SessionId, 0, "req-0", [1]);
+            var envelope = TestData.CreateEnvelope(client.RequestKey(created.Response!), client.SessionId, 0, "req-0", [1]);
             var opened = harness.Service.OpenRequest(client.SessionId, envelope, "POST", "/v1/state");
 
             Assert.False(opened.Success);
@@ -501,6 +501,32 @@ namespace Dn42Daemon.Security.Tests
             var wrongMethod = CopyRequest(client.Request, method: (AuthenticationMethod)99);
             var methodResult = await harness.Service.CreateSessionAsync(wrongMethod, CancellationToken.None);
             Assert.Equal(SessionFailureReason.UnsupportedAuthMethod, methodResult.Failure);
+        }
+
+        [Fact]
+        public async Task MissingClientEphemeralKeyIsRejected()
+        {
+            var harness = CreateHarness();
+            var client = TestData.CreateHandshake();
+            var request = new SessionRequest
+            {
+                V = client.Request.V,
+                AuthMethod = client.Request.AuthMethod,
+                ClientIdentity = client.Request.ClientIdentity,
+                SessionId = client.Request.SessionId,
+                ClientNonce = client.Request.ClientNonce,
+                IssuedAt = client.Request.IssuedAt,
+                ExpiresAt = client.Request.ExpiresAt,
+                EncryptedSessionKey = client.Request.EncryptedSessionKey,
+                ClientEphemeralPublicKey = [],
+                Signature = client.Request.Signature
+            };
+
+            var result = await harness.Service.CreateSessionAsync(request, TestContext.Current.CancellationToken);
+
+            Assert.False(result.Success);
+            Assert.Equal(SessionFailureReason.InvalidRequest, result.Failure);
+            Assert.Equal(0, harness.Service.ActiveSessionCount);
         }
 
         [Fact]
@@ -722,6 +748,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = client.Request.IssuedAt,
                 ExpiresAt = client.Request.ExpiresAt,
                 EncryptedSessionKey = payloadBytes,
+                ClientEphemeralPublicKey = client.Request.ClientEphemeralPublicKey,
                 Signature = []
             };
 
@@ -748,6 +775,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = request.IssuedAt,
                 ExpiresAt = request.ExpiresAt,
                 EncryptedSessionKey = request.EncryptedSessionKey,
+                ClientEphemeralPublicKey = request.ClientEphemeralPublicKey,
                 Signature = signature ?? request.Signature
             };
         }

@@ -139,6 +139,7 @@ namespace Dn42Daemon.Security.Tests.TestSupport
             var effectiveSessionId = sessionId ?? SessionId();
             var effectiveNonce = clientNonce ?? Nonce();
             var effectiveSessionKey = sessionKey ?? SessionKey();
+            var ephemeral = X25519.GenerateKeyPair();
 
             var issuedAt = effectiveNow.ToUnixTimeSeconds() + issuedOffsetSeconds;
             var expiresAt = issuedAt + lifetimeSeconds;
@@ -168,6 +169,7 @@ namespace Dn42Daemon.Security.Tests.TestSupport
                 IssuedAt = payload.IssuedAt,
                 ExpiresAt = payload.ExpiresAt,
                 EncryptedSessionKey = encryptedSessionKeyOverride ?? payloadBytes,
+                ClientEphemeralPublicKey = ephemeral.PublicKey,
                 Signature = []
             };
 
@@ -184,6 +186,7 @@ namespace Dn42Daemon.Security.Tests.TestSupport
                 IssuedAt = unsignedRequest.IssuedAt,
                 ExpiresAt = unsignedRequest.ExpiresAt,
                 EncryptedSessionKey = unsignedRequest.EncryptedSessionKey,
+                ClientEphemeralPublicKey = unsignedRequest.ClientEphemeralPublicKey,
                 Signature = signature
             };
 
@@ -198,7 +201,8 @@ namespace Dn42Daemon.Security.Tests.TestSupport
                 Payload = payload,
                 PayloadBytes = payloadBytes,
                 Handshake = handshake,
-                Request = request
+                Request = request,
+                ClientEphemeralPrivateKey = ephemeral.PrivateKey
             };
         }
 
@@ -320,10 +324,26 @@ namespace Dn42Daemon.Security.Tests.TestSupport
 
         public required SessionRequest Request { get; init; }
 
+        public required byte[] ClientEphemeralPrivateKey { get; init; }
+
         public byte[] TranscriptHash => SessionCanonicalizer.ComputeTranscriptHash(Handshake);
 
-        public byte[] RequestKey => SessionKeyDerivation.DeriveRequestKey(SessionKey, TranscriptHash);
+        public byte[] EffectiveSessionKey(SessionResponse response)
+        {
+            var shared = X25519.DeriveSharedSecret(
+                ClientEphemeralPrivateKey,
+                response.ServerEphemeralPublicKey);
+            return SessionKeyDerivation.DeriveForwardSecretKey(shared, SessionKey);
+        }
 
-        public byte[] ResponseKey => SessionKeyDerivation.DeriveResponseKey(SessionKey, TranscriptHash);
+        public byte[] RequestKey(SessionResponse response)
+        {
+            return SessionKeyDerivation.DeriveRequestKey(EffectiveSessionKey(response), TranscriptHash);
+        }
+
+        public byte[] ResponseKey(SessionResponse response)
+        {
+            return SessionKeyDerivation.DeriveResponseKey(EffectiveSessionKey(response), TranscriptHash);
+        }
     }
 }

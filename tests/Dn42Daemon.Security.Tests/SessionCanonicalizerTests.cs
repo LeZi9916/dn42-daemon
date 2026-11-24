@@ -16,6 +16,7 @@ namespace Dn42Daemon.Security.Tests
             var sessionId = Enumerable.Range(0, 16).Select(index => (byte)index).ToArray();
             var clientNonce = Enumerable.Range(0, 32).Select(index => (byte)index).ToArray();
             var encryptedSessionKey = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
+            var ephemeralPublicKey = Enumerable.Repeat((byte)0x42, 32).ToArray();
 
             var request = new SessionRequest
             {
@@ -27,6 +28,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = 1_700_000_000,
                 ExpiresAt = 1_700_000_100,
                 EncryptedSessionKey = encryptedSessionKey,
+                ClientEphemeralPublicKey = ephemeralPublicKey,
                 Signature = [0x01]
             };
 
@@ -42,6 +44,8 @@ namespace Dn42Daemon.Security.Tests
                 "alice@example.dn42\n",
                 "cn1\n",
                 Base64Url.Encode(SHA256.HashData(encryptedSessionKey)),
+                "\n",
+                Base64Url.Encode(ephemeralPublicKey),
                 "\n");
 
             var actual = Encoding.UTF8.GetString(SessionCanonicalizer.BuildHandshakeBytes(request, "cn1"));
@@ -49,7 +53,7 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(expected, actual);
             Assert.DoesNotContain("\r", actual, StringComparison.Ordinal);
             Assert.EndsWith("\n", actual, StringComparison.Ordinal);
-            Assert.Equal(9, actual.Split('\n').Length - 1);
+            Assert.Equal(10, actual.Split('\n').Length - 1);
         }
 
         [Fact]
@@ -66,6 +70,7 @@ namespace Dn42Daemon.Security.Tests
                     IssuedAt = 10,
                     ExpiresAt = 20,
                     EncryptedSessionKey = [0x01],
+                    ClientEphemeralPublicKey = Enumerable.Repeat((byte)0x42, 32).ToArray(),
                     Signature = [0x02]
                 },
                 "cn2");
@@ -81,12 +86,14 @@ namespace Dn42Daemon.Security.Tests
             var serverNonce = Enumerable.Repeat((byte)0xAB, 32).ToArray();
             var hmac = Enumerable.Repeat((byte)0xCD, 32).ToArray();
             var transcriptHash = Enumerable.Range(0, 32).Select(index => (byte)index).ToArray();
+            var serverEphemeralPublicKey = Enumerable.Repeat((byte)0x43, 32).ToArray();
 
             var response = new SessionResponse
             {
                 V = ProtocolConstants.Version,
                 SessionId = sessionId,
                 ServerNonce = serverNonce,
+                ServerEphemeralPublicKey = serverEphemeralPublicKey,
                 ServerIdentity = "cn1",
                 IssuedAt = 1_700_000_000,
                 ExpiresAt = 1_700_028_800,
@@ -102,6 +109,8 @@ namespace Dn42Daemon.Security.Tests
                 Base64Url.Encode(hmac),
                 "\n",
                 Base64Url.Encode(transcriptHash),
+                "\n",
+                Base64Url.Encode(serverEphemeralPublicKey),
                 "\n");
 
             var actual = Encoding.UTF8.GetString(

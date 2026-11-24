@@ -4,8 +4,8 @@
 
 - **已实现**：协议常量与规范字符串、HKDF 密钥派生、服务端确认值、AES-256-GCM 信封、`/v1/session` 握手、信封中间件与严格计数器、重放缓存、信任库、`/v1/identity`、`/v1/status`、`/v1/state`、`/v1/files`、`/v1/plan`、`/v1/validate`、`/v1/apply`、`/v1/operations/get`、`/v1/apply/confirm`、`/v1/apply/rollback`、`/v1/generations/rollback`、`/v1/history`、`/v1/audit`、`/v1/bird/status|protocols|routes|raw|config`、`/v1/network/state`。
 - **实现中**：多节点批量推送、`logging.level` 过滤、`maxTotalBytes` 强制清理。
-- **已实现**：X25519 临时密钥前向保密（向后兼容无临时公钥的旧握手）、多节点批量推送客户端与服务端审计/锁定。
-- **后续**：协议 v2（要求所有客户端使用临时 X25519，移除旧回退）。
+- **已实现**：强制 X25519 临时密钥前向保密、多节点批量推送、服务端审计/锁定。
+- **后续**：协议 v2（重新编号握手前缀；当前 v1 已强制临时公钥）。
 
 客户端与服务端应严格按本文实现；任何文本编码、换行、字段顺序的偏差都会导致签名/HMAC 校验失败。
 
@@ -172,7 +172,7 @@ dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT>
 - `clientIdentity`：必须是信任库条目的 `Identity` 原文（`pgp:<FPR>` 或 `ssh:<principal>`），且参与签名。
 - `issuedAt`/`expiresAt`：Unix 秒；`expiresAt - issuedAt ≤ 120`；服务端按 `clockSkewSeconds` 校验当前时间落在区间内。
 - `encryptedSessionKey`：把 **`SessionKeyPayload` 的规范 JSON** 用节点 PGP 公钥加密后的字节（OpenPGP，二进制或装甲均可）。**两种认证方式都用 PGP 加密**；服务端为兼容旧客户端，允许 SSH 认证时该字段直接是明文 JSON（首字节 `{`），新客户端不应使用该路径。
-- `clientEphemeralPublicKey`：客户端临时 X25519 公钥（32 字节），参与签名；提供时服务端返回临时公钥并启用前向保密。缺省时回退到旧行为。
+- `clientEphemeralPublicKey`：客户端临时 X25519 公钥（32 字节，必填），参与签名；服务端必须返回临时公钥并启用前向保密。缺失或长度错误时拒绝握手。
 - `signature`：对 3.2 的规范握手字节做**裸分离签名**：
   - `OpenPgp`：`gpg --detach-sign`，签名者指纹必须等于信任条目的 `fingerprint`。
   - `Ssh`：`ssh-keygen -Y sign -n dn42-daemon`（SSHSIG，命名空间 `dn42-daemon`）。
@@ -208,7 +208,7 @@ dn42-daemon-session-v1\n
 <clientIdentity>\n
 <nodeName>\n
 <base64url(SHA-256(encryptedSessionKey))>\n
-[<base64url(clientEphemeralPublicKey)>\n]  # 仅当客户端临时公钥存在
+<base64url(clientEphemeralPublicKey)>\n
 ```
 
 - 第一行是 `ProtocolConstants.HandshakePrefix` = `dn42-daemon-session-v1`。
@@ -269,12 +269,10 @@ var transcriptHash = SHA256.HashData(handshake);
 ```
 transcriptHash = SHA-256(握手规范字节)
 
-# 有临时公钥时：
+# 强制 X25519 临时密钥协商：
 effectiveSessionKey = HKDF-SHA256(ikm = payload.sessionKey,
     salt = X25519(clientEphemeralPrivate, serverEphemeralPublic),
     info = "dn42-daemon/v1/x25519", L = 32)
-# 无临时公钥时（兼容旧客户端）：
-effectiveSessionKey = payload.sessionKey
 
 k_c2s = HKDF-SHA256(ikm = effectiveSessionKey, salt = transcriptHash,
                     info = "dn42-daemon/v1/c2s", L = 32)
@@ -297,7 +295,7 @@ dn42-daemon-session-response-v1\n
 <base64url(serverNonce)>\n
 <base64url(hmac)>\n
 <base64url(transcriptHash)>\n
-[<base64url(serverEphemeralPublicKey)>\n]  # 仅当前向保密启用
+<base64url(serverEphemeralPublicKey)>\n
 ```
 
 - 第一行是 `ResponsePrefix` = `dn42-daemon-session-response-v1`。

@@ -74,6 +74,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = client.Request.IssuedAt,
                 ExpiresAt = client.Request.ExpiresAt,
                 EncryptedSessionKey = ciphertext,
+                ClientEphemeralPublicKey = client.Request.ClientEphemeralPublicKey,
                 Signature = []
             };
 
@@ -95,6 +96,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = unsigned.IssuedAt,
                 ExpiresAt = unsigned.ExpiresAt,
                 EncryptedSessionKey = unsigned.EncryptedSessionKey,
+                ClientEphemeralPublicKey = unsigned.ClientEphemeralPublicKey,
                 Signature = signature.Data
             };
 
@@ -112,13 +114,15 @@ namespace Dn42Daemon.Security.Tests
 
             var transcriptHash = SessionCanonicalizer.ComputeTranscriptHash(handshake);
             var expectedHmac = SessionKeyDerivation.ComputeServerConfirmation(
-                client.SessionKey,
+                client.EffectiveSessionKey(result.Response!),
                 transcriptHash,
                 result.Response!.ServerNonce);
 
             Assert.Equal(expectedHmac, result.Response.Hmac);
 
-            var requestKey = SessionKeyDerivation.DeriveRequestKey(client.SessionKey, transcriptHash);
+            var requestKey = SessionKeyDerivation.DeriveRequestKey(
+                client.EffectiveSessionKey(result.Response!),
+                transcriptHash);
             var body = Encoding.UTF8.GetBytes("{\"command\":\"state\"}");
             var envelope = TestData.CreateEnvelope(requestKey, client.SessionId, 0, "req-0", body);
 
@@ -178,6 +182,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = client.Request.IssuedAt,
                 ExpiresAt = client.Request.ExpiresAt,
                 EncryptedSessionKey = payloadBytes,
+                ClientEphemeralPublicKey = client.Request.ClientEphemeralPublicKey,
                 Signature = []
             };
 
@@ -200,6 +205,7 @@ namespace Dn42Daemon.Security.Tests
                 IssuedAt = unsigned.IssuedAt,
                 ExpiresAt = unsigned.ExpiresAt,
                 EncryptedSessionKey = unsigned.EncryptedSessionKey,
+                ClientEphemeralPublicKey = unsigned.ClientEphemeralPublicKey,
                 Signature = signature.Signature
             };
 
