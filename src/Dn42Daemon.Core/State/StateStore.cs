@@ -123,16 +123,24 @@ namespace Dn42Daemon.Core.State
             return PathRules.IsValidBlockId(id) && File.Exists(Path.Combine(_secretsDirectory, id));
         }
 
-        public void DeleteSecret(string id)
+        /// <summary>
+        /// Deletes a stored secret. Returns true when a file was actually removed.
+        /// </summary>
+        public bool DeleteSecret(string id)
         {
-            if (PathRules.IsValidBlockId(id))
+            if (!PathRules.IsValidBlockId(id))
             {
-                var path = Path.Combine(_secretsDirectory, id);
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                }
+                return false;
             }
+
+            var path = Path.Combine(_secretsDirectory, id);
+            if (!File.Exists(path))
+            {
+                return false;
+            }
+
+            File.Delete(path);
+            return true;
         }
 
         public IReadOnlyList<string> ListSecretIds()

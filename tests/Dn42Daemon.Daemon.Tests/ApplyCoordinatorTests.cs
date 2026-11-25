@@ -267,6 +267,201 @@ namespace Dn42Daemon.Daemon.Tests
                 string.Equals(call.Arguments[0], "configure", StringComparison.Ordinal));
         }
 
+        [Fact]
+        public async Task ApplyRejectsTunnelThatReferencesAnUnresolvedSecret()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var configuration = CreateConfiguration(root);
+                var store = new StateStore(root);
+                await using var coordinator = new ApplyCoordinator(
+                    configuration,
+                    store,
+                    new NoopProcessRunner(),
+                    new OperationManager(),
+                    NullLogger<ApplyCoordinator>.Instance);
+
+                var manifest = new ApplyManifest
+                {
+                    NodeName = "cn1",
+                    BaseGeneration = 0,
+                    RequestId = Guid.NewGuid().ToString("N"),
+                    Resources = new DesiredResources
+                    {
+                        Tunnels = [WireGuardTunnel("wg0-key")]
+                    }
+                };
+
+                var exception = await Assert.ThrowsAsync<ApplyException>(
+                    () => coordinator.ApplyAsync(manifest, "admin", TestContext.Current.CancellationToken));
+
+                Assert.Equal("missing_secret", exception.Code);
+                Assert.Null(store.LoadState());
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
+        public async Task ApplyWritesDeclaredSecretsAndPrunesUnreferencedOnes()
+        {
+            const string value = "c2VjcmV0LXZhbHVlLWZvci13ZzA=";
+            var root = CreateTempDirectory();
+            try
+            {
+                var configuration = CreateConfiguration(root);
+                var store = new StateStore(root);
+                await using var coordinator = new ApplyCoordinator(
+                    configuration,
+                    store,
+                    new NoopProcessRunner(),
+                    new OperationManager(),
+                    NullLogger<ApplyCoordinator>.Instance);
+
+                var blockContent = System.Text.Encoding.UTF8.GetBytes("define OWNIP = 172.22.137.97;\n");
+                var blockHash = ContentHash.Sha256Hex(blockContent);
+                var block = new BirdBlockDescriptor
+                {
+                    Id = "node.id",
+                    Scope = BirdBlockScope.Node,
+                    Kind = BirdBlockKind.Defines,
+                    Order = 10,
+                    Sha256 = blockHash,
+                    Size = blockContent.LongLength
+                };
+                var first = new ApplyManifest
+                {
+                    NodeName = "cn1",
+                    BaseGeneration = 0,
+                    RequestId = Guid.NewGuid().ToString("N"),
+                    Bird = new BirdDesiredState { Blocks = [block] },
+                    Resources = new DesiredResources
+                    {
+                        Secrets =
+                        [
+                            new SecretDescriptor
+                            {
+                                Id = "wg0-key",
+                                Label = "wg0-key",
+                                Sha256 = ContentHash.Sha256Hex(value)
+                            }
+                        ]
+                    },
+                    Blobs = new Dictionary<string, byte[]> { [blockHash] = blockContent },
+                    SecretValues = new Dictionary<string, string>(StringComparer.Ordinal) { ["wg0-key"] = value }
+                };
+
+                var firstOperation = await coordinator.ApplyAsync(first, "admin", TestContext.Current.CancellationToken);
+                Assert.Equal(OperationState.Succeeded, firstOperation.State);
+                Assert.True(store.HasSecret("wg0-key"));
+
+                var second = new ApplyManifest
+                {
+                    NodeName = "cn1",
+                    BaseGeneration = 1,
+                    RequestId = Guid.NewGuid().ToString("N"),
+                    Bird = new BirdDesiredState { Blocks = [block] },
+                    Resources = new DesiredResources(),
+                    Blobs = new Dictionary<string, byte[]> { [blockHash] = blockContent }
+                };
+
+                var secondOperation = await coordinator.ApplyAsync(second, "admin", TestContext.Current.CancellationToken);
+                Assert.Equal(OperationState.Succeeded, secondOperation.State);
+                Assert.False(store.HasSecret("wg0-key"));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        [Fact]
+        public async Task ManualReconcileRecordsHistoryAndAudit()
+        {
+            var root = CreateTempDirectory();
+            try
+            {
+                var configuration = CreateConfiguration(root, birdEnabled: true);
+                var store = new StateStore(root);
+                await using var coordinator = new ApplyCoordinator(
+                    configuration,
+                    store,
+                    new NoopProcessRunner(),
+                    new OperationManager(),
+                    NullLogger<ApplyCoordinator>.Instance);
+
+                var content = System.Text.Encoding.UTF8.GetBytes("define OWNIP = 172.22.137.97;\n");
+                var hash = ContentHash.Sha256Hex(content);
+                var manifest = new ApplyManifest
+                {
+                    NodeName = "cn1",
+                    BaseGeneration = 0,
+                    RequestId = Guid.NewGuid().ToString("N"),
+                    Bird = new BirdDesiredState
+                    {
+                        Blocks =
+                        [
+                            new BirdBlockDescriptor
+                            {
+                                Id = "node.id",
+                                Scope = BirdBlockScope.Node,
+                                Kind = BirdBlockKind.Defines,
+                                Order = 10,
+                                Sha256 = hash,
+                                Size = content.LongLength
+                            }
+                        ]
+                    },
+                    Resources = new DesiredResources(),
+                    Blobs = new Dictionary<string, byte[]> { [hash] = content }
+                };
+
+                var applied = await coordinator.ApplyAsync(manifest, "admin", TestContext.Current.CancellationToken);
+                Assert.Equal(OperationState.Succeeded, applied.State);
+
+                // Delete a managed file so the reconcile pass has something to repair and records it.
+                var blockPath = Path.Combine(configuration.Bird.Root, "blocks", "nodes", "cn1", "node.id.conf");
+                if (File.Exists(blockPath))
+                {
+                    File.Delete(blockPath);
+                }
+
+                var changed = await coordinator.ReconcileAsync("pgp:ADMIN", TestContext.Current.CancellationToken, "req-manual");
+                Assert.True(changed);
+
+                var history = new HistoryStore(root).Read(10);
+                Assert.Contains(history, static entry => string.Equals(entry.Action, "reconcile", StringComparison.Ordinal));
+                var audit = new AuditLog(root);
+                var entries = audit.Read(DateTimeOffset.UtcNow, 10);
+                Assert.Contains(entries, static entry => string.Equals(entry.Action, "reconcile", StringComparison.Ordinal));
+            }
+            finally
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+
+        private static TunnelDesired WireGuardTunnel(string privateKeyRef)
+        {
+            return new TunnelDesired
+            {
+                Id = "wg0",
+                Name = "wg0",
+                Kind = TunnelKind.WireGuard,
+                DesiredState = DesiredPresence.Up,
+                Addresses = ["172.20.0.2/32"],
+                WireGuard = new WireGuardSettings
+                {
+                    ListenPort = 51820,
+                    PrivateKeyRef = privateKeyRef,
+                    Peers = []
+                }
+            };
+        }
+
         private static DaemonConfiguration CreateConfiguration(string root, bool birdEnabled = false)
         {
             return new DaemonConfiguration

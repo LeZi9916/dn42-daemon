@@ -1,5 +1,6 @@
 using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Frontend.Services;
 
 namespace Dn42Daemon.Frontend.Tests
@@ -95,6 +96,7 @@ namespace Dn42Daemon.Frontend.Tests
             NodeName = key;
             Fingerprint = fingerprint;
             ActiveProfile = profile;
+            ActiveIdentity = CreateIdentity(key, fingerprint);
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -126,6 +128,7 @@ namespace Dn42Daemon.Frontend.Tests
             NodeName = key;
             Fingerprint = profile.PinnedPgpFingerprint;
             ActiveProfile = profile;
+            ActiveIdentity = CreateIdentity(profile.NodeName, profile.PinnedPgpFingerprint);
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
             return Task.FromResult(CreateIdentity(profile.NodeName, profile.PinnedPgpFingerprint));
         }
@@ -153,6 +156,7 @@ namespace Dn42Daemon.Frontend.Tests
             NodeName = string.Empty;
             Fingerprint = string.Empty;
             ActiveProfile = null;
+            ActiveIdentity = null;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
             return Task.CompletedTask;
         }
@@ -189,6 +193,7 @@ namespace Dn42Daemon.Frontend.Tests
                 NodeName = string.Empty;
                 Fingerprint = string.Empty;
                 ActiveProfile = null;
+                ActiveIdentity = null;
                 IsConnected = _connectedNodeNames.Count > 0;
                 ConnectionChanged?.Invoke(this, EventArgs.Empty);
                 return;
@@ -203,6 +208,7 @@ namespace Dn42Daemon.Frontend.Tests
             NodeName = key;
             Fingerprint = _fingerprints.GetValueOrDefault(key, string.Empty);
             ActiveProfile = _nodeProfiles.GetValueOrDefault(key);
+            ActiveIdentity = CreateIdentity(key, Fingerprint);
             IsConnected = true;
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
         }
@@ -283,6 +289,226 @@ namespace Dn42Daemon.Frontend.Tests
             ThrowIfFailing();
             return Task.FromResult<IReadOnlyList<HistoryEntry>>([.. History.Take(limit)]);
         }
+
+        public IdentityResponse? ActiveIdentity { get; private set; }
+
+        public NetworkStateResponse NetworkState { get; set; } = new();
+
+        public BirdRoutesResponse Routes { get; set; } = new();
+
+        public BirdRawResponse Raw { get; set; } = new() { Command = "Status", Raw = string.Empty };
+
+        public GeneratedBirdConfResponse BirdConfig { get; set; } = new();
+
+        public AuditResponse Audit { get; set; } = new();
+
+        public List<GenerationSummary> Generations { get; } = [];
+
+        public Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+
+        public HashSet<string> UnsupportedEndpoints { get; } = new(StringComparer.Ordinal);
+
+        public ReconcileResponse ReconcileResponse { get; set; } = new();
+
+        public OperationSnapshot GenerationRollbackOperation { get; set; } =
+            CreateOperation("generation-rollback", OperationState.Succeeded);
+
+        public DiagnosticsResponse Diagnostics { get; set; } = new() { DaemonVersion = "0.2.0-test" };
+
+        public DaemonConfigView DaemonConfig { get; set; } = new() { NodeName = "cn1" };
+
+        public List<TrustEntry> TrustEntries { get; } = [];
+
+        public TrustMutationResponse TrustMutation { get; set; } = new() { Success = true };
+
+        public Dictionary<string, OperationSnapshot> Operations { get; } = new(StringComparer.Ordinal);
+
+        public int NetworkStateCount { get; private set; }
+
+        public int RoutesCount { get; private set; }
+
+        public int RawCount { get; private set; }
+
+        public int BirdConfigCount { get; private set; }
+
+        public int AuditCount { get; private set; }
+
+        public int ReconcileCount { get; private set; }
+
+        public int GenerationRollbackCount { get; private set; }
+
+        public int DiagnosticsCount { get; private set; }
+
+        public int TrustMutationCount { get; private set; }
+
+        public Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            return Task.FromResult(new HealthResponse { Version = "0.2.0-test" });
+        }
+
+        public Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            NetworkStateCount++;
+            ThrowIfFailing();
+            return Task.FromResult(NetworkState);
+        }
+
+        public Task<BirdRoutesResponse> GetBirdRoutesAsync(
+            BirdRoutesRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RoutesCount++;
+            ThrowIfFailing();
+            return Task.FromResult(Routes);
+        }
+
+        public Task<BirdRawResponse> GetBirdRawAsync(BirdRawRequest request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RawCount++;
+            ThrowIfFailing();
+            return Task.FromResult(Raw);
+        }
+
+        public Task<GeneratedBirdConfResponse> GetBirdConfigAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            BirdConfigCount++;
+            ThrowIfFailing();
+            return Task.FromResult(BirdConfig);
+        }
+
+        public Task<AuditResponse> GetAuditAsync(string? month, int limit, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AuditCount++;
+            ThrowIfFailing();
+            return Task.FromResult(Audit);
+        }
+
+        public Task<OperationSnapshot> GetOperationAsync(string operationId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            return Task.FromResult(
+                Operations.TryGetValue(operationId, out var operation)
+                    ? operation
+                    : throw new InvalidOperationException($"Operation '{operationId}' is not configured."));
+        }
+
+        public Task<IReadOnlyList<GenerationSummary>> GetGenerationsAsync(
+            int limit,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            return Task.FromResult<IReadOnlyList<GenerationSummary>>([.. Generations.Take(limit)]);
+        }
+
+        public Dictionary<long, GenerationRecord> GenerationRecords { get; } = [];
+
+        public Task<GenerationRecord> GetGenerationAsync(long generation, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            return Task.FromResult(
+                GenerationRecords.TryGetValue(generation, out var record)
+                    ? record
+                    : throw new DaemonClientException("generation_not_found", $"Generation {generation} was not found."));
+        }
+
+        public Task<IReadOnlyDictionary<string, byte[]>> GetFilesAsync(
+            IReadOnlyList<string> hashes,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (var hash in hashes)
+            {
+                if (Files.TryGetValue(hash, out var content))
+                {
+                    result[hash] = content;
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<string, byte[]>>(result);
+        }
+
+        public bool IsSupported(string endpointKey)
+        {
+            return string.IsNullOrWhiteSpace(endpointKey) || !UnsupportedEndpoints.Contains(endpointKey);
+        }
+
+        public Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ReconcileCount++;
+            ThrowIfFailing();
+            return Task.FromResult(ReconcileResponse);
+        }
+
+        public Task<OperationSnapshot> RollbackToGenerationAsync(long generation, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            GenerationRollbackCount++;
+            ThrowIfFailing();
+            LastOperationId = "generation:" + generation.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Task.FromResult(GenerationRollbackOperation);
+        }
+
+        public Task<DiagnosticsResponse> GetDiagnosticsAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            DiagnosticsCount++;
+            ThrowIfFailing();
+            return Task.FromResult(Diagnostics);
+        }
+
+        public Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            return Task.FromResult(DaemonConfig);
+        }
+
+        public Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfFailing();
+            return Task.FromResult<IReadOnlyList<TrustEntry>>([.. TrustEntries]);
+        }
+
+        public Task<TrustMutationResponse> AddTrustEntryAsync(
+            TrustAddRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TrustMutationCount++;
+            ThrowIfFailing();
+            LastTrustRequest = request;
+            return Task.FromResult(TrustMutation);
+        }
+
+        public Task<TrustMutationResponse> RemoveTrustEntryAsync(
+            string identity,
+            AuthenticationMethod method,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TrustMutationCount++;
+            ThrowIfFailing();
+            LastRemovedTrustIdentity = identity;
+            return Task.FromResult(TrustMutation);
+        }
+
+        public TrustAddRequest? LastTrustRequest { get; private set; }
+
+        public string? LastRemovedTrustIdentity { get; private set; }
 
         private void RebindActiveNode()
         {

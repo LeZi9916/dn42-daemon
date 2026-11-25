@@ -22,6 +22,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly SettingsViewModel _settingsViewModel;
         private readonly PushViewModel _push;
         private readonly StatusViewModel _status;
+        private readonly NetworkViewModel _network;
+        private readonly AuditViewModel _audit;
+        private readonly SecurityViewModel _security;
         private bool _syncingNodeSelection;
         private bool _disposed;
 
@@ -31,8 +34,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             Peers,
             Blocks,
             Variables,
+            Network,
             Push,
             Status,
+            Audit,
+            Security,
             Settings
         }
 
@@ -52,10 +58,19 @@ namespace Dn42Daemon.Frontend.ViewModels
         private bool _isVariablesSelected;
 
         [ObservableProperty]
+        private bool _isNetworkSelected;
+
+        [ObservableProperty]
         private bool _isPushSelected;
 
         [ObservableProperty]
         private bool _isStatusSelected;
+
+        [ObservableProperty]
+        private bool _isAuditSelected;
+
+        [ObservableProperty]
+        private bool _isSecuritySelected;
 
         [ObservableProperty]
         private bool _isSettingsSelected;
@@ -101,7 +116,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             NodeVariablesViewModel variables,
             SettingsViewModel settingsViewModel,
             PushViewModel push,
-            StatusViewModel status)
+            StatusViewModel status,
+            NetworkViewModel network,
+            AuditViewModel audit,
+            SecurityViewModel security)
         {
             ArgumentNullException.ThrowIfNull(project);
             ArgumentNullException.ThrowIfNull(settings);
@@ -114,6 +132,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             ArgumentNullException.ThrowIfNull(settingsViewModel);
             ArgumentNullException.ThrowIfNull(push);
             ArgumentNullException.ThrowIfNull(status);
+            ArgumentNullException.ThrowIfNull(network);
+            ArgumentNullException.ThrowIfNull(audit);
+            ArgumentNullException.ThrowIfNull(security);
 
             _project = project;
             _settings = settings;
@@ -126,6 +147,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             _settingsViewModel = settingsViewModel;
             _push = push;
             _status = status;
+            _network = network;
+            _audit = audit;
+            _security = security;
 
             _fleet.PropertyChanged += OnFleetPropertyChanged;
             _blocks.PropertyChanged += OnBlocksPropertyChanged;
@@ -138,6 +162,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _project.DirtyChanged += OnProjectDirtyChanged;
             _project.NodesChanged += OnNodesChanged;
             ThemeManager.ThemeChanged += OnThemeChanged;
+            _status.OpenGenerationRequested += OnOpenGenerationRequested;
 
             CurrentPage = _fleet;
             UpdateConnectionState();
@@ -164,6 +189,12 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public StatusViewModel Status => _status;
 
+        public NetworkViewModel Network => _network;
+
+        public AuditViewModel Audit => _audit;
+
+        public SecurityViewModel Security => _security;
+
         public void Dispose()
         {
             if (_disposed)
@@ -184,6 +215,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             ThemeManager.ThemeChanged -= OnThemeChanged;
             _push.Dispose();
             _status.Dispose();
+            _network.Dispose();
+            _audit.Dispose();
+            _security.Dispose();
+            _status.OpenGenerationRequested -= OnOpenGenerationRequested;
             _peers.OpenBlockRequested -= OnPeerOpenBlockRequested;
             _peers.Dispose();
             _fleet.Dispose();
@@ -214,6 +249,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             SetCurrentPage(_variables, PageKind.Variables);
         }
 
+        [RelayCommand]
+        private void ShowNetwork()
+        {
+            SetCurrentPage(_network, PageKind.Network);
+        }
+
         [RelayCommand(CanExecute = nameof(CanShowConnectedPage))]
         private void ShowPush()
         {
@@ -224,6 +265,18 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void ShowStatus()
         {
             SetCurrentPage(_status, PageKind.Status);
+        }
+
+        [RelayCommand(CanExecute = nameof(CanShowConnectedPage))]
+        private void ShowAudit()
+        {
+            SetCurrentPage(_audit, PageKind.Audit);
+        }
+
+        [RelayCommand(CanExecute = nameof(CanShowConnectedPage))]
+        private void ShowSecurity()
+        {
+            SetCurrentPage(_security, PageKind.Security);
         }
 
         [RelayCommand]
@@ -418,6 +471,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _blocks.Load(snapshot);
             _variables.Load(snapshot);
             _push.Load(snapshot);
+            _network.Load(snapshot);
             _settingsViewModel.SyncFromSettings();
             RefreshCommandStates();
         }
@@ -441,8 +495,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             IsPeersSelected = pageKind == PageKind.Peers;
             IsBlocksSelected = pageKind == PageKind.Blocks;
             IsVariablesSelected = pageKind == PageKind.Variables;
+            IsNetworkSelected = pageKind == PageKind.Network;
             IsPushSelected = pageKind == PageKind.Push;
             IsStatusSelected = pageKind == PageKind.Status;
+            IsAuditSelected = pageKind == PageKind.Audit;
+            IsSecuritySelected = pageKind == PageKind.Security;
             IsSettingsSelected = pageKind == PageKind.Settings;
         }
 
@@ -451,6 +508,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             _blocks.SelectedScopeFilter = ScopeFilterOption.Default;
             _blocks.SelectedBlock = block;
             SetCurrentPage(_blocks, PageKind.Blocks);
+        }
+
+        private void OnOpenGenerationRequested(object? sender, long generation)
+        {
+            _audit.SelectGeneration(generation);
+            SetCurrentPage(_audit, PageKind.Audit);
         }
 
         private void OnFleetPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -466,6 +529,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 _blocks.SelectedNodeName = _fleet.SelectedNode?.Name;
                 _variables.SelectedNodeName = _fleet.SelectedNode?.Name;
                 _push.SelectedNodeName = _fleet.SelectedNode?.Name;
+                _network.SelectedNodeName = _fleet.SelectedNode?.Name;
             }
             finally
             {
@@ -487,6 +551,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                     node => string.Equals(node.Name, _blocks.SelectedNodeName, StringComparison.Ordinal));
                 _variables.SelectedNodeName = _blocks.SelectedNodeName;
                 _push.SelectedNodeName = _blocks.SelectedNodeName;
+                _network.SelectedNodeName = _blocks.SelectedNodeName;
             }
             finally
             {
@@ -508,6 +573,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                     node => string.Equals(node.Name, _variables.SelectedNodeName, StringComparison.Ordinal));
                 _blocks.SelectedNodeName = _variables.SelectedNodeName;
                 _push.SelectedNodeName = _variables.SelectedNodeName;
+                _network.SelectedNodeName = _variables.SelectedNodeName;
             }
             finally
             {
@@ -527,6 +593,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 _blocks.SelectedNodeName = _push.SelectedNodeName;
                 _variables.SelectedNodeName = _push.SelectedNodeName;
+                _network.SelectedNodeName = _push.SelectedNodeName;
                 _fleet.SelectedNode = _fleet.Nodes.FirstOrDefault(
                     node => string.Equals(node.Name, _push.SelectedNodeName, StringComparison.Ordinal));
             }
@@ -548,6 +615,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _blocks.Load(_project.Snapshot);
             _variables.Load(_project.Snapshot);
             _push.Load(_project.Snapshot);
+            _network.Load(_project.Snapshot);
             RefreshCommandStates();
         }
 
@@ -651,6 +719,8 @@ namespace Dn42Daemon.Frontend.ViewModels
             SaveProjectCommand.NotifyCanExecuteChanged();
             ShowPushCommand.NotifyCanExecuteChanged();
             ShowStatusCommand.NotifyCanExecuteChanged();
+            ShowAuditCommand.NotifyCanExecuteChanged();
+            ShowSecurityCommand.NotifyCanExecuteChanged();
         }
     }
 }

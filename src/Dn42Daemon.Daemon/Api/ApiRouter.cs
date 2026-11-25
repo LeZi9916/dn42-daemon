@@ -4,6 +4,7 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.State;
+using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Daemon.Apply;
 using Dn42Daemon.Daemon.Hosting;
 using Dn42Daemon.Daemon.Security;
@@ -29,6 +30,8 @@ namespace Dn42Daemon.Daemon.Api
         private readonly AuditLog _audit;
         private readonly RateLimiter _rateLimiter;
         private readonly AuthFailureLockout _authLockout;
+        private readonly DiagnosticsService? _diagnostics;
+        private readonly TrustAdminService? _trustAdmin;
         private readonly ILogger<ApiRouter> _logger;
 
         public ApiRouter(
@@ -41,7 +44,9 @@ namespace Dn42Daemon.Daemon.Api
             BirdStatusReader bird,
             HistoryStore history,
             AuditLog audit,
-            ILogger<ApiRouter> logger)
+            ILogger<ApiRouter> logger,
+            DiagnosticsService? diagnostics = null,
+            TrustAdminService? trustAdmin = null)
         {
             _configuration = configuration;
             _identity = identity;
@@ -52,6 +57,8 @@ namespace Dn42Daemon.Daemon.Api
             _bird = bird;
             _history = history;
             _audit = audit;
+            _diagnostics = diagnostics;
+            _trustAdmin = trustAdmin;
             _rateLimiter = new RateLimiter(Path.Combine(configuration.Storage.Root, "rate-limit.tsv"));
             _authLockout = new AuthFailureLockout(Path.Combine(configuration.Storage.Root, "auth-lockout.tsv"));
             _logger = logger;
@@ -152,8 +159,28 @@ namespace Dn42Daemon.Daemon.Api
 
                 if (string.Equals(path, "/v1/session/logout", StringComparison.Ordinal) && HttpMethods.IsPost(method))
                 {
-                    _sessions!.Revoke(opened.SessionId);
-                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, new AckResponse()).ConfigureAwait(false);
+                    // Seal before revoking: sealing looks the session up, so revoking first would make
+                    // the acknowledgement impossible to encrypt and surface as a 500 to the client.
+                    var plaintext = JsonSerializer.SerializeToUtf8Bytes(new AckResponse(), GetTypeInfo<AckResponse>());
+                    var sealedResult = _sessions!.SealResponse(
+                        opened.SessionId,
+                        plaintext,
+                        opened.RequestId,
+                        opened.Method,
+                        opened.Path);
+                    if (!sealedResult.Success || sealedResult.Envelope is null)
+                    {
+                        await WriteErrorAsync(
+                            context,
+                            StatusCodes.Status500InternalServerError,
+                            "seal_failed",
+                            "Unable to seal the response.",
+                            opened.RequestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    _sessions.Revoke(opened.SessionId);
+                    await WriteSealedAsync(context, sealedResult.Envelope, StatusCodes.Status200OK).ConfigureAwait(false);
                     return;
                 }
 
@@ -291,6 +318,157 @@ namespace Dn42Daemon.Daemon.Api
                     return;
                 }
 
+                if (string.Equals(path, "/v1/reconcile", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    if (!await RequireAdminAsync(context, opened, requestId).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    if (ReadOpenedJson<EmptyRequest>(opened) is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var changed = await _apply
+                        .ReconcileAsync(opened.Identity, context.RequestAborted, requestId)
+                        .ConfigureAwait(false);
+                    var reconciledState = await _apply.GetStateWithDriftAsync(context.RequestAborted)
+                        .ConfigureAwait(false);
+                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, new ReconcileResponse
+                    {
+                        Changed = changed,
+                        State = reconciledState,
+                        ReconciledAt = DateTimeOffset.UtcNow
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/diagnostics", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    if (!await RequireAdminAsync(context, opened, requestId).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    if (_diagnostics is null)
+                    {
+                        await WriteEncryptedAsync(context, opened, StatusCodes.Status503ServiceUnavailable, new ErrorResponse
+                        {
+                            Code = "diagnostics_failed",
+                            Message = "Diagnostics are not available on this daemon.",
+                            RequestId = requestId
+                        }).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (ReadOpenedJson<EmptyRequest>(opened) is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var diagnostics = await _diagnostics.RunAsync(context.RequestAborted).ConfigureAwait(false);
+                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, diagnostics).ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/daemon/config", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    if (!await RequireAdminAsync(context, opened, requestId).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    if (ReadOpenedJson<EmptyRequest>(opened) is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var view = Admin.DaemonConfigProjection.Create(_configuration);
+                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, view).ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/trust/list", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    if (!await RequireAdminAsync(context, opened, requestId).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    if (_trustAdmin is null)
+                    {
+                        await WriteTrustUnavailableAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (ReadOpenedJson<EmptyRequest>(opened) is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, new TrustListResponse
+                    {
+                        Entries = [.. _trustAdmin.List()],
+                        Version = _trustAdmin.Version
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/trust/add", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    if (!await RequireAdminAsync(context, opened, requestId).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    if (_trustAdmin is null)
+                    {
+                        await WriteTrustUnavailableAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var request = ReadOpenedJson<TrustAddRequest>(opened);
+                    if (request is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var mutation = await _trustAdmin.AddAsync(request, context.RequestAborted).ConfigureAwait(false);
+                    await WriteTrustMutationAsync(context, opened, mutation).ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/trust/remove", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    if (!await RequireAdminAsync(context, opened, requestId).ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    if (_trustAdmin is null)
+                    {
+                        await WriteTrustUnavailableAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var request = ReadOpenedJson<TrustRemoveRequest>(opened);
+                    if (request is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var mutation = await _trustAdmin.RemoveAsync(request, context.RequestAborted).ConfigureAwait(false);
+                    await WriteTrustMutationAsync(context, opened, mutation).ConfigureAwait(false);
+                    return;
+                }
+
                 if (string.Equals(path, "/v1/files", StringComparison.Ordinal) && HttpMethods.IsPost(method))
                 {
                     var request = ReadOpenedJson<FilesRequest>(opened);
@@ -334,6 +512,37 @@ namespace Dn42Daemon.Daemon.Api
                         context.RequestAborted).ConfigureAwait(false);
                     await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, new OperationResponse { Operation = operation })
                         .ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/generations/list", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    var request = ReadOpenedJson<GenerationsRequest>(opened);
+                    if (request is null)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var generations = Admin.GenerationCatalog.List(_stateStore, request.Limit);
+                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, new GenerationsResponse
+                    {
+                        Generations = [.. generations]
+                    }).ConfigureAwait(false);
+                    return;
+                }
+
+                if (string.Equals(path, "/v1/generations/get", StringComparison.Ordinal) && HttpMethods.IsPost(method))
+                {
+                    var request = ReadOpenedJson<GenerationRequest>(opened);
+                    if (request is null || request.Generation <= 0)
+                    {
+                        await WriteBadInnerRequestAsync(context, opened, requestId).ConfigureAwait(false);
+                        return;
+                    }
+
+                    var record = Admin.GenerationCatalog.Get(_stateStore, request.Generation);
+                    await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, record).ConfigureAwait(false);
                     return;
                 }
 
@@ -485,9 +694,9 @@ namespace Dn42Daemon.Daemon.Api
                 var statusCode = exception.Code switch
                 {
                     "forbidden" => StatusCodes.Status403Forbidden,
-                    "operation_not_found" => StatusCodes.Status404NotFound,
+                    "operation_not_found" or "generation_not_found" => StatusCodes.Status404NotFound,
                     "generation_conflict" or "pending_confirmation" or "drift_detected" => StatusCodes.Status409Conflict,
-                    "validation_failed" or "invalid_manifest" or "invalid_blob" or "schema_unsupported" => StatusCodes.Status422UnprocessableEntity,
+                    "validation_failed" or "invalid_manifest" or "invalid_blob" or "schema_unsupported" or "missing_secret" => StatusCodes.Status422UnprocessableEntity,
                     _ => StatusCodes.Status400BadRequest
                 };
                 await WriteErrorForRequestAsync(context, opened, statusCode, exception.Code, exception.Message, requestId)
@@ -615,8 +824,12 @@ namespace Dn42Daemon.Daemon.Api
                 return null;
             }
 
+            // Validate the header before reading the body: an absent or wrong-length session id is an
+            // authentication problem (401) even when the body is also malformed, and it keeps the
+            // response independent of request-body parsing.
             if (!Base64Url.TryDecode(context.Request.Headers[ProtocolConstants.SessionHeader].ToString(), out var sessionId) ||
-                sessionId is null)
+                sessionId is null ||
+                sessionId.Length != ProtocolConstants.SessionIdBytes)
             {
                 await WriteErrorAsync(context, StatusCodes.Status401Unauthorized, "session_required", "A valid session header is required.", requestId)
                     .ConfigureAwait(false);
@@ -734,6 +947,35 @@ namespace Dn42Daemon.Daemon.Api
                 }).ConfigureAwait(false);
         }
 
+        private async Task WriteTrustMutationAsync(
+            HttpContext context,
+            OpenedRequest opened,
+            TrustMutationResponse mutation)
+        {
+            // A successful mutation bumps the trust store version, which invalidates every session on
+            // its next request. Re-base the acting session first so its own response can be sealed;
+            // other sessions still receive trust_changed as designed.
+            _sessions!.RefreshTrustVersion(opened.SessionId);
+            await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, mutation).ConfigureAwait(false);
+        }
+
+        private async Task WriteTrustUnavailableAsync(
+            HttpContext context,
+            OpenedRequest opened,
+            string requestId)
+        {
+            await WriteEncryptedAsync(
+                context,
+                opened,
+                StatusCodes.Status503ServiceUnavailable,
+                new ErrorResponse
+                {
+                    Code = "trust_store_unavailable",
+                    Message = "The trust store is not initialized on this daemon.",
+                    RequestId = requestId
+                }).ConfigureAwait(false);
+        }
+
         private async Task WriteEncryptedAsync<T>(
             HttpContext context,
             OpenedRequest opened,
@@ -758,10 +1000,18 @@ namespace Dn42Daemon.Daemon.Api
                 return;
             }
 
+            await WriteSealedAsync(context, sealedResult.Envelope, statusCode).ConfigureAwait(false);
+        }
+
+        private static Task WriteSealedAsync(
+            HttpContext context,
+            EncryptedEnvelope envelope,
+            int statusCode)
+        {
             context.Response.StatusCode = statusCode;
             context.Response.Headers[ProtocolConstants.CounterHeader] =
-                sealedResult.Envelope.Counter.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            await WriteJsonAsync(context, statusCode, sealedResult.Envelope).ConfigureAwait(false);
+                envelope.Counter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return WriteJsonAsync(context, statusCode, envelope);
         }
 
         private StateSnapshot CreateEmptyState()

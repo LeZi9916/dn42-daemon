@@ -7,7 +7,7 @@
 - systemd unit：[deploy/systemd/dn42-daemon.service](../deploy/systemd/dn42-daemon.service)
 - 冒烟测试：[scripts/smoke-test.sh](../scripts/smoke-test.sh)
 
-> 功能状态：`init`（含节点身份生成）、`doctor`、`identity`、`trust`、`version`、`run` 与主要 `/v1` 端点（session/state/files/plan/validate/apply/confirm/rollback/history/audit/bird/generations/network）已实现；桌面端连接/推送/状态 UI、周期对账、哈希链审计、跨进程限流、失败锁定和多节点批量推送已接入。
+> 功能状态：`init`（含节点身份生成）、`doctor`、`identity`、`trust`、`version`、`run` 与主要 `/v1` 端点（session/state/files/plan/validate/apply/confirm/rollback/reconcile/history/audit/bird/generations list|get|rollback/network/diagnostics/daemon config/trust）已实现；桌面端连接/推送/运行状态/网络资源/审计与代次/安全与诊断 UI、周期对账、哈希链审计、跨进程限流、失败锁定和多节点批量推送已接入。
 
 ---
 
@@ -161,7 +161,7 @@ sudo dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT> \
 - PGP 公钥会自动导入 `<storage>/gnupg`。
 - SSH 公钥保存在 `<storage>/trusted/ssh/`，指纹自动计算。
 - 信任库版本变化会使现有会话失效，需要重新握手。
-- 只有 `/v1/apply` 强制 `Admin` 角色；`ReadOnly` 仍可调用 `plan`/`state` 等查询端点。
+- `Admin` 端点：`apply`/`confirm`/`rollback`/`generations/rollback`/`reconcile`/`audit`/`diagnostics`/`daemon/config`/`trust/*`；`ReadOnly` 仍可调用 `plan`/`validate`/`state`/`history`/`bird/*` 等查询端点。
 
 ---
 
@@ -192,6 +192,28 @@ curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/identity
 - apply 先做 `bird -p` 语法校验，再写接口/隧道/Bird 文件；
 - 仅当 Bird 配置哈希变化时才执行 `birdc configure`；
 - 若存在待确认的网络接口变更，apply 进入 `AwaitingConfirmation`，超时自动执行回滚命令。
+
+### 3.1.1 桌面端网络资源页（接口 / 隧道 / 密钥）
+
+页面分三段，**期望状态可离线编辑**，实况与对账需要连接：
+
+1. **期望接口**：新增/编辑/移除 physical、dummy、anycast 接口，设置地址、MTU、up/down、autostart、adopt。保存只写入项目内存，点主窗口「保存项目」后落盘。
+2. **期望隧道**：WireGuard/GRE/IPIP；WireGuard 编辑 peer（公钥、endpoint、allowed IPs、keepalive、PSK 引用），并可直接「生成密钥」——私钥写入本地密钥仓库，公钥显示出来供对端配置。
+3. **密钥**：列出被隧道引用的 secret ID 及其状态（本地值与节点一致 / 待上传 / 仅节点有值 / 缺失）。选择条目后输入值即可写入本地仓库（值不回显）；缺失值的引用会让推送在生成清单阶段直接失败。
+4. **实况 / 漂移与对账**：刷新后按 `ip`/`wg` 读数逐项对照（未创建、状态不一致、地址缺失、MTU 不一致、远端多余），并显示 `/v1/state` 的漂移明细与上次对账时间。Admin 可直接「立即对账」触发 `/v1/reconcile`。
+
+### 3.1.2 桌面端审计与代次页
+
+- **审计**：选择月份（`yyyyMM`）与条数，显示哈希链校验结果（`chainValid/chainLength/chainError`）、每条的时间/操作者/动作/结果/代次/变更数/哈希前缀。
+- **代次**：列出保存的代次；选中后可「读取块内容」（先 `generations/get` 取描述符，再 `files` 拉取内容）或「以该代次重新应用」（Admin，等价于 `POST /v1/generations/rollback`，会生成新代次）。
+- 运行状态页历史行的「查看代次」可直接跳到本页并选中对应代次。
+
+### 3.1.3 桌面端安全与诊断页
+
+- **会话身份**：`/v1/identity` 的节点名、daemon/API/协议版本、认证方式，以及「固定指纹 vs 握手指纹」是否一致；协议版本不一致时显示升级提示。
+- **信任条目**：`/v1/trust/list` 展示 method/role/name/identity/fingerprint/添加时间；「添加」支持 PGP armor 公钥（节点 gpg 导入取指纹）或 SSH authorized key + principal；「删除」需要二次确认。
+- **注意**：信任变更会提升信任库版本，**其他已建立的会话会在下一次请求时失效**（`trust_changed`），当前会话保持可用。
+- **诊断与生效配置**：`/v1/diagnostics` 覆盖存储、Bird、网络后端、工具可用性、信任库、已应用状态与审计锚定；`/v1/daemon/config` 显示路径/开关/限值（不含任何密钥材料）。
 
 ### 3.2 确认与回滚
 

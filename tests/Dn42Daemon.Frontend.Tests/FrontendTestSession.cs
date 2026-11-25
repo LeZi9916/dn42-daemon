@@ -22,19 +22,25 @@ namespace Dn42Daemon.Frontend.Tests
             Dialogs = new NullDialogService();
             ProfileStore = new ConnectionProfileStore(Path.Combine(_project.Root, "connections.json"));
             NodeEditorService = new NullNodeEditorService();
+            ResourceEditor = new NullResourceEditorService();
+            SecretVault = new SecretVault(Path.Combine(_project.Root, "secrets-vault"));
             Connection = new FakeDaemonConnection();
             Connection.SimulateConnected("cn1");
             ConnectionViewModel = new ConnectionViewModel(Connection, Dialogs, ProfileStore);
-            Push = new PushViewModel(Connection);
-            Status = new StatusViewModel(Connection);
+            Push = new PushViewModel(Connection, SecretVault);
+            Status = new StatusViewModel(Connection, Service, Settings);
             Editor = new BlockEditorViewModel(Service);
             Blocks = new BirdBlocksViewModel(Service, Settings, Editor);
             Variables = new NodeVariablesViewModel(Service);
+            Network = new NetworkViewModel(Service, Connection, SecretVault, ResourceEditor, Dialogs);
+            Audit = new AuditViewModel(Connection, Dialogs);
+            Security = new SecurityViewModel(Connection, Dialogs);
             Fleet = new FleetViewModel(Service, Connection, ProfileStore, Settings, NodeEditorService, Dialogs);
             Fleet.Load(Service.Snapshot);
             Blocks.Load(Service.Snapshot);
             Variables.Load(Service.Snapshot);
             Push.Load(Service.Snapshot);
+            Network.Load(Service.Snapshot);
             Peers = new PeersViewModel(Blocks, Service, Connection, Settings);
             Peers.RebuildPeers();
         }
@@ -49,9 +55,19 @@ namespace Dn42Daemon.Frontend.Tests
 
         public FakeDaemonConnection Connection { get; }
 
+        public SecretVault SecretVault { get; }
+
         public ConnectionViewModel ConnectionViewModel { get; }
 
         public NullNodeEditorService NodeEditorService { get; }
+
+        public NullResourceEditorService ResourceEditor { get; }
+
+        public NetworkViewModel Network { get; }
+
+        public AuditViewModel Audit { get; }
+
+        public SecurityViewModel Security { get; }
 
         public PushViewModel Push { get; }
 
@@ -83,13 +99,19 @@ namespace Dn42Daemon.Frontend.Tests
                 Variables,
                 settingsViewModel,
                 Push,
-                Status);
+                Status,
+                Network,
+                Audit,
+                Security);
         }
 
         public void Dispose()
         {
             Push.Dispose();
             Status.Dispose();
+            Network.Dispose();
+            Audit.Dispose();
+            Security.Dispose();
             ConnectionViewModel.Dispose();
             Peers.Dispose();
             Fleet.Dispose();

@@ -19,13 +19,20 @@
 | `apply/confirm` / `apply/rollback` | 部分实现 | 待确认窗口只覆盖**接口**变更；`apply/rollback` 不恢复旧 Bird 文件 |
 | 接口管理 | 已实现 | 物理接口增量地址/MTU/up-down；dummy/anycast 创建 |
 | ifupdown 持久化 + autostart reconcile | 已实现 | `network.backend=ifupdown` 写入 `interfaces.d`；启动时恢复 autostart 接口/隧道 |
-| 隧道 WireGuard/GRE/IPIP | 已实现 | 密钥经 `StateStore` secrets 解析 |
+| 隧道 WireGuard/GRE/IPIP | 已实现 | 密钥经 `StateStore` secrets 解析；apply 会删除不再被任何期望隧道引用的密钥 |
 | 本地控制 socket | 已实现 | `/run/dn42-daemon/control.sock`：status/confirm/rollback/reconcile，0700 目录 + 0600 socket（无对端凭据认证） |
 | Bird 查询端点 | 已实现 | `/v1/bird/status|protocols|routes|raw` |
-| 桌面端连接/推送/状态 UI | 已实现（MVP） | 连接、拉取、Validate/Plan/Apply、pending 确认、BIRD 状态与历史 |
-| `/v1/files` | 已实现 | 按 SHA-256 拉取状态/生成中已有的 blob |
+| 桌面端连接/推送/状态 UI | 已实现 | 连接、拉取、Validate/Plan/Apply、pending 确认、BIRD 状态/协议/路由/只读命令/生成配置对照/漂移/操作详情 |
+| 桌面端网络资源 UI | 已实现 | 接口/隧道/密钥编辑（离线）、live 实况对照、手动对账（Admin） |
+| 桌面端审计与代次 UI | 已实现 | 哈希链校验、代次列表与块内容预览、按代次重新应用（Admin） |
+| 桌面端安全与诊断 UI | 已实现 | 身份/指纹对照、信任条目增删（Admin）、`doctor` 检查、生效配置只读视图 |
+| `/v1/files` | 已实现 | 按 SHA-256 拉取状态/生成中已有的 blob；桌面端用于代次块内容预览 |
 | `/v1/bird/config` | 已实现 | 返回当前 generation 生成的 `bird.conf` 与哈希 |
 | `/v1/network/state` | 已实现 | 接口/隧道 live 状态（`ip`/`wg` 查询） |
+| 手动对账端点 | 已实现 | `POST /v1/reconcile`（Admin）；与 apply 共用串行闸门，仅在发生修复时写 history/audit |
+| 代次列表/详情端点 | 已实现 | `POST /v1/generations/list|get`；`get` 返回块/资产描述符，内容仍需 `/v1/files` |
+| 诊断与生效配置端点 | 已实现 | `POST /v1/diagnostics`、`POST /v1/daemon/config`（Admin，不含密钥材料） |
+| 信任管理端点 | 已实现 | `POST /v1/trust/list|add|remove`（Admin）；PGP 条目由节点 gpg 导入取指纹 |
 | 周期对账/漂移修复 | 已实现 | 后台按 `network.reconcileSeconds` 对账；修复 Bird 文件、autostart 接口/隧道和 ifupdown |
 | `logging.level` 过滤 | 未实现 | 宿主尚未读取该配置 |
 | `storage.maxTotalBytes` 清理 | 未实现 | 仅保留字段 |
@@ -44,7 +51,7 @@
 1. **前向保密强制**：所有握手必须携带客户端 X25519 临时公钥；没有临时公钥的旧握手会以 `invalid_request` 拒绝，不再回退到载荷密钥。
 2. **明文 HTTP**：握手元数据可观察；直连模式必须靠 `allowedCidrs` + 防火墙。
 3. **错误响应**：会话建立后的业务/Bird/内部错误统一返回加密 `ErrorResponse`；会话前的限流、认证锁定和握手解析错误只能明文返回。
-4. **授权规则**：`apply`、`confirm`、`rollback`、`generations/rollback` 强制 `Admin`；只读会话可查询状态/历史/BIRD 信息。
+4. **授权规则**：`apply`、`confirm`、`rollback`、`generations/rollback`、`reconcile`、`audit`、`diagnostics`、`daemon/config`、`trust/*` 强制 `Admin`；只读会话可查询状态/历史/BIRD/网络实况/代次元数据。
 5. **Bird 重载失败恢复**：`bird -p` 失败不会落盘；`birdc configure` 失败时会用上一代 generation 文件恢复并重载，恢复失败写入错误日志。
 6. **回滚语义有限**：`apply/rollback` 回滚待确认的接口命令，并恢复 apply 前的 state/Bird 文件/持久化快照；完整回到任意旧 generation 请用 `POST /v1/generations/rollback`。
 7. **接口持久化依赖 backend**：`ifupdown` 会写入 `interfaces.d`；`runtime-only` 重启后状态丢失。
@@ -63,8 +70,15 @@
 20. **secret 仅文件权限保护**：无静态加密、无 HSM。
 21. **桌面端设置文件可能明文保存指纹**（仅影响可用性/防误报，不泄露私钥）。
 22. **单进程串行 apply**：所有 apply 经同一信号量；大项目生成/落盘可能变慢。
-23. **`maxTotalBytes` 未强制执行**。
+23. **`maxTotalBytes` 未强制执行**；`ManifestOptions.force` 字段仍未实现（daemon 不读取），因此桌面端不暴露“强制”开关。
 24. **Windows 测试限制**：受限沙箱中 VSTest 主机可能被拦截，需直接运行测试 exe（CI 不受影响）。
+25. **客户端无法预知自身角色**：会话协议不回传 `role`，桌面端的管理按钮常显，由服务端返回 `forbidden` 后给出提示。
+26. **桌面端密钥仓库为本地明文文件**：`%APPDATA%/Dn42Daemon/secrets/<node>/<secretId>`（Unix 下 0600），只防项目/git/日志泄漏，不防同一账户的本地读取；不随项目同步。
+27. **代次内容预览依赖 blob 保留**：`generations/get` 只返回描述符，块内容需仍在 `blobs/` 中；超出 `keepGenerations` 或手工清理后会显示“内容缺失”。
+28. **信任变更会使其他会话失效**：`trust/add|remove` 提升信任库版本；执行者会话被重新对齐并保持可用，其他客户端需重新握手。
+29. **手动对账与 apply 串行**：`/v1/reconcile` 与 apply 共用同一把闸门；节点正在应用时请求会等待，客户端应设置超时。
+30. **手写 `daemon.json` 的部分 section 会丢失该 section 的默认值**：源码生成器把 `init`-only 属性当作构造参数，JSON 中缺失的成员会被显式赋成 `null`/`0` 并覆盖属性初始值（`set` 访问器不受影响）。`DaemonConfigLoader.Normalize` 只补齐**顶层缺失**的 section；section 存在但不完整时会在校验阶段以明确错误被拒绝（不是 NRE）。建议先 `init` 生成完整配置再改值，或整段省略某个 section。
+31. **同一反序列化行为影响其它 DTO**：`state.json`、`ApplyManifest`、项目文件等同样使用 `init` 属性；由本仓库的写端生成的文件是完整的，但手工编辑/旧版本文件缺少新字段时可能得到 `null` 集合。
 
 ---
 
@@ -73,6 +87,7 @@
 1. 将 X25519 协商升级为协议 v2 并重新编号握手前缀。
 2. 远端锚点接收端参考实现/验证工具与链头长期归档。
 3. 打包：`.deb`/`.rpm`、校验和签名、发布流水线。
+4. 统一反序列化默认值：把可被外部编辑/旧版本读取的 DTO（`DaemonConfiguration`、`StateSnapshot`、`ApplyManifest`、项目文件）改为 `set` 访问器或提供显式默认，消除「缺失成员覆盖初始值」的行为（见限制 30/31）。
 
 ---
 

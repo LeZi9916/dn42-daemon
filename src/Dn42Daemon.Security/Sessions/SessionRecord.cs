@@ -26,7 +26,13 @@ namespace Dn42Daemon.Security.Sessions
 
         public required DateTimeOffset ExpiresAt { get; init; }
 
-        public required string TrustVersion { get; init; }
+        /// <summary>
+        /// Trust store version captured when the session was created. It is normally immutable; only
+        /// <see cref="SessionService.RefreshTrustVersion"/> re-bases it for the single session that
+        /// performed an authenticated trust mutation, so that session can seal its own response
+        /// while every other session is still invalidated by the version change.
+        /// </summary>
+        public required string TrustVersion { get; set; }
 
         public object Gate { get; } = new();
 

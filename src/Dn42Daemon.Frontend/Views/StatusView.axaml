@@ -3,7 +3,7 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.StatusView"
              x:DataType="vm:StatusViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,18,Auto,16,*">
+  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,12,Auto,12,*">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="5">
         <TextBlock Text="DN42 · RUNTIME" Classes="eyebrow" />
@@ -22,130 +22,192 @@
       <StackPanel Spacing="5">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Path Classes="icon sm" Data="{StaticResource IconError}" Stroke="{DynamicResource AppDanger}" />
-          <TextBlock Text="刷新出错" Classes="noticeTitle" />
+          <TextBlock Text="操作出错" Classes="noticeTitle" />
         </StackPanel>
         <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
         <TextBlock Text="已保留上次成功获取的数据。请检查连接后重试。" Classes="helper" />
       </StackPanel>
     </Border>
 
-    <Grid Grid.Row="4" RowDefinitions="Auto,16,*">
-      <Border Classes="card">
-        <StackPanel Spacing="14">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-              <Border Classes="iconChip success">
-                <Path Classes="icon" Data="{StaticResource IconStatus}" />
-              </Border>
-              <StackPanel Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="BIRD 状态" Classes="cardTitle" />
-                <TextBlock Text="来自 daemon 的实时运行时快照" Classes="helper" />
-              </StackPanel>
+    <Border Grid.Row="4" Classes="card" VerticalAlignment="Top">
+      <StackPanel Spacing="14">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Border Classes="iconChip success">
+              <Path Classes="icon" Data="{StaticResource IconStatus}" />
+            </Border>
+            <StackPanel Spacing="1" VerticalAlignment="Center">
+              <TextBlock Text="BIRD 状态" Classes="cardTitle" />
+              <TextBlock Text="来自 daemon 的实时运行时快照" Classes="helper" />
             </StackPanel>
-            <TextBlock Grid.Column="1"
-                       Text="{Binding StatusText}"
-                       MaxWidth="420"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis"
-                       Classes="helper" />
-          </Grid>
+          </StackPanel>
+          <TextBlock Grid.Column="1"
+                     Text="{Binding StatusText}"
+                     MaxWidth="420"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"
+                     Classes="helper" />
+        </Grid>
 
-          <Grid ColumnDefinitions="*,12,*,12,*,12,*">
+        <Grid ColumnDefinitions="*,12,*,12,*,12,*">
+          <Border Classes="statTile">
+            <StackPanel Spacing="4">
+              <TextBlock Text="版本" Classes="statLabel" />
+              <TextBlock Text="{Binding BirdVersion}" Classes="statValue" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="statTile">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Router ID" Classes="statLabel" />
+              <TextBlock Text="{Binding RouterId}"
+                         FontSize="16"
+                         FontWeight="SemiBold"
+                         FontFamily="{StaticResource AppFontMono}"
+                         Foreground="{DynamicResource AppTextPrimary}" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="4" Classes="statTile">
+            <StackPanel Spacing="4">
+              <TextBlock Text="运行时长" Classes="statLabel" />
+              <TextBlock Text="{Binding Uptime}"
+                         FontSize="16"
+                         FontWeight="SemiBold"
+                         FontFamily="{StaticResource AppFontMono}"
+                         Foreground="{DynamicResource AppTextPrimary}" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="6" Classes="statTile">
+            <StackPanel Spacing="4">
+              <TextBlock Text="服务器时间" Classes="statLabel" />
+              <TextBlock Text="{Binding ServerTime}"
+                         FontSize="14"
+                         FontWeight="SemiBold"
+                         FontFamily="{StaticResource AppFontMono}"
+                         Foreground="{DynamicResource AppTextPrimary}"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+            <TextBlock Text="上次重载" Classes="label" />
+            <TextBlock Text="{Binding LastReconfiguration}" Classes="mono" />
+          </StackPanel>
+          <TextBlock Grid.Column="1"
+                     Text="尚未拉取 BIRD 状态。请连接 daemon 后点击“刷新”。"
+                     IsVisible="{Binding !HasBirdStatus}"
+                     Classes="helper" />
+        </Grid>
+
+        <StackPanel Spacing="8" IsVisible="{Binding HasBirdRaw}">
+          <CheckBox Content="显示原始输出" IsChecked="{Binding ShowBirdRaw, Mode=TwoWay}" />
+          <Border IsVisible="{Binding ShowBirdRaw}"
+                  Background="{DynamicResource AppCodeBackground}"
+                  BorderBrush="{DynamicResource AppDividerBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource RadiusLg}"
+                  Padding="2">
+            <TextBox Text="{Binding BirdRaw}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     Height="150"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Classes="mono"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <TabControl Grid.Row="6" SelectedIndex="0">
+      <TabItem Header="节点状态">
+        <Grid RowDefinitions="Auto,12,Auto,12,*" Margin="0,10,0,0">
+          <Border Classes="notice warning" Grid.Row="0" IsVisible="{Binding HasStateError}" Margin="0,0,0,12">
+            <StackPanel Spacing="3">
+              <TextBlock Text="节点状态不可用" Classes="noticeTitle" />
+              <TextBlock Text="{Binding StateErrorText}" Classes="noticeBody" />
+            </StackPanel>
+          </Border>
+
+          <Grid Grid.Row="2" ColumnDefinitions="*,12,*,12,*">
             <Border Classes="statTile">
               <StackPanel Spacing="4">
-                <TextBlock Text="版本" Classes="statLabel" />
-                <TextBlock Text="{Binding BirdVersion}" Classes="statValue" />
+                <TextBlock Text="当前代次" Classes="statLabel" />
+                <TextBlock Text="{Binding GenerationText}" Classes="statValue" />
+                <TextBlock Text="{Binding GenerationIdText}" FontSize="10" Classes="mono" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </Border>
             <Border Grid.Column="2" Classes="statTile">
               <StackPanel Spacing="4">
-                <TextBlock Text="Router ID" Classes="statLabel" />
-                <TextBlock Text="{Binding RouterId}"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           FontFamily="{StaticResource AppFontMono}"
-                           Foreground="{DynamicResource AppTextPrimary}" />
+                <TextBlock Text="生成 bird.conf" Classes="statLabel" />
+                <TextBlock Text="{Binding StateBirdConfHash}" FontSize="13" Classes="mono" />
+                <TextBlock Text="{Binding LastBirdReloadText, StringFormat='重载 {0}'}" FontSize="10" Classes="subtle" />
               </StackPanel>
             </Border>
             <Border Grid.Column="4" Classes="statTile">
               <StackPanel Spacing="4">
-                <TextBlock Text="运行时长" Classes="statLabel" />
-                <TextBlock Text="{Binding Uptime}"
-                           FontSize="16"
-                           FontWeight="SemiBold"
-                           FontFamily="{StaticResource AppFontMono}"
-                           Foreground="{DynamicResource AppTextPrimary}" />
-              </StackPanel>
-            </Border>
-            <Border Grid.Column="6" Classes="statTile">
-              <StackPanel Spacing="4">
-                <TextBlock Text="服务器时间" Classes="statLabel" />
-                <TextBlock Text="{Binding ServerTime}"
-                           FontSize="14"
-                           FontWeight="SemiBold"
-                           FontFamily="{StaticResource AppFontMono}"
-                           Foreground="{DynamicResource AppTextPrimary}"
-                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="上次对账" Classes="statLabel" />
+                <TextBlock Text="{Binding LastReconciledText}" FontSize="13" Classes="mono" />
+                <TextBlock Text="{Binding PendingText}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
               </StackPanel>
             </Border>
           </Grid>
 
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
-              <TextBlock Text="上次重载" Classes="label" />
-              <TextBlock Text="{Binding LastReconfiguration}" Classes="mono" />
-            </StackPanel>
-            <TextBlock Grid.Column="1"
-                       Text="尚未拉取 BIRD 状态。请连接 daemon 后点击“刷新”。"
-                       IsVisible="{Binding !HasBirdStatus}"
-                       Classes="helper" />
-          </Grid>
+          <StackPanel Grid.Row="4" Spacing="12">
+            <Border Classes="section" Padding="12,9">
+              <StackPanel Spacing="2">
+                <TextBlock Text="上次应用" Classes="label" />
+                <TextBlock Text="{Binding LastApplyText}" FontSize="11" Classes="mono" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
 
-          <StackPanel Spacing="8" IsVisible="{Binding HasBirdRaw}">
-            <CheckBox Content="显示原始输出" IsChecked="{Binding ShowBirdRaw, Mode=TwoWay}" />
-            <Border IsVisible="{Binding ShowBirdRaw}"
-                    Background="{DynamicResource AppCodeBackground}"
-                    BorderBrush="{DynamicResource AppDividerBrush}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource RadiusLg}"
-                    Padding="2">
-              <TextBox Text="{Binding BirdRaw}"
-                       IsReadOnly="True"
-                       AcceptsReturn="True"
-                       TextWrapping="NoWrap"
-                       Height="150"
-                       Background="Transparent"
-                       BorderThickness="0"
-                       Classes="mono"
-                       ScrollViewer.VerticalScrollBarVisibility="Auto"
-                       ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+            <Border Classes="card flush">
+              <Grid RowDefinitions="Auto,Auto,*">
+                <Grid Margin="16,12" ColumnDefinitions="*,Auto">
+                  <TextBlock Text="漂移" Classes="cardTitle" />
+                  <TextBlock Grid.Column="1" Text="{Binding DriftSummary}" VerticalAlignment="Center" Classes="helper" />
+                </Grid>
+                <Border Grid.Row="1" Classes="tableHeader">
+                  <Grid ColumnDefinitions="100,1.2*,*">
+                    <TextBlock Text="类型" Classes="th" />
+                    <TextBlock Grid.Column="1" Text="目标" Classes="th" />
+                    <TextBlock Grid.Column="2" Text="说明 / 处理建议" Classes="th" />
+                  </Grid>
+                </Border>
+                <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Drift}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DriftRowViewModel">
+                      <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="100,1.2*,*">
+                          <TextBlock Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource AppWarning}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Target}" FontSize="11" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Target}" />
+                          <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Detail}" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Remedy}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Remedy}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              </Grid>
             </Border>
           </StackPanel>
-        </StackPanel>
-      </Border>
+        </Grid>
+      </TabItem>
 
-      <Grid Grid.Row="2" ColumnDefinitions="1.15*,16,1*">
-        <Border Classes="card flush">
+      <TabItem Header="协议">
+        <Border Classes="card flush" Margin="0,10,0,0">
           <Grid RowDefinitions="Auto,Auto,*">
-            <Grid Margin="16,14" ColumnDefinitions="*,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="iconChip">
-                  <Path Classes="icon" Data="{StaticResource IconFleet}" />
-                </Border>
-                <StackPanel Spacing="1" VerticalAlignment="Center">
-                  <TextBlock Text="协议" Classes="cardTitle" />
-                  <TextBlock Text="BIRD 协议会话" Classes="helper" />
-                </StackPanel>
-              </StackPanel>
-              <TextBlock Grid.Column="1"
-                         Text="{Binding ProtocolSummary}"
-                         MaxWidth="230"
-                         VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis"
-                         Classes="helper" />
+            <Grid Margin="16,12" ColumnDefinitions="*,Auto">
+              <TextBlock Text="BIRD 协议会话" Classes="cardTitle" />
+              <TextBlock Grid.Column="1" Text="{Binding ProtocolSummary}" VerticalAlignment="Center" Classes="helper" />
             </Grid>
-
             <Border Grid.Row="1" Classes="tableHeader">
               <Grid ColumnDefinitions="132,66,78,88,70,*">
                 <TextBlock Text="名称" Classes="th" />
@@ -156,31 +218,16 @@
                 <TextBlock Grid.Column="5" Text="信息" Classes="th" />
               </Grid>
             </Border>
-
-            <ListBox Grid.Row="2"
-                     Classes="table readonly"
-                     ItemsSource="{Binding Protocols}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Protocols}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ProtocolRowViewModel">
-                  <Border Padding="16,8"
-                          BorderBrush="{DynamicResource AppDividerBrush}"
-                          BorderThickness="0,0,0,1">
+                  <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
                     <Grid ColumnDefinitions="132,66,78,88,70,*">
-                      <TextBlock Text="{Binding Name}"
-                                 FontWeight="SemiBold"
-                                 VerticalAlignment="Center"
-                                 TextTrimming="CharacterEllipsis"
-                                 Foreground="{DynamicResource AppTextPrimary}" />
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextPrimary}" />
                       <TextBlock Grid.Column="1" Text="{Binding Proto}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
                       <TextBlock Grid.Column="2" Text="{Binding Table}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
                       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Ellipse Classes="dot"
-                                 Width="6"
-                                 Height="6"
-                                 Classes.success="{Binding IsUp}"
-                                 Classes.warning="{Binding IsPending}"
-                                 Classes.danger="{Binding IsDown}" />
+                        <Ellipse Classes="dot" Width="6" Height="6" Classes.success="{Binding IsUp}" Classes.warning="{Binding IsPending}" Classes.danger="{Binding IsDown}" />
                         <TextBlock Text="{Binding State}" FontSize="12" Foreground="{DynamicResource AppTextSecondary}" />
                       </StackPanel>
                       <TextBlock Grid.Column="4" Text="{Binding Since}" VerticalAlignment="Center" FontSize="11" Classes="mono" />
@@ -192,75 +239,303 @@
             </ListBox>
           </Grid>
         </Border>
+      </TabItem>
 
-        <Border Grid.Column="2" Classes="card flush">
-          <Grid RowDefinitions="Auto,Auto,*">
-            <Grid Margin="16,14" ColumnDefinitions="*,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="iconChip">
-                  <Path Classes="icon" Data="{StaticResource IconTerminal}" />
-                </Border>
-                <StackPanel Spacing="1" VerticalAlignment="Center">
-                  <TextBlock Text="操作历史" Classes="cardTitle" />
-                  <TextBlock Text="审计链中的最近操作" Classes="helper" />
-                </StackPanel>
+      <TabItem Header="路由">
+        <Grid RowDefinitions="Auto,12,*" Margin="0,10,0,0">
+          <Border Classes="section" Padding="12,10">
+            <Grid ColumnDefinitions="150,*,110,Auto" VerticalAlignment="Center">
+              <StackPanel Spacing="4">
+                <TextBlock Text="路由表" Classes="label" />
+                <TextBox Text="{Binding RouteTable, Mode=TwoWay}" PlaceholderText="master4" />
               </StackPanel>
-              <TextBlock Grid.Column="1"
-                         Text="{Binding HistorySummary}"
-                         MaxWidth="190"
-                         VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis"
-                         Classes="helper" />
+              <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                <TextBlock Text="前缀（可选）" Classes="label" />
+                <TextBox Text="{Binding RoutePrefix, Mode=TwoWay}" PlaceholderText="172.20.0.0/16" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4" Margin="12,0,0,0">
+                <TextBlock Text="条数上限" Classes="label" />
+                <TextBox Text="{Binding RouteLimitText, Mode=TwoWay}" PlaceholderText="200" />
+              </StackPanel>
+              <Button Grid.Column="3"
+                      Classes="primary"
+                      Command="{Binding QueryRoutesCommand}"
+                      Margin="12,0,0,0"
+                      VerticalAlignment="Bottom"
+                      Content="查询路由" />
             </Grid>
+          </Border>
 
-            <Border Grid.Row="1" Classes="tableHeader">
-              <Grid ColumnDefinitions="104,64,64,76,*">
-                <TextBlock Text="时间" Classes="th" />
-                <TextBlock Grid.Column="1" Text="操作者" Classes="th" />
-                <TextBlock Grid.Column="2" Text="动作" Classes="th" />
-                <TextBlock Grid.Column="3" Text="结果" Classes="th" />
-                <TextBlock Grid.Column="4" Text="代次 / 摘要" Classes="th" />
+          <Border Grid.Row="1" Classes="section" Padding="12,9">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding RouteSummary}" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource AppTextSecondary}" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                <CheckBox Content="显示原始输出" IsChecked="{Binding ShowRouteRaw, Mode=TwoWay}" />
+                <Border Classes="chip warning" IsVisible="{Binding RouteTruncated}">
+                  <TextBlock Text="已截断" />
+                </Border>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <Border Classes="tableHeader">
+              <Grid ColumnDefinitions="1.1*,74,96,60,1.1*,*">
+                <TextBlock Text="前缀" Classes="th" />
+                <TextBlock Grid.Column="1" Text="类型" Classes="th" />
+                <TextBlock Grid.Column="2" Text="Since" Classes="th" />
+                <TextBlock Grid.Column="3" Text="Metric" Classes="th" />
+                <TextBlock Grid.Column="4" Text="NextHop" Classes="th" />
+                <TextBlock Grid.Column="5" Text="ASPath / Communities" Classes="th" />
+              </Grid>
+            </Border>
+            <Grid Grid.Row="1" RowDefinitions="*,Auto">
+              <ListBox Classes="table readonly" ItemsSource="{Binding Routes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RouteRowViewModel">
+                    <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="1.1*,74,96,60,1.1*,*">
+                        <TextBlock Text="{Binding Prefix}" FontSize="11" Classes="mono" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Type}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
+                        <TextBlock Grid.Column="2" Text="{Binding Since}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
+                        <TextBlock Grid.Column="3" Text="{Binding Metric}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
+                        <TextBlock Grid.Column="4" Text="{Binding NextHop}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="5" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding AsPath}" FontSize="11" Classes="mono" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Communities}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <Border Grid.Row="1"
+                      IsVisible="{Binding ShowRouteRaw}"
+                      Background="{DynamicResource AppCodeBackground}"
+                      BorderBrush="{DynamicResource AppDividerBrush}"
+                      BorderThickness="1"
+                      CornerRadius="{StaticResource RadiusLg}"
+                      Padding="2"
+                      Margin="0,8,0,0">
+                <TextBox Text="{Binding RouteRaw}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="140" Background="Transparent" BorderThickness="0" Classes="mono" />
+              </Border>
+            </Grid>
+          </Grid>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="高级查询">
+        <Grid RowDefinitions="Auto,12,*" Margin="0,10,0,0">
+          <Border Classes="section" Padding="12,10">
+            <Grid ColumnDefinitions="240,*,Auto" VerticalAlignment="Bottom">
+              <StackPanel Spacing="4">
+                <TextBlock Text="只读命令" Classes="label" />
+                <ComboBox ItemsSource="{Binding RawCommands}"
+                          SelectedItem="{Binding SelectedRawCommand, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RawCommandOption">
+                      <TextBlock Text="{Binding Label}" FontSize="12" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                <TextBlock Text="参数（协议名 / 表名 / 前缀）" Classes="label" />
+                <TextBox Text="{Binding RawArgument, Mode=TwoWay}"
+                         IsEnabled="{Binding RawArgumentRequired}"
+                         PlaceholderText="例如 peer_cn1 或 172.20.0.0/16" />
+              </StackPanel>
+              <Button Grid.Column="2"
+                      Classes="primary"
+                      Command="{Binding RunRawCommand}"
+                      Margin="12,0,0,0"
+                      Content="执行" />
+            </Grid>
+          </Border>
+
+          <Border Grid.Row="1" Classes="section" Padding="12,9">
+            <TextBlock Text="{Binding RawSummary}" FontSize="12" Foreground="{DynamicResource AppTextSecondary}" TextWrapping="Wrap" />
+          </Border>
+
+          <Border Grid.Row="2"
+                  IsVisible="{Binding HasRawOutput}"
+                  Background="{DynamicResource AppCodeBackground}"
+                  BorderBrush="{DynamicResource AppDividerBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource RadiusLg}"
+                  Padding="2">
+            <TextBox Text="{Binding RawOutput}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Classes="mono"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+          </Border>
+          <TextBlock Grid.Row="2"
+                     Text="只读命令白名单：status / protocols / protocols all / protocol detail / route table / route for / interfaces / memory。"
+                     VerticalAlignment="Top"
+                     IsVisible="{Binding !HasRawOutput}"
+                     Classes="helper" />
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="生成配置">
+        <Grid RowDefinitions="Auto,12,Auto,12,*" Margin="0,10,0,0">
+          <Border Classes="section" Padding="12,10">
+            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+              <Button Classes="secondary"
+                      Command="{Binding LoadConfigCommand}"
+                      Content="读取节点生成的 bird.conf" />
+              <StackPanel Grid.Column="1" Spacing="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ConfigCompareText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondary}" />
+                <TextBlock Text="{Binding ConfigMatchesLocal, StringFormat='一致：{0}'}" IsVisible="{Binding ConfigCompareKnown}" FontSize="10" Classes="subtle" />
+              </StackPanel>
+              <Border Grid.Column="2" Classes="chip" Classes.success="{Binding ConfigMatchesLocal}" VerticalAlignment="Center">
+                <TextBlock Text="{Binding ConfigHash}" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+              </Border>
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="2" ColumnDefinitions="*,12,*">
+            <Border Classes="statTile">
+              <StackPanel Spacing="4">
+                <TextBlock Text="节点生成哈希" Classes="statLabel" />
+                <TextBlock Text="{Binding ConfigHash}" FontSize="11" Classes="mono" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="statTile">
+              <StackPanel Spacing="4">
+                <TextBlock Text="本地预览哈希" Classes="statLabel" />
+                <TextBlock Text="{Binding LocalPreviewHash}" FontSize="11" Classes="mono" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Border Grid.Row="4"
+                  Background="{DynamicResource AppCodeBackground}"
+                  BorderBrush="{DynamicResource AppDividerBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource RadiusLg}"
+                  Padding="2">
+            <TextBox Text="{Binding ConfigContent}"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="NoWrap"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Classes="mono"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+          </Border>
+        </Grid>
+      </TabItem>
+
+      <TabItem Header="历史与操作">
+        <Grid RowDefinitions="Auto,12,*" Margin="0,10,0,0">
+          <Border Classes="section" Padding="12,10">
+            <Grid ColumnDefinitions="*,110,Auto" VerticalAlignment="Bottom">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding HistorySummary}" Classes="label" />
+                <TextBlock Text="选中历史行后把 operationId 复制到右侧可查询操作详情。"
+                           FontSize="10"
+                           Classes="helper" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+                <TextBlock Text="操作 ID" Classes="label" />
+                <TextBox Text="{Binding OperationIdInput, Mode=TwoWay}" PlaceholderText="operationId" />
+              </StackPanel>
+              <Button Grid.Column="2"
+                      Classes="secondary"
+                      Command="{Binding LookupOperationCommand}"
+                      Margin="12,0,0,0"
+                      Content="查询操作" />
+            </Grid>
+          </Border>
+
+          <Grid Grid.Row="2" ColumnDefinitions="1.15*,16,1*">
+            <Border Classes="card flush">
+              <Grid RowDefinitions="Auto,*">
+                <Border Classes="tableHeader">
+                  <Grid ColumnDefinitions="104,64,64,76,*">
+                    <TextBlock Text="时间" Classes="th" />
+                    <TextBlock Grid.Column="1" Text="操作者" Classes="th" />
+                    <TextBlock Grid.Column="2" Text="动作" Classes="th" />
+                    <TextBlock Grid.Column="3" Text="结果" Classes="th" />
+                    <TextBlock Grid.Column="4" Text="代次 / 摘要" Classes="th" />
+                  </Grid>
+                </Border>
+                <ListBox Grid.Row="1"
+                         Classes="table readonly"
+                         ItemsSource="{Binding History}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HistoryRowViewModel">
+                      <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="104,64,64,76,*">
+                          <TextBlock Text="{Binding TimeLabel}" ToolTip.Tip="{Binding FullTimeLabel}" VerticalAlignment="Center" FontSize="10.5" Classes="mono" />
+                          <TextBlock Grid.Column="1" Text="{Binding Actor}" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextSecondary}" />
+                          <TextBlock Grid.Column="2" Text="{Binding Action}" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextSecondary}" />
+                          <Border Grid.Column="3"
+                                  Classes="chip"
+                                  Classes.success="{Binding Succeeded}"
+                                  Classes.warning="{Binding AwaitingConfirmation}"
+                                  Classes.danger="{Binding Failed}"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ResultLabel}" />
+                          </Border>
+                          <StackPanel Grid.Column="4" Spacing="1" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding GenerationLabel}" FontSize="11" Classes="mono" VerticalAlignment="Center" />
+                              <Button Classes="ghost sm"
+                                      Padding="6,0"
+                                      FontSize="10"
+                                      Content="查看代次"
+                                      Command="{Binding OpenGenerationCommand}"
+                                      IsVisible="{Binding CanOpenGeneration}"
+                                      ToolTip.Tip="在“审计与代次”页打开该代次" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding SummaryLabel}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SummaryLabel}" Classes="muted" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
               </Grid>
             </Border>
 
-            <ListBox Grid.Row="2"
-                     Classes="table readonly"
-                     ItemsSource="{Binding History}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:HistoryRowViewModel">
-                  <Border Padding="16,8"
-                          BorderBrush="{DynamicResource AppDividerBrush}"
-                          BorderThickness="0,0,0,1">
-                    <Grid ColumnDefinitions="104,64,64,76,*">
-                      <TextBlock Text="{Binding TimeLabel}" ToolTip.Tip="{Binding FullTimeLabel}" VerticalAlignment="Center" FontSize="10.5" Classes="mono" />
-                      <TextBlock Grid.Column="1" Text="{Binding Actor}" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextSecondary}" />
-                      <TextBlock Grid.Column="2" Text="{Binding Action}" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextSecondary}" />
-                      <Border Grid.Column="3"
-                              Classes="chip"
-                              Classes.success="{Binding Succeeded}"
-                              Classes.warning="{Binding AwaitingConfirmation}"
-                              Classes.danger="{Binding Failed}"
-                              HorizontalAlignment="Left"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ResultLabel}" />
-                      </Border>
-                      <StackPanel Grid.Column="4" Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding GenerationLabel}" FontSize="11" Classes="mono" />
-                        <TextBlock Text="{Binding SummaryLabel}"
-                                   FontSize="11"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip.Tip="{Binding SummaryLabel}"
-                                   Classes="muted" />
-                      </StackPanel>
-                    </Grid>
+            <Border Grid.Column="2" Classes="card">
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Border Classes="iconChip">
+                    <Path Classes="icon" Data="{StaticResource IconTerminal}" />
                   </Border>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+                  <StackPanel Spacing="1" VerticalAlignment="Center">
+                    <TextBlock Text="操作详情" Classes="cardTitle" />
+                    <TextBlock Text="来自 /v1/operations/get" Classes="helper" />
+                  </StackPanel>
+                </StackPanel>
+                <TextBox Text="{Binding OperationDetail}"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         IsVisible="{Binding HasOperationDetail}"
+                         Background="{DynamicResource AppCodeBackground}"
+                         Classes="mono"
+                         MinHeight="180" />
+                <TextBlock Text="尚未查询操作。输入 operationId 后点击“查询操作”。"
+                           IsVisible="{Binding !HasOperationDetail}"
+                           Classes="helper" />
+              </StackPanel>
+            </Border>
           </Grid>
-        </Border>
-      </Grid>
-    </Grid>
+        </Grid>
+      </TabItem>
+    </TabControl>
   </Grid>
 </UserControl>

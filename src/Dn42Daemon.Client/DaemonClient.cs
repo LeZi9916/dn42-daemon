@@ -204,6 +204,37 @@ namespace Dn42Daemon.Client
             return await ReadJsonAsync<IdentityResponse>(response, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Reads <c>/v1/health</c>. Works without a session and without the client header, which makes
+        /// it the cheapest way to check reachability and daemon version before trusting anything else.
+        /// </summary>
+        public async Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken)
+        {
+            using var response = await GetAsync("/v1/health", cancellationToken).ConfigureAwait(false);
+            await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+            return await ReadJsonAsync<HealthResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Revokes the session on the daemon. The local session is dropped even when the call fails
+        /// (for example because the session already expired), so the client never keeps using a
+        /// session the daemon may have forgotten.
+        /// </summary>
+        public async Task<AckResponse> LogoutAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await SendAsync<EmptyRequest, AckResponse>(
+                    "/v1/session/logout",
+                    new EmptyRequest(),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _session = null;
+            }
+        }
+
         public Task<StateResponse> GetStateAsync(CancellationToken cancellationToken)
         {
             return SendAsync<StateRequest, StateResponse>("/v1/state", new StateRequest(), cancellationToken);
@@ -321,6 +352,75 @@ namespace Dn42Daemon.Client
             CancellationToken cancellationToken)
         {
             return SendAsync<BirdRoutesRequest, BirdRoutesResponse>("/v1/bird/routes", request, cancellationToken);
+        }
+
+        public Task<BirdRawResponse> GetBirdRawAsync(
+            BirdRawRequest request,
+            CancellationToken cancellationToken)
+        {
+            return SendAsync<BirdRawRequest, BirdRawResponse>("/v1/bird/raw", request, cancellationToken);
+        }
+
+        public Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
+        {
+            return SendAsync<EmptyRequest, ReconcileResponse>(
+                "/v1/reconcile",
+                new EmptyRequest(),
+                cancellationToken);
+        }
+
+        public Task<GenerationsResponse> GetGenerationsAsync(int limit, CancellationToken cancellationToken)
+        {
+            return SendAsync<GenerationsRequest, GenerationsResponse>(
+                "/v1/generations/list",
+                new GenerationsRequest { Limit = limit },
+                cancellationToken);
+        }
+
+        public Task<GenerationRecord> GetGenerationAsync(long generation, CancellationToken cancellationToken)
+        {
+            return SendAsync<GenerationRequest, GenerationRecord>(
+                "/v1/generations/get",
+                new GenerationRequest { Generation = generation },
+                cancellationToken);
+        }
+
+        public Task<DiagnosticsResponse> GetDiagnosticsAsync(CancellationToken cancellationToken)
+        {
+            return SendAsync<EmptyRequest, DiagnosticsResponse>(
+                "/v1/diagnostics",
+                new EmptyRequest(),
+                cancellationToken);
+        }
+
+        public Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken)
+        {
+            return SendAsync<EmptyRequest, DaemonConfigView>(
+                "/v1/daemon/config",
+                new EmptyRequest(),
+                cancellationToken);
+        }
+
+        public Task<TrustListResponse> GetTrustEntriesAsync(CancellationToken cancellationToken)
+        {
+            return SendAsync<EmptyRequest, TrustListResponse>(
+                "/v1/trust/list",
+                new EmptyRequest(),
+                cancellationToken);
+        }
+
+        public Task<TrustMutationResponse> AddTrustEntryAsync(
+            TrustAddRequest request,
+            CancellationToken cancellationToken)
+        {
+            return SendAsync<TrustAddRequest, TrustMutationResponse>("/v1/trust/add", request, cancellationToken);
+        }
+
+        public Task<TrustMutationResponse> RemoveTrustEntryAsync(
+            TrustRemoveRequest request,
+            CancellationToken cancellationToken)
+        {
+            return SendAsync<TrustRemoveRequest, TrustMutationResponse>("/v1/trust/remove", request, cancellationToken);
         }
 
         public async ValueTask DisposeAsync()

@@ -145,8 +145,38 @@
             <StackPanel Spacing="4">
               <TextBlock Text="本次推送" Classes="cardTitle" />
               <TextBlock Text="{Binding IncrementSummary}" TextWrapping="Wrap" Foreground="{DynamicResource AppTextSecondary}" />
+              <TextBlock Text="{Binding SecretSummary}" TextWrapping="Wrap" FontSize="12" Classes="muted" />
               <TextBlock Text="{Binding IncrementExplanation}" FontSize="11" TextWrapping="Wrap" Classes="helper" />
             </StackPanel>
+
+            <Border Classes="notice warning"
+                    IsVisible="{Binding HasManifestWarnings}">
+              <StackPanel Spacing="3">
+                <TextBlock Text="清单提示" Classes="noticeTitle" />
+                <TextBlock Text="{Binding ManifestWarnings}" Classes="noticeBody" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="section" Padding="12,10">
+              <StackPanel Spacing="8">
+                <TextBlock Text="应用选项" Classes="label" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="确认窗口（秒）" FontSize="12" Foreground="{DynamicResource AppTextSecondary}" />
+                    <TextBlock Text="0 表示使用节点的 network.commitConfirmSeconds。"
+                               FontSize="10"
+                               Classes="helper" />
+                  </StackPanel>
+                  <TextBox Grid.Column="1"
+                           Width="110"
+                           VerticalAlignment="Center"
+                           Text="{Binding CommitConfirmSeconds, Mode=TwoWay}"
+                           PlaceholderText="0" />
+                </Grid>
+                <CheckBox Content="允许破坏性变更（仅抑制告警，不跳过校验）"
+                          IsChecked="{Binding AllowDangerous, Mode=TwoWay}" />
+              </StackPanel>
+            </Border>
 
             <Border Classes="section" Padding="12,10">
               <StackPanel Orientation="Horizontal" Spacing="8">

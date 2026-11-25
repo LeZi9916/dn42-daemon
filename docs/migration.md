@@ -152,7 +152,7 @@ sudo mv /usr/local/bin/update_conf_core.sh /root/update_conf_core.sh.disabled
 
 选一个流量小、可快速恢复的节点（如 `internal` 或 `ca1`）：
 
-1. 通过桌面端（待接入）或 `DaemonClient` 连接节点，先 `plan`，确认：
+1. 通过桌面端（已接入：节点集群→连接→推送部署）或 `DaemonClient` 连接节点，先 `plan`，确认：
    - 块差异只包含预期项；
    - `birdConfHash` 与阶段 A 预览一致（若项目未变）；
    - 无 `missing_blob` / 哈希不匹配；

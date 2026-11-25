@@ -47,6 +47,14 @@ namespace Dn42Daemon.Security.Sessions
         bool Revoke(ReadOnlySpan<byte> sessionId);
 
         /// <summary>
+        /// Re-bases the session's captured trust version to the trust store's current version.
+        /// Used only by the endpoint that performed an authenticated trust mutation: the acting
+        /// session must be able to seal its response even though every other session is invalidated
+        /// by the version bump. Returns false when the session is unknown or already expired.
+        /// </summary>
+        bool RefreshTrustVersion(ReadOnlySpan<byte> sessionId);
+
+        /// <summary>
         /// Removes every session and zeroizes all keys.
         /// </summary>
         void RevokeAll();

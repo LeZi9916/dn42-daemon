@@ -48,6 +48,16 @@ namespace Dn42Daemon.Frontend.Services
         void UpdateNodeVariables(string nodeName, IReadOnlyDictionary<string, string> variables);
 
         /// <summary>
+        /// Replaces the node's desired interfaces and tunnels. Identity, connection settings and
+        /// variables are preserved. Resources are validated before they enter the snapshot; the
+        /// project is not written to disk until <see cref="Save"/> is called.
+        /// </summary>
+        void UpdateNodeResources(
+            string nodeName,
+            IReadOnlyList<InterfaceDesired> interfaces,
+            IReadOnlyList<TunnelDesired> tunnels);
+
+        /// <summary>
         /// Removes a node from the in-memory snapshot. The project must keep at least one node;
         /// the node directory is deleted when the project is saved.
         /// </summary>

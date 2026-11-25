@@ -23,6 +23,40 @@ namespace Dn42Daemon.Frontend.Services
         public long UploadedBytes { get; init; }
 
         public bool RemoteStateAvailable { get; init; }
+
+        /// <summary>Number of secrets referenced by the node's tunnels (declared in the manifest).</summary>
+        public int SecretCount { get; init; }
+
+        /// <summary>Number of secrets whose value is sent with this manifest.</summary>
+        public int SecretUploadCount { get; init; }
+
+        /// <summary>Secret ids referenced by tunnels, in ordinal order.</summary>
+        public IReadOnlyList<string> ReferencedSecretIds { get; init; } = [];
+
+        /// <summary>
+        /// Non-fatal notes for the operator, for example a secret that only exists on the node. The
+        /// push page shows them next to the plan.
+        /// </summary>
+        public IReadOnlyList<string> Warnings { get; init; } = [];
+    }
+
+    /// <summary>
+    /// Thrown when a tunnel references a secret that neither the local vault nor the node provides.
+    /// Pushing such a manifest would fail on the daemon after interfaces were already changed, so the
+    /// client refuses to build it.
+    /// </summary>
+    public sealed class SecretValueMissingException : InvalidOperationException
+    {
+        public SecretValueMissingException(IReadOnlyList<string> secretIds)
+            : base(
+                "以下密钥没有本地值，节点上也不存在：" +
+                string.Join("、", secretIds) +
+                "。请先在“网络资源”页设置密钥值。")
+        {
+            SecretIds = secretIds;
+        }
+
+        public IReadOnlyList<string> SecretIds { get; }
     }
 
     /// <summary>
@@ -31,6 +65,12 @@ namespace Dn42Daemon.Frontend.Services
     /// <see cref="BirdBlockScope.Node"/>. When a remote state is available only content addresses
     /// that are missing remotely are added to <see cref="ApplyManifest.Blobs"/>.
     /// </summary>
+    /// <remarks>
+    /// Secrets are derived from the tunnels: every <c>PrivateKeyRef</c>/<c>PresharedKeyRef</c> becomes a
+    /// <see cref="SecretDescriptor"/>, and the value is uploaded only when the local SHA-256 differs
+    /// from the descriptor the node reported. Values are read from <see cref="ISecureValueSource"/>
+    /// and never stored in the project.
+    /// </remarks>
     public static class ApplyManifestBuilder
     {
         public static ManifestBuildResult Build(
@@ -39,12 +79,23 @@ namespace Dn42Daemon.Frontend.Services
             StateSnapshot? remoteState,
             string? requestId = null)
         {
+            return Build(snapshot, nodeName, remoteState, secrets: null, options: null, requestId);
+        }
+
+        public static ManifestBuildResult Build(
+            ProjectSnapshot snapshot,
+            string nodeName,
+            StateSnapshot? remoteState,
+            ISecureValueSource? secrets,
+            ManifestOptions? options,
+            string? requestId = null)
+        {
             ArgumentNullException.ThrowIfNull(snapshot);
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
 
             if (!snapshot.NodeBlocks.TryGetValue(nodeName, out var nodeBlocks))
             {
-                throw new InvalidOperationException($"项目中不存在节点“{nodeName}”，请先在“节点集群”页面导入节点。");
+                throw new InvalidOperationException($"项目中不存在节点“{nodeName}”，请先在“节点集群”页导入节点。");
             }
 
             var nodeConfiguration = snapshot.Nodes.TryGetValue(nodeName, out var configuration)
@@ -113,6 +164,8 @@ namespace Dn42Daemon.Frontend.Services
                 uploadedBytes += pair.Value.LongLength;
             }
 
+            var secretResult = BuildSecrets(nodeConfiguration, nodeName, remoteState, secrets);
+
             var manifest = new ApplyManifest
             {
                 NodeName = nodeName,
@@ -128,11 +181,11 @@ namespace Dn42Daemon.Frontend.Services
                 {
                     Interfaces = [.. nodeConfiguration.Interfaces],
                     Tunnels = [.. nodeConfiguration.Tunnels],
-                    Secrets = []
+                    Secrets = secretResult.Descriptors
                 },
                 Blobs = blobs,
-                SecretValues = [],
-                Options = new ManifestOptions()
+                SecretValues = secretResult.Values,
+                Options = options ?? new ManifestOptions()
             };
 
             return new ManifestBuildResult
@@ -144,7 +197,90 @@ namespace Dn42Daemon.Frontend.Services
                 DesiredBlobCount = desiredBlobs.Count,
                 UploadedBlobCount = blobs.Count,
                 UploadedBytes = uploadedBytes,
-                RemoteStateAvailable = remoteState is not null
+                RemoteStateAvailable = remoteState is not null,
+                SecretCount = secretResult.Descriptors.Count,
+                SecretUploadCount = secretResult.Values.Count,
+                ReferencedSecretIds = secretResult.ReferencedIds,
+                Warnings = secretResult.Warnings
+            };
+        }
+
+        private static SecretBuildResult BuildSecrets(
+            NodeConfiguration nodeConfiguration,
+            string nodeName,
+            StateSnapshot? remoteState,
+            ISecureValueSource? secrets)
+        {
+            var referencedIds = NetworkResourceValidator.CollectSecretReferences(nodeConfiguration);
+            if (referencedIds.Count == 0)
+            {
+                return SecretBuildResult.Empty;
+            }
+
+            var remoteSecrets = remoteState?.Resources?.Secrets ?? [];
+            var remoteById = new Dictionary<string, SecretDescriptor>(StringComparer.Ordinal);
+            foreach (var item in remoteSecrets)
+            {
+                remoteById[item.Id] = item;
+            }
+
+            var descriptors = new List<SecretDescriptor>(referencedIds.Count);
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            var warnings = new List<string>();
+            var missing = new List<string>();
+
+            foreach (var id in referencedIds)
+            {
+                var local = string.Empty;
+                if (secrets is not null && secrets.TryGet(nodeName, id, out var localValue))
+                {
+                    local = localValue.Trim();
+                }
+                if (local.Length > 0)
+                {
+                    var fingerprint = SecretVault.ComputeFingerprint(local);
+                    descriptors.Add(new SecretDescriptor
+                    {
+                        Id = id,
+                        Label = id,
+                        Sha256 = fingerprint
+                    });
+
+                    if (!remoteById.TryGetValue(id, out var remote) ||
+                        !string.Equals(remote.Sha256, fingerprint, StringComparison.Ordinal))
+                    {
+                        values[id] = local;
+                    }
+
+                    continue;
+                }
+
+                if (remoteById.TryGetValue(id, out var existing))
+                {
+                    descriptors.Add(new SecretDescriptor
+                    {
+                        Id = id,
+                        Label = existing.Label,
+                        Sha256 = existing.Sha256
+                    });
+                    warnings.Add($"密钥“{id}”没有本地值，将沿用节点上已有的密钥。");
+                    continue;
+                }
+
+                missing.Add(id);
+            }
+
+            if (missing.Count > 0)
+            {
+                throw new SecretValueMissingException(missing);
+            }
+
+            return new SecretBuildResult
+            {
+                Descriptors = descriptors,
+                Values = values,
+                ReferencedIds = referencedIds,
+                Warnings = warnings
             };
         }
 
@@ -158,7 +294,7 @@ namespace Dn42Daemon.Frontend.Services
         {
             if (!blockIds.Add(block.Id))
             {
-                throw new InvalidOperationException($"配置块 ID 重复：“{block.Id}”，请先在“配置块”页面修改。");
+                throw new InvalidOperationException($"配置块 ID 重复：“{block.Id}”，请先在“配置块”页修改。");
             }
 
             var rendered = BirdVariableRenderer.Render(block.Content, variables);
@@ -183,6 +319,25 @@ namespace Dn42Daemon.Frontend.Services
                 Sha256 = hash,
                 Size = bytes.LongLength
             });
+        }
+
+        private sealed class SecretBuildResult
+        {
+            public static SecretBuildResult Empty { get; } = new()
+            {
+                Descriptors = [],
+                Values = new Dictionary<string, string>(StringComparer.Ordinal),
+                ReferencedIds = [],
+                Warnings = []
+            };
+
+            public required List<SecretDescriptor> Descriptors { get; init; }
+
+            public required Dictionary<string, string> Values { get; init; }
+
+            public required IReadOnlyList<string> ReferencedIds { get; init; }
+
+            public required IReadOnlyList<string> Warnings { get; init; }
         }
     }
 }

@@ -44,22 +44,31 @@ namespace Dn42Daemon.Frontend.Tests
                 var peersNav = window.FindControl<Button>("PeersNav");
                 var blocksNav = window.FindControl<Button>("BlocksNav");
                 var variablesNav = window.FindControl<Button>("VariablesNav");
+                var networkNav = window.FindControl<Button>("NetworkNav");
                 var pushNav = window.FindControl<Button>("PushNav");
                 var statusNav = window.FindControl<Button>("StatusNav");
+                var auditNav = window.FindControl<Button>("AuditNav");
+                var securityNav = window.FindControl<Button>("SecurityNav");
                 var settingsNav = window.FindControl<Button>("SettingsNav");
                 Assert.NotNull(fleetNav);
                 Assert.NotNull(peersNav);
                 Assert.NotNull(blocksNav);
                 Assert.NotNull(variablesNav);
+                Assert.NotNull(networkNav);
                 Assert.NotNull(pushNav);
                 Assert.NotNull(statusNav);
+                Assert.NotNull(auditNav);
+                Assert.NotNull(securityNav);
                 Assert.NotNull(settingsNav);
                 Assert.Contains("active", fleetNav!.Classes);
                 Assert.DoesNotContain("active", peersNav!.Classes);
                 Assert.DoesNotContain("active", blocksNav!.Classes);
                 Assert.DoesNotContain("active", variablesNav!.Classes);
+                Assert.DoesNotContain("active", networkNav!.Classes);
                 Assert.True(pushNav!.IsEnabled);
                 Assert.True(statusNav!.IsEnabled);
+                Assert.True(auditNav!.IsEnabled);
+                Assert.True(securityNav!.IsEnabled);
 
                 var nodeSelector = window.FindControl<ComboBox>("NodeSelector");
                 Assert.NotNull(nodeSelector);
@@ -108,6 +117,24 @@ namespace Dn42Daemon.Frontend.Tests
                 window.UpdateLayout();
                 AssertViewPresent<StatusView>(content);
                 Assert.Contains("active", statusNav.Classes);
+
+                main.ShowNetworkCommand.Execute(null);
+                Assert.IsType<NetworkViewModel>(content.Content);
+                window.UpdateLayout();
+                AssertViewPresent<NetworkView>(content);
+                Assert.Contains("active", networkNav.Classes);
+
+                main.ShowAuditCommand.Execute(null);
+                Assert.IsType<AuditViewModel>(content.Content);
+                window.UpdateLayout();
+                AssertViewPresent<AuditView>(content);
+                Assert.Contains("active", auditNav.Classes);
+
+                main.ShowSecurityCommand.Execute(null);
+                Assert.IsType<SecurityViewModel>(content.Content);
+                window.UpdateLayout();
+                AssertViewPresent<SecurityView>(content);
+                Assert.Contains("active", securityNav.Classes);
 
                 main.ShowSettingsCommand.Execute(null);
                 Assert.IsType<SettingsViewModel>(content.Content);

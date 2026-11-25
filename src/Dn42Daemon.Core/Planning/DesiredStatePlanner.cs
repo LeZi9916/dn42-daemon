@@ -426,6 +426,7 @@ namespace Dn42Daemon.Core.Planning
         {
             var currentById = IndexById(currentSecrets, static item => item.Id, "current secret", accumulator);
             var desiredById = IndexById(desiredSecrets, static item => item.Id, "desired secret", accumulator);
+            var referenced = CollectTunnelSecretReferences(manifest.Resources?.Tunnels);
 
             foreach (var desired in desiredById.Values.OrderBy(static item => item.Id, StringComparer.Ordinal))
             {
@@ -453,6 +454,15 @@ namespace Dn42Daemon.Core.Planning
                          .Where(item => !desiredById.ContainsKey(item.Id))
                          .OrderBy(static item => item.Id, StringComparer.Ordinal))
             {
+                if (referenced.Contains(existing.Id))
+                {
+                    // Deleting a secret that a desired tunnel still points at would only move the
+                    // failure to tunnel apply time, after interfaces were already changed.
+                    accumulator.AddWarning(
+                        $"Secret '{existing.Id}' is no longer declared but is still referenced by a desired tunnel; the stored value is kept.");
+                    continue;
+                }
+
                 accumulator.Operations.Add(new PlanOperation
                 {
                     Kind = PlanOperationKind.SecretDelete,
@@ -460,6 +470,15 @@ namespace Dn42Daemon.Core.Planning
                     Description = $"Delete secret '{existing.Id}'.",
                     Destructive = true
                 });
+            }
+
+            foreach (var id in referenced)
+            {
+                if (!desiredById.ContainsKey(id) && !currentById.ContainsKey(id))
+                {
+                    accumulator.AddWarning(
+                        $"A tunnel references secret '{id}' which is neither declared in the manifest nor stored on the node.");
+                }
             }
 
             foreach (var pair in manifest.SecretValues ?? [])
@@ -478,6 +497,42 @@ namespace Dn42Daemon.Core.Planning
                         $"Secret value for '{pair.Key}' does not match the declared SHA-256.");
                 }
             }
+        }
+
+        /// <summary>
+        /// WireGuard private key and preshared key references declared by the desired tunnels.
+        /// </summary>
+        private static HashSet<string> CollectTunnelSecretReferences(IReadOnlyList<TunnelDesired>? tunnels)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (tunnels is null)
+            {
+                return ids;
+            }
+
+            foreach (var tunnel in tunnels)
+            {
+                var settings = tunnel.WireGuard;
+                if (settings is null)
+                {
+                    continue;
+                }
+
+                if (settings.PrivateKeyRef is { Length: > 0 } privateKeyRef)
+                {
+                    ids.Add(privateKeyRef);
+                }
+
+                foreach (var peer in settings.Peers)
+                {
+                    if (peer.PresharedKeyRef is { Length: > 0 } presharedKeyRef)
+                    {
+                        ids.Add(presharedKeyRef);
+                    }
+                }
+            }
+
+            return ids;
         }
 
         private static IEnumerable<InterfaceDesired> FilterAbsent(

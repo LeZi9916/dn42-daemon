@@ -168,6 +168,19 @@
               </Grid>
             </Button>
 
+            <Button x:Name="NetworkNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsNetworkSelected}"
+                    Command="{Binding ShowNetworkCommand}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="网络资源" Classes="navTitle" />
+                  <TextBlock Text="Network" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
             <Button x:Name="PushNav"
                     Classes="nav"
                     Classes.active="{Binding IsPushSelected}"
@@ -192,6 +205,34 @@
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="运行状态" Classes="navTitle" />
                   <TextBlock Text="Status" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
+            <Button x:Name="AuditNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsAuditSelected}"
+                    Command="{Binding ShowAuditCommand}"
+                    IsEnabled="{Binding IsConnected}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconHistory}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="审计与代次" Classes="navTitle" />
+                  <TextBlock Text="Audit" Classes="navSub" />
+                </StackPanel>
+              </Grid>
+            </Button>
+
+            <Button x:Name="SecurityNav"
+                    Classes="nav"
+                    Classes.active="{Binding IsSecuritySelected}"
+                    Command="{Binding ShowSecurityCommand}"
+                    IsEnabled="{Binding IsConnected}">
+              <Grid ColumnDefinitions="Auto,*">
+                <Path Classes="icon" Data="{StaticResource IconShield}" />
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
+                  <TextBlock Text="安全与诊断" Classes="navTitle" />
+                  <TextBlock Text="Security" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>

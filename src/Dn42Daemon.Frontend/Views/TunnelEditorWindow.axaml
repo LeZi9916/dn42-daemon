@@ -1,0 +1,253 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        x:Class="Dn42Daemon.Frontend.Views.TunnelEditorWindow"
+        x:DataType="vm:TunnelEditorViewModel"
+        Title="{Binding Title}"
+        Width="860"
+        Height="760"
+        MinWidth="720"
+        MinHeight="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppWindowBackground}">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Padding="24,18" BorderBrush="{DynamicResource AppCardBorder}" BorderThickness="0,0,0,1">
+      <StackPanel Spacing="4">
+        <TextBlock Text="DN42 · NETWORK" Classes="eyebrow" />
+        <TextBlock Text="{Binding Title}" Classes="pageTitle" />
+        <TextBlock Text="{Binding HeaderHint}" Classes="pageSubtitle" />
+      </StackPanel>
+    </Border>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Margin="24,18" Spacing="16">
+        <Border Classes="notice danger" IsVisible="{Binding HasProblems}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="配置不完整" Classes="noticeTitle" />
+            <TextBlock Text="{Binding ProblemText}" Classes="noticeBody" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="基本信息" Classes="cardTitle" />
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="隧道 ID" Classes="label" />
+                <TextBox Text="{Binding TunnelId, Mode=TwoWay}"
+                         PlaceholderText="wg0"
+                         IsReadOnly="{Binding IsEditing}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="链路名" Classes="label" />
+                <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="wg0" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="类型" Classes="label" />
+                <ComboBox ItemsSource="{Binding Kinds}"
+                          SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TunnelKindOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="期望状态" Classes="label" />
+                <ComboBox ItemsSource="{Binding States}"
+                          SelectedItem="{Binding SelectedState, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DesiredStateOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="MTU（留空使用系统默认）" Classes="label" />
+                <TextBox Text="{Binding MtuText, Mode=TwoWay}" PlaceholderText="1420" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="底层接口（可选）" Classes="label" />
+                <TextBox Text="{Binding UnderlayInterface, Mode=TwoWay}" PlaceholderText="eth0" />
+              </StackPanel>
+            </Grid>
+
+            <StackPanel Spacing="5">
+              <TextBlock Text="隧道地址（每行一个 CIDR）" Classes="label" />
+              <TextBox Text="{Binding AddressesText, Mode=TwoWay}"
+                       AcceptsReturn="True"
+                       Height="72"
+                       Classes="mono"
+                       PlaceholderText="172.20.x.x/32" />
+            </StackPanel>
+
+            <StackPanel Spacing="9" Orientation="Horizontal">
+              <CheckBox Content="自动启动（对账/重启后恢复）" IsChecked="{Binding AutoStart, Mode=TwoWay}" />
+              <CheckBox Content="接管已存在的同名链路" IsChecked="{Binding AdoptExisting, Mode=TwoWay}" Margin="16,0,0,0" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- WireGuard -->
+        <Border Classes="card" IsVisible="{Binding IsWireGuard}">
+          <StackPanel Spacing="12">
+            <TextBlock Text="WireGuard" Classes="cardTitle" />
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="监听端口（留空随机）" Classes="label" />
+                <TextBox Text="{Binding ListenPortText, Mode=TwoWay}" PlaceholderText="51820" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="私钥引用（本地密钥库 ID）" Classes="label" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBox Text="{Binding PrivateKeyRef, Mode=TwoWay}" PlaceholderText="wg0-key" Classes="mono" />
+                  <Button Grid.Column="1"
+                          Classes="secondary sm"
+                          Margin="8,0,0,0"
+                          Command="{Binding GenerateKeyPairCommand}"
+                          Content="生成密钥" />
+                </Grid>
+              </StackPanel>
+            </Grid>
+
+            <TextBlock Text="{Binding SecretHint}" Classes="helper" TextWrapping="Wrap" />
+
+            <Border Classes="divider" />
+
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Text="Peers" Classes="cardTitle" />
+                <TextBlock Text="公钥为对端 wg 公钥；AllowedIPs 每行一个 CIDR。" Classes="helper" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="secondary sm"
+                      Command="{Binding AddPeerCommand}"
+                      VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+                  <TextBlock Text="添加 peer" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Peers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WireGuardPeerEditorViewModel">
+                  <Border Classes="section" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel Spacing="8">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBox Text="{Binding PublicKey, Mode=TwoWay}"
+                                 PlaceholderText="对端公钥（44 字符 base64）"
+                                 Classes="mono" />
+                        <Button Grid.Column="1"
+                                Classes="ghost icon sm"
+                                Margin="8,0,0,0"
+                                Command="{Binding RemoveCommand}"
+                                ToolTip.Tip="移除该 peer">
+                          <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                        </Button>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,14,*">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="Endpoint" Classes="label" />
+                          <TextBox Text="{Binding Endpoint, Mode=TwoWay}" PlaceholderText="v4.dn42.example:51820" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                          <TextBlock Text="PersistentKeepalive（可选）" Classes="label" />
+                          <TextBox Text="{Binding KeepaliveText, Mode=TwoWay}" PlaceholderText="25" />
+                        </StackPanel>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="1.2*,14,1*">
+                        <StackPanel Spacing="4">
+                          <TextBlock Text="AllowedIPs（每行一个）" Classes="label" />
+                          <TextBox Text="{Binding AllowedIpsText, Mode=TwoWay}"
+                                   AcceptsReturn="True"
+                                   Height="64"
+                                   Classes="mono"
+                                   PlaceholderText="172.20.0.0/16" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                          <TextBlock Text="预共享密钥引用（可选）" Classes="label" />
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Text="{Binding PresharedKeyRef, Mode=TwoWay}"
+                                     PlaceholderText="psk0"
+                                     Classes="mono" />
+                            <Button Grid.Column="1"
+                                    Classes="secondary sm"
+                                    Margin="8,0,0,0"
+                                    Command="{Binding GeneratePresharedKeyCommand}"
+                                    Content="生成" />
+                          </Grid>
+                        </StackPanel>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="尚未添加 peer。"
+                       IsVisible="{Binding !HasPeers}"
+                       Classes="helper" />
+          </StackPanel>
+        </Border>
+
+        <!-- GRE / IPIP -->
+        <Border Classes="card" IsVisible="{Binding IsPointToPoint}">
+          <StackPanel Spacing="12">
+            <TextBlock Text="点对点隧道" Classes="cardTitle" />
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="Local 地址" Classes="label" />
+                <TextBox Text="{Binding LocalAddress, Mode=TwoWay}" PlaceholderText="172.20.0.1" Classes="mono" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="Remote 地址" Classes="label" />
+                <TextBox Text="{Binding RemoteAddress, Mode=TwoWay}" PlaceholderText="172.20.1.1" Classes="mono" />
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="TTL（可选）" Classes="label" />
+                <TextBox Text="{Binding TtlText, Mode=TwoWay}" PlaceholderText="64" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5" IsVisible="{Binding IsGre}">
+                <TextBlock Text="GRE Key（可选）" Classes="label" />
+                <TextBox Text="{Binding GreKeyText, Mode=TwoWay}" PlaceholderText="0" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="2"
+            Padding="24,14"
+            BorderBrush="{DynamicResource AppCardBorder}"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="保存后仅更新项目内存；点击主窗口“保存项目”才会写入磁盘。密钥值已在生成时写入本地密钥库。"
+                   VerticalAlignment="Center"
+                   Classes="helper" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Command="{Binding CancelCommand}" Content="取消" />
+          <Button Classes="primary" Command="{Binding SaveCommand}" Content="保存隧道" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

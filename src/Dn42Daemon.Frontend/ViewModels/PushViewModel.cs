@@ -12,6 +12,7 @@ namespace Dn42Daemon.Frontend.ViewModels
     {
         private readonly IDaemonConnection _connection;
         private readonly IMultiNodeConnection? _multiNode;
+        private readonly ISecretVault _secretVault;
         private readonly string _incrementExplanation =
             "增量：只上传缺失/变化的 blob。远端已存在的 SHA-256 内容不会重复传输，descriptor 仍然完整下发以描述期望状态。";
         private ProjectSnapshot? _snapshot;
@@ -121,11 +122,36 @@ namespace Dn42Daemon.Frontend.ViewModels
         [ObservableProperty]
         private bool _hasError;
 
-        public PushViewModel(IDaemonConnection connection)
+        [ObservableProperty]
+        private string _secretSummary = "未引用密钥。";
+
+        [ObservableProperty]
+        private string _manifestWarnings = string.Empty;
+
+        [ObservableProperty]
+        private bool _hasManifestWarnings;
+
+        /// <summary>
+        /// Commit-confirm window override in seconds. "0" keeps the daemon default
+        /// (<c>network.commitConfirmSeconds</c>).
+        /// </summary>
+        [ObservableProperty]
+        private string _commitConfirmSeconds = "0";
+
+        /// <summary>
+        /// Suppresses the daemon's "destructive operation while AllowDangerous is not set" warning.
+        /// It never bypasses generation or validation checks.
+        /// </summary>
+        [ObservableProperty]
+        private bool _allowDangerous;
+
+        public PushViewModel(IDaemonConnection connection, ISecretVault secretVault)
         {
             ArgumentNullException.ThrowIfNull(connection);
+            ArgumentNullException.ThrowIfNull(secretVault);
 
             _connection = connection;
+            _secretVault = secretVault;
             _multiNode = connection as IMultiNodeConnection;
             _connection.ConnectionChanged += OnConnectionChanged;
             UpdateConnectionState();
@@ -394,7 +420,12 @@ namespace Dn42Daemon.Frontend.ViewModels
                     {
                         StatusText = $"正在批量推送 {node} ...";
                         var state = await _multiNode.GetStateAsync(node, CancellationToken.None);
-                        var build = ApplyManifestBuilder.Build(_snapshot, node, state);
+                        var build = ApplyManifestBuilder.Build(
+                            _snapshot,
+                            node,
+                            state,
+                            _secretVault,
+                            BuildOptions());
                         var validation = await _multiNode.ValidateAsync(node, build.Manifest, CancellationToken.None);
                         if (!validation.Valid)
                         {
@@ -622,6 +653,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             ValidationValid = false;
             ValidationSummary = "尚未校验。";
             ValidationMessages.Clear();
+            SecretSummary = "未引用密钥。";
+            ManifestWarnings = string.Empty;
+            HasManifestWarnings = false;
             HasOperationError = false;
             OperationError = string.Empty;
             OperationSummary = "尚未执行操作。";
@@ -659,14 +693,18 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             try
             {
-                var preview = ApplyManifestBuilder.Build(_snapshot, nodeName, _remoteState);
+                var preview = ApplyManifestBuilder.Build(_snapshot, nodeName, _remoteState, _secretVault, BuildOptions());
                 IncrementSummary = preview.RemoteStateAvailable
                     ? $"增量：将上传 {preview.UploadedBlobCount} / {preview.DesiredBlobCount} 个 blob（{FormatBytes(preview.UploadedBytes)}）· BaseGeneration {preview.Manifest.BaseGeneration.ToString(CultureInfo.InvariantCulture)}"
                     : $"尚未拉取远端状态：本次将上传全部 {preview.DesiredBlobCount} 个 blob（{FormatBytes(preview.UploadedBytes)}），BaseGeneration 0。";
+                UpdateManifestAnnotations(preview);
             }
             catch (Exception exception)
             {
                 IncrementSummary = "无法生成推送清单：" + exception.Message;
+                SecretSummary = exception is SecretValueMissingException missing
+                    ? "缺少密钥值：" + string.Join("、", missing.SecretIds)
+                    : SecretSummary;
             }
         }
 
@@ -846,8 +884,21 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             try
             {
-                build = ApplyManifestBuilder.Build(_snapshot!, nodeName, _remoteState);
+                build = ApplyManifestBuilder.Build(
+                    _snapshot!,
+                    nodeName,
+                    _remoteState,
+                    _secretVault,
+                    BuildOptions());
+                UpdateManifestAnnotations(build);
                 return true;
+            }
+            catch (SecretValueMissingException missing)
+            {
+                SecretSummary = "缺少密钥值：" + string.Join("、", missing.SecretIds);
+                SetError("生成推送清单失败：" + missing.Message);
+                StatusText = "请先在“网络资源”页设置缺失的密钥值。";
+                return false;
             }
             catch (Exception exception)
             {
@@ -855,6 +906,38 @@ namespace Dn42Daemon.Frontend.ViewModels
                 StatusText = "无法生成推送清单。";
                 return false;
             }
+        }
+
+        private ManifestOptions BuildOptions()
+        {
+            var options = new ManifestOptions { AllowDangerous = AllowDangerous };
+            if (int.TryParse(CommitConfirmSeconds.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) &&
+                seconds > 0)
+            {
+                options = new ManifestOptions
+                {
+                    AllowDangerous = AllowDangerous,
+                    CommitConfirmSeconds = Math.Clamp(seconds, 1, 3600)
+                };
+            }
+
+            return options;
+        }
+
+        private void UpdateManifestAnnotations(ManifestBuildResult build)
+        {
+            ArgumentNullException.ThrowIfNull(build);
+
+            var secrets = build.SecretCount == 0
+                ? "未引用密钥。"
+                : build.SecretUploadCount == 0
+                    ? $"密钥 {build.SecretCount} 个（节点上已是同一内容，本次不上传值）。"
+                    : $"密钥 {build.SecretCount} 个，本次上传 {build.SecretUploadCount} 个值。";
+            SecretSummary = secrets;
+            ManifestWarnings = build.Warnings.Count == 0
+                ? string.Empty
+                : string.Join(Environment.NewLine, build.Warnings);
+            HasManifestWarnings = build.Warnings.Count > 0;
         }
 
         private void SetError(string message)

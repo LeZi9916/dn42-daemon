@@ -96,7 +96,7 @@
 | `bird.validationTimeoutSeconds` | `15` | `bird -p` 语法预检查超时 |
 | `network.backend` | `ifupdown` | 接口持久化后端：`ifupdown` 写入 `interfaces.d`；其他值使用 runtime-only（重启不恢复） |
 | `network.commitConfirmSeconds` | `120` | 物理接口变更的确认窗口（0–3600） |
-| `network.reconcileSeconds` | `60` | 状态对账周期（字段保留；启动 autostart reconcile 已实现，周期对账实现中） |
+| `network.reconcileSeconds` | `60` | 周期对账间隔（后台 `ReconcileService`；启动时还会执行一次 autostart 恢复） |
 | `network.interfacesFile` / `interfacesDirectory` / `ifUpDirectory` | Debian 默认 | 接口文件与钩子目录（ifupdown 后端使用） |
 | `security.sessionIdleMinutes` | `15` | 会话空闲超时 |
 | `security.sessionMaxHours` | `8` | 会话最长寿命 |
@@ -224,6 +224,19 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 - 节点名：`^[a-z0-9][a-z0-9-]{0,31}$`；
 - 资产路径：相对路径且以 `assets/` 开头，禁止 `..`、`\`、`//`、尾随点/空格、Windows 保留名；
 - 块正文文件名固定为 `<id>.conf`。
+
+### 2.3 本地密钥仓库（桌面端）
+
+WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端的本地密钥仓库：
+
+```
+%APPDATA%/Dn42Daemon/secrets/<nodeName>/<secretId>     # 每项一个文件；Unix 0700 目录 / 0600 文件
+```
+
+- `node.json` 只保存引用（`wireGuard.privateKeyRef`、`peers[].presharedKeyRef`），与 daemon 的 `SecretDescriptor` 一一对应；`secretId` 必须满足块 ID 规则。
+- 推送时客户端从仓库读取值并计算 SHA-256；与节点已有描述符相同则不上传，不同或缺失才写入 `secretValues`。
+- 节点上不存在、本地也没有值的引用会让生成清单直接失败（`missing_secret`），而不是在改完接口后才发现。
+- 仓库值不会回传也不会显示：界面只显示“已设置/缺失 + sha256 前 8 位”。删除节点或移除隧道后可手工清理对应文件。
 
 ---
 
@@ -500,9 +513,10 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 | `bird.blocks` | 该节点视角下的**全部**块描述符（全局 + 节点），含 `scope` |
 | `bird.assets` | 资产描述符（路径必须以 `assets/` 开头） |
 | `blobs` | `sha256 → 内容` 的映射；块大小与哈希会被逐项校验。新增/变化内容随 manifest 提交；已有内容可通过 `/v1/files` 按哈希拉取 |
-| `secretValues` | 新增/轮换的 secret 明文；已有 secret 只需在 `resources.secrets` 中给出描述符 |
-| `options.force` | 预留；当前未改变并发保护 |
-| `options.allowDangerous` | 预留；删除使用中接口等危险操作的额外确认 |
+| `secretValues` | 新增/轮换的 secret 明文；已有 secret 只需在 `resources.secrets` 中给出描述符。桌面端按隧道引用自动生成描述符，并只上传哈希不一致的值 |
+| `resources.secrets` | `{ id, label, sha256 }`；期望隧道引用的每个 `*Ref` 都必须在此声明或已存在于节点 |
+| `options.force` | 预留；daemon 尚未读取（桌面端不暴露） |
+| `options.allowDangerous` | 仅抑制“存在破坏性操作但未设置 AllowDangerous”的 plan 告警，不跳过任何校验 |
 | `options.commitConfirmSeconds` | 覆盖 `network.commitConfirmSeconds`，仅对本次接口变更生效 |
 
 ### 5.1 校验与执行顺序
@@ -512,15 +526,16 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 1. `schemaVersion == 1`、`nodeName` 与本地节点一致；
 2. `baseGeneration` 与 `state.json` 的 `CurrentGeneration` 相等；
 3. 块 ID/作用域/哈希/大小、合并规则（见 [bird-blocks.md](bird-blocks.md#22-校验失败即中止)）；
-4. 资源差异计算（不写盘）。
+4. 资源差异计算（不写盘），包括 secret 引用检查（引用但既未声明也未存储 → 告警）。
 
 `/v1/apply` 额外执行：
 
 5. blob 内容 SHA-256/大小校验（缺失时 400 `missing_blob`）；
-6. `bird -p` 语法校验（`bird.enabled=true` 时）；
-7. 写 secrets → 应用接口（记录 inverse 命令）→ 应用/删除隧道 → 写 Bird 文件 → 变化时 `birdc configure`；
-8. 写 generation 快照、`state.json`、`history.jsonl`、审计；
-9. 若网络接口发生需要确认的变更，进入 `AwaitingConfirmation`（默认 120s）。
+6. secret 引用预检（隧道引用的 secret 必须已声明并随本次上传、或已存在；否则 422 `missing_secret`，此时接口尚未改动）；
+7. `bird -p` 语法校验（`bird.enabled=true` 时）；
+8. 写 secrets → 应用接口（记录 inverse 命令）→ 应用/删除隧道 → 写 Bird 文件 → 变化时 `birdc configure`；
+9. 写 generation 快照、`state.json`、`history.jsonl`、审计；随后删除不再被任何期望隧道引用、且新清单未声明的 secret；
+10. 若网络接口发生需要确认的变更，进入 `AwaitingConfirmation`（默认 120s）。
 
 ### 5.2 幂等与冲突
 

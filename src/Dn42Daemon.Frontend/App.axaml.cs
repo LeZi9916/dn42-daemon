@@ -27,11 +27,15 @@ namespace Dn42Daemon.Frontend
                 services.AddSingleton<IProjectService>(static _ => new ProjectService());
                 services.AddSingleton<IDialogService>(static _ => new DialogService());
                 services.AddSingleton(static _ => new ConnectionProfileStore());
+                services.AddSingleton<ISecretVault>(static _ => new SecretVault());
                 services.AddSingleton(static provider => new ConnectionService(
                     provider.GetRequiredService<ConnectionProfileStore>()));
                 services.AddSingleton<IConnectionService>(static provider => provider.GetRequiredService<ConnectionService>());
                 services.AddSingleton<IDaemonConnection>(static provider => provider.GetRequiredService<ConnectionService>());
+                services.AddSingleton<IDaemonQueryConnection>(static provider => provider.GetRequiredService<ConnectionService>());
+                services.AddSingleton<IDaemonAdminConnection>(static provider => provider.GetRequiredService<ConnectionService>());
                 services.AddSingleton<INodeEditorService>(static _ => new NodeEditorService());
+                services.AddSingleton<IResourceEditorService>(static _ => new ResourceEditorService());
                 services.AddSingleton(static provider => new FleetViewModel(
                     provider.GetRequiredService<IProjectService>(),
                     provider.GetRequiredService<IConnectionService>(),
@@ -55,9 +59,24 @@ namespace Dn42Daemon.Frontend
                     provider.GetRequiredService<AppSettings>(),
                     provider.GetRequiredService<IDialogService>()));
                 services.AddSingleton(static provider => new PushViewModel(
-                    provider.GetRequiredService<IDaemonConnection>()));
+                    provider.GetRequiredService<IDaemonConnection>(),
+                    provider.GetRequiredService<ISecretVault>()));
                 services.AddSingleton(static provider => new StatusViewModel(
-                    provider.GetRequiredService<IDaemonConnection>()));
+                    provider.GetRequiredService<IConnectionService>(),
+                    provider.GetRequiredService<IProjectService>(),
+                    provider.GetRequiredService<AppSettings>()));
+                services.AddSingleton(static provider => new NetworkViewModel(
+                    provider.GetRequiredService<IProjectService>(),
+                    provider.GetRequiredService<IConnectionService>(),
+                    provider.GetRequiredService<ISecretVault>(),
+                    provider.GetRequiredService<IResourceEditorService>(),
+                    provider.GetRequiredService<IDialogService>()));
+                services.AddSingleton(static provider => new AuditViewModel(
+                    provider.GetRequiredService<IConnectionService>(),
+                    provider.GetRequiredService<IDialogService>()));
+                services.AddSingleton(static provider => new SecurityViewModel(
+                    provider.GetRequiredService<IConnectionService>(),
+                    provider.GetRequiredService<IDialogService>()));
                 services.AddSingleton(static provider => new MainWindowViewModel(
                     provider.GetRequiredService<IProjectService>(),
                     provider.GetRequiredService<AppSettings>(),
@@ -69,7 +88,10 @@ namespace Dn42Daemon.Frontend
                     provider.GetRequiredService<NodeVariablesViewModel>(),
                     provider.GetRequiredService<SettingsViewModel>(),
                     provider.GetRequiredService<PushViewModel>(),
-                    provider.GetRequiredService<StatusViewModel>()));
+                    provider.GetRequiredService<StatusViewModel>(),
+                    provider.GetRequiredService<NetworkViewModel>(),
+                    provider.GetRequiredService<AuditViewModel>(),
+                    provider.GetRequiredService<SecurityViewModel>()));
                 services.AddSingleton(static provider => new MainWindow
                 {
                     DataContext = provider.GetRequiredService<MainWindowViewModel>()

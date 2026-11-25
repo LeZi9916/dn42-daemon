@@ -116,7 +116,10 @@ namespace Dn42Daemon.Daemon.Apply
             await ReconcileAsync("startup", cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task<bool> ReconcileAsync(string actor, CancellationToken cancellationToken)
+        public async Task<bool> ReconcileAsync(
+            string actor,
+            CancellationToken cancellationToken,
+            string? requestId = null)
         {
             if (_commitConfirm.Pending is not null)
             {
@@ -217,7 +220,13 @@ namespace Dn42Daemon.Daemon.Apply
                         LogPersistenceWarning(_logger, warning);
                     }
 
-                    _state.SaveState(CopyState(state, drift: [], reconciledAt: _time.GetUtcNow()));
+                    var reconciledAt = _time.GetUtcNow();
+                    _state.SaveState(CopyState(state, drift: [], reconciledAt: reconciledAt));
+
+                    if (!string.Equals(actor, "reconciler", StringComparison.Ordinal))
+                    {
+                        RecordManualReconcile(actor, requestId, state, reconciledAt);
+                    }
                 }
 
                 return changed;
@@ -226,6 +235,38 @@ namespace Dn42Daemon.Daemon.Apply
             {
                 _gate.Release();
             }
+        }
+
+        private void RecordManualReconcile(
+            string actor,
+            string? requestId,
+            StateSnapshot state,
+            DateTimeOffset reconciledAt)
+        {
+            var operationId = "reconcile-" + reconciledAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+            _history.Append(new HistoryEntry
+            {
+                OperationId = operationId,
+                Actor = actor,
+                Action = "reconcile",
+                Timestamp = reconciledAt,
+                Result = "succeeded",
+                Generation = state.CurrentGeneration,
+                Summary = "Manual reconcile repaired managed drift."
+            });
+            _audit.Append(new AuditEntry
+            {
+                Timestamp = reconciledAt,
+                Actor = actor,
+                AuthMethod = "session",
+                RequestId = requestId ?? string.Empty,
+                OperationId = operationId,
+                NodeName = _configuration.NodeName,
+                Action = "reconcile",
+                BaseGeneration = state.CurrentGeneration,
+                TargetGeneration = state.CurrentGeneration,
+                Result = "succeeded"
+            });
         }
 
         private static bool InterfaceMatches(NetworkInterfaceState live, InterfaceDesired desired)
@@ -529,6 +570,7 @@ namespace Dn42Daemon.Daemon.Apply
                     }
                 };
                 _state.SaveState(newState);
+                PruneSecrets(manifest, current);
                 _state.PruneGenerations(_configuration.Storage.KeepGenerations, newState.CurrentGeneration);
                 _history.Append(new HistoryEntry
                 {
@@ -1218,6 +1260,115 @@ namespace Dn42Daemon.Daemon.Apply
             {
                 throw new ApplyException("invalid_manifest", "requestId is required.");
             }
+
+            ValidateSecretReferences(manifest);
+        }
+
+        /// <summary>
+        /// Rejects manifests whose tunnels reference a secret that is neither declared nor stored on
+        /// this node. Running this before interfaces are touched keeps a missing key from turning into
+        /// a half-applied operation.
+        /// </summary>
+        private void ValidateSecretReferences(ApplyManifest manifest)
+        {
+            var resources = manifest.Resources ?? new DesiredResources();
+            var referenced = CollectTunnelSecretReferences(resources.Tunnels);
+            if (referenced.Count == 0)
+            {
+                return;
+            }
+
+            var declared = new HashSet<string>(
+                resources.Secrets.Select(static item => item.Id),
+                StringComparer.Ordinal);
+            foreach (var id in referenced.OrderBy(static item => item, StringComparer.Ordinal))
+            {
+                var stored = _state.HasSecret(id);
+                var uploaded = manifest.SecretValues?.ContainsKey(id) == true;
+                if (declared.Contains(id))
+                {
+                    if (stored || uploaded)
+                    {
+                        continue;
+                    }
+
+                    throw new ApplyException(
+                        "missing_secret",
+                        $"Secret '{id}' is declared for a WireGuard tunnel but no value was supplied and none is stored on this node.");
+                }
+
+                if (stored)
+                {
+                    continue;
+                }
+
+                throw new ApplyException(
+                    "missing_secret",
+                    $"WireGuard tunnel references secret '{id}' which is neither declared nor stored on this node.");
+            }
+        }
+
+        private static HashSet<string> CollectTunnelSecretReferences(IReadOnlyList<TunnelDesired>? tunnels)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (tunnels is null)
+            {
+                return ids;
+            }
+
+            foreach (var tunnel in tunnels)
+            {
+                var settings = tunnel.WireGuard;
+                if (settings is null)
+                {
+                    continue;
+                }
+
+                if (settings.PrivateKeyRef is { Length: > 0 } privateKeyRef)
+                {
+                    ids.Add(privateKeyRef);
+                }
+
+                foreach (var peer in settings.Peers)
+                {
+                    if (peer.PresharedKeyRef is { Length: > 0 } presharedKeyRef)
+                    {
+                        ids.Add(presharedKeyRef);
+                    }
+                }
+            }
+
+            return ids;
+        }
+
+        /// <summary>
+        /// Removes secret files that the previous state declared and the new manifest no longer keeps.
+        /// Secrets still referenced by a desired tunnel are skipped, mirroring the planner.
+        /// </summary>
+        private void PruneSecrets(ApplyManifest manifest, StateSnapshot? previous)
+        {
+            var previousSecrets = previous?.Resources?.Secrets;
+            if (previousSecrets is null || previousSecrets.Count == 0)
+            {
+                return;
+            }
+
+            var desired = new HashSet<string>(
+                (manifest.Resources?.Secrets ?? []).Select(static item => item.Id),
+                StringComparer.Ordinal);
+            var referenced = CollectTunnelSecretReferences(manifest.Resources?.Tunnels);
+            foreach (var secret in previousSecrets)
+            {
+                if (desired.Contains(secret.Id) || referenced.Contains(secret.Id))
+                {
+                    continue;
+                }
+
+                if (_state.DeleteSecret(secret.Id))
+                {
+                    LogSecretRemoved(_logger, secret.Id);
+                }
+            }
         }
 
         private StateSnapshot CreateEmptyState()
@@ -1274,6 +1425,12 @@ namespace Dn42Daemon.Daemon.Apply
             Level = LogLevel.Warning,
             Message = "Network persistence warning: {Warning}")]
         private static partial void LogPersistenceWarning(ILogger logger, string warning);
+
+        [LoggerMessage(
+            EventId = 6,
+            Level = LogLevel.Information,
+            Message = "Removed secret {SecretId} because no desired tunnel references it.")]
+        private static partial void LogSecretRemoved(ILogger logger, string secretId);
 
         [LoggerMessage(
             EventId = 4,

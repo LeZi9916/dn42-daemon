@@ -1,5 +1,6 @@
 using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Protocol;
 
 namespace Dn42Daemon.Frontend.Services
 {
@@ -8,6 +9,8 @@ namespace Dn42Daemon.Frontend.Services
         private readonly ConnectionProfileStore _profiles;
         private readonly Dictionary<string, DaemonClient> _clients = new(StringComparer.Ordinal);
         private readonly Dictionary<string, ConnectionProfileModel> _nodeProfiles = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, IdentityResponse> _identities = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _unsupportedEndpoints = new(StringComparer.Ordinal);
         private DaemonClient? _client;
         private bool _disposed;
 
@@ -22,6 +25,9 @@ namespace Dn42Daemon.Frontend.Services
         public string NodeName => _client?.NodeName ?? string.Empty;
 
         public string Fingerprint => _client?.NodeFingerprint ?? string.Empty;
+
+        public IdentityResponse? ActiveIdentity =>
+            _client is null ? null : _identities.GetValueOrDefault(_client.NodeName);
 
         public ConnectionProfileModel? ActiveProfile { get; private set; }
 
@@ -53,6 +59,8 @@ namespace Dn42Daemon.Frontend.Services
             {
                 _clients.Remove(nodeName);
                 _nodeProfiles.Remove(nodeName);
+                _identities.Remove(nodeName);
+                _unsupportedEndpoints.Remove(nodeName);
                 if (ReferenceEquals(_client, existing))
                 {
                     _client = null;
@@ -68,6 +76,8 @@ namespace Dn42Daemon.Frontend.Services
                 var identityResponse = await client.ConnectAsync(ToClientProfile(profile), identity, cancellationToken);
                 _clients[nodeName] = client;
                 _nodeProfiles[nodeName] = profile;
+                _identities[nodeName] = identityResponse;
+                _unsupportedEndpoints.Remove(nodeName);
                 _client = client;
                 ActiveProfile = profile;
                 if (persistLegacyProfile)
@@ -128,10 +138,13 @@ namespace Dn42Daemon.Frontend.Services
             var clients = _clients.Values.ToList();
             _clients.Clear();
             _nodeProfiles.Clear();
+            _identities.Clear();
+            _unsupportedEndpoints.Clear();
             _client = null;
             ActiveProfile = null;
             foreach (var client in clients)
             {
+                await LogoutQuietlyAsync(client).ConfigureAwait(false);
                 await client.DisposeAsync().ConfigureAwait(false);
             }
 
@@ -153,6 +166,8 @@ namespace Dn42Daemon.Frontend.Services
 
             _clients.Remove(key);
             _nodeProfiles.Remove(key);
+            _identities.Remove(key);
+            _unsupportedEndpoints.Remove(key);
             var wasActive = ReferenceEquals(_client, client);
             if (wasActive)
             {
@@ -160,6 +175,7 @@ namespace Dn42Daemon.Frontend.Services
                 ActiveProfile = null;
             }
 
+            await LogoutQuietlyAsync(client).ConfigureAwait(false);
             await client.DisposeAsync().ConfigureAwait(false);
 
             if (wasActive)
@@ -291,6 +307,175 @@ namespace Dn42Daemon.Frontend.Services
             return response.Entries;
         }
 
+        public Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken)
+        {
+            return RequireClient().GetHealthAsync(cancellationToken);
+        }
+
+        public Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken)
+        {
+            return TrackSupportAsync(
+                DaemonEndpoints.NetworkState,
+                client => client.GetNetworkStateAsync(cancellationToken));
+        }
+
+        public Task<BirdRoutesResponse> GetBirdRoutesAsync(
+            BirdRoutesRequest request,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return TrackSupportAsync(
+                DaemonEndpoints.BirdRoutes,
+                client => client.GetBirdRoutesAsync(request, cancellationToken));
+        }
+
+        public Task<BirdRawResponse> GetBirdRawAsync(BirdRawRequest request, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return TrackSupportAsync(
+                DaemonEndpoints.BirdRaw,
+                client => client.GetBirdRawAsync(request, cancellationToken));
+        }
+
+        public Task<GeneratedBirdConfResponse> GetBirdConfigAsync(CancellationToken cancellationToken)
+        {
+            return TrackSupportAsync(
+                DaemonEndpoints.BirdConfig,
+                client => client.GetBirdConfigAsync(cancellationToken));
+        }
+
+        public Task<AuditResponse> GetAuditAsync(string? month, int limit, CancellationToken cancellationToken)
+        {
+            return TrackSupportAsync(
+                DaemonEndpoints.Audit,
+                client => client.GetAuditAsync(month, limit, cancellationToken));
+        }
+
+        public async Task<OperationSnapshot> GetOperationAsync(
+            string operationId,
+            CancellationToken cancellationToken)
+        {
+            var response = await TrackSupportAsync(
+                    DaemonEndpoints.Operations,
+                    client => client.GetOperationAsync(operationId, cancellationToken))
+                .ConfigureAwait(false);
+            return response.Operation;
+        }
+
+        public async Task<IReadOnlyList<GenerationSummary>> GetGenerationsAsync(
+            int limit,
+            CancellationToken cancellationToken)
+        {
+            var response = await TrackSupportAsync(
+                    DaemonEndpoints.Generations,
+                    client => client.GetGenerationsAsync(limit, cancellationToken))
+                .ConfigureAwait(false);
+            return response.Generations;
+        }
+
+        public Task<GenerationRecord> GetGenerationAsync(long generation, CancellationToken cancellationToken)
+        {
+            return TrackSupportAsync(
+                DaemonEndpoints.GenerationContent,
+                client => client.GetGenerationAsync(generation, cancellationToken));
+        }
+
+        public async Task<IReadOnlyDictionary<string, byte[]>> GetFilesAsync(
+            IReadOnlyList<string> hashes,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(hashes);
+            if (hashes.Count == 0)
+            {
+                return new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            }
+
+            var response = await TrackSupportAsync(
+                    DaemonEndpoints.Files,
+                    client => client.GetFilesAsync(hashes, cancellationToken))
+                .ConfigureAwait(false);
+            return response.Blobs;
+        }
+
+        public bool IsSupported(string endpointKey)
+        {
+            if (string.IsNullOrWhiteSpace(endpointKey))
+            {
+                return true;
+            }
+
+            return _client is null ||
+                   !_unsupportedEndpoints.TryGetValue(_client.NodeName, out var unsupported) ||
+                   !unsupported.Contains(endpointKey);
+        }
+
+        public async Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
+        {
+            return await TrackSupportAsync(
+                    DaemonEndpoints.Reconcile,
+                    client => client.ReconcileAsync(cancellationToken))
+                .ConfigureAwait(false);
+        }
+
+        public async Task<OperationSnapshot> RollbackToGenerationAsync(
+            long generation,
+            CancellationToken cancellationToken)
+        {
+            var response = await RequireClient()
+                .RollbackToGenerationAsync(generation, cancellationToken)
+                .ConfigureAwait(false);
+            return response.Operation;
+        }
+
+        public Task<DiagnosticsResponse> GetDiagnosticsAsync(CancellationToken cancellationToken)
+        {
+            return TrackSupportAsync(
+                DaemonEndpoints.Diagnostics,
+                client => client.GetDiagnosticsAsync(cancellationToken));
+        }
+
+        public Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken)
+        {
+            return TrackSupportAsync(
+                DaemonEndpoints.DaemonConfig,
+                client => client.GetDaemonConfigAsync(cancellationToken));
+        }
+
+        public async Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken)
+        {
+            var response = await TrackSupportAsync(
+                    DaemonEndpoints.Trust,
+                    client => client.GetTrustEntriesAsync(cancellationToken))
+                .ConfigureAwait(false);
+            return response.Entries;
+        }
+
+        public Task<TrustMutationResponse> AddTrustEntryAsync(
+            TrustAddRequest request,
+            CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            return TrackSupportAsync(
+                DaemonEndpoints.Trust,
+                client => client.AddTrustEntryAsync(request, cancellationToken));
+        }
+
+        public Task<TrustMutationResponse> RemoveTrustEntryAsync(
+            string identity,
+            AuthenticationMethod method,
+            CancellationToken cancellationToken)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(identity);
+            var request = new TrustRemoveRequest
+            {
+                Identity = identity.Trim(),
+                Method = method == AuthenticationMethod.Ssh ? "ssh" : "pgp"
+            };
+            return TrackSupportAsync(
+                DaemonEndpoints.Trust,
+                client => client.RemoveTrustEntryAsync(request, cancellationToken));
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -302,11 +487,73 @@ namespace Dn42Daemon.Frontend.Services
             var clients = _clients.Values.ToList();
             _clients.Clear();
             _nodeProfiles.Clear();
+            _identities.Clear();
+            _unsupportedEndpoints.Clear();
             _client = null;
             ActiveProfile = null;
             foreach (var client in clients)
             {
                 client.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
+
+        /// <summary>
+        /// Runs a node-scoped read against the active client and remembers endpoints the daemon
+        /// reports as <c>not_implemented</c>, so a page can switch to an "upgrade the daemon" state
+        /// instead of retrying on every refresh.
+        /// </summary>
+        private async Task<T> TrackSupportAsync<T>(
+            string endpointKey,
+            Func<DaemonClient, Task<T>> call)
+        {
+            var client = RequireClient();
+            var unsupported = GetUnsupportedEndpoints(client.NodeName);
+            if (unsupported.Contains(endpointKey))
+            {
+                throw new DaemonClientException(
+                    "not_implemented",
+                    $"The daemon does not implement /v1/{endpointKey}.");
+            }
+
+            try
+            {
+                return await call(client).ConfigureAwait(false);
+            }
+            catch (DaemonClientException exception)
+                when (string.Equals(exception.Code, "not_implemented", StringComparison.Ordinal))
+            {
+                unsupported.Add(endpointKey);
+                throw;
+            }
+        }
+
+        private HashSet<string> GetUnsupportedEndpoints(string nodeName)
+        {
+            if (!_unsupportedEndpoints.TryGetValue(nodeName, out var set))
+            {
+                set = new HashSet<string>(StringComparer.Ordinal);
+                _unsupportedEndpoints[nodeName] = set;
+            }
+
+            return set;
+        }
+
+        private static async Task LogoutQuietlyAsync(DaemonClient client)
+        {
+            if (!client.IsConnected)
+            {
+                return;
+            }
+
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await client.LogoutAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+                when (exception is DaemonClientException or HttpRequestException or OperationCanceledException)
+            {
+                // A failed logout still drops the local session; the daemon expires it on its own.
             }
         }
 

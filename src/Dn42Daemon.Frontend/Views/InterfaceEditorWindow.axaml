@@ -1,0 +1,160 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        x:Class="Dn42Daemon.Frontend.Views.InterfaceEditorWindow"
+        x:DataType="vm:InterfaceEditorViewModel"
+        Title="{Binding Title}"
+        Width="760"
+        Height="640"
+        MinWidth="640"
+        MinHeight="520"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppWindowBackground}">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Padding="24,18" BorderBrush="{DynamicResource AppCardBorder}" BorderThickness="0,0,0,1">
+      <StackPanel Spacing="4">
+        <TextBlock Text="DN42 · NETWORK" Classes="eyebrow" />
+        <TextBlock Text="{Binding Title}" Classes="pageTitle" />
+        <TextBlock Text="{Binding HintText}" Classes="pageSubtitle" />
+      </StackPanel>
+    </Border>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Margin="24,18" Spacing="16">
+        <Border Classes="notice danger" IsVisible="{Binding HasProblems}">
+          <StackPanel Spacing="4">
+            <TextBlock Text="配置不完整" Classes="noticeTitle" />
+            <TextBlock Text="{Binding ProblemText}" Classes="noticeBody" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Text="基本信息" Classes="cardTitle" />
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="接口 ID" Classes="label" />
+                <TextBox Text="{Binding InterfaceId, Mode=TwoWay}"
+                         PlaceholderText="iface0"
+                         IsReadOnly="{Binding IsEditing}" />
+                <TextBlock Text="ID 是期望状态的稳定标识，创建后不能修改。"
+                           FontSize="10"
+                           Classes="helper" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="接口名" Classes="label" />
+                <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="dn42d0" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="类型" Classes="label" />
+                <ComboBox ItemsSource="{Binding Kinds}"
+                          SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:InterfaceKindOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="5">
+                <TextBlock Text="期望状态" Classes="label" />
+                <ComboBox ItemsSource="{Binding States}"
+                          SelectedItem="{Binding SelectedState, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DesiredStateOption">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,14,*">
+              <StackPanel Spacing="5">
+                <TextBlock Text="MTU（留空使用系统默认）" Classes="label" />
+                <TextBox Text="{Binding MtuText, Mode=TwoWay}" PlaceholderText="1420" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="9" VerticalAlignment="Bottom">
+                <CheckBox Content="自动启动（对账/重启后恢复）" IsChecked="{Binding AutoStart, Mode=TwoWay}" />
+                <CheckBox Content="接管已存在的同名接口" IsChecked="{Binding AdoptExisting, Mode=TwoWay}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Spacing="2">
+                <TextBlock Text="地址" Classes="cardTitle" />
+                <TextBlock Text="每个地址一条；Owned 表示受管地址，删除接口时会一并移除。"
+                           Classes="helper" />
+              </StackPanel>
+              <Button Grid.Column="1"
+                      Classes="secondary sm"
+                      Command="{Binding AddAddressCommand}"
+                      VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+                  <TextBlock Text="添加地址" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Addresses}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:InterfaceAddressRowViewModel">
+                  <Grid ColumnDefinitions="1.4*,Auto,1*,1*,Auto" Margin="0,0,0,8">
+                    <TextBox Text="{Binding CidrText, Mode=TwoWay}" PlaceholderText="172.20.x.x/24" Classes="mono" />
+                    <CheckBox Grid.Column="1"
+                              Content="受管"
+                              Margin="10,0"
+                              IsChecked="{Binding Owned, Mode=TwoWay}"
+                              VerticalAlignment="Center" />
+                    <TextBox Grid.Column="2"
+                             Text="{Binding ScopeText, Mode=TwoWay}"
+                             PlaceholderText="scope（可选）"
+                             Margin="0,0,8,0" />
+                    <TextBox Grid.Column="3" Text="{Binding LabelText, Mode=TwoWay}" PlaceholderText="label（可选）" />
+                    <Button Grid.Column="4"
+                            Classes="ghost icon sm"
+                            Margin="8,0,0,0"
+                            Command="{Binding RemoveCommand}"
+                            ToolTip.Tip="移除该地址">
+                      <Path Classes="icon sm" Data="{StaticResource IconClose}" />
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="尚未添加地址。"
+                       IsVisible="{Binding !HasAddresses}"
+                       Classes="helper" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="2"
+            Padding="24,14"
+            BorderBrush="{DynamicResource AppCardBorder}"
+            BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="保存后仅更新项目内存；点击主窗口“保存项目”才会写入磁盘。"
+                   VerticalAlignment="Center"
+                   Classes="helper" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button Classes="secondary" Command="{Binding CancelCommand}" Content="取消" />
+          <Button Classes="primary" Command="{Binding SaveCommand}" Content="保存接口" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

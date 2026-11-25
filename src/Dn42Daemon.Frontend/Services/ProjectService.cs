@@ -196,6 +196,49 @@ namespace Dn42Daemon.Frontend.Services
             UpdateNode(updated);
         }
 
+        public void UpdateNodeResources(
+            string nodeName,
+            IReadOnlyList<InterfaceDesired> interfaces,
+            IReadOnlyList<TunnelDesired> tunnels)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
+            ArgumentNullException.ThrowIfNull(interfaces);
+            ArgumentNullException.ThrowIfNull(tunnels);
+
+            var snapshot = Snapshot ?? throw new InvalidOperationException("尚未加载项目，无法更新网络资源。");
+            var name = nodeName.Trim();
+            if (!snapshot.Nodes.TryGetValue(name, out var existing) ||
+                !snapshot.Project.Nodes.Contains(name, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"节点“{name}”不存在，无法更新网络资源。");
+            }
+
+            var problems = new List<string>();
+            problems.AddRange(NetworkResourceValidator.ValidateInterfaces(interfaces));
+            problems.AddRange(NetworkResourceValidator.ValidateTunnels(tunnels, interfaces));
+            if (problems.Count > 0)
+            {
+                throw new ArgumentException(string.Join(Environment.NewLine, problems), nameof(interfaces));
+            }
+
+            var updated = new NodeConfiguration
+            {
+                SchemaVersion = existing.SchemaVersion,
+                Name = existing.Name,
+                Identity = existing.Identity,
+                Connection = existing.Connection,
+                Variables = new Dictionary<string, string>(existing.Variables ?? [], StringComparer.Ordinal),
+                Interfaces = [.. interfaces],
+                Tunnels = [.. tunnels]
+            };
+
+            snapshot.Nodes[name] = updated;
+            MarkDirty();
+            StatusMessage =
+                $"已更新节点 {name} 的网络资源（接口 {updated.Interfaces.Count} · 隧道 {updated.Tunnels.Count}，尚未保存到磁盘）。";
+            NodesChanged?.Invoke(this, EventArgs.Empty);
+        }
+
         public void DeleteNode(string nodeName)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);

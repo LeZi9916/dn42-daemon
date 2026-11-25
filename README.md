@@ -2,7 +2,7 @@
 
 dn42 多节点 Bird 配置与网络资源管理守护进程。用一个集中的桌面客户端管理多台 Linux 节点的 Bird 配置块、隧道与接口，由节点上的守护进程（Native AOT）落地并自动重载 Bird。
 
-> 状态：**0.2.0 MVP**。已实现：Bird 块合并/生成/落盘、`bird -p` 校验与重载失败恢复、`refs/` 导入、项目/状态/历史/审计、节点身份生成与 `identity`/`trust` CLI、会话握手 + AES-GCM 信封 + 信任库、X25519 前向保密、`plan/validate/apply`、接口/ifupdown/commit-confirm、WireGuard/GRE/IPIP 隧道、周期对账与自动修复、`/v1/bird/*` 查询、`/v1/files`、`/v1/bird/config`、`/v1/network/state`、`/v1/generations/rollback`、`/v1/audit`（哈希链）、审计远端签名锚定、跨进程限流、认证失败锁定、多节点批量推送、桌面端 Bird 编辑器（行号、语法高亮、关键字补全、本地语法检查、变量占位符）、Peer 管理（BGP 会话 CRUD、模板/通道、会话状态、范围筛选、全局/节点级停用）、节点集群（新增/编辑/删除节点、逐节点连接与行内连接控制）、节点变量（侧边栏页面、内置/自定义变量、预览与推送前替换）以及连接/推送/状态 UI。节点名称创建后只读；未实现：`logging.level` 过滤、`maxTotalBytes` 强制清理；AOT 发布需在 Linux/CI 构建。
+> 状态：**0.2.0 MVP（桌面端能力补齐）**。已实现：Bird 块合并/生成/落盘、`bird -p` 校验与重载失败恢复、`refs/` 导入、项目/状态/历史/审计、节点身份生成与 `identity`/`trust` CLI、会话握手 + AES-GCM 信封 + 信任库、X25519 前向保密、`plan/validate/apply`、接口/ifupdown/commit-confirm、WireGuard/GRE/IPIP 隧道、周期对账与自动修复、`/v1/bird/*` 查询、`/v1/files`、`/v1/bird/config`、`/v1/network/state`、`/v1/generations/rollback`、`/v1/audit`（哈希链）、`/v1/reconcile`、`/v1/generations/list|get`、`/v1/diagnostics`、`/v1/daemon/config`、`/v1/trust/list|add|remove`、审计远端签名锚定、跨进程限流、认证失败锁定、多节点批量推送，以及桌面端 Bird 编辑器（行号、语法高亮、关键字补全、本地语法检查、变量占位符）、Peer 管理、节点集群、节点变量、**网络资源页（接口/隧道/密钥编辑 + 实况对照 + 手动对账）**、**审计与代次页（哈希链校验、代次内容、按代次回滚）**、**安全与诊断页（身份/指纹、信任管理、doctor 检查、生效配置）**、运行状态页（路由/只读命令/生成配置对照/漂移/操作详情）与连接/推送 UI。节点名称创建后只读；未实现：`logging.level` 过滤、`maxTotalBytes` 强制清理、`ManifestOptions.force`；AOT 发布需在 Linux/CI 构建。
 
 ---
 
@@ -124,8 +124,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-frontend.p
 ```
 ┌────────────────────────────────────────────────────────────┐
 │ 客户端（Avalonia 桌面端，BouncyCastle OpenPGP）             │
-│   项目编辑 / 块编辑 / 计划预览 / 推送 / 确认 / 回滚         │
-│   （守护进程 API 已实现；桌面端推送/确认 UI 已接入）        │
+│   项目/块/Peer/变量编辑 · 网络资源（接口/隧道/密钥）        │
+│   推送（plan/validate/apply/确认）· 运行状态（路由/命令）   │
+│   审计与代次回滚 · 安全与诊断（信任/doctor/生效配置）       │
 └───────────────┬────────────────────────────────────────────┘
                 │ HTTP /v1（X-Dn42-Client: desktop）
                 │ 会话握手 + AES-256-GCM 信封
@@ -135,7 +136,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-frontend.p
 │  ├─ Contracts：DTO / Manifest / Bird 块模型 / 源生成 JSON    │
 │  ├─ Core：块合并·生成·校验·重载，规划，接口/隧道，状态与审计 │
 │  ├─ Security：gpg/ssh-keygen、信任库、会话、AES-GCM 信封     │
-│  └─ Daemon：CLI、配置、IP 访问控制、/v1 API、apply 编排      │
+│  └─ Daemon：CLI、配置、IP 访问控制、/v1 API、apply 编排、    │
+│             管理端点（reconcile/diagnostics/config/trust）   │
 └───────┬────────────────────┬──────────────────────┬──────────┘
         │                    │                      │
   /etc/bird            /var/lib/dn42-daemon     ip / wg / ifup
@@ -215,7 +217,7 @@ docs/                       架构、协议、安全、配置、运维、迁移�
 | [docs/operations.md](docs/operations.md) | 安装/升级/卸载、首启、信任、推送/确认/回滚、恢复、排障 |
 | [docs/migration.md](docs/migration.md) | `refs/` 与 wget updater 的迁移对照、验证与回滚 |
 | [docs/limitations.md](docs/limitations.md) | 当前限制与待办（实现中/后续） |
-| [docs/adr/](docs/adr/) | 架构决策记录 001–004 |
+| [docs/adr/](docs/adr/) | 架构决策记录 001–005（005：管理端点与桌面端密钥存放） |
 
 部署材料：[deploy/systemd/dn42-daemon.service](deploy/systemd/dn42-daemon.service)、[deploy/install.sh](deploy/install.sh)、[deploy/uninstall.sh](deploy/uninstall.sh)。
 

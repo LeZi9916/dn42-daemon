@@ -475,6 +475,38 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        public bool RefreshTrustVersion(ReadOnlySpan<byte> sessionId)
+        {
+            if (sessionId.Length != ProtocolConstants.SessionIdBytes)
+            {
+                return false;
+            }
+
+            var key = Base64Url.Encode(sessionId);
+            var version = _trustStore.Version;
+            var now = _timeProvider.GetUtcNow();
+            lock (_gate)
+            {
+                if (!_sessions.TryGetValue(key, out var record))
+                {
+                    return false;
+                }
+
+                if (now >= record.ExpiresAt || now - record.LastActivityAt > _options.IdleTimeout)
+                {
+                    RemoveSessionLocked(key, record);
+                    return false;
+                }
+
+                lock (record.Gate)
+                {
+                    record.TrustVersion = version;
+                }
+
+                return true;
+            }
+        }
+
         public void RevokeAll()
         {
             lock (_gate)

@@ -76,7 +76,7 @@ dn42-daemon 在节点上以 **root** 运行，能改写 Bird 配置（进而影�
 
 - `TrustEntry.Identity` 形如 `pgp:<40 位指纹>`，公钥同时导入节点专用 keyring；不使用 UID/邮箱匹配。
 - 撤销：`dn42-daemon trust remove --type pgp --identity pgp:<FPR>`；信任库版本变化会使现有会话失效。可再从 keyring 删除公钥。
-- 角色：只读用户给 `ReadOnly`；只有需要 apply 的人给 `Admin`。**当前仅 `/v1/apply` 强制 Admin**，confirm/rollback 等端点尚未校验角色（见 [limitations.md](limitations.md)）。
+- 角色：只读用户给 `ReadOnly`；只有需要 apply 的人给 `Admin`。`Admin` 端点包括 `apply`、`apply/confirm`、`apply/rollback`、`generations/rollback`、`reconcile`、`audit`、`diagnostics`、`daemon/config`、`trust/*`；`plan`/`validate`/`state`/`history`/`bird/*`/`network/state`/`generations/list|get` 允许只读会话（见 [limitations.md](limitations.md)）。
 
 ### 2.3 客户端 SSH 密钥
 
@@ -113,6 +113,9 @@ dn42-daemon 在节点上以 **root** 运行，能改写 Bird 配置（进而影�
   wg pubkey < /var/lib/dn42-daemon/secrets/wg-ca1.key
   ```
 
+- **桌面端密钥仓库**：客户端把值存放在 `%APPDATA%/Dn42Daemon/secrets/<node>/<secretId>`（Unix `0700/0600`），只在推送时读入内存；不写入项目、设置文件或日志。界面只显示“已设置/缺失 + sha256 前 8 位”。这防的是项目仓库/git/日志泄漏，不防同一 OS 账户的本地读取。
+- apply 结束时会删除“上一代声明过、新清单未声明、且没有任何期望隧道引用”的 secret，避免轮换后的旧值长期残留。
+
 ---
 
 ## 3. 指纹固定（pinning）
@@ -131,6 +134,14 @@ dn42-daemon 在节点上以 **root** 运行，能改写 Bird 配置（进而影�
 - 客户端固定值应存放在受操作系统保护的存储中（Windows DPAPI / Linux Secret Service；**实现中**，当前版本可能明文存储于设置文件，见 [limitations.md](limitations.md)）。
 - `/v1/identity` 在会话前可用，因此**指纹是唯一可信锚点**，其完整性必须由带外通道保证。
 - 客户端身份必须带前缀（`pgp:`/`ssh:`），否则服务端按 `untrusted_identity` 拒绝。
+
+### 3.1 信任管理（trust list/add/remove）
+
+- 端点：`POST /v1/trust/list|add|remove`，全部要求 `Admin` 会话、加密信封；节点未初始化身份/信任库时返回 503 `trust_store_unavailable`。
+- 新增 PGP 条目时，daemon 用专用 `GNUPGHOME` 的 `gpg` 导入公钥并以 `--with-colons` 解析指纹，身份统一写为 `pgp:<FPR>`；SSH 条目由 `TrustStore` 校验 authorized-key 行并计算 `SHA256:` 指纹。
+- 删除条目等价于吊销：该身份之后无法握手。
+- **会话语义**：任何成功的信任变更都会提升 `TrustStore.Version`，所有会话在下一次请求时返回 `trust_changed` 并失效；只有**执行本次变更的会话**会被 `ISessionService.RefreshTrustVersion` 重新对齐到新版本，从而能正常收到响应。其它客户端必须重新连接。
+- 由于这会中断并行管理（多客户端同时操作），建议：先完成设备/密钥轮换计划，再执行信任变更，并通知在线管理员重新连接。
 
 ---
 
@@ -261,7 +272,7 @@ ssh -N -L 8787:127.0.0.1:8787 admin@node.example
 2. **无 TLS**：即使有信封，握手元数据（客户端指纹、节点名、时间）与流量模式仍可被观察；无法抵御主动阻断。
 3. **明文 HTTP + 基础限流**：握手限流、认证失败锁定和跨进程窗口已实现；仍建议只通过 SSH 隧道/内网暴露 HTTP。
 4. **错误响应形态不统一**：apply/Bird/内部错误目前以明文 `ErrorResponse` 返回，可能泄露操作细节（不含密钥）。
-5. **授权不完整**：只有 `/v1/apply` 校验 `Admin`；`confirm`/`rollback`/`plan` 等端点接受任意已认证会话，后续需收紧。
+5. **管理端点扩大攻击面**：`reconcile`、`diagnostics`、`daemon/config`、`trust/*` 需要 `Admin`；这些端点只能通过加密会话调用，且应在 SSH 隧道或受控内网内使用。`trust` 变更会提升信任库版本，使其他会话在下一次请求时失效。
 6. **回滚范围有限**：`apply/rollback` 只回滚待确认的接口变更；Bird 文件在 `birdc configure` 失败时会自动恢复上一代文件，完整历史恢复使用 `/v1/generations/rollback`。
 7. **节点密钥空口令**：`init` 自动生成的节点密钥无口令，依赖 `0700` 权限、root 隔离与磁盘加密。
 8. **审计非远端防篡改**：本地哈希链可检测单行修改，但 root 可重写整链；尚无远端锚定。

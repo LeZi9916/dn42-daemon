@@ -35,9 +35,11 @@ src/
 │    HTTP 客户端、握手、加密信封、SSH 隧道；桌面端已接入
 ├─ Dn42Daemon.Daemon           （已实现）
 │    CLI（version/run/init/identity/trust/doctor）、配置加载与校验、IP 访问控制、
-│    Kestrel + 自定义 Router、apply 编排、本地控制 socket（status/confirm/rollback/reconcile）
-└─ Dn42Daemon.Frontend         （部分实现）
-     Avalonia 12.1.4 桌面端：项目/块编辑、设置、预览；推送与运维界面实现中
+│    Kestrel + 自定义 Router、apply 编排、管理端点（reconcile/diagnostics/daemon config/trust）、
+│    generation 目录（list/get）、本地控制 socket（status/confirm/rollback/reconcile）
+└─ Dn42Daemon.Frontend         （已实现）
+     Avalonia 12.1.4 桌面端：项目/块编辑、Peer、变量、网络资源（接口/隧道/密钥 + 实况）、
+     推送、运行状态、审计与代次、安全与诊断、设置；本地密钥仓库与 bird.conf 预览
 ```
 
 依赖方向（守护进程侧）：
@@ -86,10 +88,11 @@ Frontend ──> Contracts / Core / Security / Security.Pgp / Client
   NodeConfiguration：nodes/<node>/node.json（身份、接口、隧道）
   Assets：shared/bird/blocks.json#assets + assets/<id>
 → 保存：ProjectStore.Save（原子写；删除不再引用的块文件/资产文件）
-→ 推送：构造 ApplyManifest（含块描述符、资源期望、blobs、secretValues）；守护进程 API 与桌面端推送已接入
+→ 推送：构造 ApplyManifest（含块描述符、资源期望、blobs、secret 描述符与按需上传的 secretValues）
+   守护进程 API 与桌面端推送已接入；secret 值来自本地密钥仓库，不写入项目文件
 ```
 
-本地预览：桌面端可以按本机 `BirdRoot`（设置项，默认 `/etc/bird`）计算生成结果与哈希，**只预览不写盘**（`BirdBlocksViewModel.GeneratePreview`，已实现）；把生成结果直接写入本机 `/etc/bird` 的「本地模式」尚未接入（后续）。
+本地预览：桌面端可以按本机 `BirdRoot`（设置项，默认 `/etc/bird`）计算生成结果与哈希，**只预览不写盘**（`BirdBlocksViewModel.GeneratePreview`，已实现）；运行状态页还会把该哈希与节点 `/v1/bird/config` 的实际生成结果对比。把生成结果直接写入本机 `/etc/bird` 的「本地模式」尚未接入（后续）。
 
 ### 3.2 节点侧（守护进程）
 
@@ -105,6 +108,8 @@ HTTP 请求（/v1）
 ```
 
 `/v1/identity` 在无会话时也可用（仅要求客户端头），用于指纹固定与信任引导。会话建立前没有会话服务时返回 503 `identity_unavailable`。
+
+`/v1/reconcile`（Admin）手动触发一次对账：与后台 `ReconcileService` 调用同一个 `ApplyCoordinator.ReconcileAsync`，仅在发生修复时写 history/audit（`action=reconcile`）。`/v1/generations/list|get` 读取 `generations/` 元数据与描述符；`/v1/diagnostics` 复用与 `doctor` 相同的检查逻辑；`/v1/daemon/config` 只投影路径/开关/数值；`/v1/trust/list|add|remove` 复用 `TrustStore`，成功后由 `ISessionService.RefreshTrustVersion` 重新对齐执行者会话再封包。详见 [adr/005-admin-endpoints-and-secrets.md](adr/005-admin-endpoints-and-secrets.md)。
 
 ### 3.3 状态读取
 

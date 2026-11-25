@@ -833,6 +833,37 @@ namespace Dn42Daemon.Security.Tests
             return harness;
         }
 
+        [Fact]
+        public async Task RefreshTrustVersionKeepsOnlyTheActingSessionUsable()
+        {
+            var harness = CreateHarness();
+            var acting = TestData.CreateHandshake();
+            harness.Gpg.DecryptOutput = acting.PayloadBytes;
+            var actingSession = await harness.Service.CreateSessionAsync(acting.Request, CancellationToken.None);
+            Assert.True(actingSession.Success);
+
+            var other = TestData.CreateHandshake(
+                sessionId: TestData.SessionId(0x50),
+                clientNonce: TestData.Nonce(0x60));
+            harness.Gpg.DecryptOutput = other.PayloadBytes;
+            var otherSession = await harness.Service.CreateSessionAsync(other.Request, CancellationToken.None);
+            Assert.True(otherSession.Success);
+
+            // Mutating the trust store bumps the version; without a refresh every session would be
+            // rejected on its next request, including the one that performed the mutation.
+            harness.Trust.Version = "trust-v2";
+
+            Assert.True(harness.Service.RefreshTrustVersion(acting.Request.SessionId));
+            Assert.True(harness.Service.Lookup(acting.Request.SessionId).Success);
+
+            var otherLookup = harness.Service.Lookup(other.Request.SessionId);
+            Assert.False(otherLookup.Success);
+            Assert.Equal(SessionFailureReason.TrustChanged, otherLookup.Failure);
+
+            Assert.False(harness.Service.RefreshTrustVersion(System.Security.Cryptography.RandomNumberGenerator.GetBytes(ProtocolConstants.SessionIdBytes)));
+            Assert.False(harness.Service.RefreshTrustVersion([1, 2, 3]));
+        }
+
         private sealed class SessionHarness
         {
             public SessionHarness(SessionServiceOptions? options)

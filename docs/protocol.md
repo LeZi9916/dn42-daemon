@@ -2,8 +2,8 @@
 
 本文定义桌面客户端与节点守护进程之间的 `/v1` 协议。**状态说明**：
 
-- **已实现**：协议常量与规范字符串、HKDF 密钥派生、服务端确认值、AES-256-GCM 信封、`/v1/session` 握手、信封中间件与严格计数器、重放缓存、信任库、`/v1/identity`、`/v1/status`、`/v1/state`、`/v1/files`、`/v1/plan`、`/v1/validate`、`/v1/apply`、`/v1/operations/get`、`/v1/apply/confirm`、`/v1/apply/rollback`、`/v1/generations/rollback`、`/v1/history`、`/v1/audit`、`/v1/bird/status|protocols|routes|raw|config`、`/v1/network/state`。
-- **实现中**：多节点批量推送、`logging.level` 过滤、`maxTotalBytes` 强制清理。
+- **已实现**：协议常量与规范字符串、HKDF 密钥派生、服务端确认值、AES-256-GCM 信封、`/v1/session` 握手、信封中间件与严格计数器、重放缓存、信任库、`/v1/identity`、`/v1/status`、`/v1/state`、`/v1/files`、`/v1/plan`、`/v1/validate`、`/v1/apply`、`/v1/operations/get`、`/v1/apply/confirm`、`/v1/apply/rollback`、`/v1/reconcile`、`/v1/generations/list|get|rollback`、`/v1/history`、`/v1/audit`、`/v1/diagnostics`、`/v1/daemon/config`、`/v1/trust/list|add|remove`、`/v1/bird/status|protocols|routes|raw|config`、`/v1/network/state`。
+- **实现中**：`logging.level` 过滤、`maxTotalBytes` 强制清理。
 - **已实现**：强制 X25519 临时密钥前向保密、多节点批量推送、服务端审计/锁定。
 - **后续**：协议 v2（重新编号握手前缀；当前 v1 已强制临时公钥）。
 
@@ -406,11 +406,11 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 
 ### 5.2 加密端点（已实现）
 
-下表请求体均为 `EncryptedEnvelope`；响应成功时为加密信封。**当前只有 `/v1/apply` 校验 `Admin` 角色**，其余端点接受任意已认证会话（`ReadOnly` 也可调用；后续会收紧）。
+下表请求体均为 `EncryptedEnvelope`；响应成功时为加密信封。**需 Admin 的端点**：`/v1/apply`、`/v1/apply/confirm`、`/v1/apply/rollback`、`/v1/generations/rollback`、`/v1/reconcile`、`/v1/audit`、`/v1/diagnostics`、`/v1/daemon/config`、`/v1/trust/*`；其余端点接受任意已认证会话（`ReadOnly` 可查询）。
 
 | 方法 | 路径 | 用途 | 请求模型 → 响应模型 |
 | --- | --- | --- | --- |
-| POST | `/v1/session/logout` | 撤销当前会话 | — → `AckResponse` |
+| POST | `/v1/session/logout` | 撤销当前会话（先封包后撤销） | — / `EmptyRequest` → `AckResponse` |
 | POST | `/v1/status` | 状态快照 | `StateRequest` → `StateResponse` |
 | POST | `/v1/state` | 状态快照（与 `/v1/status` 相同） | `StateRequest` → `StateResponse` |
 | POST | `/v1/files` | 按 SHA-256 批量获取已有 blob | `FilesRequest` → `FilesResponse` |
@@ -418,11 +418,19 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 | POST | `/v1/validate` | 校验 manifest 与 Bird 语法（`bird -p`） | `ValidateRequest` → `ValidateResponse` |
 | POST | `/v1/apply` | 应用 manifest（需 Admin） | `ApplyRequest` → `ApplyResponse` |
 | POST | `/v1/operations/get` | 查询操作 | `OperationRequest` → `OperationResponse` |
-| POST | `/v1/apply/confirm` | 确认待确认的网络变更 | `ConfirmRequest` → `OperationResponse` |
-| POST | `/v1/apply/rollback` | 取消待确认变更并执行接口回滚命令 | `RollbackRequest`（必须带 `operationId`）→ `RollbackResponse` |
-| POST | `/v1/generations/rollback` | 以历史 generation 的块/资源重新 apply | `RollbackRequest`（必须带 `generation`）→ `OperationResponse` |
+| POST | `/v1/apply/confirm` | 确认待确认的网络变更（需 Admin） | `ConfirmRequest` → `OperationResponse` |
+| POST | `/v1/apply/rollback` | 取消待确认变更并执行接口回滚命令（需 Admin） | `RollbackRequest`（必须带 `operationId`）→ `RollbackResponse` |
+| POST | `/v1/reconcile` | 手动对账，修复受管 Bird 文件与 autostart 接口/隧道（需 Admin） | `EmptyRequest` → `ReconcileResponse` |
+| POST | `/v1/generations/list` | 历史代次元数据（最新在前） | `GenerationsRequest` → `GenerationsResponse` |
+| POST | `/v1/generations/get` | 单个代次的块/资产描述符（内容再用 `/v1/files` 拉取） | `GenerationRequest` → `GenerationRecord` |
+| POST | `/v1/generations/rollback` | 以历史 generation 的块/资源重新 apply（需 Admin） | `RollbackRequest`（必须带 `generation`）→ `OperationResponse` |
 | POST | `/v1/history` | 操作历史 | `HistoryRequest` → `HistoryResponse` |
 | POST | `/v1/audit` | 审计日志（需 Admin，按 `yyyyMM` 月份） | `AuditRequest` → `AuditResponse` |
+| POST | `/v1/diagnostics` | 配置/路径/工具检查（需 Admin） | `EmptyRequest` → `DiagnosticsResponse` |
+| POST | `/v1/daemon/config` | 生效配置只读视图（需 Admin，不含密钥材料） | `EmptyRequest` → `DaemonConfigView` |
+| POST | `/v1/trust/list` | 信任条目（需 Admin） | `EmptyRequest` → `TrustListResponse` |
+| POST | `/v1/trust/add` | 新增信任条目（需 Admin；PGP 会导入公钥取指纹） | `TrustAddRequest` → `TrustMutationResponse` |
+| POST | `/v1/trust/remove` | 删除信任条目（需 Admin） | `TrustRemoveRequest` → `TrustMutationResponse` |
 | POST | `/v1/bird/config` | 当前 generation 生成的 `bird.conf` | `BirdStatusRequest` → `GeneratedBirdConfResponse` |
 | POST | `/v1/network/state` | 接口/隧道 live 状态 | `StateRequest` → `NetworkStateResponse` |
 | POST | `/v1/bird/status` | `birdc show status` | `BirdStatusRequest` → `BirdStatusResponse` |
@@ -434,6 +442,10 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 
 - `StateResponse.GeneratedBirdConf` 字段目前为空串；读取生成配置请使用 `/v1/bird/config` 或查看节点 `/etc/bird/bird.conf`。
 - `/v1/apply/rollback` 仅撤销**待确认的网络接口变更**；把 Bird 块/资源恢复到历史 generation 请使用 `/v1/generations/rollback`（见 8 节）。
+- `/v1/session/logout` 先加密确认响应、再撤销会话：撤销后该会话无法再封包，因此顺序不可交换。
+- **信任变更的会话语义**：`/v1/trust/add|remove` 成功后信任库 `version` 提升，所有会话在下一次请求时因 `trust_changed` 失效；**执行该请求的会话会被重新对齐到新版本**并正常返回响应，其他客户端需重新连接。
+- `/v1/generations/list|get` 只返回元数据与描述符；块/资产内容仍需通过 `/v1/files` 按 SHA-256 拉取（代次被保留策略清理后内容会缺失）。
+- `/v1/reconcile` 与 `apply` 共用同一把串行闸门：节点正在 apply 时该请求会等待，客户端应设置超时并提示稍后重试。
 - `/v1/bird/raw` 只接受枚举 `BirdCommandKind` 中定义的只读命令。
 - 限流：握手 5 次/分钟/IP，其他 120 次/分钟/IP 或会话；超限返回 429 + `Retry-After`。
 
@@ -499,17 +511,21 @@ aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
 
 | HTTP | `code` | 场景 |
 | --- | --- | --- |
-| 403 | `forbidden` | 仅 `/v1/apply` 检查：需要 Admin 角色（加密） |
+| 403 | `forbidden` | Admin 端点（`apply`/`confirm`/`rollback`/`generations/rollback`/`reconcile`/`audit`/`diagnostics`/`daemon/config`/`trust/*`）遇到只读会话（加密） |
 | 404 | `operation_not_found` | 操作 ID 不存在（明文） |
+| 404 | `generation_not_found` | 代次已被保留策略清理（加密） |
 | 409 | `generation_conflict` | `baseGeneration` 与当前 generation 不一致（明文） |
 | 409 | `pending_confirmation` | 已有待确认的网络变更（明文） |
 | 409 | `drift_detected` | 漂移检测拒绝（预留）（明文） |
 | 422 | `validation_failed` | Bird 语法/合并校验失败（明文） |
 | 422 | `invalid_manifest` / `schema_unsupported` | manifest 版本/节点不匹配（明文） |
 | 422 | `invalid_blob` | blob 哈希/内容不一致（明文） |
+| 422 | `missing_secret` | 隧道引用的密钥既未声明也未存储（明文） |
 | 400 | `missing_blob` | 缺少块/资产内容（明文） |
 | 400 | `node_mismatch` | manifest 节点名不匹配（明文） |
 | 503 | `bird_unavailable` | `birdc` 不可用（明文） |
+| 503 | `trust_store_unavailable` | 节点未初始化信任库/身份（加密） |
+| 503 | `diagnostics_failed` | daemon 未提供诊断服务（加密） |
 | 501 | `not_implemented` | 未接入端点（加密） |
 | 500 | `seal_failed` | 响应加密失败（明文） |
 

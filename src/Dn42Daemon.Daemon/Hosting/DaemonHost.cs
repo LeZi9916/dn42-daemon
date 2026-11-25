@@ -2,11 +2,14 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
+using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Daemon.Api;
 using Dn42Daemon.Daemon.Apply;
 using Dn42Daemon.Daemon.Audit;
 using Dn42Daemon.Daemon.LocalControl;
 using Dn42Daemon.Daemon.Versioning;
+using Dn42Daemon.Security.Gpg;
+using Dn42Daemon.Security.Processes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -76,6 +79,23 @@ namespace Dn42Daemon.Daemon.Hosting
                 app.Services.GetRequiredService<ILogger<AuditAnchorService>>());
             auditAnchorService.Start();
             var ipAccessControl = new IpAccessControl(configuration.AllowedCidrs);
+            var diagnostics = new DiagnosticsService(configuration, stateStore, securityRuntime.Trust);
+            TrustAdminService? trustAdmin = null;
+            if (securityRuntime.Trust is not null)
+            {
+                var gpgKeyManager = new GpgKeyManager(
+                    new ExternalProcessRunner(),
+                    new GpgOptions
+                    {
+                        BinaryPath = configuration.Security.GpgBinary,
+                        HomeDirectory = Path.Combine(configuration.Storage.Root, configuration.Security.GpgHome),
+                        Timeout = TimeSpan.FromSeconds(30)
+                    });
+                trustAdmin = new TrustAdminService(
+                    securityRuntime.Trust,
+                    (armored, token) => gpgKeyManager.ImportPublicKeyAsync(armored, token));
+            }
+
             var router = new ApiRouter(
                 configuration,
                 identity,
@@ -86,7 +106,9 @@ namespace Dn42Daemon.Daemon.Hosting
                 birdStatusReader,
                 historyStore,
                 auditLog,
-                app.Services.GetRequiredService<ILogger<ApiRouter>>());
+                app.Services.GetRequiredService<ILogger<ApiRouter>>(),
+                diagnostics,
+                trustAdmin);
 
             var controlSocketPath = Path.Combine(configuration.Storage.RuntimeDirectory, "control.sock");
             await using var controlServer = new ControlSocketServer(
