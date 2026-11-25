@@ -690,7 +690,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// Builds the daemon connection settings. The connection is always persisted with the node;
         /// the SSH tunnel fields are only required (and only validated) when the tunnel is enabled,
         /// while client key paths and the pinned fingerprint may stay empty and are resolved or
-        /// reported by <see cref="NodeConnectionResolver"/> when connecting.
+        /// reported by <see cref="NodeConnectionResolver"/> when connecting. Client identity fields
+        /// are only validated for the selected authentication method, which is also the only method
+        /// whose fields the editor shows; the other method keeps its values without blocking saving.
         /// </summary>
         private NodeConnectionSettings BuildConnection(List<string> problems)
         {
@@ -765,24 +767,34 @@ namespace Dn42Daemon.Frontend.ViewModels
                     var keyFingerprint = NormalizeFingerprint(material.Fingerprint);
                     if (fingerprint.Length > 0 && !string.Equals(keyFingerprint, fingerprint, StringComparison.Ordinal))
                     {
-                        problems.Add($"固定 PGP 指纹与公钥不匹配：公钥指纹为 {keyFingerprint}。");
+                        problems.Add(
+                            $"固定 PGP 指纹与公钥不匹配：公钥指纹为 {keyFingerprint}；如需修改固定 PGP 公钥，请选择「PGP 密钥」认证方式。");
                     }
                 }
                 catch (Exception exception)
                 {
-                    problems.Add("PGP 公钥无法解析：" + exception.Message);
+                    problems.Add(
+                        "固定 PGP 公钥无法解析（选择「PGP 密钥」认证方式可编辑）：" + exception.Message);
                 }
             }
 
+            // Only the selected authentication method's client identity is validated, matching
+            // NodeConnectionResolver. The hidden method keeps its values for the next switch.
+            var authenticationMethod = SelectedAuthMethod?.Method ?? AuthenticationMethod.OpenPgp;
             var pgpSecretKeyPath = ClientPgpSecretKeyPath.Trim();
-            ValidateOptionalPath(pgpSecretKeyPath, "节点 PGP 私钥路径", problems);
             var sshPrivateKeyPath = ClientSshPrivateKeyPath.Trim();
-            ValidateOptionalPath(sshPrivateKeyPath, "节点 SSH 私钥路径", problems);
-
             var principal = ClientSshPrincipal.Trim();
-            if (principal.Length > 0 && !SshPrincipalRegex().IsMatch(principal))
+            if (authenticationMethod == AuthenticationMethod.OpenPgp)
             {
-                problems.Add("SSH principal 格式无效：只允许字母、数字、_ . @ + -，最长 128 个字符。");
+                ValidateOptionalPath(pgpSecretKeyPath, "节点 PGP 私钥路径", problems);
+            }
+            else
+            {
+                ValidateOptionalPath(sshPrivateKeyPath, "节点 SSH 私钥路径", problems);
+                if (principal.Length > 0 && !SshPrincipalRegex().IsMatch(principal))
+                {
+                    problems.Add("SSH principal 格式无效：只允许字母、数字、_ . @ + -，最长 128 个字符。");
+                }
             }
 
             return new NodeConnectionSettings
@@ -793,7 +805,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 SshUser = sshUser,
                 SshPort = sshPort,
                 RemotePort = remotePort,
-                AuthenticationMethod = SelectedAuthMethod?.Method ?? AuthenticationMethod.OpenPgp,
+                AuthenticationMethod = authenticationMethod,
                 PinnedPgpFingerprint = fingerprint,
                 PinnedPgpPublicKeyArmored = publicKey,
                 ClientPgpSecretKeyPath = pgpSecretKeyPath,

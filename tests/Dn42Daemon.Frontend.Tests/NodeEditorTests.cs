@@ -474,6 +474,55 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(NodeEditorMode.Edit, viewModel.Mode);
         }
 
+        [Fact]
+        public void SshAuthenticationSkipsValidationOfHiddenPgpCredentials()
+        {
+            using var project = new TemporaryProject();
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing: null, identity: null, connection: null, CreateSettings());
+            viewModel.NodeName = "zz9";
+            viewModel.SelectedAuthMethod = AuthMethodOption.Find(AuthenticationMethod.Ssh);
+            viewModel.ClientPgpSecretKeyPath = "relative/key.asc";
+            viewModel.ClientSshPrincipal = "lezi@dn42";
+            viewModel.ClientSshPrivateKeyPath = Path.Combine(project.Root, "keys", "id_ed25519");
+
+            Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
+            var connection = result!.Configuration.Connection!;
+            Assert.Equal(AuthenticationMethod.Ssh, connection.AuthenticationMethod);
+
+            // The value is kept for a later switch back to PGP without blocking this save.
+            Assert.Equal("relative/key.asc", connection.ClientPgpSecretKeyPath);
+            Assert.Equal("lezi@dn42", connection.ClientSshPrincipal);
+
+            // The visible SSH fields are still validated.
+            viewModel.ClientSshPrivateKeyPath = "relative/id_ed25519";
+            Assert.False(viewModel.TryBuild(out _, out var pathErrors));
+            Assert.Contains(pathErrors, error => error.Contains("节点 SSH 私钥路径", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void PgpAuthenticationSkipsValidationOfHiddenSshCredentials()
+        {
+            using var project = new TemporaryProject();
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing: null, identity: null, connection: null, CreateSettings());
+            viewModel.NodeName = "zz9";
+            viewModel.SelectedAuthMethod = AuthMethodOption.Find(AuthenticationMethod.OpenPgp);
+            viewModel.ClientSshPrincipal = "not a principal!";
+            viewModel.ClientSshPrivateKeyPath = "relative/id_ed25519";
+            viewModel.ClientPgpSecretKeyPath = Path.Combine(project.Root, "keys", "node.asc");
+
+            Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
+            var connection = result!.Configuration.Connection!;
+            Assert.Equal(AuthenticationMethod.OpenPgp, connection.AuthenticationMethod);
+            Assert.Equal("not a principal!", connection.ClientSshPrincipal);
+
+            // PGP credentials are the visible ones here and are still validated.
+            viewModel.ClientPgpSecretKeyPath = "relative/key.asc";
+            Assert.False(viewModel.TryBuild(out _, out var pathErrors));
+            Assert.Contains(pathErrors, error => error.Contains("节点 PGP 私钥路径", StringComparison.Ordinal));
+        }
+
         private static AppSettings CreateSettings(string? pgpSecretKeyPath = null)
         {
             return new AppSettings

@@ -95,18 +95,28 @@
                 </StackPanel>
               </Grid>
 
-              <Grid ColumnDefinitions="*,10,*">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="SSH 端口" Classes="label" />
-                  <TextBox Text="{Binding SshPortText, Mode=TwoWay}" Classes="mono" PlaceholderText="22" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="4">
-                  <TextBlock Text="远程 daemon 端口" Classes="label" />
-                  <TextBox Text="{Binding RemotePortText, Mode=TwoWay}" Classes="mono" PlaceholderText="8787" />
-                </StackPanel>
-              </Grid>
-              <TextBlock Text="端口仅在启用 SSH 隧道时校验；不使用隧道时保留默认值。"
-                         Classes="helper" />
+              <StackPanel Spacing="10" IsVisible="{Binding UseSshTunnel}">
+                <Grid ColumnDefinitions="*,10,*">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="SSH 端口" Classes="label" />
+                    <TextBox Text="{Binding SshPortText, Mode=TwoWay}"
+                             x:Name="SshPortBox"
+                             Classes="mono"
+                             PlaceholderText="22"
+                             AutomationProperties.Name="SSH 端口" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="4">
+                    <TextBlock Text="远程 daemon 端口" Classes="label" />
+                    <TextBox Text="{Binding RemotePortText, Mode=TwoWay}"
+                             x:Name="RemotePortBox"
+                             Classes="mono"
+                             PlaceholderText="8787"
+                             AutomationProperties.Name="远程 daemon 端口" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="仅在启用 SSH 隧道时使用这两个端口；关闭隧道后保留已填写的值。"
+                           Classes="helper" />
+              </StackPanel>
 
               <StackPanel Spacing="4">
                 <TextBlock Text="认证方式" Classes="label" />
@@ -127,47 +137,56 @@
                 <TextBlock Text="固定 PGP 指纹（daemon 身份）" Classes="label" />
                 <TextBox Text="{Binding PinnedPgpFingerprint, Mode=TwoWay}"
                          Classes="mono"
-                         PlaceholderText="40 或 64 位十六进制指纹（可留空）" />
-                <TextBlock Text="留空时连接解析器会提示缺失；填写后会校验格式与公钥一致性。"
+                         PlaceholderText="40 或 64 位十六进制指纹（可留空）"
+                         AutomationProperties.Name="固定 PGP 指纹" />
+                <TextBlock Text="每次连接都会校验该指纹，与认证方式无关；留空时连接解析器会提示缺失，格式错误或与已固定公钥不一致时会报错。"
                            Classes="helper" />
               </StackPanel>
 
-              <StackPanel Spacing="4">
-                <TextBlock Text="固定 PGP 公钥（可选，需与指纹一致）" Classes="label" />
-                <TextBox Text="{Binding PinnedPgpPublicKeyArmored, Mode=TwoWay}"
-                         Classes="mono"
-                         AcceptsReturn="True"
-                         TextWrapping="NoWrap"
-                         Height="88"
-                         PlaceholderText="-----BEGIN PGP PUBLIC KEY BLOCK-----" />
+              <StackPanel Spacing="10"
+                          x:Name="PgpIdentityGroup"
+                          IsVisible="{Binding IsOpenPgp}">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="固定 PGP 公钥（可选，需与指纹一致）" Classes="label" />
+                  <TextBox Text="{Binding PinnedPgpPublicKeyArmored, Mode=TwoWay}"
+                           Classes="mono"
+                           AcceptsReturn="True"
+                           TextWrapping="NoWrap"
+                           Height="88"
+                           PlaceholderText="-----BEGIN PGP PUBLIC KEY BLOCK-----" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                  <TextBlock Text="节点 PGP 私钥路径（可选）" Classes="label" />
+                  <TextBox Text="{Binding ClientPgpSecretKeyPath, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="留空继承全局设置" />
+                  <TextBlock Text="{Binding PgpSecretKeyHint}" Classes="helper" />
+                </StackPanel>
               </StackPanel>
 
-              <StackPanel Spacing="4" IsVisible="{Binding IsOpenPgp}">
-                <TextBlock Text="节点 PGP 私钥路径（可选）" Classes="label" />
-                <TextBox Text="{Binding ClientPgpSecretKeyPath, Mode=TwoWay}"
-                         Classes="mono"
-                         PlaceholderText="留空继承全局设置" />
-                <TextBlock Text="{Binding PgpSecretKeyHint}" Classes="helper" />
-              </StackPanel>
+              <StackPanel Spacing="10"
+                          x:Name="SshIdentityGroup"
+                          IsVisible="{Binding IsSsh}">
+                <Border Classes="divider" />
 
-              <Border Classes="divider" />
+                <TextBlock Text="SSH 客户端身份（与隧道开关无关）" Classes="label" />
 
-              <TextBlock Text="SSH 客户端身份（与隧道开关无关，始终可填写）" Classes="label" />
+                <StackPanel Spacing="4">
+                  <TextBlock Text="SSH principal（SSH 认证）" Classes="label" />
+                  <TextBox Text="{Binding ClientSshPrincipal, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="留空继承全局设置" />
+                  <TextBlock Text="{Binding SshPrincipalHint}" Classes="helper" />
+                </StackPanel>
 
-              <StackPanel Spacing="4">
-                <TextBlock Text="SSH principal（SSH 认证）" Classes="label" />
-                <TextBox Text="{Binding ClientSshPrincipal, Mode=TwoWay}"
-                         Classes="mono"
-                         PlaceholderText="留空继承全局设置" />
-                <TextBlock Text="{Binding SshPrincipalHint}" Classes="helper" />
-              </StackPanel>
-
-              <StackPanel Spacing="4">
-                <TextBlock Text="节点 SSH 私钥路径（可选）" Classes="label" />
-                <TextBox Text="{Binding ClientSshPrivateKeyPath, Mode=TwoWay}"
-                         Classes="mono"
-                         PlaceholderText="留空继承全局设置" />
-                <TextBlock Text="{Binding SshPrivateKeyHint}" Classes="helper" />
+                <StackPanel Spacing="4">
+                  <TextBlock Text="节点 SSH 私钥路径（可选）" Classes="label" />
+                  <TextBox Text="{Binding ClientSshPrivateKeyPath, Mode=TwoWay}"
+                           Classes="mono"
+                           PlaceholderText="留空继承全局设置" />
+                  <TextBlock Text="{Binding SshPrivateKeyHint}" Classes="helper" />
+                </StackPanel>
               </StackPanel>
 
               <TextBlock Text="出于安全原因，节点配置不包含 daemon 的 SSH 公钥，也不保存任何口令。"
