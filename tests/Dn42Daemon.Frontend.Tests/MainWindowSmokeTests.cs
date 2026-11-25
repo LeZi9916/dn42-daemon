@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -166,6 +167,42 @@ public sealed class MainWindowSmokeTests
                 $"expected at least {main.Fleet.VisibleColumns.Count} column resize grips, found {resizeGrips}");
             Assert.True(main.Fleet.NameColumnWidth >= NodeListColumnViewModel.MinNameColumnWidth);
             Assert.True(main.Fleet.TableContentWidth > main.Fleet.NameColumnWidth);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// Ensures the sidebar footer stays visible at the declared minimum window height.
+    /// </summary>
+    [AvaloniaFact]
+    public void SidebarFitsAtMinimumWindowSize()
+    {
+        using var session = new FrontendTestSession();
+        var main = session.CreateMainViewModel();
+        var window = new MainWindow { DataContext = main, Width = 1280, Height = 800 };
+
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var footer = window.FindControl<StackPanel>("SidebarFooter");
+            var statusBar = window.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(border => border.Classes.Contains("statusBar"));
+            Assert.NotNull(footer);
+            Assert.NotNull(statusBar);
+
+            var footerBottom = footer!.TranslatePoint(new Point(0, footer.Bounds.Height), window)!.Value.Y;
+            var statusBarTop = statusBar!.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            Assert.True(
+                footerBottom <= statusBarTop + 1,
+                $"sidebar footer bottom {footerBottom:F1} exceeds status bar top {statusBarTop:F1}");
         }
         finally
         {

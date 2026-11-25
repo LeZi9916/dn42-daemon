@@ -278,7 +278,6 @@
                           <Panel>
                             <TextBlock Text="{Binding DisplayHeader}"
                                        Classes="th"
-                                       Classes.right="{Binding IsRightAligned}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                             <Border Classes="resizeGrip"
@@ -298,7 +297,8 @@
                              Text="连接"
                              Classes="th"
                              HorizontalAlignment="Right"
-                             VerticalAlignment="Center" />
+                             VerticalAlignment="Center"
+                             Margin="0,0,9,0" />
                 </Grid>
               </Border>
             </Grid>
@@ -356,8 +356,7 @@
                                 <TextBlock Text="{Binding Text}"
                                            TextTrimming="CharacterEllipsis"
                                            ToolTip.Tip="{Binding ToolTip}"
-                                           Classes="mono"
-                                           Classes.right="{Binding IsRightAligned}" />
+                                           Classes="mono" />
                               </Border>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>

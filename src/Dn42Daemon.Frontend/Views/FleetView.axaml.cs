@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Dn42Daemon.Frontend.ViewModels;
+using System;
 
 namespace Dn42Daemon.Frontend.Views;
 
@@ -26,6 +27,10 @@ public partial class FleetView : UserControl
     /// Backing field that stores the resize Start Width.
     /// </summary>
     private double _resizeStartWidth;
+    /// <summary>
+    /// Backing field that stores the last header gutter applied, to avoid layout loops.
+    /// </summary>
+    private double _lastHeaderGutter = -1;
 
     /// <summary>
     /// Initializes a new instance of the FleetView class.
@@ -49,12 +54,30 @@ public partial class FleetView : UserControl
     private void OnSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         ViewModel?.UpdateViewport(e.NewSize.Width);
+        AlignHeaderViewport();
     }
 
     /// <summary>Keeps the sticky header aligned with the horizontally scrolled rows.</summary>
     private void OnTableBodyScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
+        AlignHeaderViewport();
         NodeTableHeaderScroll.Offset = new Vector(NodeTableBodyScroll.Offset.X, 0);
+    }
+
+    /// <summary>
+    /// Reserves a right-side gutter in the header that matches the body's vertical scrollbar width,
+    /// so both ScrollViewers have the same horizontal viewport and one shared offset range.
+    /// </summary>
+    private void AlignHeaderViewport()
+    {
+        var gutter = Math.Max(0, NodeTableHeaderScroll.Bounds.Width - NodeTableBodyScroll.Viewport.Width);
+        if (Math.Abs(gutter - _lastHeaderGutter) < 0.5)
+        {
+            return;
+        }
+
+        _lastHeaderGutter = gutter;
+        NodeTableHeaderScroll.Padding = new Thickness(0, 0, gutter, 0);
     }
 
     /// <summary>

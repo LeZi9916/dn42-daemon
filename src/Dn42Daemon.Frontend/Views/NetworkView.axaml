@@ -355,7 +355,7 @@
 
           <!-- Live state -->
           <Border Classes="card flush">
-            <Grid RowDefinitions="Auto,Auto,Auto,*">
+            <Grid x:Name="LiveStateGrid" RowDefinitions="Auto,Auto,Auto,Auto">
               <Grid Margin="16,14" ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <Border Classes="iconChip">
