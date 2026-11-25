@@ -391,6 +391,7 @@ namespace Dn42Daemon.Daemon.Apply
         {
             ArgumentNullException.ThrowIfNull(manifest);
             var operationId = Guid.NewGuid().ToString("N");
+            LogApplyStarted(_logger, operationId, manifest.NodeName, actor);
             _operations.Create(operationId, OperationState.Queued);
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             List<InterfaceApplyResult>? interfaceResults = null;
@@ -429,6 +430,7 @@ namespace Dn42Daemon.Daemon.Apply
                         State = unchangedState
                     };
                     _operations.Update(operationId, OperationState.Succeeded, 100, unchanged);
+                    LogApplyCompleted(_logger, operationId, false);
                     return _operations.Get(operationId)!;
                 }
 
@@ -610,6 +612,7 @@ namespace Dn42Daemon.Daemon.Apply
                     pending is null ? OperationState.Succeeded : OperationState.AwaitingConfirmation,
                     100,
                     result);
+                LogApplyCompleted(_logger, operationId, true);
                 return _operations.Get(operationId)!;
             }
             catch (Exception exception)
@@ -1445,7 +1448,7 @@ namespace Dn42Daemon.Daemon.Apply
         private static partial void LogReconcileFailed(ILogger logger, Exception exception);
 
         [LoggerMessage(
-            EventId = 6,
+            EventId = 10,
             Level = LogLevel.Error,
             Message = "Bird configuration rollback failed.")]
         private static partial void LogBirdRollbackFailed(ILogger logger, Exception exception);
@@ -1455,5 +1458,30 @@ namespace Dn42Daemon.Daemon.Apply
             Level = LogLevel.Warning,
             Message = "Reconcile failed for resource {Resource}.")]
         private static partial void LogReconcileResourceFailed(ILogger logger, Exception exception, string resource);
+
+        /// <summary>
+        /// Logs the start of an apply operation at debug level with locatable context.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
+        /// <param name="operationId">The unique identifier of the apply operation.</param>
+        /// <param name="nodeName">The target node name.</param>
+        /// <param name="actor">The actor that requested the apply.</param>
+        [LoggerMessage(
+            EventId = 8,
+            Level = LogLevel.Debug,
+            Message = "Apply {OperationId} started for node {NodeName} by {Actor}.")]
+        private static partial void LogApplyStarted(ILogger logger, string operationId, string nodeName, string actor);
+
+        /// <summary>
+        /// Logs the successful completion of an apply operation at debug level.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
+        /// <param name="operationId">The unique identifier of the apply operation.</param>
+        /// <param name="changed">Whether the apply modified any resource.</param>
+        [LoggerMessage(
+            EventId = 9,
+            Level = LogLevel.Debug,
+            Message = "Apply {OperationId} completed (changed: {Changed}).")]
+        private static partial void LogApplyCompleted(ILogger logger, string operationId, bool changed);
     }
 }

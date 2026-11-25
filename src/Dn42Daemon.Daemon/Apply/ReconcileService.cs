@@ -31,7 +31,8 @@ namespace Dn42Daemon.Daemon.Apply
 
         public async Task RunOnceAsync(CancellationToken cancellationToken)
         {
-            await _apply.ReconcileAsync("reconciler", cancellationToken).ConfigureAwait(false);
+            var changed = await _apply.ReconcileAsync("reconciler", cancellationToken).ConfigureAwait(false);
+            LogReconcileResult(changed);
         }
 
         private async Task RunAsync(CancellationToken cancellationToken)
@@ -45,10 +46,7 @@ namespace Dn42Daemon.Daemon.Apply
                     {
                         var changed = await _apply.ReconcileAsync("reconciler", cancellationToken)
                             .ConfigureAwait(false);
-                        if (changed)
-                        {
-                            LogReconciled(_logger);
-                        }
+                        LogReconcileResult(changed);
                     }
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
@@ -93,5 +91,31 @@ namespace Dn42Daemon.Daemon.Apply
             Level = LogLevel.Warning,
             Message = "Periodic reconcile failed.")]
         private static partial void LogReconcileLoopFailed(ILogger logger, Exception exception);
+
+        /// <summary>
+        /// Logs the outcome of a reconcile cycle at the appropriate level.
+        /// </summary>
+        /// <param name="changed">Whether the reconcile repaired any drift.</param>
+        private void LogReconcileResult(bool changed)
+        {
+            if (changed)
+            {
+                LogReconciled(_logger);
+            }
+            else
+            {
+                LogNoChanges(_logger);
+            }
+        }
+
+        /// <summary>
+        /// Logs a routine reconcile cycle that required no repairs at debug level.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
+        [LoggerMessage(
+            EventId = 3,
+            Level = LogLevel.Debug,
+            Message = "Periodic reconcile completed without repairs.")]
+        private static partial void LogNoChanges(ILogger logger);
     }
 }
