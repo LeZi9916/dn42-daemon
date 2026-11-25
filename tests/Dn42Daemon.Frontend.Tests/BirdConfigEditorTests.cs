@@ -129,34 +129,32 @@ public sealed class BirdConfigEditorTests
     }
 
     /// <summary>
-    /// Performs block editor binding pushes changes to view model.
+    /// Performs block editor binding pushes changes to view model in the editor window.
     /// </summary>
     [AvaloniaFact]
     public void BlockEditorBindingPushesChangesToViewModel()
     {
         using var session = new FrontendTestSession();
         var main = session.CreateMainViewModel();
-        var window = new MainWindow
-        {
-            DataContext = main
-        };
+        var editorView = new BlockEditorView { DataContext = session.Editor };
+        var host = new Window { Content = editorView, Width = 1000, Height = 760 };
 
-        window.Show();
+        host.Show();
         try
         {
-            main.ShowBlocksCommand.Execute(null);
-            window.UpdateLayout();
+            session.Blocks.SelectedBlock = session.Blocks.Blocks[0];
+            host.UpdateLayout();
 
-            var configEditor = window.GetVisualDescendants().OfType<BirdConfigEditor>().Single();
+            var configEditor = editorView.GetVisualDescendants().OfType<BirdConfigEditor>().Single();
             var textEditor = configEditor.GetVisualDescendants().OfType<TextEditor>().Single();
             textEditor.Document.Insert(textEditor.Document.TextLength, "\n# editor-integration-test\n");
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Contains("# editor-integration-test", main.Blocks.BlockEditor.Content, StringComparison.Ordinal);
+            Assert.Contains("# editor-integration-test", session.Editor.Content, StringComparison.Ordinal);
         }
         finally
         {
-            window.Close();
+            host.Close();
         }
     }
 

@@ -158,9 +158,7 @@
           </Border>
 
           <Border Grid.Column="2" Classes="card" MinWidth="420">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto"
-                  RowSpacing="8"
-                  IsEnabled="{Binding BlockEditor.HasBlock}">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <Border Classes="iconChip">
@@ -179,101 +177,117 @@
                 </Border>
               </Grid>
 
-              <StackPanel Grid.Row="1" Spacing="4">
-                <TextBlock Text="标题" Classes="label" />
-                <TextBox Text="{Binding BlockEditor.Title, Mode=TwoWay}" PlaceholderText="配置块标题" />
-              </StackPanel>
-
-              <Grid Grid.Row="2" ColumnDefinitions="*,112">
-                <StackPanel Spacing="4">
-                  <TextBlock Text="类型" Classes="label" />
-                  <ComboBox ItemsSource="{Binding BlockEditor.Kinds}"
-                            SelectedItem="{Binding BlockEditor.SelectedKind, Mode=TwoWay}">
-                    <ComboBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:BlockKindOption">
-                        <TextBlock Text="{Binding Label}" />
-                      </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                  </ComboBox>
+              <StackPanel Grid.Row="1" Spacing="8">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="标题" Classes="label" />
+                  <TextBlock Text="{Binding BlockEditor.Title}"
+                             FontSize="13"
+                             FontWeight="SemiBold"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource AppTextPrimary}" />
                 </StackPanel>
-
-                <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
-                  <TextBlock Text="顺序" Classes="label" />
-                  <Grid ColumnDefinitions="*,Auto,Auto">
-                    <TextBox Text="{Binding BlockEditor.Order, Mode=TwoWay}" />
-                    <Button Grid.Column="1"
-                            Classes="ghost icon"
-                            Command="{Binding MoveBlockUpCommand}"
-                            Width="32"
-                            Height="34"
-                            Margin="4,0,0,0"
-                            ToolTip.Tip="上移（与上一块交换顺序）"
-                            AutomationProperties.Name="上移配置块">
-                      <Path Classes="icon sm" Data="{StaticResource IconChevronUp}" />
-                    </Button>
-                    <Button Grid.Column="2"
-                            Classes="ghost icon"
-                            Command="{Binding MoveBlockDownCommand}"
-                            Width="32"
-                            Height="34"
-                            Margin="4,0,0,0"
-                            ToolTip.Tip="下移（与下一块交换顺序）"
-                            AutomationProperties.Name="下移配置块">
-                      <Path Classes="icon sm" Data="{StaticResource IconChevronDown}" />
-                    </Button>
-                  </Grid>
-                </StackPanel>
-              </Grid>
-
-              <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="16">
-                <CheckBox Content="{Binding BlockEditor.EnabledLabel}"
-                          IsChecked="{Binding BlockEditor.Enabled, Mode=TwoWay}" />
-                <TextBlock Text="{Binding BlockEditor.ReplacesText}"
-                           VerticalAlignment="Center"
-                           FontSize="11"
-                           TextTrimming="CharacterEllipsis"
-                           Classes="helper" />
-              </StackPanel>
-
-              <Border Grid.Row="4"
-                      IsVisible="{Binding BlockEditor.IsGlobal}"
-                      Background="{DynamicResource AppAccentSoft}"
-                      CornerRadius="{StaticResource RadiusMd}"
-                      Padding="10,8">
-                <StackPanel Spacing="8">
-                  <StackPanel Orientation="Horizontal" Spacing="7">
-                    <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
-                    <TextBlock Text="全局块会参与所有节点的合并结果。"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource AppAccentText}" />
+                <Grid ColumnDefinitions="*,112">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="类型" Classes="label" />
+                    <TextBlock Text="{Binding BlockEditor.SelectedKind.Label}"
+                               FontSize="12"
+                               Classes="helper" />
                   </StackPanel>
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding GlobalOverrideText}"
-                               FontSize="11"
-                               VerticalAlignment="Center"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource AppAccentText}" />
-                    <CheckBox Grid.Column="1"
-                              Content="在当前节点停用"
-                              IsChecked="{Binding IsSelectedGlobalForNodeDisabled, Mode=TwoWay}"
-                              IsEnabled="{Binding CanOverrideSelectedGlobal}"
-                              Margin="10,0,0,0" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-
-              <Grid Grid.Row="5" RowDefinitions="Auto,*" RowSpacing="4">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Text="内容（Bird 配置片段）" Classes="label" />
-                  <TextBlock Grid.Column="1" Text="语法高亮 · 行号 · 补全 · 变量 {{NAME}} · 本地检查" FontSize="10" Classes="subtle" />
+                  <StackPanel Grid.Column="1" Spacing="3" Margin="12,0,0,0">
+                    <TextBlock Text="顺序" Classes="label" />
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                      <TextBlock Text="{Binding BlockEditor.Order}"
+                                 FontSize="12"
+                                 VerticalAlignment="Center"
+                                 Classes="mono" />
+                      <Button Grid.Column="1"
+                              Classes="ghost icon"
+                              Command="{Binding MoveBlockUpCommand}"
+                              Width="32"
+                              Height="34"
+                              Margin="4,0,0,0"
+                              ToolTip.Tip="上移（与上一块交换顺序）"
+                              AutomationProperties.Name="上移配置块">
+                        <Path Classes="icon sm" Data="{StaticResource IconChevronUp}" />
+                      </Button>
+                      <Button Grid.Column="2"
+                              Classes="ghost icon"
+                              Command="{Binding MoveBlockDownCommand}"
+                              Width="32"
+                              Height="34"
+                              Margin="4,0,0,0"
+                              ToolTip.Tip="下移（与下一块交换顺序）"
+                              AutomationProperties.Name="下移配置块">
+                        <Path Classes="icon sm" Data="{StaticResource IconChevronDown}" />
+                      </Button>
+                    </Grid>
+                  </StackPanel>
                 </Grid>
-                <controls:BirdConfigEditor Grid.Row="1"
-                                           Text="{Binding BlockEditor.Content, Mode=TwoWay}"
-                                           MinHeight="150" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <Border Classes="chip" Classes.success="{Binding BlockEditor.Enabled}">
+                    <TextBlock Text="{Binding BlockEditor.EnabledLabel}" />
+                  </Border>
+                  <TextBlock Text="{Binding BlockEditor.ReplacesText}"
+                             VerticalAlignment="Center"
+                             FontSize="11"
+                             TextTrimming="CharacterEllipsis"
+                             Classes="helper" />
+                </StackPanel>
+
+                <Border IsVisible="{Binding BlockEditor.IsGlobal}"
+                        Background="{DynamicResource AppAccentSoft}"
+                        CornerRadius="{StaticResource RadiusMd}"
+                        Padding="10,8">
+                  <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
+                      <TextBlock Text="全局块会参与所有节点的合并结果。"
+                                 FontSize="11"
+                                 TextWrapping="Wrap"
+                                 Foreground="{DynamicResource AppAccentText}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding GlobalOverrideText}"
+                                 FontSize="11"
+                                 VerticalAlignment="Center"
+                                 TextWrapping="Wrap"
+                                 Foreground="{DynamicResource AppAccentText}" />
+                      <CheckBox Grid.Column="1"
+                                Content="在当前节点停用"
+                                IsChecked="{Binding IsSelectedGlobalForNodeDisabled, Mode=TwoWay}"
+                                IsEnabled="{Binding CanOverrideSelectedGlobal}"
+                                Margin="10,0,0,0" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+
+              <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="配置内容（只读预览）" Classes="label" />
+                  <TextBlock Grid.Column="1" Text="点击“编辑配置块”在新窗口修改" FontSize="10" Classes="subtle" />
+                </Grid>
+                <Border Grid.Row="1"
+                        Background="{DynamicResource AppCodeBackground}"
+                        BorderBrush="{DynamicResource AppCardBorder}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusMd}"
+                        Padding="2">
+                  <TextBox Text="{Binding SelectedBlock.Content, Mode=OneWay}"
+                           IsReadOnly="True"
+                           AcceptsReturn="True"
+                           TextWrapping="NoWrap"
+                           Classes="mono"
+                           Background="Transparent"
+                           BorderThickness="0"
+                           Padding="10"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                           AutomationProperties.Name="配置块内容预览" />
+                </Border>
               </Grid>
 
-              <Grid Grid.Row="6" ColumnDefinitions="*,Auto">
+              <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
                 <TextBlock Text="{Binding BlockEditor.StatusMessage}"
                            VerticalAlignment="Center"
                            FontSize="11"
@@ -281,10 +295,11 @@
                            Classes="helper" />
                 <Button Grid.Column="1"
                         Classes="primary"
-                        Command="{Binding BlockEditor.SaveToProjectCommand}">
+                        Command="{Binding EditBlockCommand}"
+                        AutomationProperties.Name="编辑配置块">
                   <StackPanel Orientation="Horizontal" Spacing="7">
-                    <Path Classes="icon sm" Data="{StaticResource IconSave}" />
-                    <TextBlock Text="保存到项目" VerticalAlignment="Center" />
+                    <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
+                    <TextBlock Text="编辑配置块" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
               </Grid>

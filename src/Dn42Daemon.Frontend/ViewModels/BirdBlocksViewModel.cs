@@ -31,6 +31,10 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
     /// </summary>
     private readonly BlockEditorViewModel _editor;
     /// <summary>
+    /// Backing field that stores the block editor window service.
+    /// </summary>
+    private readonly IBlockEditorService _blockEditorService;
+    /// <summary>
     /// Backing field that stores the templates.
     /// </summary>
     private readonly IReadOnlyList<BlockTemplateOption> _templates = BlockTemplateOption.All;
@@ -150,19 +154,23 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
     /// <param name="project">The project to use.</param>
     /// <param name="settings">The settings.</param>
     /// <param name="editor">The editor.</param>
+    /// <param name="blockEditorService">The block editor window service.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     public BirdBlocksViewModel(
         IProjectService project,
         AppSettings settings,
-        BlockEditorViewModel editor)
+        BlockEditorViewModel editor,
+        IBlockEditorService blockEditorService)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(editor);
+        ArgumentNullException.ThrowIfNull(blockEditorService);
 
         _project = project;
         _settings = settings;
         _editor = editor;
+        _blockEditorService = blockEditorService;
         _editor.Saved += OnEditorSaved;
         Preview = new BirdPreviewViewModel(BuildPreviewResult);
         SelectedTemplate = BlockTemplateOption.All[0];
@@ -284,6 +292,30 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
             SelectedTemplate.Kind,
             $"{SelectedNodeName} {SelectedTemplate.Name}",
             SelectedTemplate.Content);
+    }
+
+    /// <summary>
+    /// Opens the selected block in the dedicated editor window for editing.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [RelayCommand(CanExecute = nameof(CanEditBlock))]
+    private async Task EditBlock()
+    {
+        if (SelectedBlock is null)
+        {
+            return;
+        }
+
+        await _blockEditorService.ShowAsync(_editor);
+    }
+
+    /// <summary>
+    /// Determines whether a block can be edited.
+    /// </summary>
+    /// <returns>`true` when a block is selected; otherwise, `false`.</returns>
+    private bool CanEditBlock()
+    {
+        return SelectedBlock is not null;
     }
 
     /// <summary>
@@ -561,6 +593,7 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
     {
         _editor.Load(value);
         UpdateMoveCommands();
+        EditBlockCommand.NotifyCanExecuteChanged();
         SyncGlobalOverrideState();
     }
 

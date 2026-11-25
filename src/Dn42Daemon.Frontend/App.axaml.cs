@@ -48,6 +48,7 @@ public partial class App : Application
             services.AddSingleton<IDaemonAdminConnection>(static provider => provider.GetRequiredService<ConnectionService>());
             services.AddSingleton<INodeEditorService>(static _ => new NodeEditorService());
             services.AddSingleton<IPeerEditorService>(static _ => new PeerEditorService());
+            services.AddSingleton<IBlockEditorService>(static _ => new BlockEditorService());
             services.AddSingleton<IResourceEditorService>(static _ => new ResourceEditorService());
             services.AddSingleton(static provider => new FleetViewModel(
                 provider.GetRequiredService<IProjectService>(),
@@ -60,7 +61,8 @@ public partial class App : Application
             services.AddSingleton(static provider => new BirdBlocksViewModel(
                 provider.GetRequiredService<IProjectService>(),
                 provider.GetRequiredService<AppSettings>(),
-                provider.GetRequiredService<BlockEditorViewModel>()));
+                provider.GetRequiredService<BlockEditorViewModel>(),
+                provider.GetRequiredService<IBlockEditorService>()));
             services.AddSingleton(static provider => new NodeVariablesViewModel(
                 provider.GetRequiredService<IProjectService>()));
             services.AddSingleton(static provider => new PeersViewModel(

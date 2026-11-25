@@ -118,6 +118,20 @@ public sealed partial class BlockEditorViewModel : ObservableObject
     public string EnabledLabel => IsGlobal ? "全局启用（所有节点）" : "启用此块";
 
     /// <summary>
+    /// Raised when the editor requests its host window to close.
+    /// </summary>
+    public event EventHandler? CloseRequested;
+
+    /// <summary>
+    /// Requests the host window to close.
+    /// </summary>
+    [RelayCommand]
+    private void Close()
+    {
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
     /// Raised when saved occurs.
     /// </summary>
     public event EventHandler? Saved;

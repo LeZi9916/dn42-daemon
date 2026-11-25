@@ -32,6 +32,7 @@ internal sealed class FrontendTestSession : IDisposable
         ProfileStore = new ConnectionProfileStore(Path.Combine(_project.Root, "connections.json"));
         NodeEditorService = new NullNodeEditorService();
         PeerEditorService = new NullPeerEditorService();
+        BlockEditorService = new NullBlockEditorService();
         ResourceEditor = new NullResourceEditorService();
         SecretVault = new SecretVault(Path.Combine(_project.Root, "secrets-vault"));
         Connection = new FakeDaemonConnection();
@@ -40,7 +41,7 @@ internal sealed class FrontendTestSession : IDisposable
         Push = new PushViewModel(Connection, SecretVault);
         Status = new StatusViewModel(Connection, Service, Settings);
         Editor = new BlockEditorViewModel(Service);
-        Blocks = new BirdBlocksViewModel(Service, Settings, Editor);
+        Blocks = new BirdBlocksViewModel(Service, Settings, Editor, BlockEditorService);
         Variables = new NodeVariablesViewModel(Service);
         Network = new NetworkViewModel(Service, Connection, SecretVault, ResourceEditor, Dialogs);
         Audit = new AuditViewModel(Connection, Dialogs);
@@ -99,6 +100,11 @@ internal sealed class FrontendTestSession : IDisposable
     /// Gets the peer editor service.
     /// </summary>
     public NullPeerEditorService PeerEditorService { get; }
+
+    /// <summary>
+    /// Gets the block editor service.
+    /// </summary>
+    public NullBlockEditorService BlockEditorService { get; }
 
     /// <summary>
     /// Gets the resource editor.
