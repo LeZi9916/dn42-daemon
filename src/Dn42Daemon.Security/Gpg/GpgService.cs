@@ -11,9 +11,21 @@ namespace Dn42Daemon.Security.Gpg
     /// </summary>
     public sealed class GpgService : IGpgService
     {
+        /// <summary>The process runner used to invoke gpg.</summary>
         private readonly IExternalProcessRunner _runner;
+        /// <summary>The gpg executable, keyring, timeout, and output settings.</summary>
         private readonly GpgOptions _options;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="GpgService"/> class.
+        /// </summary>
+        /// <param name="runner">The process runner used to invoke gpg.</param>
+        /// <param name="options">The gpg executable, keyring, timeout, and output settings.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="runner"/> or <paramref name="options"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">A configured path is empty or whitespace.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The timeout or output limit is not positive.</exception>
+        /// <exception cref="IOException">The GNUPGHOME directory could not be created.</exception>
+        /// <exception cref="UnauthorizedAccessException">The GNUPGHOME directory cannot be created.</exception>
         public GpgService(IExternalProcessRunner runner, GpgOptions options)
         {
             ArgumentNullException.ThrowIfNull(runner);
@@ -36,6 +48,11 @@ namespace Dn42Daemon.Security.Gpg
             SecureFile.CreateOwnerOnlyDirectory(options.HomeDirectory);
         }
 
+        /// <summary>Reads the fingerprint of a key in the configured GNUPGHOME.</summary>
+        /// <param name="keySpec">The optional key selector to look up.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the fingerprint result.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<GpgKeyResult> GetFingerprintAsync(string? keySpec, CancellationToken cancellationToken)
         {
             var arguments = CreateBaseArguments();
@@ -90,6 +107,11 @@ namespace Dn42Daemon.Security.Gpg
             return GpgKeyResult.Failed(GpgFailureReason.InvalidOutput);
         }
 
+        /// <summary>Exports an ASCII-armored public key for the supplied fingerprint.</summary>
+        /// <param name="fingerprint">The normalized fingerprint of the key to export.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the exported key data.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<GpgDataResult> ExportPublicKeyAsync(
             string fingerprint,
             CancellationToken cancellationToken)
@@ -136,6 +158,12 @@ namespace Dn42Daemon.Security.Gpg
             return GpgDataResult.Ok(result.StandardOutput);
         }
 
+        /// <summary>Decrypts an OpenPGP message and validates its integrity status.</summary>
+        /// <param name="ciphertext">The encoded OpenPGP message to decrypt.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the plaintext and optional signing fingerprint.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="ciphertext"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<GpgDataResult> DecryptAsync(byte[] ciphertext, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(ciphertext);
@@ -237,6 +265,13 @@ namespace Dn42Daemon.Security.Gpg
             }
         }
 
+        /// <summary>Creates a binary detached signature with the identified signing key.</summary>
+        /// <param name="data">The bytes to sign.</param>
+        /// <param name="fingerprint">The fingerprint of the signing key.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the detached signature and signing fingerprint.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<GpgDataResult> SignDetachedAsync(
             byte[] data,
             string fingerprint,
@@ -317,6 +352,14 @@ namespace Dn42Daemon.Security.Gpg
             }
         }
 
+        /// <summary>Verifies a detached signature and optionally checks the signer fingerprint.</summary>
+        /// <param name="data">The bytes covered by the signature.</param>
+        /// <param name="signature">The detached signature to verify.</param>
+        /// <param name="expectedFingerprint">The optional expected signing or primary fingerprint.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the verification result.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="signature"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<GpgVerifyResult> VerifyDetachedAsync(
             byte[] data,
             byte[] signature,
@@ -404,6 +447,8 @@ namespace Dn42Daemon.Security.Gpg
             return GpgVerifyResult.Valid(signingFingerprint);
         }
 
+        /// <summary>Creates the common gpg arguments for every invocation.</summary>
+        /// <returns>The argument list containing the home directory and status settings.</returns>
         private List<string> CreateBaseArguments()
         {
             return
@@ -418,6 +463,9 @@ namespace Dn42Daemon.Security.Gpg
             ];
         }
 
+        /// <summary>Maps a failed process result to a gpg failure reason.</summary>
+        /// <param name="result">The captured process result.</param>
+        /// <returns>The most specific failure reason available.</returns>
         private static GpgFailureReason MapProcessFailure(ExternalProcessResult result)
         {
             if (!result.Started)
@@ -433,6 +481,9 @@ namespace Dn42Daemon.Security.Gpg
             return GpgFailureReason.ProcessFailed;
         }
 
+        /// <summary>Normalizes an optional fingerprint when it is present and valid.</summary>
+        /// <param name="value">The fingerprint text to normalize.</param>
+        /// <returns>The normalized fingerprint, or <see langword="null"/> when unavailable.</returns>
         private static string? NormalizeOptionalFingerprint(string? value)
         {
             return FingerprintText.TryNormalizeOpenPgpFingerprint(value, out var normalized)
@@ -440,6 +491,9 @@ namespace Dn42Daemon.Security.Gpg
                 : null;
         }
 
+        /// <summary>Checks whether a value is safe to pass as a gpg argument.</summary>
+        /// <param name="value">The argument value to validate.</param>
+        /// <returns><see langword="true"/> when the value is bounded and contains no control characters.</returns>
         private static bool IsSafeArgument(string value)
         {
             if (string.IsNullOrEmpty(value) ||

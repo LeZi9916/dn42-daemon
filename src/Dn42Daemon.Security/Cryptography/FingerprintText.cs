@@ -11,6 +11,9 @@ namespace Dn42Daemon.Security.Cryptography
         /// Normalizes an OpenPGP fingerprint to upper-case hexadecimal without spaces or a leading 0x.
         /// Accepts 40 (v4) and 64 (v5) hexadecimal characters.
         /// </summary>
+        /// <param name="value">The OpenPGP fingerprint text to normalize.</param>
+        /// <param name="normalized">Receives the normalized fingerprint when parsing succeeds.</param>
+        /// <returns><see langword="true"/> when the input is a valid v4 or v5 fingerprint; otherwise, <see langword="false"/>.</returns>
         public static bool TryNormalizeOpenPgpFingerprint(string? value, out string normalized)
         {
             normalized = string.Empty;
@@ -56,6 +59,9 @@ namespace Dn42Daemon.Security.Cryptography
         /// <summary>
         /// Computes the OpenSSH SHA256 fingerprint of an authorized-keys style public key line.
         /// </summary>
+        /// <param name="publicKeyLine">An authorized-keys style public key line.</param>
+        /// <param name="fingerprint">Receives the OpenSSH SHA256 fingerprint when parsing succeeds.</param>
+        /// <returns><see langword="true"/> when a fingerprint was computed; otherwise, <see langword="false"/>.</returns>
         public static bool TryComputeSshFingerprint(string? publicKeyLine, out string fingerprint)
         {
             fingerprint = string.Empty;
@@ -94,6 +100,8 @@ namespace Dn42Daemon.Security.Cryptography
         /// <summary>
         /// Finds the first SHA256 or MD5 fingerprint token in free-form tool output.
         /// </summary>
+        /// <param name="text">The free-form tool output to scan.</param>
+        /// <returns>The first SHA256 or MD5 fingerprint token, or <see langword="null"/> when none is found.</returns>
         public static string? ExtractSshFingerprint(string? text)
         {
             if (string.IsNullOrWhiteSpace(text))
@@ -118,6 +126,9 @@ namespace Dn42Daemon.Security.Cryptography
         /// <summary>
         /// Validates and trims an OpenSSH fingerprint ("SHA256:..." or "MD5:...").
         /// </summary>
+        /// <param name="value">The OpenSSH fingerprint text to validate.</param>
+        /// <param name="normalized">Receives the trimmed fingerprint when validation succeeds.</param>
+        /// <returns><see langword="true"/> when the input is a valid fingerprint; otherwise, <see langword="false"/>.</returns>
         public static bool TryNormalizeSshFingerprint(string? value, out string normalized)
         {
             normalized = string.Empty;
@@ -148,6 +159,9 @@ namespace Dn42Daemon.Security.Cryptography
         /// <summary>
         /// Compares two fingerprint strings, ignoring surrounding whitespace and trailing base64 padding.
         /// </summary>
+        /// <param name="left">The first fingerprint to compare.</param>
+        /// <param name="right">The second fingerprint to compare.</param>
+        /// <returns><see langword="true"/> when both fingerprints are present and equal after normalization.</returns>
         public static bool FingerprintsEqual(string? left, string? right)
         {
             if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
@@ -161,6 +175,9 @@ namespace Dn42Daemon.Security.Cryptography
                 StringComparison.Ordinal);
         }
 
+        /// <param name="value">The base64url-encoded key blob.</param>
+        /// <param name="blob">Receives the decoded bytes when decoding succeeds.</param>
+        /// <returns><see langword="true"/> when the input decodes to a non-empty byte array.</returns>
         private static bool TryDecodeOpenSshBase64(string value, out byte[] blob)
         {
             blob = [];

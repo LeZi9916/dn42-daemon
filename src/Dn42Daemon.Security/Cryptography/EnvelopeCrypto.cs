@@ -12,7 +12,9 @@ namespace Dn42Daemon.Security.Cryptography
     /// </summary>
     public enum EnvelopeDirection
     {
+        /// <summary>Envelope traffic sent from the client to the server.</summary>
         ClientToServer = 0,
+        /// <summary>Envelope traffic sent from the server to the client.</summary>
         ServerToClient = 1
     }
 
@@ -21,9 +23,13 @@ namespace Dn42Daemon.Security.Cryptography
     /// </summary>
     public enum EnvelopeFailureReason
     {
+        /// <summary>No failure occurred.</summary>
         None = 0,
+        /// <summary>One or more operation arguments were invalid.</summary>
         InvalidArguments = 1,
+        /// <summary>The authentication tag did not match the ciphertext and additional data.</summary>
         AuthenticationFailed = 2,
+        /// <summary>The cryptographic provider rejected the operation.</summary>
         CryptographicFailure = 3
     }
 
@@ -33,14 +39,22 @@ namespace Dn42Daemon.Security.Cryptography
     /// </summary>
     public sealed class EnvelopeEncryptionResult
     {
+        /// <summary>Gets a value indicating whether encryption succeeded.</summary>
         public bool Success { get; init; }
 
+        /// <summary>Gets the encrypted payload bytes.</summary>
         public byte[] Ciphertext { get; init; } = [];
 
+        /// <summary>Gets the AES-GCM authentication tag.</summary>
         public byte[] Tag { get; init; } = [];
 
+        /// <summary>Gets the reason encryption failed.</summary>
         public EnvelopeFailureReason Failure { get; init; }
 
+        /// <summary>Creates a successful encryption result.</summary>
+        /// <param name="ciphertext">The encrypted payload bytes.</param>
+        /// <param name="tag">The authentication tag for the payload.</param>
+        /// <returns>A successful encryption result carrying the ciphertext and tag.</returns>
         public static EnvelopeEncryptionResult Encrypted(byte[] ciphertext, byte[] tag)
         {
             return new EnvelopeEncryptionResult
@@ -52,6 +66,9 @@ namespace Dn42Daemon.Security.Cryptography
             };
         }
 
+        /// <summary>Creates a failed encryption result.</summary>
+        /// <param name="reason">The reason the operation failed.</param>
+        /// <returns>A failed encryption result with no ciphertext or tag.</returns>
         public static EnvelopeEncryptionResult Failed(EnvelopeFailureReason reason)
         {
             return new EnvelopeEncryptionResult
@@ -68,12 +85,18 @@ namespace Dn42Daemon.Security.Cryptography
     /// </summary>
     public sealed class EnvelopeDecryptResult
     {
+        /// <summary>Gets a value indicating whether decryption succeeded.</summary>
         public bool Success { get; init; }
 
+        /// <summary>Gets the authenticated plaintext bytes.</summary>
         public byte[] Plaintext { get; init; } = [];
 
+        /// <summary>Gets the reason decryption failed.</summary>
         public EnvelopeFailureReason Failure { get; init; }
 
+        /// <summary>Creates a successful decryption result.</summary>
+        /// <param name="plaintext">The authenticated plaintext bytes.</param>
+        /// <returns>A successful decryption result carrying the plaintext.</returns>
         public static EnvelopeDecryptResult Decrypted(byte[] plaintext)
         {
             return new EnvelopeDecryptResult
@@ -84,6 +107,9 @@ namespace Dn42Daemon.Security.Cryptography
             };
         }
 
+        /// <summary>Creates a failed decryption result.</summary>
+        /// <param name="reason">The reason the operation failed.</param>
+        /// <returns>A failed decryption result with no plaintext.</returns>
         public static EnvelopeDecryptResult Failed(EnvelopeFailureReason reason)
         {
             return new EnvelopeDecryptResult
@@ -108,6 +134,10 @@ namespace Dn42Daemon.Security.Cryptography
         /// <summary>
         /// Builds the 12-byte nonce for a direction and counter.
         /// </summary>
+        /// <param name="direction">The direction prefix to place in the nonce.</param>
+        /// <param name="counter">The big-endian counter to place in the nonce.</param>
+        /// <returns>The 12-byte AES-GCM nonce.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">The direction is unsupported or the counter is negative.</exception>
         public static byte[] BuildNonce(EnvelopeDirection direction, long counter)
         {
             if (direction is not (EnvelopeDirection.ClientToServer or EnvelopeDirection.ServerToClient))
@@ -130,6 +160,15 @@ namespace Dn42Daemon.Security.Cryptography
         /// Builds the envelope AAD. The six fields are joined with a single line feed and no trailing
         /// line feed.
         /// </summary>
+        /// <param name="version">The protocol version.</param>
+        /// <param name="sessionId">The session identifier to encode.</param>
+        /// <param name="counter">The envelope counter.</param>
+        /// <param name="method">The HTTP method bound into the AAD.</param>
+        /// <param name="path">The request path bound into the AAD.</param>
+        /// <param name="requestId">The request identifier bound into the AAD.</param>
+        /// <returns>The UTF-8 encoded additional authenticated data.</returns>
+        /// <exception cref="ArgumentException">A text field is empty or contains an invalid line value.</exception>
+        /// <exception cref="ArgumentNullException">A required text field is <see langword="null"/>.</exception>
         public static byte[] BuildAdditionalData(
             int version,
             ReadOnlySpan<byte> sessionId,
@@ -157,6 +196,16 @@ namespace Dn42Daemon.Security.Cryptography
         /// <summary>
         /// Encrypts a payload for the given direction and counter.
         /// </summary>
+        /// <param name="key">The 32-byte session key.</param>
+        /// <param name="direction">The direction of the encrypted traffic.</param>
+        /// <param name="version">The protocol version.</param>
+        /// <param name="counter">The strict envelope counter.</param>
+        /// <param name="sessionId">The session identifier bound into the AAD.</param>
+        /// <param name="method">The HTTP method bound into the AAD.</param>
+        /// <param name="path">The request path bound into the AAD.</param>
+        /// <param name="requestId">The request identifier bound into the AAD.</param>
+        /// <param name="plaintext">The payload to encrypt.</param>
+        /// <returns>A result containing the ciphertext and tag, or a failure reason.</returns>
         public static EnvelopeEncryptionResult Encrypt(
             ReadOnlySpan<byte> key,
             EnvelopeDirection direction,
@@ -197,6 +246,17 @@ namespace Dn42Daemon.Security.Cryptography
         /// Decrypts and authenticates a payload for the given direction and counter. Authentication
         /// failures are reported without exposing the underlying exception.
         /// </summary>
+        /// <param name="key">The 32-byte session key.</param>
+        /// <param name="direction">The direction of the encrypted traffic.</param>
+        /// <param name="version">The protocol version.</param>
+        /// <param name="counter">The strict envelope counter.</param>
+        /// <param name="sessionId">The session identifier bound into the AAD.</param>
+        /// <param name="method">The HTTP method bound into the AAD.</param>
+        /// <param name="path">The request path bound into the AAD.</param>
+        /// <param name="requestId">The request identifier bound into the AAD.</param>
+        /// <param name="ciphertext">The encrypted payload.</param>
+        /// <param name="tag">The authentication tag for the payload.</param>
+        /// <returns>A result containing the authenticated plaintext, or a failure reason.</returns>
         public static EnvelopeDecryptResult Decrypt(
             ReadOnlySpan<byte> key,
             EnvelopeDirection direction,
@@ -234,6 +294,14 @@ namespace Dn42Daemon.Security.Cryptography
             }
         }
 
+        /// <param name="key">The session key to validate.</param>
+        /// <param name="direction">The envelope direction to validate.</param>
+        /// <param name="version">The protocol version to validate.</param>
+        /// <param name="counter">The envelope counter to validate.</param>
+        /// <param name="method">The HTTP method to validate.</param>
+        /// <param name="path">The request path to validate.</param>
+        /// <param name="requestId">The request identifier to validate.</param>
+        /// <returns><see langword="true"/> when all arguments are safe to use; otherwise, <see langword="false"/>.</returns>
         private static bool ValidateArguments(
             ReadOnlySpan<byte> key,
             EnvelopeDirection direction,
@@ -266,6 +334,8 @@ namespace Dn42Daemon.Security.Cryptography
             return true;
         }
 
+        /// <param name="value">The text to validate.</param>
+        /// <returns><see langword="true"/> when the value is non-empty and contains no line breaks.</returns>
         private static bool IsSafeLineValue(string value)
         {
             return !string.IsNullOrEmpty(value) &&

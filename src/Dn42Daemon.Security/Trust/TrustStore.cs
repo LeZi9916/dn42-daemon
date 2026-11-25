@@ -15,21 +15,40 @@ namespace Dn42Daemon.Security.Trust
     /// </summary>
     public sealed class TrustStore : ITrustStore, IDisposable
     {
+        /// <summary>The supported trust document schema version.</summary>
         private const int SchemaVersion = 1;
+        /// <summary>The maximum accepted trust document size in bytes.</summary>
         private const long MaxDocumentBytes = 16 * 1024 * 1024;
+        /// <summary>The maximum accepted SSH public key text length.</summary>
         private const int MaxSshPublicKeyCharacters = 16_384;
 
+        /// <summary>The absolute trusted root directory.</summary>
         private readonly string _rootDirectory;
+        /// <summary>The path to the trust.json document.</summary>
         private readonly string _trustFilePath;
+        /// <summary>The directory containing stored SSH public keys.</summary>
         private readonly string _sshKeyDirectory;
+        /// <summary>The semaphore that serializes reloads and mutations.</summary>
         private readonly SemaphoreSlim _mutex = new(1, 1);
+        /// <summary>Lock object that protects the cached trust state.</summary>
         private readonly object _sync = new();
 
+        /// <summary>The cached trust entries.</summary>
         private TrustEntry[] _entries = [];
+        /// <summary>Cached SSH public keys keyed by identity.</summary>
         private Dictionary<string, string> _sshKeys = new(StringComparer.Ordinal);
+        /// <summary>The content hash of the current trust entries.</summary>
         private string _version;
+        /// <summary>The revision counter for successful mutations and reloads.</summary>
         private long _revision;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TrustStore"/> class.
+        /// </summary>
+        /// <param name="trustedRoot">The directory containing trust.json and its ssh subdirectory.</param>
+        /// <exception cref="ArgumentException"><paramref name="trustedRoot"/> is empty, whitespace, or invalid.</exception>
+        /// <exception cref="NotSupportedException"><paramref name="trustedRoot"/> is not supported on this platform.</exception>
+        /// <exception cref="PathTooLongException"><paramref name="trustedRoot"/> is too long.</exception>
         public TrustStore(string trustedRoot)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(trustedRoot);
@@ -40,11 +59,13 @@ namespace Dn42Daemon.Security.Trust
             _version = ComputeVersion([]);
         }
 
+        /// <summary>Releases the semaphore used to serialize store operations.</summary>
         public void Dispose()
         {
             _mutex.Dispose();
         }
 
+        /// <summary>Gets the content hash of the current trust entries.</summary>
         public string Version
         {
             get
@@ -56,6 +77,7 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Gets the revision counter for successful mutations and reloads.</summary>
         public long Revision
         {
             get
@@ -67,6 +89,7 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Gets a snapshot of all configured trust entries.</summary>
         public IReadOnlyList<TrustEntry> Entries
         {
             get
@@ -81,6 +104,14 @@ namespace Dn42Daemon.Security.Trust
         /// <summary>
         /// Creates a store and loads its trust.json if present.
         /// </summary>
+        /// <param name="trustedRoot">The directory containing trust.json and its ssh subdirectory.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the loaded trust store.</returns>
+        /// <exception cref="ArgumentException"><paramref name="trustedRoot"/> is empty, whitespace, or invalid.</exception>
+        /// <exception cref="NotSupportedException"><paramref name="trustedRoot"/> is not supported on this platform.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="PathTooLongException"><paramref name="trustedRoot"/> is too long.</exception>
+        /// <exception cref="TrustStoreException">The trust document is invalid or unreadable.</exception>
         public static async Task<TrustStore> OpenAsync(string trustedRoot, CancellationToken cancellationToken)
         {
             var store = new TrustStore(trustedRoot);
@@ -88,6 +119,11 @@ namespace Dn42Daemon.Security.Trust
             return store;
         }
 
+        /// <summary>Finds a trust entry by identity and authentication method.</summary>
+        /// <param name="identity">The identity to find.</param>
+        /// <param name="method">The authentication method to match.</param>
+        /// <param name="entry">Receives the matching entry when one exists.</param>
+        /// <returns><see langword="true"/> when a matching entry was found.</returns>
         public bool TryFind(
             string identity,
             AuthenticationMethod method,
@@ -115,6 +151,10 @@ namespace Dn42Daemon.Security.Trust
             return false;
         }
 
+        /// <summary>Gets the stored SSH public key for an identity.</summary>
+        /// <param name="identity">The identity whose key should be read.</param>
+        /// <param name="publicKey">Receives the SSH public key when one exists.</param>
+        /// <returns><see langword="true"/> when a stored key was found.</returns>
         public bool TryGetSshPublicKey(
             string identity,
             [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? publicKey)
@@ -131,6 +171,11 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Reloads the trust document and SSH public keys from storage.</summary>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes when the store has been reloaded.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="TrustStoreException">The trust document is invalid or unreadable.</exception>
         public async Task LoadAsync(CancellationToken cancellationToken)
         {
             await _mutex.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -197,6 +242,13 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Adds a trust entry and its optional SSH public key.</summary>
+        /// <param name="entry">The trust entry to add.</param>
+        /// <param name="sshPublicKey">The SSH public key required for SSH entries.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the mutation result.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="entry"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<TrustChangeResult> AddAsync(
             TrustEntry entry,
             string? sshPublicKey,
@@ -317,6 +369,12 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Removes a trust entry and its stored SSH public key.</summary>
+        /// <param name="identity">The identity of the entry to remove.</param>
+        /// <param name="method">The authentication method of the entry to remove.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the mutation result.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<TrustChangeResult> RemoveAsync(
             string identity,
             AuthenticationMethod method,
@@ -386,6 +444,13 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Changes the role assigned to a trust entry.</summary>
+        /// <param name="identity">The identity of the entry to update.</param>
+        /// <param name="method">The authentication method of the entry to update.</param>
+        /// <param name="role">The new trust role.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the mutation result.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<TrustChangeResult> SetRoleAsync(
             string identity,
             AuthenticationMethod method,
@@ -460,6 +525,11 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Reads and validates the trust document from disk.</summary>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>The parsed trust document, or an empty document when no file exists.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="TrustStoreException">The document is invalid or unreadable.</exception>
         private async Task<TrustStoreDocument> ReadDocumentAsync(CancellationToken cancellationToken)
         {
             if (!File.Exists(_trustFilePath))
@@ -526,6 +596,13 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Writes a sorted trust document atomically through a temporary file.</summary>
+        /// <param name="entries">The entries to write.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <exception cref="IOException">The temporary or destination file could not be written.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="TrustStoreException">The document could not be serialized.</exception>
+        /// <exception cref="UnauthorizedAccessException">The file cannot be written.</exception>
         private async Task WriteDocumentAsync(TrustEntry[] entries, CancellationToken cancellationToken)
         {
             var sorted = entries
@@ -568,6 +645,10 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Commits new cached trust state and increments the revision.</summary>
+        /// <param name="entries">The trust entries to cache.</param>
+        /// <param name="keys">The SSH public keys to cache.</param>
+        /// <returns>The version computed for the committed entries.</returns>
         private string Commit(TrustEntry[] entries, Dictionary<string, string> keys)
         {
             var version = ComputeVersion(entries);
@@ -582,6 +663,9 @@ namespace Dn42Daemon.Security.Trust
             return version;
         }
 
+        /// <summary>Reads and normalizes a stored SSH public key for an identity.</summary>
+        /// <param name="identity">The identity whose key should be read.</param>
+        /// <returns>The normalized key, or <see langword="null"/> when it is absent or invalid.</returns>
         private string? TryReadSshPublicKey(string identity)
         {
             if (string.IsNullOrWhiteSpace(identity))
@@ -616,6 +700,11 @@ namespace Dn42Daemon.Security.Trust
             }
         }
 
+        /// <summary>Validates and normalizes a trust entry before it is stored.</summary>
+        /// <param name="entry">The trust entry to normalize.</param>
+        /// <param name="sshFingerprint">The fingerprint computed from an SSH public key, when available.</param>
+        /// <returns>The normalized trust entry.</returns>
+        /// <exception cref="TrustStoreException">The entry is invalid.</exception>
         private static TrustEntry NormalizeEntry(TrustEntry entry, string? sshFingerprint)
         {
             if (string.IsNullOrWhiteSpace(entry.Name) ||
@@ -676,6 +765,9 @@ namespace Dn42Daemon.Security.Trust
             };
         }
 
+        /// <summary>Trims and validates an SSH public key line.</summary>
+        /// <param name="publicKey">The SSH public key text to normalize.</param>
+        /// <returns>The normalized key, or <see langword="null"/> when it is invalid.</returns>
         private static string? NormalizeSshPublicKey(string publicKey)
         {
             var normalized = publicKey.Trim();
@@ -690,28 +782,43 @@ namespace Dn42Daemon.Security.Trust
             return normalized;
         }
 
+        /// <summary>Gets the storage path for an identity SSH public key.</summary>
+        /// <param name="identity">The identity whose key path should be computed.</param>
+        /// <returns>The full path of the stored public key file.</returns>
         private string GetSshKeyPath(string identity)
         {
             return Path.Combine(_sshKeyDirectory, GetIdentityHash(identity) + ".pub");
         }
 
+        /// <summary>Computes the lowercase hexadecimal SHA-256 hash of an identity.</summary>
+        /// <param name="identity">The identity to hash.</param>
+        /// <returns>The lowercase hexadecimal hash used in key file names.</returns>
         private static string GetIdentityHash(string identity)
         {
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(identity));
             return Convert.ToHexString(hash).ToLowerInvariant();
         }
 
+        /// <summary>Builds the composite key for an identity and authentication method.</summary>
+        /// <param name="entry">The trust entry to identify.</param>
+        /// <returns>The composite identity and method key.</returns>
         private static string GetIdentityKey(TrustEntry entry)
         {
             return entry.Identity + "\u001f" + entry.Method;
         }
 
+        /// <summary>Checks whether a value contains a carriage return or line feed.</summary>
+        /// <param name="value">The text to inspect.</param>
+        /// <returns><see langword="true"/> when a line break is present; otherwise, <see langword="false"/>.</returns>
         private static bool ContainsLineBreak(string value)
         {
             return value.Contains('\r', StringComparison.Ordinal) ||
                 value.Contains('\n', StringComparison.Ordinal);
         }
 
+        /// <summary>Computes the stable content hash for a set of trust entries.</summary>
+        /// <param name="entries">The entries to hash.</param>
+        /// <returns>The lowercase hexadecimal version hash.</returns>
         private static string ComputeVersion(IReadOnlyList<TrustEntry> entries)
         {
             var builder = new StringBuilder();
@@ -736,6 +843,8 @@ namespace Dn42Daemon.Security.Trust
                 .ToLowerInvariant();
         }
 
+        /// <summary>Tries to delete a file, ignoring expected file and access errors.</summary>
+        /// <param name="path">The optional file path to delete.</param>
         private static void TryDeleteFile(string? path)
         {
             if (string.IsNullOrWhiteSpace(path))

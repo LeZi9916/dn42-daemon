@@ -11,9 +11,19 @@ namespace Dn42Daemon.Security.Ssh
     /// </summary>
     public sealed class SshKeygenService : ISshKeygenService
     {
+        /// <summary>The process runner used to invoke ssh-keygen.</summary>
         private readonly IExternalProcessRunner _runner;
+        /// <summary>The ssh-keygen executable, timeout, namespace, and temporary path settings.</summary>
         private readonly SshKeygenOptions _options;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SshKeygenService"/> class.
+        /// </summary>
+        /// <param name="runner">The process runner used to invoke ssh-keygen.</param>
+        /// <param name="options">The optional ssh-keygen settings.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="runner"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentException">The configured binary path is empty or whitespace.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The configured timeout is not positive.</exception>
         public SshKeygenService(IExternalProcessRunner runner, SshKeygenOptions? options = null)
         {
             ArgumentNullException.ThrowIfNull(runner);
@@ -32,6 +42,19 @@ namespace Dn42Daemon.Security.Ssh
             _runner = runner;
         }
 
+        /// <summary>Verifies a detached signature using in-memory allowed_signers content.</summary>
+        /// <param name="allowedSigners">The allowed_signers content supplied to ssh-keygen.</param>
+        /// <param name="principal">The principal identity the signature must match.</param>
+        /// <param name="namespaceName">The SSHSIG namespace to verify.</param>
+        /// <param name="data">The signed bytes.</param>
+        /// <param name="signature">The detached signature to verify.</param>
+        /// <param name="expectedFingerprint">The optional expected signer fingerprint.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the verification result.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="signature"/> is <see langword="null"/>.</exception>
+        /// <exception cref="IOException">The temporary allowed_signers file could not be written.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="UnauthorizedAccessException">The temporary file cannot be written.</exception>
         public async Task<SshVerifyResult> VerifyDetachedAsync(
             string allowedSigners,
             string principal,
@@ -63,6 +86,19 @@ namespace Dn42Daemon.Security.Ssh
                 cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>Verifies a detached signature using an existing allowed_signers file.</summary>
+        /// <param name="allowedSignersPath">The path to the allowed_signers file.</param>
+        /// <param name="principal">The principal identity the signature must match.</param>
+        /// <param name="namespaceName">The SSHSIG namespace to verify.</param>
+        /// <param name="data">The signed bytes.</param>
+        /// <param name="signature">The detached signature to verify.</param>
+        /// <param name="expectedFingerprint">The optional expected signer fingerprint.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the verification result.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="signature"/> is <see langword="null"/>.</exception>
+        /// <exception cref="IOException">The temporary signature file could not be written.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="UnauthorizedAccessException">The temporary file cannot be written.</exception>
         public async Task<SshVerifyResult> VerifyDetachedFileAsync(
             string allowedSignersPath,
             string principal,
@@ -89,6 +125,16 @@ namespace Dn42Daemon.Security.Ssh
                 cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>Creates a detached SSHSIG signature with the specified private key.</summary>
+        /// <param name="privateKeyPath">The path to the private key used for signing.</param>
+        /// <param name="namespaceName">The SSHSIG namespace to include in the signature.</param>
+        /// <param name="data">The bytes to sign.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the detached signature.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+        /// <exception cref="IOException">The temporary data file could not be written.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+        /// <exception cref="UnauthorizedAccessException">The temporary file cannot be written.</exception>
         public async Task<SshSignResult> SignDetachedAsync(
             string privateKeyPath,
             string namespaceName,
@@ -170,6 +216,18 @@ namespace Dn42Daemon.Security.Ssh
             }
         }
 
+        /// <summary>Verifies a detached signature using allowed_signers and signature files.</summary>
+        /// <param name="allowedSignersPath">The path to the allowed_signers file.</param>
+        /// <param name="principal">The principal identity the signature must match.</param>
+        /// <param name="namespaceName">The SSHSIG namespace to verify.</param>
+        /// <param name="data">The signed bytes.</param>
+        /// <param name="signature">The detached signature to verify.</param>
+        /// <param name="expectedFingerprint">The optional expected signer fingerprint.</param>
+        /// <param name="workspace">The temporary workspace for the signature file.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the verification result.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="signature"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         private async Task<SshVerifyResult> VerifyWithFilesAsync(
             string allowedSignersPath,
             string principal,
@@ -250,6 +308,9 @@ namespace Dn42Daemon.Security.Ssh
             return SshVerifyResult.Valid(fingerprint);
         }
 
+        /// <summary>Checks whether a value is safe to pass as an ssh-keygen argument.</summary>
+        /// <param name="value">The argument value to validate.</param>
+        /// <returns><see langword="true"/> when the value is bounded and contains no control characters.</returns>
         private static bool IsSafeArgument(string value)
         {
             if (string.IsNullOrEmpty(value) ||

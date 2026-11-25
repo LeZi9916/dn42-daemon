@@ -17,15 +17,33 @@ namespace Dn42Daemon.Security.Sessions
     /// </summary>
     public sealed class SessionService : ISessionService
     {
+        /// <summary>The trust store used for identity and trust-version checks.</summary>
         private readonly ITrustStore _trustStore;
+        /// <summary>The GnuPG service used for OpenPGP verification and payload handling.</summary>
         private readonly IGpgService _gpg;
+        /// <summary>The ssh-keygen service used for SSH signature verification.</summary>
         private readonly ISshKeygenService _ssh;
+        /// <summary>The session lifetime and validation settings.</summary>
         private readonly SessionServiceOptions _options;
+        /// <summary>The clock used for session timing.</summary>
         private readonly TimeProvider _timeProvider;
+        /// <summary>Live sessions keyed by base64url-encoded session identifier.</summary>
         private readonly Dictionary<string, SessionRecord> _sessions = new(StringComparer.Ordinal);
+        /// <summary>The replay cache for session identifiers and client signatures.</summary>
         private readonly ReplayCache _replayCache;
+        /// <summary>Lock object that protects the session dictionary.</summary>
         private readonly object _gate = new();
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SessionService"/> class.
+        /// </summary>
+        /// <param name="trustStore">The trust store used for identity and trust-version checks.</param>
+        /// <param name="gpg">The GnuPG service used for OpenPGP verification and payload handling.</param>
+        /// <param name="ssh">The ssh-keygen service used for SSH signature verification.</param>
+        /// <param name="options">The session lifetime and validation settings.</param>
+        /// <param name="timeProvider">The optional clock used for session timing.</param>
+        /// <exception cref="ArgumentException"><paramref name="options"/> contains invalid values.</exception>
+        /// <exception cref="ArgumentNullException">A required service or options argument is <see langword="null"/>.</exception>
         public SessionService(
             ITrustStore trustStore,
             IGpgService gpg,
@@ -48,6 +66,7 @@ namespace Dn42Daemon.Security.Sessions
             _replayCache = new ReplayCache(options.ReplayWindow);
         }
 
+        /// <summary>Gets the number of live sessions after expired sessions are removed.</summary>
         public int ActiveSessionCount
         {
             get
@@ -61,6 +80,12 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Validates a client handshake and creates a session when all checks succeed.</summary>
+        /// <param name="request">The client handshake request to validate.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the session response or a failure reason.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         public async Task<SessionCreationResult> CreateSessionAsync(
             SessionRequest request,
             CancellationToken cancellationToken)
@@ -312,6 +337,9 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Looks up a live session and applies lifetime and trust-version checks.</summary>
+        /// <param name="sessionId">The session identifier to look up.</param>
+        /// <returns>The session metadata or a failure reason.</returns>
         public SessionLookupResult Lookup(ReadOnlySpan<byte> sessionId)
         {
             var now = _timeProvider.GetUtcNow();
@@ -324,6 +352,13 @@ namespace Dn42Daemon.Security.Sessions
             return SessionLookupResult.Found(record.Role, record.ClientIdentity, record.ExpiresAt);
         }
 
+        /// <summary>Authenticates and decrypts a client request envelope.</summary>
+        /// <param name="sessionId">The session identifier associated with the envelope.</param>
+        /// <param name="envelope">The encrypted request envelope to open.</param>
+        /// <param name="method">The HTTP method bound into the envelope AAD.</param>
+        /// <param name="path">The request path bound into the envelope AAD.</param>
+        /// <returns>The authenticated plaintext and session metadata, or a failure reason.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="envelope"/> is <see langword="null"/>.</exception>
         public SessionOpenResult OpenRequest(
             ReadOnlySpan<byte> sessionId,
             EncryptedEnvelope envelope,
@@ -392,6 +427,13 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Encrypts response bytes with the next server-to-client counter.</summary>
+        /// <param name="sessionId">The session identifier used to encrypt the response.</param>
+        /// <param name="plaintext">The response bytes to encrypt.</param>
+        /// <param name="requestId">The request identifier bound into the envelope AAD.</param>
+        /// <param name="method">The HTTP method bound into the envelope AAD.</param>
+        /// <param name="path">The request path bound into the envelope AAD.</param>
+        /// <returns>The encrypted response envelope or a failure reason.</returns>
         public SessionSealResult SealResponse(
             ReadOnlySpan<byte> sessionId,
             ReadOnlyMemory<byte> plaintext,
@@ -455,6 +497,9 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Removes a session and zeroizes its keys.</summary>
+        /// <param name="sessionId">The session identifier to revoke.</param>
+        /// <returns><see langword="true"/> when a live session was removed; otherwise, <see langword="false"/>.</returns>
         public bool Revoke(ReadOnlySpan<byte> sessionId)
         {
             if (sessionId.Length != ProtocolConstants.SessionIdBytes)
@@ -475,6 +520,9 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Re-bases a live session to the current trust store version.</summary>
+        /// <param name="sessionId">The session identifier to refresh.</param>
+        /// <returns><see langword="true"/> when the session was updated; otherwise, <see langword="false"/>.</returns>
         public bool RefreshTrustVersion(ReadOnlySpan<byte> sessionId)
         {
             if (sessionId.Length != ProtocolConstants.SessionIdBytes)
@@ -507,6 +555,7 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Removes every session and zeroizes all session keys.</summary>
         public void RevokeAll()
         {
             lock (_gate)
@@ -523,6 +572,13 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Verifies a client signature with the configured OpenPGP or SSH service.</summary>
+        /// <param name="request">The client handshake request.</param>
+        /// <param name="trustEntry">The trusted identity selected for the client.</param>
+        /// <param name="handshake">The canonical handshake bytes covered by the signature.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns><see cref="SessionFailureReason.None"/> when the signature is valid; otherwise, the failure reason.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         private async Task<SessionFailureReason> VerifySignatureAsync(
             SessionRequest request,
             TrustEntry trustEntry,
@@ -572,6 +628,10 @@ namespace Dn42Daemon.Security.Sessions
                 : SessionFailureReason.SignatureInvalid;
         }
 
+        /// <summary>Validates protocol fields, timestamps, and configured size limits of a handshake request.</summary>
+        /// <param name="request">The client handshake request to validate.</param>
+        /// <param name="now">The current timestamp.</param>
+        /// <returns><see cref="SessionFailureReason.None"/> when the request is valid; otherwise, the failure reason.</returns>
         private SessionFailureReason ValidateRequest(SessionRequest request, DateTimeOffset now)
         {
             if (request.V != ProtocolConstants.Version)
@@ -644,6 +704,10 @@ namespace Dn42Daemon.Security.Sessions
             return SessionFailureReason.None;
         }
 
+        /// <summary>Validates the decrypted payload against the handshake request.</summary>
+        /// <param name="payload">The decrypted session key payload.</param>
+        /// <param name="request">The client handshake request to compare against.</param>
+        /// <returns><see cref="SessionFailureReason.None"/> when the payload matches; otherwise, the failure reason.</returns>
         private SessionFailureReason ValidatePayload(SessionKeyPayload payload, SessionRequest request)
         {
             if (payload.V != ProtocolConstants.Version)
@@ -671,6 +735,11 @@ namespace Dn42Daemon.Security.Sessions
             return SessionFailureReason.None;
         }
 
+        /// <summary>Finds a live session and removes it when it is expired or no longer trusted.</summary>
+        /// <param name="sessionId">The session identifier to look up.</param>
+        /// <param name="now">The current timestamp.</param>
+        /// <param name="record">Receives the live session record when validation succeeds.</param>
+        /// <returns><see cref="SessionFailureReason.None"/> when a live record was found; otherwise, the failure reason.</returns>
         private SessionFailureReason TryGetRecord(
             ReadOnlySpan<byte> sessionId,
             DateTimeOffset now,
@@ -713,6 +782,8 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Removes all sessions that exceed their lifetime or idle timeout.</summary>
+        /// <param name="now">The current timestamp.</param>
         private void PurgeExpiredLocked(DateTimeOffset now)
         {
             List<string>? expired = null;
@@ -740,6 +811,9 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Removes one session and zeroizes its keys while holding the session gate.</summary>
+        /// <param name="key">The dictionary key of the session.</param>
+        /// <param name="record">The session record to remove.</param>
         private void RemoveSessionLocked(string key, SessionRecord record)
         {
             _sessions.Remove(key);
@@ -749,6 +823,10 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Copies a session response and attaches a detached signature.</summary>
+        /// <param name="response">The response to copy.</param>
+        /// <param name="signature">The detached server signature.</param>
+        /// <returns>A copy of the response with the signature attached.</returns>
         private static SessionResponse CopyWithSignature(SessionResponse response, byte[] signature)
         {
             return new SessionResponse
@@ -765,11 +843,17 @@ namespace Dn42Daemon.Security.Sessions
             };
         }
 
+        /// <summary>Computes the replay-tracking hash of a client signature.</summary>
+        /// <param name="signature">The client signature bytes.</param>
+        /// <returns>The upper-case hexadecimal SHA-256 hash.</returns>
         private static string ComputeSignatureHash(byte[] signature)
         {
             return Convert.ToHexString(SHA256.HashData(signature));
         }
 
+        /// <summary>Checks whether every byte in a span is zero.</summary>
+        /// <param name="value">The bytes to inspect.</param>
+        /// <returns><see langword="true"/> when all bytes are zero; otherwise, <see langword="false"/>.</returns>
         private static bool IsAllZero(ReadOnlySpan<byte> value)
         {
             foreach (var item in value)
@@ -783,6 +867,9 @@ namespace Dn42Daemon.Security.Sessions
             return true;
         }
 
+        /// <summary>Checks whether a text value is non-empty and free of line breaks.</summary>
+        /// <param name="value">The text to validate.</param>
+        /// <returns><see langword="true"/> when the value is a safe single-line value.</returns>
         private static bool IsSafeLine(string? value)
         {
             return !string.IsNullOrEmpty(value) &&
@@ -790,6 +877,9 @@ namespace Dn42Daemon.Security.Sessions
                 !value.Contains('\n', StringComparison.Ordinal);
         }
 
+        /// <summary>Checks whether a value contains any whitespace character.</summary>
+        /// <param name="value">The text to inspect.</param>
+        /// <returns><see langword="true"/> when whitespace is present; otherwise, <see langword="false"/>.</returns>
         private static bool ContainsWhitespace(string value)
         {
             foreach (var character in value)
@@ -803,6 +893,9 @@ namespace Dn42Daemon.Security.Sessions
             return false;
         }
 
+        /// <summary>Validates all session lifetime and limit settings.</summary>
+        /// <param name="options">The session settings to validate.</param>
+        /// <exception cref="ArgumentException"><paramref name="options"/> contains invalid values.</exception>
         private static void ValidateOptions(SessionServiceOptions options)
         {
             if (string.IsNullOrWhiteSpace(options.NodeName) ||
@@ -867,6 +960,9 @@ namespace Dn42Daemon.Security.Sessions
             }
         }
 
+        /// <summary>Checks whether a value contains a carriage return or line feed.</summary>
+        /// <param name="value">The text to inspect.</param>
+        /// <returns><see langword="true"/> when a line break is present; otherwise, <see langword="false"/>.</returns>
         private static bool ContainsLineBreak(string value)
         {
             return value.Contains('\r', StringComparison.Ordinal) ||

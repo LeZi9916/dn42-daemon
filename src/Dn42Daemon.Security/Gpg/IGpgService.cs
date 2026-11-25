@@ -5,18 +5,31 @@ namespace Dn42Daemon.Security.Gpg
     /// </summary>
     public enum GpgFailureReason
     {
+        /// <summary>No failure occurred.</summary>
         None = 0,
+        /// <summary>The gpg executable could not be started.</summary>
         ToolUnavailable = 1,
+        /// <summary>The gpg operation exceeded its configured timeout.</summary>
         TimedOut = 2,
+        /// <summary>The gpg process failed without a more specific status.</summary>
         ProcessFailed = 3,
+        /// <summary>One or more operation arguments were invalid.</summary>
         InvalidArguments = 4,
+        /// <summary>The gpg output was missing or malformed.</summary>
         InvalidOutput = 5,
+        /// <summary>No secret key was available for the operation.</summary>
         NoSecretKey = 6,
+        /// <summary>The OpenPGP message could not be decrypted.</summary>
         DecryptionFailed = 7,
+        /// <summary>The message integrity check failed.</summary>
         IntegrityCheckFailed = 8,
+        /// <summary>The detached signature could not be created.</summary>
         SigningFailed = 9,
+        /// <summary>The detached signature could not be verified.</summary>
         VerificationFailed = 10,
+        /// <summary>The signing fingerprint did not match the expected fingerprint.</summary>
         FingerprintMismatch = 11,
+        /// <summary>The gpg output exceeded the configured limit.</summary>
         OutputTooLarge = 12
     }
 
@@ -25,12 +38,18 @@ namespace Dn42Daemon.Security.Gpg
     /// </summary>
     public sealed class GpgKeyResult
     {
+        /// <summary>Gets a value indicating whether the fingerprint lookup succeeded.</summary>
         public bool Success { get; init; }
 
+        /// <summary>Gets the normalized fingerprint returned by gpg.</summary>
         public string Fingerprint { get; init; } = string.Empty;
 
+        /// <summary>Gets the reason the lookup failed.</summary>
         public GpgFailureReason Failure { get; init; }
 
+        /// <summary>Creates a successful fingerprint result.</summary>
+        /// <param name="fingerprint">The normalized fingerprint that was found.</param>
+        /// <returns>A successful fingerprint result.</returns>
         public static GpgKeyResult Found(string fingerprint)
         {
             return new GpgKeyResult
@@ -41,6 +60,9 @@ namespace Dn42Daemon.Security.Gpg
             };
         }
 
+        /// <summary>Creates a failed fingerprint result.</summary>
+        /// <param name="failure">The reason the lookup failed.</param>
+        /// <returns>A failed fingerprint result.</returns>
         public static GpgKeyResult Failed(GpgFailureReason failure)
         {
             return new GpgKeyResult
@@ -56,8 +78,10 @@ namespace Dn42Daemon.Security.Gpg
     /// </summary>
     public sealed class GpgDataResult
     {
+        /// <summary>Gets a value indicating whether the data operation succeeded.</summary>
         public bool Success { get; init; }
 
+        /// <summary>Gets the exported, decrypted, or signed data.</summary>
         public byte[] Data { get; init; } = [];
 
         /// <summary>
@@ -65,8 +89,13 @@ namespace Dn42Daemon.Security.Gpg
         /// </summary>
         public string? SigningFingerprint { get; init; }
 
+        /// <summary>Gets the reason the data operation failed.</summary>
         public GpgFailureReason Failure { get; init; }
 
+        /// <summary>Creates a successful data result.</summary>
+        /// <param name="data">The bytes produced by the operation.</param>
+        /// <param name="signingFingerprint">The optional fingerprint of the signing key.</param>
+        /// <returns>A successful data result.</returns>
         public static GpgDataResult Ok(byte[] data, string? signingFingerprint = null)
         {
             return new GpgDataResult
@@ -78,6 +107,9 @@ namespace Dn42Daemon.Security.Gpg
             };
         }
 
+        /// <summary>Creates a failed data result.</summary>
+        /// <param name="failure">The reason the operation failed.</param>
+        /// <returns>A failed data result with no data.</returns>
         public static GpgDataResult Failed(GpgFailureReason failure)
         {
             return new GpgDataResult
@@ -93,6 +125,7 @@ namespace Dn42Daemon.Security.Gpg
     /// </summary>
     public sealed class GpgVerifyResult
     {
+        /// <summary>Gets a value indicating whether signature verification succeeded.</summary>
         public bool Success { get; init; }
 
         /// <summary>
@@ -101,8 +134,12 @@ namespace Dn42Daemon.Security.Gpg
         /// </summary>
         public string SigningFingerprint { get; init; } = string.Empty;
 
+        /// <summary>Gets the reason verification failed.</summary>
         public GpgFailureReason Failure { get; init; }
 
+        /// <summary>Creates a successful verification result.</summary>
+        /// <param name="signingFingerprint">The normalized signing key fingerprint.</param>
+        /// <returns>A successful verification result.</returns>
         public static GpgVerifyResult Valid(string signingFingerprint)
         {
             return new GpgVerifyResult
@@ -113,6 +150,9 @@ namespace Dn42Daemon.Security.Gpg
             };
         }
 
+        /// <summary>Creates a failed verification result.</summary>
+        /// <param name="failure">The reason verification failed.</param>
+        /// <returns>A failed verification result.</returns>
         public static GpgVerifyResult Failed(GpgFailureReason failure)
         {
             return new GpgVerifyResult
@@ -164,21 +204,40 @@ namespace Dn42Daemon.Security.Gpg
         /// <summary>
         /// Reads the fingerprint of a key in the daemon's keyring.
         /// </summary>
+        /// <param name="keySpec">The optional key selector to look up.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the fingerprint result.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         Task<GpgKeyResult> GetFingerprintAsync(string? keySpec, CancellationToken cancellationToken);
 
         /// <summary>
         /// Exports an ASCII-armored public key.
         /// </summary>
+        /// <param name="fingerprint">The fingerprint of the public key to export.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the exported key data.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         Task<GpgDataResult> ExportPublicKeyAsync(string fingerprint, CancellationToken cancellationToken);
 
         /// <summary>
         /// Decrypts an OpenPGP message. The implementation must require DECRYPTION_OKAY and GOODMDC.
         /// </summary>
+        /// <param name="ciphertext">The OpenPGP message to decrypt.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the decrypted data.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="ciphertext"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         Task<GpgDataResult> DecryptAsync(byte[] ciphertext, CancellationToken cancellationToken);
 
         /// <summary>
         /// Creates a binary detached signature.
         /// </summary>
+        /// <param name="data">The bytes to sign.</param>
+        /// <param name="fingerprint">The fingerprint of the signing key.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the detached signature.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         Task<GpgDataResult> SignDetachedAsync(byte[] data, string fingerprint, CancellationToken cancellationToken);
 
         /// <summary>
@@ -186,6 +245,13 @@ namespace Dn42Daemon.Security.Gpg
         /// <paramref name="expectedFingerprint"/> is supplied, the signing and primary fingerprints are
         /// validated against it.
         /// </summary>
+        /// <param name="data">The bytes covered by the signature.</param>
+        /// <param name="signature">The detached signature to verify.</param>
+        /// <param name="expectedFingerprint">The optional expected signing or primary fingerprint.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the verification result.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="data"/> or <paramref name="signature"/> is <see langword="null"/>.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         Task<GpgVerifyResult> VerifyDetachedAsync(
             byte[] data,
             byte[] signature,

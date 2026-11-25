@@ -16,6 +16,8 @@ namespace Dn42Daemon.Security.Processes
         /// <param name="timeout">Maximum run time before the process tree is terminated.</param>
         /// <param name="workingDirectory">Optional working directory.</param>
         /// <param name="cancellationToken">Caller cancellation token.</param>
+        /// <returns>A task that completes with the captured process result.</returns>
+        /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
         Task<ExternalProcessResult> RunAsync(
             string fileName,
             IReadOnlyList<string> arguments,

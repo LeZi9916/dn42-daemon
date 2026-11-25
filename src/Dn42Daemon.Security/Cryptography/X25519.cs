@@ -10,24 +10,40 @@ namespace Dn42Daemon.Security.Cryptography
     /// </summary>
     public static class X25519
     {
+        /// <summary>The fixed byte length of X25519 private and public keys.</summary>
         public const int KeyBytes = 32;
 
+        /// <summary>The prime modulus 2^255 - 19 for the X25519 field.</summary>
         private static readonly BigInteger s_prime = (BigInteger.One << 255) - 19;
+        /// <summary>The Montgomery curve constant used by the scalar multiplication ladder.</summary>
         private static readonly BigInteger s_a24 = 121665;
+        /// <summary>The u-coordinate of the X25519 base point.</summary>
         private static readonly BigInteger s_basePoint = 9;
 
+        /// <summary>Generates a fresh ephemeral X25519 key pair.</summary>
+        /// <returns>A pair containing the generated private key and its corresponding public key.</returns>
         public static (byte[] PrivateKey, byte[] PublicKey) GenerateKeyPair()
         {
             var privateKey = RandomNumberGenerator.GetBytes(KeyBytes);
             return (privateKey, GetPublicKey(privateKey));
         }
 
+        /// <summary>Computes the public key for an X25519 private key.</summary>
+        /// <param name="privateKey">The 32-byte private key.</param>
+        /// <returns>The encoded 32-byte public key.</returns>
+        /// <exception cref="ArgumentException"><paramref name="privateKey"/> does not have the required length.</exception>
         public static byte[] GetPublicKey(ReadOnlySpan<byte> privateKey)
         {
             ValidateKey(privateKey, nameof(privateKey));
             return Encode(ScalarMultiply(Clamp(privateKey), s_basePoint));
         }
 
+        /// <summary>Derives a shared secret from a private key and a peer public key.</summary>
+        /// <param name="privateKey">The local 32-byte private key.</param>
+        /// <param name="peerPublicKey">The peer 32-byte public key.</param>
+        /// <returns>The encoded 32-byte shared secret.</returns>
+        /// <exception cref="ArgumentException">A key does not have the required length.</exception>
+        /// <exception cref="CryptographicException">The exchange produced an all-zero shared secret.</exception>
         public static byte[] DeriveSharedSecret(ReadOnlySpan<byte> privateKey, ReadOnlySpan<byte> peerPublicKey)
         {
             ValidateKey(privateKey, nameof(privateKey));
@@ -42,6 +58,9 @@ namespace Dn42Daemon.Security.Cryptography
             return shared;
         }
 
+        /// <summary>Applies the RFC 7748 bit clamping rules to a private key.</summary>
+        /// <param name="privateKey">The 32-byte private key to clamp.</param>
+        /// <returns>A copy of the key with the required bits cleared and set.</returns>
         private static byte[] Clamp(ReadOnlySpan<byte> privateKey)
         {
             var clamped = privateKey.ToArray();
@@ -51,6 +70,10 @@ namespace Dn42Daemon.Security.Cryptography
             return clamped;
         }
 
+        /// <summary>Performs the Montgomery ladder scalar multiplication.</summary>
+        /// <param name="scalarBytes">The little-endian clamped scalar bytes.</param>
+        /// <param name="u">The u-coordinate of the point to multiply.</param>
+        /// <returns>The resulting field element.</returns>
         private static BigInteger ScalarMultiply(ReadOnlySpan<byte> scalarBytes, BigInteger u)
         {
             var scalar = new BigInteger(scalarBytes, isUnsigned: true, isBigEndian: false);
@@ -96,6 +119,9 @@ namespace Dn42Daemon.Security.Cryptography
             return Mod(x2 * BigInteger.ModPow(z2, s_prime - 2, s_prime));
         }
 
+        /// <summary>Decodes an encoded u-coordinate into a field element.</summary>
+        /// <param name="value">The 32-byte encoded coordinate.</param>
+        /// <returns>The decoded and reduced field element.</returns>
         private static BigInteger DecodeU(ReadOnlySpan<byte> value)
         {
             var copy = value.ToArray();
@@ -103,6 +129,10 @@ namespace Dn42Daemon.Security.Cryptography
             return Mod(new BigInteger(copy, isUnsigned: true, isBigEndian: false));
         }
 
+        /// <summary>Encodes a field element as a fixed-length X25519 value.</summary>
+        /// <param name="value">The field element to encode.</param>
+        /// <returns>The encoded 32-byte value.</returns>
+        /// <exception cref="CryptographicException">The value cannot be written into the fixed-size buffer.</exception>
         private static byte[] Encode(BigInteger value)
         {
             var normalized = Mod(value);
@@ -115,12 +145,19 @@ namespace Dn42Daemon.Security.Cryptography
             return bytes;
         }
 
+        /// <summary>Reduces a value into the non-negative range of the field prime.</summary>
+        /// <param name="value">The value to reduce.</param>
+        /// <returns>The reduced non-negative field element.</returns>
         private static BigInteger Mod(BigInteger value)
         {
             var result = value % s_prime;
             return result.Sign < 0 ? result + s_prime : result;
         }
 
+        /// <summary>Validates that a byte span has the X25519 key length.</summary>
+        /// <param name="key">The key bytes to validate.</param>
+        /// <param name="parameterName">The caller parameter name to report on failure.</param>
+        /// <exception cref="ArgumentException"><paramref name="key"/> does not have the required length.</exception>
         private static void ValidateKey(ReadOnlySpan<byte> key, string parameterName)
         {
             if (key.Length != KeyBytes)

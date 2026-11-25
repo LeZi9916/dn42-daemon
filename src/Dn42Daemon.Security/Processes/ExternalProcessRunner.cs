@@ -9,8 +9,23 @@ namespace Dn42Daemon.Security.Processes
     /// </summary>
     public sealed class ExternalProcessRunner : IExternalProcessRunner
     {
+        /// <summary>The maximum number of bytes retained from each captured stream.</summary>
         private const int MaxCapturedBytesPerStream = 1_048_576;
 
+        /// <summary>
+        /// Runs an external process, captures bounded output, and terminates it on timeout.
+        /// </summary>
+        /// <param name="fileName">The executable name or absolute path.</param>
+        /// <param name="arguments">The arguments passed verbatim to the process.</param>
+        /// <param name="standardInput">Optional bytes written to standard input before it is closed.</param>
+        /// <param name="timeout">The maximum allowed run time.</param>
+        /// <param name="workingDirectory">The optional working directory.</param>
+        /// <param name="cancellationToken">The token used to cancel the operation.</param>
+        /// <returns>A task that completes with the captured process result.</returns>
+        /// <exception cref="ArgumentException"><paramref name="fileName"/> is empty or whitespace.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="arguments"/> is <see langword="null"/>.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is not positive.</exception>
+        /// <exception cref="OperationCanceledException">The operation was canceled by the caller.</exception>
         public async Task<ExternalProcessResult> RunAsync(
             string fileName,
             IReadOnlyList<string> arguments,
@@ -119,6 +134,11 @@ namespace Dn42Daemon.Security.Processes
             };
         }
 
+        /// <summary>Writes optional input bytes to the process and closes standard input.</summary>
+        /// <param name="process">The running process.</param>
+        /// <param name="standardInput">The optional bytes to write.</param>
+        /// <param name="cancellationToken">The token used to cancel the write.</param>
+        /// <exception cref="OperationCanceledException">The write was canceled.</exception>
         private static async Task WriteInputAsync(
             Process process,
             ReadOnlyMemory<byte>? standardInput,
@@ -152,6 +172,8 @@ namespace Dn42Daemon.Security.Processes
             }
         }
 
+        /// <summary>Tries to close standard input, ignoring expected process and disposal errors.</summary>
+        /// <param name="process">The process whose input stream should be closed.</param>
         private static void TryCloseStandardInput(Process process)
         {
             try
@@ -166,6 +188,9 @@ namespace Dn42Daemon.Security.Processes
             }
         }
 
+        /// <summary>Reads a process output stream up to the configured capture limit.</summary>
+        /// <param name="stream">The output stream to read.</param>
+        /// <returns>The captured bytes and a value indicating whether data was discarded.</returns>
         private static async Task<(byte[] Data, bool Truncated)> ReadBoundedAsync(Stream stream)
         {
             using var buffer = new MemoryStream();
@@ -215,6 +240,9 @@ namespace Dn42Daemon.Security.Processes
             return (buffer.ToArray(), truncated);
         }
 
+        /// <summary>Awaits a capture task and treats stream failures as empty output.</summary>
+        /// <param name="capture">The capture task to await.</param>
+        /// <returns>The captured bytes and truncation flag.</returns>
         private static async Task<(byte[] Data, bool Truncated)> AwaitCaptureAsync(
             Task<(byte[] Data, bool Truncated)> capture)
         {
@@ -228,6 +256,8 @@ namespace Dn42Daemon.Security.Processes
             }
         }
 
+        /// <summary>Awaits the input task while ignoring expected stream and cancellation failures.</summary>
+        /// <param name="input">The input task to await.</param>
         private static async Task AwaitInputAsync(Task input)
         {
             try
@@ -245,6 +275,8 @@ namespace Dn42Daemon.Security.Processes
             }
         }
 
+        /// <summary>Waits for a killed process to exit.</summary>
+        /// <param name="process">The process that was killed.</param>
         private static async Task WaitForExitAfterKillAsync(Process process)
         {
             try
@@ -256,6 +288,8 @@ namespace Dn42Daemon.Security.Processes
             }
         }
 
+        /// <summary>Tries to kill a process tree, ignoring expected platform and state errors.</summary>
+        /// <param name="process">The process to kill.</param>
         private static void TryKill(Process process)
         {
             try
