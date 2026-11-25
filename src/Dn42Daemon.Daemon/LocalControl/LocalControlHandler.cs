@@ -7,17 +7,33 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Daemon.LocalControl
 {
+    /// <summary>
+    /// Dispatches local control commands to the apply coordinator and state store.
+    /// </summary>
     public sealed class LocalControlHandler : ILocalControlHandler
     {
+        /// <summary>
+        /// The coordinator used to confirm and roll back operations.
+        /// </summary>
         private readonly ApplyCoordinator _apply;
+
+        /// <summary>
+        /// The state store used to answer status requests.
+        /// </summary>
         private readonly StateStore _state;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LocalControlHandler"/> class.
+        /// </summary>
+        /// <param name="apply">The apply coordinator.</param>
+        /// <param name="state">The state store.</param>
         public LocalControlHandler(ApplyCoordinator apply, StateStore state)
         {
             _apply = apply;
             _state = state;
         }
 
+        /// <inheritdoc />
         public async Task<LocalControlResponse> HandleAsync(
             LocalControlRequest request,
             CancellationToken cancellationToken)
@@ -51,6 +67,11 @@ namespace Dn42Daemon.Daemon.LocalControl
             }
         }
 
+        /// <summary>
+        /// Reads the currently applied state and returns it as serialized response data.
+        /// </summary>
+        /// <returns>The status response.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the state JSON type information is missing.</exception>
         private LocalControlResponse Status()
         {
             var state = _state.LoadState();
@@ -64,6 +85,12 @@ namespace Dn42Daemon.Daemon.LocalControl
             };
         }
 
+        /// <summary>
+        /// Confirms a pending network change operation.
+        /// </summary>
+        /// <param name="request">The request carrying the operation identifier.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>A task that resolves to the confirmation response.</returns>
         private async Task<LocalControlResponse> ConfirmAsync(
             LocalControlRequest request,
             CancellationToken cancellationToken)
@@ -81,6 +108,12 @@ namespace Dn42Daemon.Daemon.LocalControl
             };
         }
 
+        /// <summary>
+        /// Rolls back a network change operation.
+        /// </summary>
+        /// <param name="request">The request carrying the operation identifier.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>A task that resolves to the rollback response.</returns>
         private async Task<LocalControlResponse> RollbackAsync(
             LocalControlRequest request,
             CancellationToken cancellationToken)

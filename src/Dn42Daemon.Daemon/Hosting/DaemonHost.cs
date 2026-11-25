@@ -16,8 +16,19 @@ using Microsoft.Extensions.Logging;
 
 namespace Dn42Daemon.Daemon.Hosting
 {
+    /// <summary>
+    /// Hosts the daemon HTTP API and its background services.
+    /// </summary>
     public static partial class DaemonHost
     {
+        /// <summary>
+        /// Initializes all daemon services and runs the HTTP server until shutdown.
+        /// </summary>
+        /// <param name="configuration">The daemon configuration.</param>
+        /// <param name="identity">The initialized node identity.</param>
+        /// <param name="cancellationToken">Token used to stop the daemon.</param>
+        /// <returns>A task that completes when the daemon has shut down.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is null.</exception>
         public static async Task RunAsync(
             DaemonConfiguration configuration,
             DaemonIdentity identity,
@@ -129,6 +140,13 @@ namespace Dn42Daemon.Daemon.Hosting
             await app.WaitForShutdownAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Logs the daemon startup context at information level.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
+        /// <param name="version">The daemon version.</param>
+        /// <param name="nodeName">The node name.</param>
+        /// <param name="listenerCount">The number of configured listeners.</param>
         [LoggerMessage(
             EventId = 1,
             Level = LogLevel.Information,

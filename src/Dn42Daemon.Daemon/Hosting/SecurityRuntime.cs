@@ -7,14 +7,34 @@ using Dn42Daemon.Security.Trust;
 
 namespace Dn42Daemon.Daemon.Hosting
 {
+    /// <summary>
+    /// Holds the initialized security services used by the daemon.
+    /// </summary>
     public sealed class SecurityRuntime : IDisposable
     {
+        /// <summary>
+        /// Gets or initializes the session service, or null when no node identity is available.
+        /// </summary>
         public ISessionService? Sessions { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the trust store, or null when security is unavailable.
+        /// </summary>
         public TrustStore? Trust { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the GPG service, or null when security is unavailable.
+        /// </summary>
         public GpgService? Gpg { get; init; }
 
+        /// <summary>
+        /// Creates the security runtime from the daemon configuration and node identity.
+        /// </summary>
+        /// <param name="configuration">The daemon configuration containing security paths and limits.</param>
+        /// <param name="identity">The node identity used for signing and trust bootstrap.</param>
+        /// <param name="cancellationToken">Token used to cancel initialization.</param>
+        /// <returns>A task that resolves to the initialized security runtime.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is null.</exception>
         public static async Task<SecurityRuntime> CreateAsync(
             DaemonConfiguration configuration,
             DaemonIdentity identity,
@@ -72,6 +92,9 @@ namespace Dn42Daemon.Daemon.Hosting
             };
         }
 
+        /// <summary>
+        /// Releases the trust store held by this runtime.
+        /// </summary>
         public void Dispose()
         {
             Trust?.Dispose();

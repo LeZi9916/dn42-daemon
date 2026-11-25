@@ -8,8 +8,20 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Daemon.Configuration
 {
+    /// <summary>
+    /// Loads, normalizes and validates the daemon configuration file.
+    /// </summary>
     public static class DaemonConfigLoader
     {
+        /// <summary>
+        /// Loads and validates a daemon configuration file.
+        /// </summary>
+        /// <param name="path">The path of the daemon.json file.</param>
+        /// <returns>The validated configuration.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="path"/> is empty or whitespace.</exception>
+        /// <exception cref="FileNotFoundException">Thrown when the configuration file does not exist.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the JSON type information is missing.</exception>
+        /// <exception cref="InvalidDataException">Thrown when the file cannot be deserialized or fails validation.</exception>
         public static DaemonConfiguration Load(string path)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -41,6 +53,9 @@ namespace Dn42Daemon.Daemon.Configuration
         /// copy.
         /// </para>
         /// </summary>
+        /// <param name="parsed">The deserialized configuration to normalize.</param>
+        /// <returns>A configuration with all omitted sections populated with defaults.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="parsed"/> is null.</exception>
         public static DaemonConfiguration Normalize(DaemonConfiguration parsed)
         {
             ArgumentNullException.ThrowIfNull(parsed);
@@ -62,6 +77,12 @@ namespace Dn42Daemon.Daemon.Configuration
             };
         }
 
+        /// <summary>
+        /// Validates the schema version, node name, listeners and security limits of a configuration.
+        /// </summary>
+        /// <param name="configuration">The configuration to validate.</param>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="configuration"/> is null.</exception>
+        /// <exception cref="InvalidDataException">Thrown when any configuration value is invalid.</exception>
         public static void Validate(DaemonConfiguration configuration)
         {
             ArgumentNullException.ThrowIfNull(configuration);
@@ -162,6 +183,11 @@ namespace Dn42Daemon.Daemon.Configuration
             }
         }
 
+        /// <summary>
+        /// Determines whether a host string represents a loopback address.
+        /// </summary>
+        /// <param name="host">The host name or IP address to check.</param>
+        /// <returns><see langword="true"/> when the host is localhost or a loopback IP; otherwise <see langword="false"/>.</returns>
         public static bool IsLoopback(string host)
         {
             if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))

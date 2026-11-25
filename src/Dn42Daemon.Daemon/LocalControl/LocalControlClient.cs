@@ -4,8 +4,23 @@ using System.Text.Json;
 
 namespace Dn42Daemon.Daemon.LocalControl
 {
+    /// <summary>
+    /// Sends requests to the daemon local control Unix domain socket.
+    /// </summary>
     public static class LocalControlClient
     {
+        /// <summary>
+        /// Sends a request to the local control socket and reads the response.
+        /// </summary>
+        /// <param name="socketPath">The path of the Unix domain socket.</param>
+        /// <param name="request">The request to send.</param>
+        /// <param name="cancellationToken">Token used to cancel the operation.</param>
+        /// <returns>A task that resolves to the response from the daemon.</returns>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="socketPath"/> is empty or whitespace.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="request"/> is null.</exception>
+        /// <exception cref="PlatformNotSupportedException">Thrown when the platform is not Linux.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the JSON type information is not registered.</exception>
+        /// <exception cref="IOException">Thrown when the socket closes or the response cannot be parsed.</exception>
         public static async Task<LocalControlResponse> SendAsync(
             string socketPath,
             LocalControlRequest request,
