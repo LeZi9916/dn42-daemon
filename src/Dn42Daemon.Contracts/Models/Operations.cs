@@ -9,13 +9,21 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<OperationState>))]
     public enum OperationState
     {
+        /// <summary>The operation has been created but has not started.</summary>
         Queued,
+        /// <summary>The manifest is being validated.</summary>
         Validating,
+        /// <summary>Resources and Bird configuration are being applied.</summary>
         Applying,
+        /// <summary>The operation succeeded but awaits commit confirmation.</summary>
         AwaitingConfirmation,
+        /// <summary>The operation completed successfully.</summary>
         Succeeded,
+        /// <summary>The operation failed.</summary>
         Failed,
+        /// <summary>The operation was rolled back.</summary>
         RolledBack,
+        /// <summary>The rollback attempt failed.</summary>
         RollbackFailed
     }
 
@@ -25,22 +33,39 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<PlanOperationKind>))]
     public enum PlanOperationKind
     {
+        /// <summary>A Bird block will be added.</summary>
         BlockAdd,
+        /// <summary>A Bird block will be updated.</summary>
         BlockUpdate,
+        /// <summary>A Bird block will be deleted.</summary>
         BlockDelete,
+        /// <summary>An asset will be added.</summary>
         AssetAdd,
+        /// <summary>An asset will be updated.</summary>
         AssetUpdate,
+        /// <summary>An asset will be deleted.</summary>
         AssetDelete,
+        /// <summary>The generated bird.conf will be updated.</summary>
         BirdConfUpdate,
+        /// <summary>A network interface will be created.</summary>
         InterfaceCreate,
+        /// <summary>A network interface will be updated.</summary>
         InterfaceUpdate,
+        /// <summary>A network interface will be deleted.</summary>
         InterfaceDelete,
+        /// <summary>A tunnel will be created.</summary>
         TunnelCreate,
+        /// <summary>A tunnel will be updated.</summary>
         TunnelUpdate,
+        /// <summary>A tunnel will be deleted.</summary>
         TunnelDelete,
+        /// <summary>A secret will be added.</summary>
         SecretAdd,
+        /// <summary>A secret will be updated.</summary>
         SecretUpdate,
+        /// <summary>A secret will be deleted.</summary>
         SecretDelete,
+        /// <summary>Bird will be reloaded.</summary>
         BirdReload
     }
 

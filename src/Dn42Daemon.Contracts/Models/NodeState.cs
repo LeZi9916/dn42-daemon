@@ -10,7 +10,9 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<IdentitySource>))]
     public enum IdentitySource
     {
+        /// <summary>Values were entered directly in the editor form.</summary>
         Form,
+        /// <summary>Values were imported from a file.</summary>
         File
     }
 

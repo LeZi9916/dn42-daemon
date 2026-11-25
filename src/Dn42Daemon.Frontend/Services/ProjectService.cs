@@ -86,7 +86,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="refsRoot">The refs Root.</param>
         /// <param name="projectRoot">The project Root.</param>
-        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <returns>The collection of i Read Only List&lt;string&gt;.</returns>
         /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public IReadOnlyList<string> Import(string refsRoot, string projectRoot)

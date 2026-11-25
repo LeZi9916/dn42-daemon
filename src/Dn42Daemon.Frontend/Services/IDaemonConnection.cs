@@ -62,7 +62,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Gets the state Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< State Snapshot>.</returns>
+        /// <returns>The resulting task&lt; State Snapshot&gt;.</returns>
         Task<StateSnapshot> GetStateAsync(CancellationToken cancellationToken);
 
         /// <summary>
@@ -70,7 +70,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Plan Result>.</returns>
+        /// <returns>The task&lt; Plan Result&gt;.</returns>
         Task<PlanResult> PlanAsync(ApplyManifest manifest, CancellationToken cancellationToken);
 
         /// <summary>
@@ -78,7 +78,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Validate Response>.</returns>
+        /// <returns>The task&lt; Validate Response&gt;.</returns>
         Task<ValidateResponse> ValidateAsync(ApplyManifest manifest, CancellationToken cancellationToken);
 
         /// <summary>
@@ -86,7 +86,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="manifest">The manifest.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Operation Snapshot>.</returns>
+        /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
         Task<OperationSnapshot> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken);
 
         /// <summary>
@@ -94,7 +94,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="operationId">The operation Id.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Operation Snapshot>.</returns>
+        /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
         Task<OperationSnapshot> ConfirmAsync(string operationId, CancellationToken cancellationToken);
 
         /// <summary>
@@ -102,14 +102,14 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="operationId">The operation Id.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Operation Snapshot>.</returns>
+        /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
         Task<OperationSnapshot> RollbackAsync(string operationId, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the bird Status Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Bird Status Snapshot>.</returns>
+        /// <returns>The resulting task&lt; Bird Status Snapshot&gt;.</returns>
         Task<BirdStatusSnapshot> GetBirdStatusAsync(CancellationToken cancellationToken);
 
         /// <summary>
@@ -118,7 +118,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="includeAll">Whether include All should be applied.</param>
         /// <param name="protocolName">The optional protocol Name.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< I Read Only List< Bird Protocol Row>>.</returns>
+        /// <returns>The resulting task&lt; I Read Only List&lt; Bird Protocol Row&gt;&gt;.</returns>
         Task<IReadOnlyList<BirdProtocolRow>> GetBirdProtocolsAsync(
             bool includeAll,
             string? protocolName,
@@ -129,7 +129,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="limit">The limit.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< I Read Only List< History Entry>>.</returns>
+        /// <returns>The resulting task&lt; I Read Only List&lt; History Entry&gt;&gt;.</returns>
         Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(int limit, CancellationToken cancellationToken);
     }
 
@@ -156,7 +156,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Gets the network State Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Network State Response>.</returns>
+        /// <returns>The resulting task&lt; Network State Response&gt;.</returns>
         Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken);
 
         /// <summary>
@@ -164,7 +164,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="request">The request.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Bird Routes Response>.</returns>
+        /// <returns>The resulting task&lt; Bird Routes Response&gt;.</returns>
         Task<BirdRoutesResponse> GetBirdRoutesAsync(BirdRoutesRequest request, CancellationToken cancellationToken);
 
         /// <summary>
@@ -172,14 +172,14 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="request">The request.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Bird Raw Response>.</returns>
+        /// <returns>The resulting task&lt; Bird Raw Response&gt;.</returns>
         Task<BirdRawResponse> GetBirdRawAsync(BirdRawRequest request, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the bird Config Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Generated Bird Conf Response>.</returns>
+        /// <returns>The resulting task&lt; Generated Bird Conf Response&gt;.</returns>
         Task<GeneratedBirdConfResponse> GetBirdConfigAsync(CancellationToken cancellationToken);
 
         /// <summary>
@@ -188,7 +188,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="month">The optional month.</param>
         /// <param name="limit">The limit.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Audit Response>.</returns>
+        /// <returns>The resulting task&lt; Audit Response&gt;.</returns>
         Task<AuditResponse> GetAuditAsync(string? month, int limit, CancellationToken cancellationToken);
 
         /// <summary>
@@ -196,7 +196,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="operationId">The operation Id.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Operation Snapshot>.</returns>
+        /// <returns>The resulting task&lt; Operation Snapshot&gt;.</returns>
         Task<OperationSnapshot> GetOperationAsync(string operationId, CancellationToken cancellationToken);
 
         /// <summary>
@@ -204,7 +204,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="limit">The limit.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< I Read Only List< Generation Summary>>.</returns>
+        /// <returns>The resulting task&lt; I Read Only List&lt; Generation Summary&gt;&gt;.</returns>
         Task<IReadOnlyList<GenerationSummary>> GetGenerationsAsync(int limit, CancellationToken cancellationToken);
 
         /// <summary>
@@ -218,7 +218,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="hashes">The hashes.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< I Read Only Dictionary<string, byte[]>>.</returns>
+        /// <returns>The resulting task&lt; I Read Only Dictionary&lt;string, byte[]&gt;&gt;.</returns>
         Task<IReadOnlyDictionary<string, byte[]>> GetFilesAsync(
             IReadOnlyList<string> hashes,
             CancellationToken cancellationToken);
@@ -242,7 +242,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Performs reconcile Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Reconcile Response>.</returns>
+        /// <returns>The task&lt; Reconcile Response&gt;.</returns>
         Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken);
 
         /// <summary>
@@ -250,28 +250,28 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="generation">The generation.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Operation Snapshot>.</returns>
+        /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
         Task<OperationSnapshot> RollbackToGenerationAsync(long generation, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the diagnostics Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Diagnostics Response>.</returns>
+        /// <returns>The resulting task&lt; Diagnostics Response&gt;.</returns>
         Task<DiagnosticsResponse> GetDiagnosticsAsync(CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the daemon Config Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< Daemon Config View>.</returns>
+        /// <returns>The resulting task&lt; Daemon Config View&gt;.</returns>
         Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the trust Entries Async.
         /// </summary>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< I Read Only List< Trust Entry>>.</returns>
+        /// <returns>The resulting task&lt; I Read Only List&lt; Trust Entry&gt;&gt;.</returns>
         Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken);
 
         /// <summary>
@@ -279,7 +279,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="request">The request.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Trust Mutation Response>.</returns>
+        /// <returns>The task&lt; Trust Mutation Response&gt;.</returns>
         Task<TrustMutationResponse> AddTrustEntryAsync(TrustAddRequest request, CancellationToken cancellationToken);
 
         /// <summary>
@@ -288,7 +288,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="identity">The identity.</param>
         /// <param name="method">The method.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Trust Mutation Response>.</returns>
+        /// <returns>The task&lt; Trust Mutation Response&gt;.</returns>
         Task<TrustMutationResponse> RemoveTrustEntryAsync(
             string identity,
             AuthenticationMethod method,
@@ -407,7 +407,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="nodeName">The node Name.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The resulting task< State Snapshot>.</returns>
+        /// <returns>The resulting task&lt; State Snapshot&gt;.</returns>
         Task<StateSnapshot> GetStateAsync(string nodeName, CancellationToken cancellationToken);
 
         /// <summary>
@@ -416,7 +416,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="nodeName">The node Name.</param>
         /// <param name="manifest">The manifest.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Validate Response>.</returns>
+        /// <returns>The task&lt; Validate Response&gt;.</returns>
         Task<ValidateResponse> ValidateAsync(
             string nodeName,
             ApplyManifest manifest,
@@ -428,7 +428,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="nodeName">The node Name.</param>
         /// <param name="manifest">The manifest.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Plan Result>.</returns>
+        /// <returns>The task&lt; Plan Result&gt;.</returns>
         Task<PlanResult> PlanAsync(
             string nodeName,
             ApplyManifest manifest,
@@ -440,7 +440,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="nodeName">The node Name.</param>
         /// <param name="manifest">The manifest.</param>
         /// <param name="cancellationToken">The cancellation Token.</param>
-        /// <returns>The task< Operation Snapshot>.</returns>
+        /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
         Task<OperationSnapshot> ApplyAsync(
             string nodeName,
             ApplyManifest manifest,

@@ -29,7 +29,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Performs list Ids.
         /// </summary>
         /// <param name="nodeName">The node Name.</param>
-        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <returns>The collection of i Read Only List&lt;string&gt;.</returns>
         IReadOnlyList<string> ListIds(string nodeName);
 
         /// <summary>

@@ -905,7 +905,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// Builds the variables.
         /// </summary>
         /// <param name="problems">The problems.</param>
-        /// <returns>The resulting dictionary<string, string>.</returns>
+        /// <returns>The resulting dictionary&lt;string, string&gt;.</returns>
         private Dictionary<string, string> BuildVariables(List<string> problems)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);

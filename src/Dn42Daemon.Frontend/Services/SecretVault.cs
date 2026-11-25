@@ -86,7 +86,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Performs list Ids.
         /// </summary>
         /// <param name="nodeName">The node Name.</param>
-        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <returns>The collection of i Read Only List&lt;string&gt;.</returns>
         /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public IReadOnlyList<string> ListIds(string nodeName)

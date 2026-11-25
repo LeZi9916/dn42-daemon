@@ -9,8 +9,11 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<DesiredPresence>))]
     public enum DesiredPresence
     {
+        /// <summary>The resource should not exist.</summary>
         Absent,
+        /// <summary>The resource should exist but be administratively down.</summary>
         Down,
+        /// <summary>The resource should exist and be up.</summary>
         Up
     }
 
@@ -20,8 +23,11 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<InterfaceKind>))]
     public enum InterfaceKind
     {
+        /// <summary>A pre-existing physical interface.</summary>
         Physical,
+        /// <summary>A managed dummy interface.</summary>
         Dummy,
+        /// <summary>A managed anycast interface.</summary>
         Anycast
     }
 
@@ -31,8 +37,11 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<TunnelKind>))]
     public enum TunnelKind
     {
+        /// <summary>A WireGuard tunnel.</summary>
         WireGuard,
+        /// <summary>A GRE tunnel.</summary>
         Gre,
+        /// <summary>An IP-in-IP tunnel.</summary>
         IpIp
     }
 

@@ -9,13 +9,21 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<BirdBlockKind>))]
     public enum BirdBlockKind
     {
+        /// <summary>Global define directives.</summary>
         Defines,
+        /// <summary>Route table declarations.</summary>
         Tables,
+        /// <summary>Function definitions.</summary>
         Functions,
+        /// <summary>Filter definitions.</summary>
         Filters,
+        /// <summary>Protocol templates.</summary>
         Template,
+        /// <summary>Generic protocol blocks.</summary>
         Protocol,
+        /// <summary>BGP peer blocks.</summary>
         Peer,
+        /// <summary>Raw Bird configuration text.</summary>
         Raw
     }
 
@@ -25,7 +33,9 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<BirdBlockScope>))]
     public enum BirdBlockScope
     {
+        /// <summary>The block applies to every node.</summary>
         Global,
+        /// <summary>The block applies to a single node.</summary>
         Node
     }
 

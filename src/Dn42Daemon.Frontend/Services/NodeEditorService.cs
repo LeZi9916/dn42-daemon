@@ -16,7 +16,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Shows the async.
         /// </summary>
         /// <param name="viewModel">The view Model.</param>
-        /// <returns>The resulting task< Node Editor Result>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt; Node Editor Result&gt;, or `null` when unavailable.</returns>
         /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task<NodeEditorResult?> ShowAsync(NodeEditorViewModel viewModel)
         {

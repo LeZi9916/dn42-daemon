@@ -352,7 +352,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// Performs parse.
         /// </summary>
         /// <param name="text">The optional text.</param>
-        /// <returns>The collection of list<string>.</returns>
+        /// <returns>The collection of list&lt;string&gt;.</returns>
         public static List<string> Parse(string? text)
         {
             if (string.IsNullOrWhiteSpace(text))

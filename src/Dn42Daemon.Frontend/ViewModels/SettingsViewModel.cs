@@ -362,7 +362,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         private async Task<string?> PickFolderAsync(string title, string initialPath)
         {
             try
@@ -381,7 +381,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         private async Task<string?> PickFileAsync(string title, string initialPath)
         {
             try

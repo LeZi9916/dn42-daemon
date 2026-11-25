@@ -306,7 +306,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// Builds the values.
         /// </summary>
         /// <param name="node">The node to process.</param>
-        /// <returns>The resulting dictionary<string, string>.</returns>
+        /// <returns>The resulting dictionary&lt;string, string&gt;.</returns>
         private static Dictionary<string, string> BuildValues(NodeConfiguration? node)
         {
             return node is null

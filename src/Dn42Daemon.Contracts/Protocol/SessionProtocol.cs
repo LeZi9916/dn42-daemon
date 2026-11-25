@@ -9,7 +9,9 @@ namespace Dn42Daemon.Contracts.Protocol
     [JsonConverter(typeof(JsonStringEnumConverter<AuthenticationMethod>))]
     public enum AuthenticationMethod
     {
+        /// <summary>OpenPGP signature-based authentication.</summary>
         OpenPgp,
+        /// <summary>SSH key signature-based authentication.</summary>
         Ssh
     }
 
@@ -19,7 +21,9 @@ namespace Dn42Daemon.Contracts.Protocol
     [JsonConverter(typeof(JsonStringEnumConverter<TrustRole>))]
     public enum TrustRole
     {
+        /// <summary>Full administrative access.</summary>
         Admin,
+        /// <summary>Read-only access.</summary>
         ReadOnly
     }
 

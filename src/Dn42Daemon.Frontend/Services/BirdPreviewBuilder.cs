@@ -394,7 +394,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="request">The request.</param>
         /// <param name="nodeBlockSet">The optional node Block Set.</param>
         /// <param name="warnings">The warnings.</param>
-        /// <returns>The collection of list< Bird Preview Block>.</returns>
+        /// <returns>The collection of list&lt; Bird Preview Block&gt;.</returns>
         private static List<BirdPreviewBlock> BuildCandidateBlocks(
             BirdPreviewRequest request,
             BirdBlockSet? nodeBlockSet,
@@ -507,7 +507,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="renderedBlocks">The rendered Blocks.</param>
         /// <param name="merge">The merge.</param>
         /// <param name="warnings">The warnings.</param>
-        /// <returns>The collection of list< Bird Peer Definition>.</returns>
+        /// <returns>The collection of list&lt; Bird Peer Definition&gt;.</returns>
         private static List<BirdPeerDefinition> ParsePeers(
             IReadOnlyList<BirdPreviewBlock> renderedBlocks,
             BirdMergeResult merge,

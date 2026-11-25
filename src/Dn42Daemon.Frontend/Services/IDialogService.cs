@@ -10,7 +10,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The optional initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         Task<string?> PickFolderAsync(string title, string? initialPath);
 
         /// <summary>
@@ -18,7 +18,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The optional initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         Task<string?> PickFileAsync(string title, string? initialPath);
 
         /// <summary>
@@ -36,7 +36,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="message">The message.</param>
         /// <param name="confirmText">The confirm Text.</param>
         /// <param name="cancelText">The cancel Text.</param>
-        /// <returns>The task<bool>.</returns>
+        /// <returns>The task&lt;bool&gt;.</returns>
         Task<bool> ConfirmAsync(
             string title,
             string message,

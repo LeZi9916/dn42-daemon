@@ -10,13 +10,21 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<BirdCommandKind>))]
     public enum BirdCommandKind
     {
+        /// <summary>Reads BIRD status.</summary>
         Status,
+        /// <summary>Lists protocols in brief form.</summary>
         Protocols,
+        /// <summary>Lists protocols with details.</summary>
         ProtocolsAll,
+        /// <summary>Shows detailed information for one protocol.</summary>
         ProtocolDetail,
+        /// <summary>Lists routes.</summary>
         Routes,
+        /// <summary>Shows routes for one prefix.</summary>
         RouteFor,
+        /// <summary>Lists interfaces known to BIRD.</summary>
         Interfaces,
+        /// <summary>Reads BIRD memory statistics.</summary>
         Memory
     }
 
@@ -26,7 +34,9 @@ namespace Dn42Daemon.Contracts.Models
     [JsonConverter(typeof(JsonStringEnumConverter<ValidationSeverity>))]
     public enum ValidationSeverity
     {
+        /// <summary>A non-blocking validation concern.</summary>
         Warning,
+        /// <summary>A blocking validation error.</summary>
         Error
     }
 

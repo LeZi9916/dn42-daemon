@@ -425,7 +425,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// Performs merge Custom Variables.
         /// </summary>
         /// <param name="configuration">The configuration.</param>
-        /// <returns>The dictionary<string, string>.</returns>
+        /// <returns>The dictionary&lt;string, string&gt;.</returns>
         private static Dictionary<string, string> MergeCustomVariables(NodeConfiguration configuration)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -532,7 +532,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// <summary>
         /// Builds the identity Values.
         /// </summary>
-        /// <returns>The resulting dictionary<string, string>.</returns>
+        /// <returns>The resulting dictionary&lt;string, string&gt;.</returns>
         private Dictionary<string, string> BuildIdentityValues()
         {
             var values = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -17,7 +17,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The optional initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
@@ -66,7 +66,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The optional initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
@@ -114,7 +114,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Attempts to get Parent Async.
         /// </summary>
         /// <param name="file">The file.</param>
-        /// <returns>The resulting task< I Storage Folder>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt; I Storage Folder&gt;, or `null` when unavailable.</returns>
         /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         private static async Task<IStorageFolder?> TryGetParentAsync(IStorageFile file)
@@ -189,7 +189,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <param name="message">The message.</param>
         /// <param name="confirmText">The confirm Text.</param>
         /// <param name="cancelText">The cancel Text.</param>
-        /// <returns>The task<bool>.</returns>
+        /// <returns>The task&lt;bool&gt;.</returns>
         public async Task<bool> ConfirmAsync(
             string title,
             string message,

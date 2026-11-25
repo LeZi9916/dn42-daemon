@@ -629,7 +629,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         /// <param name="title">The title.</param>
         /// <param name="initialPath">The optional initial Path.</param>
-        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
         private async Task<string?> PickFolderAsync(string title, string? initialPath)
         {
             try
@@ -675,7 +675,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         /// <param name="operation">The operation.</param>
         /// <param name="workingStatus">The working Status.</param>
-        /// <returns>The task<bool>.</returns>
+        /// <returns>The task&lt;bool&gt;.</returns>
         private async Task<bool> RunProjectOperationAsync(Func<Task> operation, string workingStatus)
         {
             IsBusy = true;

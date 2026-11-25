@@ -30,7 +30,7 @@ namespace Dn42Daemon.Frontend.Services
         /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
         /// <exception cref="DirectoryNotFoundException">Thrown when the directory cannot be found.</exception>
         /// <exception cref="FileNotFoundException">Thrown when the file cannot be found.</exception>
-        /// <exception cref="CryptographicException">Thrown when a cryptographic operation fails.</exception>
+        /// <exception cref="System.Security.Cryptography.CryptographicException">Thrown when a cryptographic operation fails.</exception>
         /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         /// <exception cref="InvalidDataException">Thrown when the data is invalid.</exception>

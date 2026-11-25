@@ -17,7 +17,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Shows the interface Async.
         /// </summary>
         /// <param name="viewModel">The view Model.</param>
-        /// <returns>The resulting task< Interface Desired>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt; Interface Desired&gt;, or `null` when unavailable.</returns>
         /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task<InterfaceDesired?> ShowInterfaceAsync(InterfaceEditorViewModel viewModel)
         {
@@ -40,7 +40,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Shows the tunnel Async.
         /// </summary>
         /// <param name="viewModel">The view Model.</param>
-        /// <returns>The resulting task< Tunnel Desired>, or `null` when unavailable.</returns>
+        /// <returns>The resulting task&lt; Tunnel Desired&gt;, or `null` when unavailable.</returns>
         /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task<TunnelDesired?> ShowTunnelAsync(TunnelEditorViewModel viewModel)
         {

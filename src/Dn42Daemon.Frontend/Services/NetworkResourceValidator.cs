@@ -15,7 +15,7 @@ namespace Dn42Daemon.Frontend.Services
         /// Validates the interfaces.
         /// </summary>
         /// <param name="interfaces">The optional interfaces.</param>
-        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <returns>The collection of i Read Only List&lt;string&gt;.</returns>
         public static IReadOnlyList<string> ValidateInterfaces(IEnumerable<InterfaceDesired>? interfaces)
         {
             var problems = new List<string>();
@@ -68,7 +68,7 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         /// <param name="tunnels">The optional tunnels.</param>
         /// <param name="interfaces">The optional interfaces.</param>
-        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <returns>The collection of i Read Only List&lt;string&gt;.</returns>
         public static IReadOnlyList<string> ValidateTunnels(
             IEnumerable<TunnelDesired>? tunnels,
             IEnumerable<InterfaceDesired>? interfaces = null)
