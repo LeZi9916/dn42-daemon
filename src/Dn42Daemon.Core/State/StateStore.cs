@@ -6,510 +6,509 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
-namespace Dn42Daemon.Core.State
+namespace Dn42Daemon.Core.State;
+
+/// <summary>
+/// Represents state store data.
+/// </summary>
+public sealed class StateStore
 {
     /// <summary>
-    /// Represents state store data.
+    /// Stores the  root.
     /// </summary>
-    public sealed class StateStore
+    private readonly string _root;
+    /// <summary>
+    /// Stores the  time provider.
+    /// </summary>
+    private readonly TimeProvider _timeProvider;
+    /// <summary>
+    /// Stores the  state path.
+    /// </summary>
+    private readonly string _statePath;
+    /// <summary>
+    /// Stores the  generations directory.
+    /// </summary>
+    private readonly string _generationsDirectory;
+    /// <summary>
+    /// Stores the  blobs directory.
+    /// </summary>
+    private readonly string _blobsDirectory;
+    /// <summary>
+    /// Stores the  secrets directory.
+    /// </summary>
+    private readonly string _secretsDirectory;
+
+    /// <summary>
+    /// Initializes a new instance of the StateStore class.
+    /// </summary>
+    /// <param name="root">The root.</param>
+    /// <param name="timeProvider">The time provider.</param>
+    /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public StateStore(string root, TimeProvider? timeProvider = null)
     {
-        /// <summary>
-        /// Stores the  root.
-        /// </summary>
-        private readonly string _root;
-        /// <summary>
-        /// Stores the  time provider.
-        /// </summary>
-        private readonly TimeProvider _timeProvider;
-        /// <summary>
-        /// Stores the  state path.
-        /// </summary>
-        private readonly string _statePath;
-        /// <summary>
-        /// Stores the  generations directory.
-        /// </summary>
-        private readonly string _generationsDirectory;
-        /// <summary>
-        /// Stores the  blobs directory.
-        /// </summary>
-        private readonly string _blobsDirectory;
-        /// <summary>
-        /// Stores the  secrets directory.
-        /// </summary>
-        private readonly string _secretsDirectory;
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        _root = Path.GetFullPath(root);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+        _statePath = Path.Combine(_root, "state.json");
+        _generationsDirectory = Path.Combine(_root, "generations");
+        _blobsDirectory = Path.Combine(_root, "blobs");
+        _secretsDirectory = Path.Combine(_root, "secrets");
+    }
 
-        /// <summary>
-        /// Initializes a new instance of the StateStore class.
-        /// </summary>
-        /// <param name="root">The root.</param>
-        /// <param name="timeProvider">The time provider.</param>
-        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public StateStore(string root, TimeProvider? timeProvider = null)
+    /// <summary>
+    /// Gets the root.
+    /// </summary>
+    public string Root => _root;
+
+    /// <summary>
+    /// Loads the state.
+    /// </summary>
+    /// <returns>The result of the operation.</returns>
+    /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public StateSnapshot? LoadState()
+    {
+        if (!File.Exists(_statePath))
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(root);
-            _root = Path.GetFullPath(root);
-            _timeProvider = timeProvider ?? TimeProvider.System;
-            _statePath = Path.Combine(_root, "state.json");
-            _generationsDirectory = Path.Combine(_root, "generations");
-            _blobsDirectory = Path.Combine(_root, "blobs");
-            _secretsDirectory = Path.Combine(_root, "secrets");
+            return null;
         }
 
-        /// <summary>
-        /// Gets the root.
-        /// </summary>
-        public string Root => _root;
-
-        /// <summary>
-        /// Loads the state.
-        /// </summary>
-        /// <returns>The result of the operation.</returns>
-        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public StateSnapshot? LoadState()
+        var state = ReadJson<StateSnapshot>(_statePath);
+        if (state.SchemaVersion != Contracts.SchemaVersions.State)
         {
-            if (!File.Exists(_statePath))
-            {
-                return null;
-            }
-
-            var state = ReadJson<StateSnapshot>(_statePath);
-            if (state.SchemaVersion != Contracts.SchemaVersions.State)
-            {
-                throw new InvalidDataException($"Unsupported state schema version {state.SchemaVersion}.");
-            }
-
-            return state;
+            throw new InvalidDataException($"Unsupported state schema version {state.SchemaVersion}.");
         }
 
-        /// <summary>
-        /// Saves the state.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public void SaveState(StateSnapshot state)
+        return state;
+    }
+
+    /// <summary>
+    /// Saves the state.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public void SaveState(StateSnapshot state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        EnsureDirectories();
+        WriteJson(_statePath, state, privateFile: true);
+    }
+
+    /// <summary>
+    /// Determines whether blob is present.
+    /// </summary>
+    /// <param name="sha256">The sha256.</param>
+    /// <returns>true when the operation succeeds; otherwise, false.</returns>
+    public bool HasBlob(string sha256)
+    {
+        return ContentHash.IsValidSha256Hex(sha256) && File.Exists(GetBlobPath(sha256));
+    }
+
+    /// <summary>
+    /// Attempts to get blob.
+    /// </summary>
+    /// <param name="sha256">The sha256.</param>
+    /// <param name="content">The content.</param>
+    /// <returns>true when the operation succeeds; otherwise, false.</returns>
+    public bool TryGetBlob(string sha256, out byte[] content)
+    {
+        content = [];
+        if (!ContentHash.IsValidSha256Hex(sha256))
         {
-            ArgumentNullException.ThrowIfNull(state);
-            EnsureDirectories();
-            WriteJson(_statePath, state, privateFile: true);
+            return false;
         }
 
-        /// <summary>
-        /// Determines whether blob is present.
-        /// </summary>
-        /// <param name="sha256">The sha256.</param>
-        /// <returns>true when the operation succeeds; otherwise, false.</returns>
-        public bool HasBlob(string sha256)
+        var path = GetBlobPath(sha256);
+        if (!File.Exists(path))
         {
-            return ContentHash.IsValidSha256Hex(sha256) && File.Exists(GetBlobPath(sha256));
+            return false;
         }
 
-        /// <summary>
-        /// Attempts to get blob.
-        /// </summary>
-        /// <param name="sha256">The sha256.</param>
-        /// <param name="content">The content.</param>
-        /// <returns>true when the operation succeeds; otherwise, false.</returns>
-        public bool TryGetBlob(string sha256, out byte[] content)
+        content = File.ReadAllBytes(path);
+        return string.Equals(ContentHash.Sha256Hex(content), sha256, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Performs the put blob operation.
+    /// </summary>
+    /// <param name="content">The content.</param>
+    /// <returns>The resulting string.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public string PutBlob(byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var hash = ContentHash.Sha256Hex(content);
+        var path = GetBlobPath(hash);
+        if (!File.Exists(path))
         {
-            content = [];
-            if (!ContentHash.IsValidSha256Hex(sha256))
-            {
-                return false;
-            }
-
-            var path = GetBlobPath(sha256);
-            if (!File.Exists(path))
-            {
-                return false;
-            }
-
-            content = File.ReadAllBytes(path);
-            return string.Equals(ContentHash.Sha256Hex(content), sha256, StringComparison.Ordinal);
+            WriteBytes(path, content, privateFile: false);
         }
 
-        /// <summary>
-        /// Performs the put blob operation.
-        /// </summary>
-        /// <param name="content">The content.</param>
-        /// <returns>The resulting string.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public string PutBlob(byte[] content)
-        {
-            ArgumentNullException.ThrowIfNull(content);
-            var hash = ContentHash.Sha256Hex(content);
-            var path = GetBlobPath(hash);
-            if (!File.Exists(path))
-            {
-                WriteBytes(path, content, privateFile: false);
-            }
+        return hash;
+    }
 
-            return hash;
+    /// <summary>
+    /// Performs the put secret operation.
+    /// </summary>
+    /// <param name="id">The id.</param>
+    /// <param name="value">The value.</param>
+    /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public void PutSecret(string id, string value)
+    {
+        if (!PathRules.IsValidBlockId(id))
+        {
+            throw new ArgumentException($"Invalid secret id '{id}'.", nameof(id));
         }
 
-        /// <summary>
-        /// Performs the put secret operation.
-        /// </summary>
-        /// <param name="id">The id.</param>
-        /// <param name="value">The value.</param>
-        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public void PutSecret(string id, string value)
-        {
-            if (!PathRules.IsValidBlockId(id))
-            {
-                throw new ArgumentException($"Invalid secret id '{id}'.", nameof(id));
-            }
+        EnsureDirectories();
+        WriteBytes(Path.Combine(_secretsDirectory, id), System.Text.Encoding.UTF8.GetBytes(value), privateFile: true);
+    }
 
-            EnsureDirectories();
-            WriteBytes(Path.Combine(_secretsDirectory, id), System.Text.Encoding.UTF8.GetBytes(value), privateFile: true);
+    /// <summary>
+    /// Attempts to get secret.
+    /// </summary>
+    /// <param name="id">The id.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>true when the operation succeeds; otherwise, false.</returns>
+    public bool TryGetSecret(string id, out string value)
+    {
+        value = string.Empty;
+        if (!PathRules.IsValidBlockId(id))
+        {
+            return false;
         }
 
-        /// <summary>
-        /// Attempts to get secret.
-        /// </summary>
-        /// <param name="id">The id.</param>
-        /// <param name="value">The value.</param>
-        /// <returns>true when the operation succeeds; otherwise, false.</returns>
-        public bool TryGetSecret(string id, out string value)
+        var path = Path.Combine(_secretsDirectory, id);
+        if (!File.Exists(path))
         {
-            value = string.Empty;
-            if (!PathRules.IsValidBlockId(id))
-            {
-                return false;
-            }
-
-            var path = Path.Combine(_secretsDirectory, id);
-            if (!File.Exists(path))
-            {
-                return false;
-            }
-
-            value = File.ReadAllText(path);
-            return true;
+            return false;
         }
 
-        /// <summary>
-        /// Determines whether secret is present.
-        /// </summary>
-        /// <param name="id">The id.</param>
-        /// <returns>true when the operation succeeds; otherwise, false.</returns>
-        public bool HasSecret(string id)
+        value = File.ReadAllText(path);
+        return true;
+    }
+
+    /// <summary>
+    /// Determines whether secret is present.
+    /// </summary>
+    /// <param name="id">The id.</param>
+    /// <returns>true when the operation succeeds; otherwise, false.</returns>
+    public bool HasSecret(string id)
+    {
+        return PathRules.IsValidBlockId(id) && File.Exists(Path.Combine(_secretsDirectory, id));
+    }
+
+    /// <summary>
+    /// Deletes a stored secret. Returns true when a file was actually removed.
+    /// </summary>
+    public bool DeleteSecret(string id)
+    {
+        if (!PathRules.IsValidBlockId(id))
         {
-            return PathRules.IsValidBlockId(id) && File.Exists(Path.Combine(_secretsDirectory, id));
+            return false;
         }
 
-        /// <summary>
-        /// Deletes a stored secret. Returns true when a file was actually removed.
-        /// </summary>
-        public bool DeleteSecret(string id)
+        var path = Path.Combine(_secretsDirectory, id);
+        if (!File.Exists(path))
         {
-            if (!PathRules.IsValidBlockId(id))
-            {
-                return false;
-            }
-
-            var path = Path.Combine(_secretsDirectory, id);
-            if (!File.Exists(path))
-            {
-                return false;
-            }
-
-            File.Delete(path);
-            return true;
+            return false;
         }
 
-        /// <summary>
-        /// Performs the list secret ids operation.
-        /// </summary>
-        /// <returns>The resulting collection.</returns>
-        public IReadOnlyList<string> ListSecretIds()
-        {
-            if (!Directory.Exists(_secretsDirectory))
-            {
-                return [];
-            }
+        File.Delete(path);
+        return true;
+    }
 
-            return Directory.EnumerateFiles(_secretsDirectory)
-                .Select(Path.GetFileName)
-                .Where(static name => name is not null)
-                .Cast<string>()
-                .OrderBy(static name => name, StringComparer.Ordinal)
-                .ToList();
+    /// <summary>
+    /// Performs the list secret ids operation.
+    /// </summary>
+    /// <returns>The resulting collection.</returns>
+    public IReadOnlyList<string> ListSecretIds()
+    {
+        if (!Directory.Exists(_secretsDirectory))
+        {
+            return [];
         }
 
-        /// <summary>
-        /// Saves the generation.
-        /// </summary>
-        /// <param name="record">The record.</param>
-        /// <param name="files">The files.</param>
-        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public void SaveGeneration(GenerationRecord record, IReadOnlyDictionary<string, byte[]> files)
+        return Directory.EnumerateFiles(_secretsDirectory)
+            .Select(Path.GetFileName)
+            .Where(static name => name is not null)
+            .Cast<string>()
+            .OrderBy(static name => name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Saves the generation.
+    /// </summary>
+    /// <param name="record">The record.</param>
+    /// <param name="files">The files.</param>
+    /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public void SaveGeneration(GenerationRecord record, IReadOnlyDictionary<string, byte[]> files)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(files);
+
+        var directory = GetGenerationDirectory(record.Generation);
+        Directory.CreateDirectory(directory);
+        var birdDirectory = Path.Combine(directory, "bird");
+        Directory.CreateDirectory(birdDirectory);
+
+        foreach (var pair in files)
         {
-            ArgumentNullException.ThrowIfNull(record);
-            ArgumentNullException.ThrowIfNull(files);
-
-            var directory = GetGenerationDirectory(record.Generation);
-            Directory.CreateDirectory(directory);
-            var birdDirectory = Path.Combine(directory, "bird");
-            Directory.CreateDirectory(birdDirectory);
-
-            foreach (var pair in files)
+            if (!PathRules.TryNormalizeRelativePath(pair.Key, out var relativePath))
             {
-                if (!PathRules.TryNormalizeRelativePath(pair.Key, out var relativePath))
-                {
-                    throw new InvalidDataException($"Invalid generation file path '{pair.Key}'.");
-                }
-
-                var target = Path.Combine(birdDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
-                WriteBytes(target, pair.Value, privateFile: false);
+                throw new InvalidDataException($"Invalid generation file path '{pair.Key}'.");
             }
 
-            WriteJson(Path.Combine(directory, "generation.json"), record, privateFile: false);
+            var target = Path.Combine(birdDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            WriteBytes(target, pair.Value, privateFile: false);
         }
 
-        /// <summary>
-        /// Loads the generation.
-        /// </summary>
-        /// <param name="generation">The generation.</param>
-        /// <returns>The result of the operation.</returns>
-        public GenerationRecord? LoadGeneration(long generation)
+        WriteJson(Path.Combine(directory, "generation.json"), record, privateFile: false);
+    }
+
+    /// <summary>
+    /// Loads the generation.
+    /// </summary>
+    /// <param name="generation">The generation.</param>
+    /// <returns>The result of the operation.</returns>
+    public GenerationRecord? LoadGeneration(long generation)
+    {
+        var directory = GetGenerationDirectory(generation);
+        var recordPath = Path.Combine(directory, "generation.json");
+        return File.Exists(recordPath) ? ReadJson<GenerationRecord>(recordPath) : null;
+    }
+
+    /// <summary>
+    /// Loads the generation files.
+    /// </summary>
+    /// <param name="generation">The generation.</param>
+    /// <returns>The result of the operation.</returns>
+    public IReadOnlyDictionary<string, byte[]> LoadGenerationFiles(long generation)
+    {
+        var birdDirectory = Path.Combine(GetGenerationDirectory(generation), "bird");
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (!Directory.Exists(birdDirectory))
         {
-            var directory = GetGenerationDirectory(generation);
-            var recordPath = Path.Combine(directory, "generation.json");
-            return File.Exists(recordPath) ? ReadJson<GenerationRecord>(recordPath) : null;
-        }
-
-        /// <summary>
-        /// Loads the generation files.
-        /// </summary>
-        /// <param name="generation">The generation.</param>
-        /// <returns>The result of the operation.</returns>
-        public IReadOnlyDictionary<string, byte[]> LoadGenerationFiles(long generation)
-        {
-            var birdDirectory = Path.Combine(GetGenerationDirectory(generation), "bird");
-            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            if (!Directory.Exists(birdDirectory))
-            {
-                return files;
-            }
-
-            foreach (var path in Directory.EnumerateFiles(birdDirectory, "*", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(birdDirectory, path).Replace(Path.DirectorySeparatorChar, '/');
-                files[relative] = File.ReadAllBytes(path);
-            }
-
             return files;
         }
 
-        /// <summary>
-        /// Performs the list generations operation.
-        /// </summary>
-        /// <returns>The resulting collection.</returns>
-        public IReadOnlyList<GenerationRecord> ListGenerations()
+        foreach (var path in Directory.EnumerateFiles(birdDirectory, "*", SearchOption.AllDirectories))
         {
-            if (!Directory.Exists(_generationsDirectory))
-            {
-                return [];
-            }
-
-            var records = new List<GenerationRecord>();
-            foreach (var directory in Directory.EnumerateDirectories(_generationsDirectory))
-            {
-                var recordPath = Path.Combine(directory, "generation.json");
-                if (File.Exists(recordPath))
-                {
-                    records.Add(ReadJson<GenerationRecord>(recordPath));
-                }
-            }
-
-            return records.OrderByDescending(static record => record.Generation).ToList();
+            var relative = Path.GetRelativePath(birdDirectory, path).Replace(Path.DirectorySeparatorChar, '/');
+            files[relative] = File.ReadAllBytes(path);
         }
 
-        /// <summary>
-        /// Performs the prune generations operation.
-        /// </summary>
-        /// <param name="keep">The keep.</param>
-        /// <param name="protectedGeneration">The protected generation.</param>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public void PruneGenerations(int keep, long? protectedGeneration = null)
+        return files;
+    }
+
+    /// <summary>
+    /// Performs the list generations operation.
+    /// </summary>
+    /// <returns>The resulting collection.</returns>
+    public IReadOnlyList<GenerationRecord> ListGenerations()
+    {
+        if (!Directory.Exists(_generationsDirectory))
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(keep, 1);
-
-            var records = ListGenerations().ToList();
-            var keepSet = new HashSet<long>(
-                records.Take(keep).Select(static record => record.Generation),
-                EqualityComparer<long>.Default);
-            if (protectedGeneration is not null)
-            {
-                keepSet.Add(protectedGeneration.Value);
-            }
-
-            var referencedBlobs = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var record in records)
-            {
-                if (keepSet.Contains(record.Generation))
-                {
-                    foreach (var block in record.Blocks)
-                    {
-                        referencedBlobs.Add(block.Sha256);
-                    }
-
-                    foreach (var asset in record.Assets)
-                    {
-                        referencedBlobs.Add(asset.Sha256);
-                    }
-                }
-                else
-                {
-                    var directory = GetGenerationDirectory(record.Generation);
-                    if (Directory.Exists(directory))
-                    {
-                        Directory.Delete(directory, recursive: true);
-                    }
-                }
-            }
-
-            GarbageCollectBlobs(referencedBlobs);
+            return [];
         }
 
-        /// <summary>
-        /// Performs the garbage collect blobs operation.
-        /// </summary>
-        /// <param name="referencedBlobs">The referenced blobs.</param>
-        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        public void GarbageCollectBlobs(IReadOnlySet<string> referencedBlobs)
+        var records = new List<GenerationRecord>();
+        foreach (var directory in Directory.EnumerateDirectories(_generationsDirectory))
         {
-            ArgumentNullException.ThrowIfNull(referencedBlobs);
-            if (!Directory.Exists(_blobsDirectory))
+            var recordPath = Path.Combine(directory, "generation.json");
+            if (File.Exists(recordPath))
             {
-                return;
+                records.Add(ReadJson<GenerationRecord>(recordPath));
             }
+        }
 
-            foreach (var path in Directory.EnumerateFiles(_blobsDirectory, "*", SearchOption.AllDirectories))
+        return records.OrderByDescending(static record => record.Generation).ToList();
+    }
+
+    /// <summary>
+    /// Performs the prune generations operation.
+    /// </summary>
+    /// <param name="keep">The keep.</param>
+    /// <param name="protectedGeneration">The protected generation.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public void PruneGenerations(int keep, long? protectedGeneration = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(keep, 1);
+
+        var records = ListGenerations().ToList();
+        var keepSet = new HashSet<long>(
+            records.Take(keep).Select(static record => record.Generation),
+            EqualityComparer<long>.Default);
+        if (protectedGeneration is not null)
+        {
+            keepSet.Add(protectedGeneration.Value);
+        }
+
+        var referencedBlobs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var record in records)
+        {
+            if (keepSet.Contains(record.Generation))
             {
-                var hash = Path.GetFileName(path);
-                if (!referencedBlobs.Contains(hash))
+                foreach (var block in record.Blocks)
                 {
-                    File.Delete(path);
+                    referencedBlobs.Add(block.Sha256);
+                }
+
+                foreach (var asset in record.Assets)
+                {
+                    referencedBlobs.Add(asset.Sha256);
+                }
+            }
+            else
+            {
+                var directory = GetGenerationDirectory(record.Generation);
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
                 }
             }
         }
 
-        /// <summary>
-        /// Gets the utc now.
-        /// </summary>
-        public DateTimeOffset UtcNow => _timeProvider.GetUtcNow();
+        GarbageCollectBlobs(referencedBlobs);
+    }
 
-        /// <summary>
-        /// Ensures the directories.
-        /// </summary>
-        private void EnsureDirectories()
+    /// <summary>
+    /// Performs the garbage collect blobs operation.
+    /// </summary>
+    /// <param name="referencedBlobs">The referenced blobs.</param>
+    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    public void GarbageCollectBlobs(IReadOnlySet<string> referencedBlobs)
+    {
+        ArgumentNullException.ThrowIfNull(referencedBlobs);
+        if (!Directory.Exists(_blobsDirectory))
         {
-            Directory.CreateDirectory(_root);
-            Directory.CreateDirectory(_generationsDirectory);
-            Directory.CreateDirectory(_blobsDirectory);
-            Directory.CreateDirectory(_secretsDirectory);
-            SetUnixMode(_root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            SetUnixMode(_secretsDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return;
         }
 
-        /// <summary>
-        /// Gets the generation directory.
-        /// </summary>
-        /// <param name="generation">The generation.</param>
-        /// <returns>The resulting string.</returns>
-        private string GetGenerationDirectory(long generation)
+        foreach (var path in Directory.EnumerateFiles(_blobsDirectory, "*", SearchOption.AllDirectories))
         {
-            return Path.Combine(_generationsDirectory, generation.ToString("D6", CultureInfo.InvariantCulture));
-        }
-
-        /// <summary>
-        /// Gets the blob path.
-        /// </summary>
-        /// <param name="sha256">The sha256.</param>
-        /// <returns>The resulting string.</returns>
-        private string GetBlobPath(string sha256)
-        {
-            return Path.Combine(_blobsDirectory, sha256[..2], sha256);
-        }
-
-        /// <summary>
-        /// Reads the json.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        private static T ReadJson<T>(string path)
-        {
-            var typeInfo = GetTypeInfo<T>();
-            var text = File.ReadAllText(path);
-            return JsonSerializer.Deserialize(text, typeInfo)
-                   ?? throw new InvalidDataException($"Unable to deserialize '{path}'.");
-        }
-
-        /// <summary>
-        /// Writes the json.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <param name="value">The value.</param>
-        /// <param name="privateFile">The private file.</param>
-        private static void WriteJson<T>(string path, T value, bool privateFile)
-        {
-            var typeInfo = GetTypeInfo<T>();
-            var json = JsonSerializer.Serialize(value, typeInfo);
-            WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(json), privateFile);
-        }
-
-        /// <summary>
-        /// Gets the type info.
-        /// </summary>
-        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        private static JsonTypeInfo<T> GetTypeInfo<T>()
-        {
-            return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
-                   ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
-        }
-
-        /// <summary>
-        /// Writes the bytes.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <param name="content">The content.</param>
-        /// <param name="privateFile">The private file.</param>
-        private static void WriteBytes(string path, byte[] content, bool privateFile)
-        {
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
+            var hash = Path.GetFileName(path);
+            if (!referencedBlobs.Contains(hash))
             {
-                Directory.CreateDirectory(directory);
+                File.Delete(path);
             }
+        }
+    }
 
-            var temporaryPath = path + ".tmp." + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
-            using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                stream.Write(content);
-                stream.Flush(flushToDisk: true);
-            }
+    /// <summary>
+    /// Gets the utc now.
+    /// </summary>
+    public DateTimeOffset UtcNow => _timeProvider.GetUtcNow();
 
-            if (privateFile)
-            {
-                SetUnixMode(temporaryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
+    /// <summary>
+    /// Ensures the directories.
+    /// </summary>
+    private void EnsureDirectories()
+    {
+        Directory.CreateDirectory(_root);
+        Directory.CreateDirectory(_generationsDirectory);
+        Directory.CreateDirectory(_blobsDirectory);
+        Directory.CreateDirectory(_secretsDirectory);
+        SetUnixMode(_root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        SetUnixMode(_secretsDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
 
-            File.Move(temporaryPath, path, overwrite: true);
+    /// <summary>
+    /// Gets the generation directory.
+    /// </summary>
+    /// <param name="generation">The generation.</param>
+    /// <returns>The resulting string.</returns>
+    private string GetGenerationDirectory(long generation)
+    {
+        return Path.Combine(_generationsDirectory, generation.ToString("D6", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Gets the blob path.
+    /// </summary>
+    /// <param name="sha256">The sha256.</param>
+    /// <returns>The resulting string.</returns>
+    private string GetBlobPath(string sha256)
+    {
+        return Path.Combine(_blobsDirectory, sha256[..2], sha256);
+    }
+
+    /// <summary>
+    /// Reads the json.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    private static T ReadJson<T>(string path)
+    {
+        var typeInfo = GetTypeInfo<T>();
+        var text = File.ReadAllText(path);
+        return JsonSerializer.Deserialize(text, typeInfo)
+               ?? throw new InvalidDataException($"Unable to deserialize '{path}'.");
+    }
+
+    /// <summary>
+    /// Writes the json.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="privateFile">The private file.</param>
+    private static void WriteJson<T>(string path, T value, bool privateFile)
+    {
+        var typeInfo = GetTypeInfo<T>();
+        var json = JsonSerializer.Serialize(value, typeInfo);
+        WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(json), privateFile);
+    }
+
+    /// <summary>
+    /// Gets the type info.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    private static JsonTypeInfo<T> GetTypeInfo<T>()
+    {
+        return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
+               ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
+    }
+
+    /// <summary>
+    /// Writes the bytes.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="content">The content.</param>
+    /// <param name="privateFile">The private file.</param>
+    private static void WriteBytes(string path, byte[] content, bool privateFile)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
         }
 
-        /// <summary>
-        /// Sets the unix mode.
-        /// </summary>
-        /// <param name="path">The path.</param>
-        /// <param name="mode">The mode.</param>
-        private static void SetUnixMode(string path, UnixFileMode mode)
+        var temporaryPath = path + ".tmp." + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+        using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
-            if (OperatingSystem.IsLinux())
-            {
-                File.SetUnixFileMode(path, mode);
-            }
+            stream.Write(content);
+            stream.Flush(flushToDisk: true);
+        }
+
+        if (privateFile)
+        {
+            SetUnixMode(temporaryPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        File.Move(temporaryPath, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// Sets the unix mode.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <param name="mode">The mode.</param>
+    private static void SetUnixMode(string path, UnixFileMode mode)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            File.SetUnixFileMode(path, mode);
         }
     }
 }

@@ -1,13 +1,12 @@
-namespace Dn42Daemon.Daemon.Versioning
+namespace Dn42Daemon.Daemon.Versioning;
+
+/// <summary>
+/// Provides the current daemon version string.
+/// </summary>
+public static class DaemonVersionInfo
 {
     /// <summary>
-    /// Provides the current daemon version string.
+    /// The semantic version of the daemon.
     /// </summary>
-    public static class DaemonVersionInfo
-    {
-        /// <summary>
-        /// The semantic version of the daemon.
-        /// </summary>
-        public const string Version = "0.2.0";
-    }
+    public const string Version = "0.2.0";
 }

@@ -2,74 +2,73 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
 using System.Globalization;
 
-namespace Dn42Daemon.Core.Tunnels
+namespace Dn42Daemon.Core.Tunnels;
+
+/// <summary>IPIP tunnel provider backed by <c>ip tunnel</c>.</summary>
+public sealed class IpIpTunnelProvider : IpTunnelProviderBase
 {
-    /// <summary>IPIP tunnel provider backed by <c>ip tunnel</c>.</summary>
-    public sealed class IpIpTunnelProvider : IpTunnelProviderBase
+    /// <summary>
+    /// Initializes a new instance of the IpIpTunnelProvider class.
+    /// </summary>
+    /// <param name="context">The context.</param>
+    public IpIpTunnelProvider(TunnelContext context)
+        : base(context)
     {
-        /// <summary>
-        /// Initializes a new instance of the IpIpTunnelProvider class.
-        /// </summary>
-        /// <param name="context">The context.</param>
-        public IpIpTunnelProvider(TunnelContext context)
-            : base(context)
+    }
+
+    /// <summary>
+    /// Gets the kind.
+    /// </summary>
+    public override TunnelKind Kind => TunnelKind.IpIp;
+
+    /// <summary>
+    /// Builds the tunnel options.
+    /// </summary>
+    /// <param name="desired">The desired.</param>
+    /// <returns>The resulting collection.</returns>
+    /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    protected override IReadOnlyList<string> BuildTunnelOptions(TunnelDesired desired)
+    {
+        var settings = desired.IpIp ??
+                       throw new TunnelConfigurationException(
+                           $"IPIP tunnel '{desired.Name}' requires IPIP settings.");
+
+        ValidateEndpointAddress(desired.Name, settings.Local, "local");
+        ValidateEndpointAddress(desired.Name, settings.Remote, "remote");
+
+        if (!NetworkRules.IsValidTtl(settings.Ttl))
         {
+            throw new TunnelConfigurationException(
+                string.Concat(
+                    "IPIP tunnel '",
+                    desired.Name,
+                    "' has an invalid TTL ",
+                    settings.Ttl?.ToString(CultureInfo.InvariantCulture) ?? "<null>",
+                    "."));
         }
 
-        /// <summary>
-        /// Gets the kind.
-        /// </summary>
-        public override TunnelKind Kind => TunnelKind.IpIp;
-
-        /// <summary>
-        /// Builds the tunnel options.
-        /// </summary>
-        /// <param name="desired">The desired.</param>
-        /// <returns>The resulting collection.</returns>
-        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-        protected override IReadOnlyList<string> BuildTunnelOptions(TunnelDesired desired)
+        var options = new List<string>
         {
-            var settings = desired.IpIp ??
-                           throw new TunnelConfigurationException(
-                               $"IPIP tunnel '{desired.Name}' requires IPIP settings.");
+            "mode",
+            "ipip",
+            "local",
+            settings.Local,
+            "remote",
+            settings.Remote
+        };
 
-            ValidateEndpointAddress(desired.Name, settings.Local, "local");
-            ValidateEndpointAddress(desired.Name, settings.Remote, "remote");
-
-            if (!NetworkRules.IsValidTtl(settings.Ttl))
-            {
-                throw new TunnelConfigurationException(
-                    string.Concat(
-                        "IPIP tunnel '",
-                        desired.Name,
-                        "' has an invalid TTL ",
-                        settings.Ttl?.ToString(CultureInfo.InvariantCulture) ?? "<null>",
-                        "."));
-            }
-
-            var options = new List<string>
-            {
-                "mode",
-                "ipip",
-                "local",
-                settings.Local,
-                "remote",
-                settings.Remote
-            };
-
-            if (settings.Ttl is { } ttl)
-            {
-                options.Add("ttl");
-                options.Add(ttl.ToString(CultureInfo.InvariantCulture));
-            }
-
-            if (desired.UnderlayInterface is { } underlay)
-            {
-                options.Add("dev");
-                options.Add(underlay);
-            }
-
-            return options;
+        if (settings.Ttl is { } ttl)
+        {
+            options.Add("ttl");
+            options.Add(ttl.ToString(CultureInfo.InvariantCulture));
         }
+
+        if (desired.UnderlayInterface is { } underlay)
+        {
+            options.Add("dev");
+            options.Add(underlay);
+        }
+
+        return options;
     }
 }

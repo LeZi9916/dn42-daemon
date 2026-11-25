@@ -4,157 +4,156 @@ using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
 
-namespace Dn42Daemon.Frontend.Tests
+namespace Dn42Daemon.Frontend.Tests;
+
+/// <summary>
+/// Contains unit tests for project workflow.
+/// </summary>
+public sealed class ProjectWorkflowTests
 {
     /// <summary>
-    /// Contains unit tests for project workflow.
+    /// Import and load populates fleet and merged blocks.
     /// </summary>
-    public sealed class ProjectWorkflowTests
+    [Fact]
+    public void ImportAndLoadPopulatesFleetAndMergedBlocks()
     {
-        /// <summary>
-        /// Import and load populates fleet and merged blocks.
-        /// </summary>
-        [Fact]
-        public void ImportAndLoadPopulatesFleetAndMergedBlocks()
-        {
-            using var session = new FrontendTestSession();
+        using var session = new FrontendTestSession();
 
-            Assert.True(session.Service.IsLoaded);
-            Assert.False(session.Service.IsDirty);
-            var snapshot = session.Service.Snapshot;
-            Assert.NotNull(snapshot);
-            Assert.Equal(12, snapshot.Project.Nodes.Count);
-            Assert.NotEmpty(snapshot.GlobalBlocks.Blocks);
+        Assert.True(session.Service.IsLoaded);
+        Assert.False(session.Service.IsDirty);
+        var snapshot = session.Service.Snapshot;
+        Assert.NotNull(snapshot);
+        Assert.Equal(12, snapshot.Project.Nodes.Count);
+        Assert.NotEmpty(snapshot.GlobalBlocks.Blocks);
 
-            Assert.Equal(snapshot.Project.Nodes.Count, session.Fleet.Nodes.Count);
-            Assert.NotNull(session.Fleet.SelectedNode);
-            Assert.Contains(session.Fleet.Nodes, static node => node.Name == "cn1");
+        Assert.Equal(snapshot.Project.Nodes.Count, session.Fleet.Nodes.Count);
+        Assert.NotNull(session.Fleet.SelectedNode);
+        Assert.Contains(session.Fleet.Nodes, static node => node.Name == "cn1");
 
-            session.Blocks.SelectedNodeName = "cn1";
-            Assert.Equal("cn1", session.Blocks.SelectedNodeName);
-            Assert.True(session.Blocks.HasNode);
-            Assert.NotEmpty(session.Blocks.Blocks);
-            Assert.Contains(session.Blocks.Blocks, static block => block.IsGlobal);
-            Assert.Contains(session.Blocks.Blocks, static block => block.IsNode);
-            Assert.NotNull(session.Blocks.SelectedBlock);
-            Assert.True(session.Editor.HasBlock);
+        session.Blocks.SelectedNodeName = "cn1";
+        Assert.Equal("cn1", session.Blocks.SelectedNodeName);
+        Assert.True(session.Blocks.HasNode);
+        Assert.NotEmpty(session.Blocks.Blocks);
+        Assert.Contains(session.Blocks.Blocks, static block => block.IsGlobal);
+        Assert.Contains(session.Blocks.Blocks, static block => block.IsNode);
+        Assert.NotNull(session.Blocks.SelectedBlock);
+        Assert.True(session.Editor.HasBlock);
 
-            var orders = session.Blocks.Blocks.Select(static block => block.Order).ToList();
-            Assert.Equal(orders.OrderBy(static order => order), orders);
-        }
+        var orders = session.Blocks.Blocks.Select(static block => block.Order).ToList();
+        Assert.Equal(orders.OrderBy(static order => order), orders);
+    }
 
-        /// <summary>
-        /// Moving block changes order and marks project dirty.
-        /// </summary>
-        [Fact]
-        public void MovingBlockChangesOrderAndMarksProjectDirty()
-        {
-            using var session = new FrontendTestSession();
-            session.Blocks.SelectedNodeName = "cn1";
+    /// <summary>
+    /// Moving block changes order and marks project dirty.
+    /// </summary>
+    [Fact]
+    public void MovingBlockChangesOrderAndMarksProjectDirty()
+    {
+        using var session = new FrontendTestSession();
+        session.Blocks.SelectedNodeName = "cn1";
 
-            var target = session.Blocks.Blocks.Last(static block => block.IsNode);
-            session.Blocks.SelectedBlock = target;
-            var beforeIndex = session.Blocks.Blocks.IndexOf(target);
-            var beforeOrder = target.Order;
+        var target = session.Blocks.Blocks.Last(static block => block.IsNode);
+        session.Blocks.SelectedBlock = target;
+        var beforeIndex = session.Blocks.Blocks.IndexOf(target);
+        var beforeOrder = target.Order;
 
-            Assert.True(session.Blocks.MoveBlockUpCommand.CanExecute(null));
-            session.Blocks.MoveBlockUpCommand.Execute(null);
+        Assert.True(session.Blocks.MoveBlockUpCommand.CanExecute(null));
+        session.Blocks.MoveBlockUpCommand.Execute(null);
 
-            Assert.True(target.Order < beforeOrder);
-            Assert.True(session.Blocks.Blocks.IndexOf(target) < beforeIndex);
-            Assert.True(session.Service.IsDirty);
+        Assert.True(target.Order < beforeOrder);
+        Assert.True(session.Blocks.Blocks.IndexOf(target) < beforeIndex);
+        Assert.True(session.Service.IsDirty);
 
-            var stored = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks
-                .Single(block => string.Equals(block.Id, target.Id, StringComparison.Ordinal));
-            Assert.Equal(target.Order, stored.Order);
-        }
+        var stored = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks
+            .Single(block => string.Equals(block.Id, target.Id, StringComparison.Ordinal));
+        Assert.Equal(target.Order, stored.Order);
+    }
 
-        /// <summary>
-        /// Editing block content updates snapshot and preview.
-        /// </summary>
-        [Fact]
-        public void EditingBlockContentUpdatesSnapshotAndPreview()
-        {
-            using var session = new FrontendTestSession();
-            session.Blocks.SelectedNodeName = "cn1";
+    /// <summary>
+    /// Editing block content updates snapshot and preview.
+    /// </summary>
+    [Fact]
+    public void EditingBlockContentUpdatesSnapshotAndPreview()
+    {
+        using var session = new FrontendTestSession();
+        session.Blocks.SelectedNodeName = "cn1";
 
-            var target = session.Blocks.Blocks.First(static block => block.IsNode && block.Id == "node.id");
-            session.Blocks.SelectedBlock = target;
-            session.Editor.Title = "cn1 身份（编辑后）";
-            session.Editor.Content += "\n# frontend-edit\n";
+        var target = session.Blocks.Blocks.First(static block => block.IsNode && block.Id == "node.id");
+        session.Blocks.SelectedBlock = target;
+        session.Editor.Title = "cn1 身份（编辑后）";
+        session.Editor.Content += "\n# frontend-edit\n";
 
-            Assert.True(session.Service.IsDirty);
-            var stored = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks
-                .Single(block => string.Equals(block.Id, "node.id", StringComparison.Ordinal));
-            Assert.Equal("cn1 身份（编辑后）", stored.Title);
-            Assert.Contains("frontend-edit", stored.Content, StringComparison.Ordinal);
+        Assert.True(session.Service.IsDirty);
+        var stored = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks
+            .Single(block => string.Equals(block.Id, "node.id", StringComparison.Ordinal));
+        Assert.Equal("cn1 身份（编辑后）", stored.Title);
+        Assert.Contains("frontend-edit", stored.Content, StringComparison.Ordinal);
 
-            session.Blocks.GeneratePreviewCommand.Execute(null);
+        session.Blocks.GeneratePreviewCommand.Execute(null);
 
-            Assert.Contains(
-                "include \"/etc/bird/blocks/nodes/cn1/node.id.conf\";",
-                session.Blocks.PreviewText,
-                StringComparison.Ordinal);
-            Assert.True(ContentHash.IsValidSha256Hex(session.Blocks.PreviewHash));
-            Assert.Equal(64, session.Blocks.PreviewHash.Length);
-            Assert.Contains("已生成 cn1/bird.conf", session.Blocks.PreviewStatus, StringComparison.Ordinal);
-        }
+        Assert.Contains(
+            "include \"/etc/bird/blocks/nodes/cn1/node.id.conf\";",
+            session.Blocks.PreviewText,
+            StringComparison.Ordinal);
+        Assert.True(ContentHash.IsValidSha256Hex(session.Blocks.PreviewHash));
+        Assert.Equal(64, session.Blocks.PreviewHash.Length);
+        Assert.Contains("已生成 cn1/bird.conf", session.Blocks.PreviewStatus, StringComparison.Ordinal);
+    }
 
-        /// <summary>
-        /// Adding block uses template and selects new block.
-        /// </summary>
-        [Fact]
-        public void AddingBlockUsesTemplateAndSelectsNewBlock()
-        {
-            using var session = new FrontendTestSession();
-            session.Blocks.SelectedNodeName = "cn1";
-            var before = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks.Count;
+    /// <summary>
+    /// Adding block uses template and selects new block.
+    /// </summary>
+    [Fact]
+    public void AddingBlockUsesTemplateAndSelectsNewBlock()
+    {
+        using var session = new FrontendTestSession();
+        session.Blocks.SelectedNodeName = "cn1";
+        var before = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks.Count;
 
-            session.Blocks.SelectedTemplate = session.Blocks.Templates
-                .First(static template => template.Kind == BirdBlockKind.Protocol);
-            Assert.True(session.Blocks.AddBlockCommand.CanExecute(null));
-            session.Blocks.AddBlockCommand.Execute(null);
+        session.Blocks.SelectedTemplate = session.Blocks.Templates
+            .First(static template => template.Kind == BirdBlockKind.Protocol);
+        Assert.True(session.Blocks.AddBlockCommand.CanExecute(null));
+        session.Blocks.AddBlockCommand.Execute(null);
 
-            Assert.Equal(before + 1, session.Service.Snapshot!.NodeBlocks["cn1"].Blocks.Count);
-            Assert.NotNull(session.Blocks.SelectedBlock);
-            Assert.Equal(BirdBlockKind.Protocol, session.Blocks.SelectedBlock!.Kind);
-            Assert.True(session.Service.IsDirty);
-            Assert.Contains(
-                session.Service.Snapshot!.NodeBlocks["cn1"].Blocks,
-                block => string.Equals(block.Id, session.Blocks.SelectedBlock.Id, StringComparison.Ordinal));
-        }
+        Assert.Equal(before + 1, session.Service.Snapshot!.NodeBlocks["cn1"].Blocks.Count);
+        Assert.NotNull(session.Blocks.SelectedBlock);
+        Assert.Equal(BirdBlockKind.Protocol, session.Blocks.SelectedBlock!.Kind);
+        Assert.True(session.Service.IsDirty);
+        Assert.Contains(
+            session.Service.Snapshot!.NodeBlocks["cn1"].Blocks,
+            block => string.Equals(block.Id, session.Blocks.SelectedBlock.Id, StringComparison.Ordinal));
+    }
 
-        /// <summary>
-        /// Save and reload persists block edits.
-        /// </summary>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        [Fact]
-        public async Task SaveAndReloadPersistsBlockEdits()
-        {
-            using var session = new FrontendTestSession();
-            session.Blocks.SelectedNodeName = "cn1";
+    /// <summary>
+    /// Save and reload persists block edits.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task SaveAndReloadPersistsBlockEdits()
+    {
+        using var session = new FrontendTestSession();
+        session.Blocks.SelectedNodeName = "cn1";
 
-            var target = session.Blocks.Blocks.First(static block => block.IsNode && block.Id == "node.id");
-            session.Blocks.SelectedBlock = target;
-            session.Editor.Title = "cn1 持久化身份";
-            session.Editor.SelectedKind = BlockKindOption.Find(BirdBlockKind.Functions);
-            session.Editor.Enabled = false;
-            session.Editor.Content = "# persisted\n" + session.Editor.Content;
+        var target = session.Blocks.Blocks.First(static block => block.IsNode && block.Id == "node.id");
+        session.Blocks.SelectedBlock = target;
+        session.Editor.Title = "cn1 持久化身份";
+        session.Editor.SelectedKind = BlockKindOption.Find(BirdBlockKind.Functions);
+        session.Editor.Enabled = false;
+        session.Editor.Content = "# persisted\n" + session.Editor.Content;
 
-            await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
+        await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
 
-            Assert.False(session.Service.IsDirty);
-            Assert.Equal("已保存到项目。", session.Editor.StatusMessage);
+        Assert.False(session.Service.IsDirty);
+        Assert.Equal("已保存到项目。", session.Editor.StatusMessage);
 
-            var reloaded = new ProjectService();
-            reloaded.Load(session.ProjectRoot);
-            var stored = reloaded.Snapshot!.NodeBlocks["cn1"].Blocks
-                .Single(block => string.Equals(block.Id, "node.id", StringComparison.Ordinal));
-            Assert.Equal("cn1 持久化身份", stored.Title);
-            Assert.Equal(BirdBlockKind.Functions, stored.Kind);
-            Assert.False(stored.Enabled);
-            Assert.StartsWith("# persisted", stored.Content, StringComparison.Ordinal);
-            Assert.False(reloaded.IsDirty);
-        }
+        var reloaded = new ProjectService();
+        reloaded.Load(session.ProjectRoot);
+        var stored = reloaded.Snapshot!.NodeBlocks["cn1"].Blocks
+            .Single(block => string.Equals(block.Id, "node.id", StringComparison.Ordinal));
+        Assert.Equal("cn1 持久化身份", stored.Title);
+        Assert.Equal(BirdBlockKind.Functions, stored.Kind);
+        Assert.False(stored.Enabled);
+        Assert.StartsWith("# persisted", stored.Content, StringComparison.Ordinal);
+        Assert.False(reloaded.IsDirty);
     }
 }

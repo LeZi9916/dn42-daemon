@@ -1,18 +1,17 @@
 using Avalonia.Controls;
 
-namespace Dn42Daemon.Frontend.Views
+namespace Dn42Daemon.Frontend.Views;
+
+/// <summary>
+/// View that displays security.
+/// </summary>
+public partial class SecurityView : UserControl
 {
     /// <summary>
-    /// View that displays security.
+    /// Initializes a new instance of the SecurityView class.
     /// </summary>
-    public partial class SecurityView : UserControl
+    public SecurityView()
     {
-        /// <summary>
-        /// Initializes a new instance of the SecurityView class.
-        /// </summary>
-        public SecurityView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

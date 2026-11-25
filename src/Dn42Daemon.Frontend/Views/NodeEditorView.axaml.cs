@@ -1,18 +1,17 @@
 using Avalonia.Controls;
 
-namespace Dn42Daemon.Frontend.Views
+namespace Dn42Daemon.Frontend.Views;
+
+/// <summary>
+/// View that displays node Editor.
+/// </summary>
+public partial class NodeEditorView : UserControl
 {
     /// <summary>
-    /// View that displays node Editor.
+    /// Initializes a new instance of the NodeEditorView class.
     /// </summary>
-    public partial class NodeEditorView : UserControl
+    public NodeEditorView()
     {
-        /// <summary>
-        /// Initializes a new instance of the NodeEditorView class.
-        /// </summary>
-        public NodeEditorView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

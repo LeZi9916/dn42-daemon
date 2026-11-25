@@ -14,551 +14,550 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Dn42Daemon.Frontend.Controls
+namespace Dn42Daemon.Frontend.Controls;
+
+/// <summary>
+/// Represents bird Config Editor.
+/// </summary>
+public partial class BirdConfigEditor : UserControl
 {
     /// <summary>
-    /// Represents bird Config Editor.
+    /// Stores the text Property.
     /// </summary>
-    public partial class BirdConfigEditor : UserControl
+    public static readonly StyledProperty<string> TextProperty =
+        AvaloniaProperty.Register<BirdConfigEditor, string>(
+            nameof(Text),
+            string.Empty,
+            defaultBindingMode: BindingMode.TwoWay);
+
+    /// <summary>
+    /// Backing field that stores the colorizer.
+    /// </summary>
+    private readonly BirdConfigColorizer _colorizer = new();
+    /// <summary>
+    /// Backing field that stores the analysis Timer.
+    /// </summary>
+    private readonly DispatcherTimer _analysisTimer;
+    /// <summary>
+    /// Backing field that stores the analysis.
+    /// </summary>
+    private BirdSyntaxResult _analysis = new();
+    /// <summary>
+    /// Backing field that stores the completion Window.
+    /// </summary>
+    private CompletionWindow? _completionWindow;
+    /// <summary>
+    /// Backing field that stores the updating From Property.
+    /// </summary>
+    private bool _updatingFromProperty;
+    /// <summary>
+    /// Backing field that stores the updating From Editor.
+    /// </summary>
+    private bool _updatingFromEditor;
+
+    /// <summary>
+    /// Initializes a new instance of the BirdConfigEditor class.
+    /// </summary>
+    public BirdConfigEditor()
     {
-        /// <summary>
-        /// Stores the text Property.
-        /// </summary>
-        public static readonly StyledProperty<string> TextProperty =
-            AvaloniaProperty.Register<BirdConfigEditor, string>(
-                nameof(Text),
-                string.Empty,
-                defaultBindingMode: BindingMode.TwoWay);
+        InitializeComponent();
 
-        /// <summary>
-        /// Backing field that stores the colorizer.
-        /// </summary>
-        private readonly BirdConfigColorizer _colorizer = new();
-        /// <summary>
-        /// Backing field that stores the analysis Timer.
-        /// </summary>
-        private readonly DispatcherTimer _analysisTimer;
-        /// <summary>
-        /// Backing field that stores the analysis.
-        /// </summary>
-        private BirdSyntaxResult _analysis = new();
-        /// <summary>
-        /// Backing field that stores the completion Window.
-        /// </summary>
-        private CompletionWindow? _completionWindow;
-        /// <summary>
-        /// Backing field that stores the updating From Property.
-        /// </summary>
-        private bool _updatingFromProperty;
-        /// <summary>
-        /// Backing field that stores the updating From Editor.
-        /// </summary>
-        private bool _updatingFromEditor;
-
-        /// <summary>
-        /// Initializes a new instance of the BirdConfigEditor class.
-        /// </summary>
-        public BirdConfigEditor()
+        _analysisTimer = new DispatcherTimer
         {
-            InitializeComponent();
+            Interval = TimeSpan.FromMilliseconds(220)
+        };
+        _analysisTimer.Tick += OnAnalysisTimerTick;
 
-            _analysisTimer = new DispatcherTimer
+        Editor.TextChanged += OnEditorTextChanged;
+        Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
+        Editor.TextArea.TextEntered += OnTextEntered;
+        Editor.TextArea.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
+        Editor.TextArea.IndentationStrategy = new DefaultIndentationStrategy();
+        Editor.Options.EnableHyperlinks = false;
+        Editor.Options.EnableEmailHyperlinks = false;
+        Editor.Options.HighlightCurrentLine = true;
+        Editor.Options.ConvertTabsToSpaces = true;
+        Editor.Options.IndentationSize = 4;
+        Editor.Options.AllowScrollBelowDocument = true;
+
+        ActualThemeVariantChanged += OnActualThemeVariantChanged;
+        _colorizer.RefreshBrushes();
+        ApplyText(Text);
+        UpdateCaretLabel();
+    }
+
+    /// <summary>
+    /// Gets or sets the text.
+    /// </summary>
+    public string Text
+    {
+        get => GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether completion Open is active.
+    /// </summary>
+    public bool IsCompletionOpen => _completionWindow is not null;
+
+    /// <summary>
+    /// Shows the keyword Completion.
+    /// </summary>
+    public void ShowKeywordCompletion()
+    {
+        OpenCompletion(forceAll: true);
+    }
+
+    /// <summary>
+    /// Closes the completion.
+    /// </summary>
+    public void CloseCompletion()
+    {
+        _completionWindow?.Hide();
+    }
+
+    /// <summary>
+    /// Handles the property Changed event or notification.
+    /// </summary>
+    /// <param name="change">The change.</param>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == TextProperty && !_updatingFromEditor)
+        {
+            ApplyText(change.NewValue as string ?? string.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Applies the text.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    private void ApplyText(string text)
+    {
+        if (string.Equals(Editor.Text, text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _completionWindow?.Hide();
+        _updatingFromProperty = true;
+        try
+        {
+            Editor.Text = text;
+            Editor.TextArea.Caret.Offset = 0;
+        }
+        finally
+        {
+            _updatingFromProperty = false;
+        }
+
+        ScheduleAnalysis(immediate: true);
+    }
+
+    /// <summary>
+    /// Handles the editor Text Changed event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnEditorTextChanged(object? sender, EventArgs e)
+    {
+        if (_updatingFromProperty)
+        {
+            return;
+        }
+
+        _updatingFromEditor = true;
+        try
+        {
+            SetCurrentValue(TextProperty, Editor.Text);
+        }
+        finally
+        {
+            _updatingFromEditor = false;
+        }
+
+        ScheduleAnalysis(immediate: false);
+        UpdateCaretLabel();
+    }
+
+    /// <summary>
+    /// Performs schedule Analysis.
+    /// </summary>
+    /// <param name="immediate">Whether immediate should be applied.</param>
+    private void ScheduleAnalysis(bool immediate)
+    {
+        _analysisTimer.Stop();
+        if (immediate)
+        {
+            RunAnalysis();
+        }
+        else
+        {
+            _analysisTimer.Start();
+        }
+    }
+
+    /// <summary>
+    /// Handles the analysis Timer Tick event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnAnalysisTimerTick(object? sender, EventArgs e)
+    {
+        _analysisTimer.Stop();
+        RunAnalysis();
+    }
+
+    /// <summary>
+    /// Performs run Analysis.
+    /// </summary>
+    private void RunAnalysis()
+    {
+        _analysis = BirdConfigSyntaxChecker.Analyze(Editor.Text ?? string.Empty);
+        _colorizer.UpdateAnalysis(_analysis.Tokens, _analysis.Diagnostics);
+        Editor.TextArea.TextView.Redraw();
+
+        DiagnosticsList.ItemsSource = _analysis.Diagnostics;
+        if (_analysis.Diagnostics.Count == 0)
+        {
+            DiagnosticsHost.IsVisible = false;
+        }
+
+        UpdateStatus();
+    }
+
+    /// <summary>
+    /// Updates the status.
+    /// </summary>
+    private void UpdateStatus()
+    {
+        var errors = _analysis.ErrorCount;
+        var warnings = _analysis.WarningCount;
+
+        SetClass(StatusChip, "success", errors == 0 && warnings == 0);
+        SetClass(StatusChip, "warning", errors == 0 && warnings > 0);
+        SetClass(StatusChip, "danger", errors > 0);
+        SetClass(StatusChip, "neutral", errors == 0 && warnings == 0 && _analysis.Diagnostics.Count == 0);
+
+        StatusText.Text = errors > 0
+            ? $"{errors} 个错误"
+            : warnings > 0
+                ? $"{warnings} 个警告"
+                : "语法通过";
+    }
+
+    /// <summary>
+    /// Sets the class.
+    /// </summary>
+    /// <param name="control">The control.</param>
+    /// <param name="name">The name to use.</param>
+    /// <param name="enabled">Whether enabled should be applied.</param>
+    private static void SetClass(Control control, string name, bool enabled)
+    {
+        if (enabled)
+        {
+            if (!control.Classes.Contains(name))
             {
-                Interval = TimeSpan.FromMilliseconds(220)
-            };
-            _analysisTimer.Tick += OnAnalysisTimerTick;
-
-            Editor.TextChanged += OnEditorTextChanged;
-            Editor.TextArea.Caret.PositionChanged += OnCaretPositionChanged;
-            Editor.TextArea.TextEntered += OnTextEntered;
-            Editor.TextArea.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
-            Editor.TextArea.TextView.LineTransformers.Add(_colorizer);
-            Editor.TextArea.IndentationStrategy = new DefaultIndentationStrategy();
-            Editor.Options.EnableHyperlinks = false;
-            Editor.Options.EnableEmailHyperlinks = false;
-            Editor.Options.HighlightCurrentLine = true;
-            Editor.Options.ConvertTabsToSpaces = true;
-            Editor.Options.IndentationSize = 4;
-            Editor.Options.AllowScrollBelowDocument = true;
-
-            ActualThemeVariantChanged += OnActualThemeVariantChanged;
-            _colorizer.RefreshBrushes();
-            ApplyText(Text);
-            UpdateCaretLabel();
+                control.Classes.Add(name);
+            }
         }
-
-        /// <summary>
-        /// Gets or sets the text.
-        /// </summary>
-        public string Text
+        else
         {
-            get => GetValue(TextProperty);
-            set => SetValue(TextProperty, value);
+            control.Classes.Remove(name);
         }
+    }
 
-        /// <summary>
-        /// Gets a value indicating whether completion Open is active.
-        /// </summary>
-        public bool IsCompletionOpen => _completionWindow is not null;
+    /// <summary>
+    /// Updates the caret Label.
+    /// </summary>
+    private void UpdateCaretLabel()
+    {
+        var caret = Editor.TextArea.Caret;
+        LineColumnText.Text = $"行 {caret.Line}，列 {caret.Column}";
+    }
 
-        /// <summary>
-        /// Shows the keyword Completion.
-        /// </summary>
-        public void ShowKeywordCompletion()
+    /// <summary>
+    /// Handles the caret Position Changed event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnCaretPositionChanged(object? sender, EventArgs e)
+    {
+        UpdateCaretLabel();
+    }
+
+    /// <summary>
+    /// Handles the key Down event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             OpenCompletion(forceAll: true);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Handles the text Entered event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnTextEntered(object? sender, TextInputEventArgs e)
+    {
+        if (_completionWindow is { IsVisible: true } || string.IsNullOrEmpty(e.Text))
+        {
+            return;
         }
 
-        /// <summary>
-        /// Closes the completion.
-        /// </summary>
-        public void CloseCompletion()
+        var character = e.Text[^1];
+        if (!char.IsLetterOrDigit(character) && character != '_')
         {
-            _completionWindow?.Hide();
+            return;
         }
 
-        /// <summary>
-        /// Handles the property Changed event or notification.
-        /// </summary>
-        /// <param name="change">The change.</param>
-        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        if (IsInCommentOrString(Editor.TextArea.Caret.Offset))
         {
-            base.OnPropertyChanged(change);
-            if (change.Property == TextProperty && !_updatingFromEditor)
-            {
-                ApplyText(change.NewValue as string ?? string.Empty);
-            }
+            return;
         }
 
-        /// <summary>
-        /// Applies the text.
-        /// </summary>
-        /// <param name="text">The text.</param>
-        private void ApplyText(string text)
+        OpenCompletion(forceAll: false);
+    }
+
+    /// <summary>
+    /// Handles the keyword Click event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnKeywordClick(object? sender, RoutedEventArgs e)
+    {
+        ShowKeywordCompletion();
+    }
+
+    /// <summary>
+    /// Handles the check Click event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnCheckClick(object? sender, RoutedEventArgs e)
+    {
+        RunAnalysis();
+        DiagnosticsHost.IsVisible = _analysis.Diagnostics.Count > 0;
+    }
+
+    /// <summary>
+    /// Handles the status Click event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnStatusClick(object? sender, RoutedEventArgs e)
+    {
+        DiagnosticsHost.IsVisible = !DiagnosticsHost.IsVisible && _analysis.Diagnostics.Count > 0;
+    }
+
+    /// <summary>
+    /// Handles the close Diagnostics Click event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnCloseDiagnosticsClick(object? sender, RoutedEventArgs e)
+    {
+        DiagnosticsHost.IsVisible = false;
+    }
+
+    /// <summary>
+    /// Handles the diagnostic Click event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnDiagnosticClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: BirdSyntaxDiagnostic diagnostic } || Editor.Document is not { } document)
         {
-            if (string.Equals(Editor.Text, text, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _completionWindow?.Hide();
-            _updatingFromProperty = true;
-            try
-            {
-                Editor.Text = text;
-                Editor.TextArea.Caret.Offset = 0;
-            }
-            finally
-            {
-                _updatingFromProperty = false;
-            }
-
-            ScheduleAnalysis(immediate: true);
+            return;
         }
 
-        /// <summary>
-        /// Handles the editor Text Changed event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnEditorTextChanged(object? sender, EventArgs e)
+        var line = Math.Clamp(diagnostic.Line, 1, document.LineCount);
+        var column = Math.Clamp(diagnostic.Column, 1, document.GetLineByNumber(line).Length + 1);
+        Editor.TextArea.Caret.Offset = document.GetOffset(line, column);
+        Editor.TextArea.Caret.BringCaretToView();
+        DiagnosticsHost.IsVisible = false;
+        Editor.Focus();
+    }
+
+    /// <summary>
+    /// Opens the completion.
+    /// </summary>
+    /// <param name="forceAll">Whether force All should be applied.</param>
+    private void OpenCompletion(bool forceAll)
+    {
+        if (_completionWindow is { IsVisible: true })
         {
-            if (_updatingFromProperty)
-            {
-                return;
-            }
-
-            _updatingFromEditor = true;
-            try
-            {
-                SetCurrentValue(TextProperty, Editor.Text);
-            }
-            finally
-            {
-                _updatingFromEditor = false;
-            }
-
-            ScheduleAnalysis(immediate: false);
-            UpdateCaretLabel();
+            return;
         }
 
-        /// <summary>
-        /// Performs schedule Analysis.
-        /// </summary>
-        /// <param name="immediate">Whether immediate should be applied.</param>
-        private void ScheduleAnalysis(bool immediate)
+        var caretOffset = Editor.TextArea.Caret.Offset;
+        if (IsInCommentOrString(caretOffset))
         {
-            _analysisTimer.Stop();
-            if (immediate)
-            {
-                RunAnalysis();
-            }
-            else
-            {
-                _analysisTimer.Start();
-            }
+            return;
         }
 
-        /// <summary>
-        /// Handles the analysis Timer Tick event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnAnalysisTimerTick(object? sender, EventArgs e)
+        Editor.Focus();
+
+        var prefixStart = caretOffset;
+        while (prefixStart > 0)
         {
-            _analysisTimer.Stop();
-            RunAnalysis();
-        }
-
-        /// <summary>
-        /// Performs run Analysis.
-        /// </summary>
-        private void RunAnalysis()
-        {
-            _analysis = BirdConfigSyntaxChecker.Analyze(Editor.Text ?? string.Empty);
-            _colorizer.UpdateAnalysis(_analysis.Tokens, _analysis.Diagnostics);
-            Editor.TextArea.TextView.Redraw();
-
-            DiagnosticsList.ItemsSource = _analysis.Diagnostics;
-            if (_analysis.Diagnostics.Count == 0)
-            {
-                DiagnosticsHost.IsVisible = false;
-            }
-
-            UpdateStatus();
-        }
-
-        /// <summary>
-        /// Updates the status.
-        /// </summary>
-        private void UpdateStatus()
-        {
-            var errors = _analysis.ErrorCount;
-            var warnings = _analysis.WarningCount;
-
-            SetClass(StatusChip, "success", errors == 0 && warnings == 0);
-            SetClass(StatusChip, "warning", errors == 0 && warnings > 0);
-            SetClass(StatusChip, "danger", errors > 0);
-            SetClass(StatusChip, "neutral", errors == 0 && warnings == 0 && _analysis.Diagnostics.Count == 0);
-
-            StatusText.Text = errors > 0
-                ? $"{errors} 个错误"
-                : warnings > 0
-                    ? $"{warnings} 个警告"
-                    : "语法通过";
-        }
-
-        /// <summary>
-        /// Sets the class.
-        /// </summary>
-        /// <param name="control">The control.</param>
-        /// <param name="name">The name to use.</param>
-        /// <param name="enabled">Whether enabled should be applied.</param>
-        private static void SetClass(Control control, string name, bool enabled)
-        {
-            if (enabled)
-            {
-                if (!control.Classes.Contains(name))
-                {
-                    control.Classes.Add(name);
-                }
-            }
-            else
-            {
-                control.Classes.Remove(name);
-            }
-        }
-
-        /// <summary>
-        /// Updates the caret Label.
-        /// </summary>
-        private void UpdateCaretLabel()
-        {
-            var caret = Editor.TextArea.Caret;
-            LineColumnText.Text = $"行 {caret.Line}，列 {caret.Column}";
-        }
-
-        /// <summary>
-        /// Handles the caret Position Changed event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnCaretPositionChanged(object? sender, EventArgs e)
-        {
-            UpdateCaretLabel();
-        }
-
-        /// <summary>
-        /// Handles the key Down event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnKeyDown(object? sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                OpenCompletion(forceAll: true);
-                e.Handled = true;
-            }
-        }
-
-        /// <summary>
-        /// Handles the text Entered event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnTextEntered(object? sender, TextInputEventArgs e)
-        {
-            if (_completionWindow is { IsVisible: true } || string.IsNullOrEmpty(e.Text))
-            {
-                return;
-            }
-
-            var character = e.Text[^1];
+            var character = Editor.Document.GetCharAt(prefixStart - 1);
             if (!char.IsLetterOrDigit(character) && character != '_')
             {
-                return;
+                break;
             }
 
-            if (IsInCommentOrString(Editor.TextArea.Caret.Offset))
+            prefixStart--;
+        }
+
+        var prefix = Editor.Document.GetText(prefixStart, caretOffset - prefixStart);
+        if (!forceAll && prefix.Length < 2)
+        {
+            return;
+        }
+
+        var query = forceAll ? string.Empty : prefix;
+        var items = new List<BirdCompletionItem>(BirdKeywordCatalog.FindCompletions(query, 80));
+        foreach (var symbol in _analysis.Symbols)
+        {
+            if (!forceAll && !symbol.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
             {
-                return;
+                continue;
             }
 
-            OpenCompletion(forceAll: false);
-        }
-
-        /// <summary>
-        /// Handles the keyword Click event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnKeywordClick(object? sender, RoutedEventArgs e)
-        {
-            ShowKeywordCompletion();
-        }
-
-        /// <summary>
-        /// Handles the check Click event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnCheckClick(object? sender, RoutedEventArgs e)
-        {
-            RunAnalysis();
-            DiagnosticsHost.IsVisible = _analysis.Diagnostics.Count > 0;
-        }
-
-        /// <summary>
-        /// Handles the status Click event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnStatusClick(object? sender, RoutedEventArgs e)
-        {
-            DiagnosticsHost.IsVisible = !DiagnosticsHost.IsVisible && _analysis.Diagnostics.Count > 0;
-        }
-
-        /// <summary>
-        /// Handles the close Diagnostics Click event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnCloseDiagnosticsClick(object? sender, RoutedEventArgs e)
-        {
-            DiagnosticsHost.IsVisible = false;
-        }
-
-        /// <summary>
-        /// Handles the diagnostic Click event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnDiagnosticClick(object? sender, RoutedEventArgs e)
-        {
-            if (sender is not Button { DataContext: BirdSyntaxDiagnostic diagnostic } || Editor.Document is not { } document)
+            if (items.Any(item => string.Equals(item.Label, symbol.Name, StringComparison.Ordinal)))
             {
-                return;
+                continue;
             }
 
-            var line = Math.Clamp(diagnostic.Line, 1, document.LineCount);
-            var column = Math.Clamp(diagnostic.Column, 1, document.GetLineByNumber(line).Length + 1);
-            Editor.TextArea.Caret.Offset = document.GetOffset(line, column);
-            Editor.TextArea.Caret.BringCaretToView();
-            DiagnosticsHost.IsVisible = false;
-            Editor.Focus();
+            items.Add(new BirdCompletionItem
+            {
+                Label = symbol.Name,
+                InsertText = symbol.Name,
+                Kind = BirdCompletionKind.Symbol,
+                Detail = SymbolDetail(symbol.Kind)
+            });
         }
 
-        /// <summary>
-        /// Opens the completion.
-        /// </summary>
-        /// <param name="forceAll">Whether force All should be applied.</param>
-        private void OpenCompletion(bool forceAll)
+        if (items.Count == 0)
         {
-            if (_completionWindow is { IsVisible: true })
+            return;
+        }
+
+        var window = new CompletionWindow(Editor.TextArea)
+        {
+            StartOffset = prefixStart,
+            EndOffset = caretOffset,
+            CloseWhenCaretAtBeginning = true
+        };
+
+        foreach (var item in items)
+        {
+            window.CompletionList.CompletionData.Add(new BirdCompletionData(item));
+        }
+
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_completionWindow, window))
             {
-                return;
+                _completionWindow = null;
             }
+        };
 
-            var caretOffset = Editor.TextArea.Caret.Offset;
-            if (IsInCommentOrString(caretOffset))
+        _completionWindow = window;
+        window.Show();
+    }
+
+    /// <summary>
+    /// Performs symbol Detail.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The string.</returns>
+    private static string SymbolDetail(BirdSymbolKind kind)
+    {
+        return kind switch
+        {
+            BirdSymbolKind.Define => "本文档 define 常量",
+            BirdSymbolKind.Function => "本文档 function",
+            BirdSymbolKind.Filter => "本文档 filter",
+            BirdSymbolKind.Protocol => "本文档 protocol",
+            BirdSymbolKind.Template => "本文档 template",
+            BirdSymbolKind.Table => "本文档 table",
+            BirdSymbolKind.Roa => "本文档 roa",
+            BirdSymbolKind.Rpki => "本文档 rpki",
+            _ => "文档符号"
+        };
+    }
+
+    /// <summary>
+    /// Determines whether in Comment Or String.
+    /// </summary>
+    /// <param name="offset">The offset.</param>
+    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
+    private bool IsInCommentOrString(int offset)
+    {
+        if (Editor.Document is not { } document || document.TextLength == 0)
+        {
+            return false;
+        }
+
+        var safeOffset = Math.Clamp(offset, 0, document.TextLength);
+        var line = document.GetLineByOffset(safeOffset);
+        var lineText = document.GetText(line.Offset, safeOffset - line.Offset);
+        var inString = false;
+        var escaped = false;
+        foreach (var character in lineText)
+        {
+            if (inString)
             {
-                return;
-            }
-
-            Editor.Focus();
-
-            var prefixStart = caretOffset;
-            while (prefixStart > 0)
-            {
-                var character = Editor.Document.GetCharAt(prefixStart - 1);
-                if (!char.IsLetterOrDigit(character) && character != '_')
+                if (escaped)
                 {
-                    break;
+                    escaped = false;
+                }
+                else if (character == '\\')
+                {
+                    escaped = true;
+                }
+                else if (character == '"')
+                {
+                    inString = false;
                 }
 
-                prefixStart--;
+                continue;
             }
 
-            var prefix = Editor.Document.GetText(prefixStart, caretOffset - prefixStart);
-            if (!forceAll && prefix.Length < 2)
+            if (character == '#')
             {
-                return;
+                return true;
             }
 
-            var query = forceAll ? string.Empty : prefix;
-            var items = new List<BirdCompletionItem>(BirdKeywordCatalog.FindCompletions(query, 80));
-            foreach (var symbol in _analysis.Symbols)
+            if (character == '"')
             {
-                if (!forceAll && !symbol.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (items.Any(item => string.Equals(item.Label, symbol.Name, StringComparison.Ordinal)))
-                {
-                    continue;
-                }
-
-                items.Add(new BirdCompletionItem
-                {
-                    Label = symbol.Name,
-                    InsertText = symbol.Name,
-                    Kind = BirdCompletionKind.Symbol,
-                    Detail = SymbolDetail(symbol.Kind)
-                });
+                inString = true;
             }
-
-            if (items.Count == 0)
-            {
-                return;
-            }
-
-            var window = new CompletionWindow(Editor.TextArea)
-            {
-                StartOffset = prefixStart,
-                EndOffset = caretOffset,
-                CloseWhenCaretAtBeginning = true
-            };
-
-            foreach (var item in items)
-            {
-                window.CompletionList.CompletionData.Add(new BirdCompletionData(item));
-            }
-
-            window.Closed += (_, _) =>
-            {
-                if (ReferenceEquals(_completionWindow, window))
-                {
-                    _completionWindow = null;
-                }
-            };
-
-            _completionWindow = window;
-            window.Show();
         }
 
-        /// <summary>
-        /// Performs symbol Detail.
-        /// </summary>
-        /// <param name="kind">The kind.</param>
-        /// <returns>The string.</returns>
-        private static string SymbolDetail(BirdSymbolKind kind)
-        {
-            return kind switch
-            {
-                BirdSymbolKind.Define => "本文档 define 常量",
-                BirdSymbolKind.Function => "本文档 function",
-                BirdSymbolKind.Filter => "本文档 filter",
-                BirdSymbolKind.Protocol => "本文档 protocol",
-                BirdSymbolKind.Template => "本文档 template",
-                BirdSymbolKind.Table => "本文档 table",
-                BirdSymbolKind.Roa => "本文档 roa",
-                BirdSymbolKind.Rpki => "本文档 rpki",
-                _ => "文档符号"
-            };
-        }
+        return inString;
+    }
 
-        /// <summary>
-        /// Determines whether in Comment Or String.
-        /// </summary>
-        /// <param name="offset">The offset.</param>
-        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-        private bool IsInCommentOrString(int offset)
-        {
-            if (Editor.Document is not { } document || document.TextLength == 0)
-            {
-                return false;
-            }
-
-            var safeOffset = Math.Clamp(offset, 0, document.TextLength);
-            var line = document.GetLineByOffset(safeOffset);
-            var lineText = document.GetText(line.Offset, safeOffset - line.Offset);
-            var inString = false;
-            var escaped = false;
-            foreach (var character in lineText)
-            {
-                if (inString)
-                {
-                    if (escaped)
-                    {
-                        escaped = false;
-                    }
-                    else if (character == '\\')
-                    {
-                        escaped = true;
-                    }
-                    else if (character == '"')
-                    {
-                        inString = false;
-                    }
-
-                    continue;
-                }
-
-                if (character == '#')
-                {
-                    return true;
-                }
-
-                if (character == '"')
-                {
-                    inString = true;
-                }
-            }
-
-            return inString;
-        }
-
-        /// <summary>
-        /// Handles the actual Theme Variant Changed event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnActualThemeVariantChanged(object? sender, EventArgs e)
-        {
-            _colorizer.RefreshBrushes();
-            Editor.TextArea.TextView.Redraw();
-        }
+    /// <summary>
+    /// Handles the actual Theme Variant Changed event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e)
+    {
+        _colorizer.RefreshBrushes();
+        Editor.TextArea.TextView.Redraw();
     }
 }

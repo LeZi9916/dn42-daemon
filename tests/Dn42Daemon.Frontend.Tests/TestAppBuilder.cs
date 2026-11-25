@@ -3,24 +3,23 @@ using Avalonia.Headless;
 
 [assembly: AvaloniaTestApplication(typeof(Dn42Daemon.Frontend.Tests.TestAppBuilder))]
 
-namespace Dn42Daemon.Frontend.Tests
+namespace Dn42Daemon.Frontend.Tests;
+
+/// <summary>
+/// Provides the test app builder implementation used by tests.
+/// </summary>
+public static class TestAppBuilder
 {
     /// <summary>
-    /// Provides the test app builder implementation used by tests.
+    /// Builds avalonia app.
     /// </summary>
-    public static class TestAppBuilder
+    /// <returns>The computed result.</returns>
+    public static AppBuilder BuildAvaloniaApp()
     {
-        /// <summary>
-        /// Builds avalonia app.
-        /// </summary>
-        /// <returns>The computed result.</returns>
-        public static AppBuilder BuildAvaloniaApp()
-        {
-            return AppBuilder.Configure<App>()
-                .UseHeadless(new AvaloniaHeadlessPlatformOptions
-                {
-                    UseHeadlessDrawing = true
-                });
-        }
+        return AppBuilder.Configure<App>()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions
+            {
+                UseHeadlessDrawing = true
+            });
     }
 }

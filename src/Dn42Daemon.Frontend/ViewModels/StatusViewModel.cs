@@ -6,1024 +6,1023 @@ using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
 
-namespace Dn42Daemon.Frontend.ViewModels
+namespace Dn42Daemon.Frontend.ViewModels;
+
+/// <summary>
+/// Runtime observability page. Beyond the BIRD status/protocol snapshot it surfaces the applied
+/// state (generation, drift, reload time), route and raw birdc queries, the daemon-generated
+/// bird.conf (compared with the local preview) and operation lookup.
+/// </summary>
+public sealed partial class StatusViewModel : ObservableObject, IDisposable
 {
     /// <summary>
-    /// Runtime observability page. Beyond the BIRD status/protocol snapshot it surfaces the applied
-    /// state (generation, drift, reload time), route and raw birdc queries, the daemon-generated
-    /// bird.conf (compared with the local preview) and operation lookup.
+    /// Backing field that stores the connection.
     /// </summary>
-    public sealed partial class StatusViewModel : ObservableObject, IDisposable
+    private readonly IConnectionService _connection;
+    /// <summary>
+    /// Backing field that stores the project.
+    /// </summary>
+    private readonly IProjectService _project;
+    /// <summary>
+    /// Backing field that stores the settings.
+    /// </summary>
+    private readonly AppSettings _settings;
+    /// <summary>
+    /// Backing field that stores the disposed.
+    /// </summary>
+    private bool _disposed;
+
+    /// <summary>
+    /// Backing field for the is Connected observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isConnected;
+
+    /// <summary>
+    /// Backing field for the is Busy observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _isBusy;
+
+    /// <summary>
+    /// Backing field for the connection Summary observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _connectionSummary = "未连接 daemon";
+
+    /// <summary>
+    /// Backing field for the status Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _statusText = "连接 daemon 后可查看 BIRD 运行状态、协议、路由与历史。";
+
+    /// <summary>
+    /// Backing field for the error Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _errorText = string.Empty;
+
+    /// <summary>
+    /// Backing field for the has Error observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasError;
+
+    /// <summary>
+    /// Backing field for the has Bird Status observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasBirdStatus;
+
+    /// <summary>
+    /// Backing field for the bird Version observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _birdVersion = "—";
+
+    /// <summary>
+    /// Backing field for the router Id observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _routerId = "—";
+
+    /// <summary>
+    /// Backing field for the server Time observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _serverTime = "—";
+
+    /// <summary>
+    /// Backing field for the last Reconfiguration observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _lastReconfiguration = "—";
+
+    /// <summary>
+    /// Backing field for the uptime observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _uptime = "—";
+
+    /// <summary>
+    /// Backing field for the bird Raw observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _birdRaw = string.Empty;
+
+    /// <summary>
+    /// Backing field for the has Bird Raw observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasBirdRaw;
+
+    /// <summary>
+    /// Backing field for the show Bird Raw observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _showBirdRaw;
+
+    /// <summary>
+    /// Backing field for the protocol Summary observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _protocolSummary = "尚未拉取协议。";
+
+    /// <summary>
+    /// Backing field for the history Summary observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _historySummary = "尚未拉取历史。";
+
+    // Applied state
+    /// <summary>
+    /// Backing field for the has State observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasState;
+
+    /// <summary>
+    /// Backing field for the generation Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _generationText = "—";
+
+    /// <summary>
+    /// Backing field for the generation Id Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _generationIdText = "—";
+
+    /// <summary>
+    /// Backing field for the state Bird Conf Hash observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _stateBirdConfHash = "—";
+
+    /// <summary>
+    /// Backing field for the last Bird Reload Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _lastBirdReloadText = "—";
+
+    /// <summary>
+    /// Backing field for the last Reconciled Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _lastReconciledText = "—";
+
+    /// <summary>
+    /// Backing field for the last Apply Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _lastApplyText = "—";
+
+    /// <summary>
+    /// Backing field for the pending Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _pendingText = "无待确认操作";
+
+    /// <summary>
+    /// Backing field for the has Pending observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasPending;
+
+    /// <summary>
+    /// Backing field for the drift Summary observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _driftSummary = "尚未拉取漂移信息。";
+
+    /// <summary>
+    /// Backing field for the has Drift observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasDrift;
+
+    /// <summary>
+    /// Backing field for the state Error Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _stateErrorText = string.Empty;
+
+    /// <summary>
+    /// Backing field for the has State Error observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasStateError;
+
+    // Routes
+    /// <summary>
+    /// Backing field for the route Table observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _routeTable = "master4";
+
+    /// <summary>
+    /// Backing field for the route Prefix observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _routePrefix = string.Empty;
+
+    /// <summary>
+    /// Backing field for the route Limit Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _routeLimitText = "200";
+
+    /// <summary>
+    /// Backing field for the route Summary observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _routeSummary = "尚未查询路由。";
+
+    /// <summary>
+    /// Backing field for the has Routes observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasRoutes;
+
+    /// <summary>
+    /// Backing field for the route Truncated observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _routeTruncated;
+
+    /// <summary>
+    /// Backing field for the route Raw observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _routeRaw = string.Empty;
+
+    /// <summary>
+    /// Backing field for the show Route Raw observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _showRouteRaw;
+
+    // Raw birdc
+    /// <summary>
+    /// Backing field for the selected Raw Command observable property.
+    /// </summary>
+    [ObservableProperty]
+    private RawCommandOption _selectedRawCommand = RawCommandOptions.Of(BirdCommandKind.Status);
+
+    /// <summary>
+    /// Backing field for the raw Argument observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _rawArgument = string.Empty;
+
+    /// <summary>
+    /// Backing field for the raw Output observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _rawOutput = string.Empty;
+
+    /// <summary>
+    /// Backing field for the has Raw Output observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasRawOutput;
+
+    /// <summary>
+    /// Backing field for the raw Summary observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _rawSummary = "选择一个只读命令后执行。";
+
+    // Generated config
+    /// <summary>
+    /// Backing field for the config Content observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _configContent = string.Empty;
+
+    /// <summary>
+    /// Backing field for the has Config observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasConfig;
+
+    /// <summary>
+    /// Backing field for the config Hash observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _configHash = "—";
+
+    /// <summary>
+    /// Backing field for the local Preview Hash observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _localPreviewHash = "—";
+
+    /// <summary>
+    /// Backing field for the config Compare Text observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _configCompareText = "尚未比较。";
+
+    /// <summary>
+    /// Backing field for the config Matches Local observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _configMatchesLocal;
+
+    /// <summary>
+    /// Backing field for the config Compare Known observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _configCompareKnown;
+
+    // Operations
+    /// <summary>
+    /// Backing field for the operation Id Input observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _operationIdInput = string.Empty;
+
+    /// <summary>
+    /// Backing field for the operation Detail observable property.
+    /// </summary>
+    [ObservableProperty]
+    private string _operationDetail = string.Empty;
+
+    /// <summary>
+    /// Backing field for the has Operation Detail observable property.
+    /// </summary>
+    [ObservableProperty]
+    private bool _hasOperationDetail;
+
+    /// <summary>
+    /// Initializes a new instance of the StatusViewModel class.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="project">The project to use.</param>
+    /// <param name="settings">The settings.</param>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+    public StatusViewModel(
+        IConnectionService connection,
+        IProjectService project,
+        AppSettings settings)
     {
-        /// <summary>
-        /// Backing field that stores the connection.
-        /// </summary>
-        private readonly IConnectionService _connection;
-        /// <summary>
-        /// Backing field that stores the project.
-        /// </summary>
-        private readonly IProjectService _project;
-        /// <summary>
-        /// Backing field that stores the settings.
-        /// </summary>
-        private readonly AppSettings _settings;
-        /// <summary>
-        /// Backing field that stores the disposed.
-        /// </summary>
-        private bool _disposed;
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(settings);
 
-        /// <summary>
-        /// Backing field for the is Connected observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _isConnected;
+        _connection = connection;
+        _project = project;
+        _settings = settings;
+        _connection.ConnectionChanged += OnConnectionChanged;
+        UpdateConnectionState();
+    }
 
-        /// <summary>
-        /// Backing field for the is Busy observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _isBusy;
+    /// <summary>
+    /// Gets or sets the protocols.
+    /// </summary>
+    public ObservableCollection<ProtocolRowViewModel> Protocols { get; } = [];
 
-        /// <summary>
-        /// Backing field for the connection Summary observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _connectionSummary = "未连接 daemon";
+    /// <summary>
+    /// Gets or sets the history.
+    /// </summary>
+    public ObservableCollection<HistoryRowViewModel> History { get; } = [];
 
-        /// <summary>
-        /// Backing field for the status Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _statusText = "连接 daemon 后可查看 BIRD 运行状态、协议、路由与历史。";
+    /// <summary>
+    /// Gets or sets the routes.
+    /// </summary>
+    public ObservableCollection<RouteRowViewModel> Routes { get; } = [];
 
-        /// <summary>
-        /// Backing field for the error Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _errorText = string.Empty;
+    /// <summary>
+    /// Gets or sets the drift.
+    /// </summary>
+    public ObservableCollection<DriftRowViewModel> Drift { get; } = [];
 
-        /// <summary>
-        /// Backing field for the has Error observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasError;
+    /// <summary>
+    /// Raised when the operator clicks the generation of a history row; the shell navigates to the
+    /// audit page and preselects that generation.
+    /// </summary>
+    public event EventHandler<long>? OpenGenerationRequested;
 
-        /// <summary>
-        /// Backing field for the has Bird Status observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasBirdStatus;
+    /// <summary>
+    /// Gets or sets the raw Commands.
+    /// </summary>
+    public IReadOnlyList<RawCommandOption> RawCommands { get; } = RawCommandOptions.All;
 
-        /// <summary>
-        /// Backing field for the bird Version observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _birdVersion = "—";
+    /// <summary>
+    /// Gets or sets a value indicating whether raw Argument Required.
+    /// </summary>
+    public bool RawArgumentRequired => SelectedRawCommand?.RequiresArgument == true;
 
-        /// <summary>
-        /// Backing field for the router Id observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _routerId = "—";
-
-        /// <summary>
-        /// Backing field for the server Time observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _serverTime = "—";
-
-        /// <summary>
-        /// Backing field for the last Reconfiguration observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _lastReconfiguration = "—";
-
-        /// <summary>
-        /// Backing field for the uptime observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _uptime = "—";
-
-        /// <summary>
-        /// Backing field for the bird Raw observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _birdRaw = string.Empty;
-
-        /// <summary>
-        /// Backing field for the has Bird Raw observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasBirdRaw;
-
-        /// <summary>
-        /// Backing field for the show Bird Raw observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _showBirdRaw;
-
-        /// <summary>
-        /// Backing field for the protocol Summary observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _protocolSummary = "尚未拉取协议。";
-
-        /// <summary>
-        /// Backing field for the history Summary observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _historySummary = "尚未拉取历史。";
-
-        // Applied state
-        /// <summary>
-        /// Backing field for the has State observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasState;
-
-        /// <summary>
-        /// Backing field for the generation Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _generationText = "—";
-
-        /// <summary>
-        /// Backing field for the generation Id Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _generationIdText = "—";
-
-        /// <summary>
-        /// Backing field for the state Bird Conf Hash observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _stateBirdConfHash = "—";
-
-        /// <summary>
-        /// Backing field for the last Bird Reload Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _lastBirdReloadText = "—";
-
-        /// <summary>
-        /// Backing field for the last Reconciled Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _lastReconciledText = "—";
-
-        /// <summary>
-        /// Backing field for the last Apply Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _lastApplyText = "—";
-
-        /// <summary>
-        /// Backing field for the pending Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _pendingText = "无待确认操作";
-
-        /// <summary>
-        /// Backing field for the has Pending observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasPending;
-
-        /// <summary>
-        /// Backing field for the drift Summary observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _driftSummary = "尚未拉取漂移信息。";
-
-        /// <summary>
-        /// Backing field for the has Drift observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasDrift;
-
-        /// <summary>
-        /// Backing field for the state Error Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _stateErrorText = string.Empty;
-
-        /// <summary>
-        /// Backing field for the has State Error observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasStateError;
-
-        // Routes
-        /// <summary>
-        /// Backing field for the route Table observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _routeTable = "master4";
-
-        /// <summary>
-        /// Backing field for the route Prefix observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _routePrefix = string.Empty;
-
-        /// <summary>
-        /// Backing field for the route Limit Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _routeLimitText = "200";
-
-        /// <summary>
-        /// Backing field for the route Summary observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _routeSummary = "尚未查询路由。";
-
-        /// <summary>
-        /// Backing field for the has Routes observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasRoutes;
-
-        /// <summary>
-        /// Backing field for the route Truncated observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _routeTruncated;
-
-        /// <summary>
-        /// Backing field for the route Raw observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _routeRaw = string.Empty;
-
-        /// <summary>
-        /// Backing field for the show Route Raw observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _showRouteRaw;
-
-        // Raw birdc
-        /// <summary>
-        /// Backing field for the selected Raw Command observable property.
-        /// </summary>
-        [ObservableProperty]
-        private RawCommandOption _selectedRawCommand = RawCommandOptions.Of(BirdCommandKind.Status);
-
-        /// <summary>
-        /// Backing field for the raw Argument observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _rawArgument = string.Empty;
-
-        /// <summary>
-        /// Backing field for the raw Output observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _rawOutput = string.Empty;
-
-        /// <summary>
-        /// Backing field for the has Raw Output observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasRawOutput;
-
-        /// <summary>
-        /// Backing field for the raw Summary observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _rawSummary = "选择一个只读命令后执行。";
-
-        // Generated config
-        /// <summary>
-        /// Backing field for the config Content observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _configContent = string.Empty;
-
-        /// <summary>
-        /// Backing field for the has Config observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasConfig;
-
-        /// <summary>
-        /// Backing field for the config Hash observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _configHash = "—";
-
-        /// <summary>
-        /// Backing field for the local Preview Hash observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _localPreviewHash = "—";
-
-        /// <summary>
-        /// Backing field for the config Compare Text observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _configCompareText = "尚未比较。";
-
-        /// <summary>
-        /// Backing field for the config Matches Local observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _configMatchesLocal;
-
-        /// <summary>
-        /// Backing field for the config Compare Known observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _configCompareKnown;
-
-        // Operations
-        /// <summary>
-        /// Backing field for the operation Id Input observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _operationIdInput = string.Empty;
-
-        /// <summary>
-        /// Backing field for the operation Detail observable property.
-        /// </summary>
-        [ObservableProperty]
-        private string _operationDetail = string.Empty;
-
-        /// <summary>
-        /// Backing field for the has Operation Detail observable property.
-        /// </summary>
-        [ObservableProperty]
-        private bool _hasOperationDetail;
-
-        /// <summary>
-        /// Initializes a new instance of the StatusViewModel class.
-        /// </summary>
-        /// <param name="connection">The connection.</param>
-        /// <param name="project">The project to use.</param>
-        /// <param name="settings">The settings.</param>
-        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-        public StatusViewModel(
-            IConnectionService connection,
-            IProjectService project,
-            AppSettings settings)
+    /// <summary>
+    /// Releases the resources used by the object.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
         {
-            ArgumentNullException.ThrowIfNull(connection);
-            ArgumentNullException.ThrowIfNull(project);
-            ArgumentNullException.ThrowIfNull(settings);
-
-            _connection = connection;
-            _project = project;
-            _settings = settings;
-            _connection.ConnectionChanged += OnConnectionChanged;
-            UpdateConnectionState();
+            return;
         }
 
-        /// <summary>
-        /// Gets or sets the protocols.
-        /// </summary>
-        public ObservableCollection<ProtocolRowViewModel> Protocols { get; } = [];
+        _disposed = true;
+        _connection.ConnectionChanged -= OnConnectionChanged;
+    }
 
-        /// <summary>
-        /// Gets or sets the history.
-        /// </summary>
-        public ObservableCollection<HistoryRowViewModel> History { get; } = [];
-
-        /// <summary>
-        /// Gets or sets the routes.
-        /// </summary>
-        public ObservableCollection<RouteRowViewModel> Routes { get; } = [];
-
-        /// <summary>
-        /// Gets or sets the drift.
-        /// </summary>
-        public ObservableCollection<DriftRowViewModel> Drift { get; } = [];
-
-        /// <summary>
-        /// Raised when the operator clicks the generation of a history row; the shell navigates to the
-        /// audit page and preselects that generation.
-        /// </summary>
-        public event EventHandler<long>? OpenGenerationRequested;
-
-        /// <summary>
-        /// Gets or sets the raw Commands.
-        /// </summary>
-        public IReadOnlyList<RawCommandOption> RawCommands { get; } = RawCommandOptions.All;
-
-        /// <summary>
-        /// Gets or sets a value indicating whether raw Argument Required.
-        /// </summary>
-        public bool RawArgumentRequired => SelectedRawCommand?.RequiresArgument == true;
-
-        /// <summary>
-        /// Releases the resources used by the object.
-        /// </summary>
-        public void Dispose()
+    /// <summary>
+    /// Refreshes the async.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private async Task RefreshAsync()
+    {
+        if (!IsConnected)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            _connection.ConnectionChanged -= OnConnectionChanged;
+            SetError("尚未连接 daemon，请先在“连接 daemon”页面建立连接。");
+            return;
         }
 
-        /// <summary>
-        /// Refreshes the async.
-        /// </summary>
-        /// <returns>The task.</returns>
-        [RelayCommand(CanExecute = nameof(CanRefresh))]
-        private async Task RefreshAsync()
+        IsBusy = true;
+        var errors = new List<string>();
+        StatusText = "正在刷新运行状态 ...";
+        try
         {
-            if (!IsConnected)
-            {
-                SetError("尚未连接 daemon，请先在“连接 daemon”页面建立连接。");
-                return;
-            }
+            await RefreshStateAsync();
+            await RefreshBirdStatusAsync(errors);
+            await RefreshProtocolsAsync(errors);
+            await RefreshHistoryAsync(errors);
 
-            IsBusy = true;
-            var errors = new List<string>();
-            StatusText = "正在刷新运行状态 ...";
-            try
+            if (errors.Count == 0)
             {
-                await RefreshStateAsync();
-                await RefreshBirdStatusAsync(errors);
-                await RefreshProtocolsAsync(errors);
-                await RefreshHistoryAsync(errors);
-
-                if (errors.Count == 0)
-                {
-                    ClearError();
-                    StatusText = $"已刷新运行状态（{DateTime.Now:HH:mm:ss}）。";
-                }
-                else
-                {
-                    SetError(string.Join(Environment.NewLine, errors));
-                    StatusText = "刷新完成，但部分数据获取失败。";
-                }
+                ClearError();
+                StatusText = $"已刷新运行状态（{DateTime.Now:HH:mm:ss}）。";
             }
-            finally
+            else
             {
-                IsBusy = false;
-                RefreshCommands();
+                SetError(string.Join(Environment.NewLine, errors));
+                StatusText = "刷新完成，但部分数据获取失败。";
             }
         }
-
-        /// <summary>
-        /// Performs query Routes Async.
-        /// </summary>
-        /// <returns>The task.</returns>
-        [RelayCommand(CanExecute = nameof(CanRunQuery))]
-        private async Task QueryRoutesAsync()
+        finally
         {
-            var table = RouteTable.Trim();
-            if (!PathRules.IsValidBlockId(table))
-            {
-                SetError("路由表名无效：只允许小写字母、数字、点、下划线或连字符。");
-                return;
-            }
-
-            var prefix = RoutePrefix.Trim();
-            if (prefix.Length > 0 && !NetworkRules.TryParseCidr(prefix, out _))
-            {
-                SetError("前缀无效：请输入 CIDR，例如 172.20.0.0/16。");
-                return;
-            }
-
-            var limit = 200;
-            if (int.TryParse(RouteLimitText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
-            {
-                limit = Math.Clamp(parsed, 1, 1000);
-            }
-
-            IsBusy = true;
-            ClearError();
-            StatusText = "正在查询路由 ...";
-            try
-            {
-                var response = await _connection.GetBirdRoutesAsync(
-                    new BirdRoutesRequest
-                    {
-                        Table = table,
-                        Prefix = prefix.Length == 0 ? null : prefix,
-                        Limit = limit
-                    },
-                    CancellationToken.None);
-                Routes.Clear();
-                foreach (var row in response.Routes)
-                {
-                    Routes.Add(new RouteRowViewModel(row));
-                }
-
-                HasRoutes = true;
-                RouteTruncated = response.Truncated;
-                RouteRaw = response.Raw;
-                RouteSummary = response.Truncated
-                    ? $"返回 {response.Routes.Count} 条（已截断，缩小前缀或降低 limit 可看全）"
-                    : $"返回 {response.Routes.Count} 条";
-                StatusText = "路由查询完成。";
-            }
-            catch (Exception exception)
-            {
-                SetError("查询路由失败：" + ConnectionErrors.Describe(exception));
-                StatusText = "查询路由失败，已保留上次结果。";
-            }
-            finally
-            {
-                IsBusy = false;
-                RefreshCommands();
-            }
-        }
-
-        /// <summary>
-        /// Performs run Raw Async.
-        /// </summary>
-        /// <returns>The task.</returns>
-        [RelayCommand(CanExecute = nameof(CanRunQuery))]
-        private async Task RunRawAsync()
-        {
-            var option = SelectedRawCommand ?? RawCommandOptions.Of(BirdCommandKind.Status);
-            var argument = RawArgument.Trim();
-            if (option.RequiresArgument && argument.Length == 0)
-            {
-                SetError("该命令需要参数：" + option.Label);
-                return;
-            }
-
-            IsBusy = true;
-            ClearError();
-            StatusText = "正在执行 " + option.Label + " ...";
-            try
-            {
-                var response = await _connection.GetBirdRawAsync(
-                    new BirdRawRequest
-                    {
-                        Command = option.Kind,
-                        Argument = argument.Length == 0 ? null : argument
-                    },
-                    CancellationToken.None);
-                RawOutput = response.Raw;
-                HasRawOutput = !string.IsNullOrWhiteSpace(response.Raw);
-                RawSummary = response.Truncated
-                    ? "输出超过 1 MB，已截断；请在节点上直接查看完整输出。"
-                    : "命令 " + response.Command + " 执行完成。";
-                StatusText = "只读命令执行完成。";
-            }
-            catch (Exception exception)
-            {
-                SetError("执行只读命令失败：" + ConnectionErrors.Describe(exception));
-                StatusText = "命令执行失败。";
-            }
-            finally
-            {
-                IsBusy = false;
-                RefreshCommands();
-            }
-        }
-
-        /// <summary>
-        /// Loads the config Async.
-        /// </summary>
-        /// <returns>The task.</returns>
-        [RelayCommand(CanExecute = nameof(CanRunQuery))]
-        private async Task LoadConfigAsync()
-        {
-            IsBusy = true;
-            ClearError();
-            StatusText = "正在读取节点生成的 bird.conf ...";
-            try
-            {
-                var response = await _connection.GetBirdConfigAsync(CancellationToken.None);
-                ConfigContent = response.Content;
-                HasConfig = true;
-                ConfigHash = string.IsNullOrWhiteSpace(response.Sha256) ? "—" : response.Sha256;
-                CompareWithLocalPreview();
-                StatusText = "已读取节点生成的 bird.conf。";
-            }
-            catch (Exception exception)
-            {
-                SetError("读取生成配置失败：" + ConnectionErrors.Describe(exception));
-                StatusText = "读取生成配置失败。";
-            }
-            finally
-            {
-                IsBusy = false;
-                RefreshCommands();
-            }
-        }
-
-        /// <summary>
-        /// Performs lookup Operation Async.
-        /// </summary>
-        /// <returns>The task.</returns>
-        [RelayCommand(CanExecute = nameof(CanLookupOperation))]
-        private async Task LookupOperationAsync()
-        {
-            var id = OperationIdInput.Trim();
-            if (id.Length == 0)
-            {
-                SetError("请输入操作 ID（可在历史行中看到）。");
-                return;
-            }
-
-            IsBusy = true;
-            ClearError();
-            StatusText = "正在查询操作 " + ViewModelFormat.ShortId(id) + " ...";
-            try
-            {
-                var operation = await _connection.GetOperationAsync(id, CancellationToken.None);
-                OperationDetail = DescribeOperation(operation);
-                HasOperationDetail = true;
-                StatusText = "操作查询完成。";
-            }
-            catch (Exception exception)
-            {
-                SetError("查询操作失败：" + ConnectionErrors.Describe(exception));
-                HasOperationDetail = false;
-                StatusText = "操作查询失败。";
-            }
-            finally
-            {
-                IsBusy = false;
-                RefreshCommands();
-            }
-        }
-
-        /// <summary>
-        /// Handles the is Connected Changed event or notification.
-        /// </summary>
-        /// <param name="value">The value to assign.</param>
-        partial void OnIsConnectedChanged(bool value)
-        {
+            IsBusy = false;
             RefreshCommands();
         }
+    }
 
-        /// <summary>
-        /// Handles the is Busy Changed event or notification.
-        /// </summary>
-        /// <param name="value">The value to assign.</param>
-        partial void OnIsBusyChanged(bool value)
+    /// <summary>
+    /// Performs query Routes Async.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [RelayCommand(CanExecute = nameof(CanRunQuery))]
+    private async Task QueryRoutesAsync()
+    {
+        var table = RouteTable.Trim();
+        if (!PathRules.IsValidBlockId(table))
         {
-            RefreshCommands();
+            SetError("路由表名无效：只允许小写字母、数字、点、下划线或连字符。");
+            return;
         }
 
-        /// <summary>
-        /// Handles the selected Raw Command Changed event or notification.
-        /// </summary>
-        /// <param name="value">The value to assign.</param>
-        partial void OnSelectedRawCommandChanged(RawCommandOption value)
+        var prefix = RoutePrefix.Trim();
+        if (prefix.Length > 0 && !NetworkRules.TryParseCidr(prefix, out _))
         {
-            OnPropertyChanged(nameof(RawArgumentRequired));
+            SetError("前缀无效：请输入 CIDR，例如 172.20.0.0/16。");
+            return;
         }
 
-        /// <summary>
-        /// Handles the operation Id Input Changed event or notification.
-        /// </summary>
-        /// <param name="value">The value to assign.</param>
-        partial void OnOperationIdInputChanged(string value)
+        var limit = 200;
+        if (int.TryParse(RouteLimitText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
         {
-            RefreshCommands();
+            limit = Math.Clamp(parsed, 1, 1000);
         }
 
-        /// <summary>
-        /// Determines whether refresh.
-        /// </summary>
-        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-        private bool CanRefresh()
+        IsBusy = true;
+        ClearError();
+        StatusText = "正在查询路由 ...";
+        try
         {
-            return IsConnected && !IsBusy;
-        }
-
-        /// <summary>
-        /// Determines whether run Query.
-        /// </summary>
-        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-        private bool CanRunQuery()
-        {
-            return IsConnected && !IsBusy;
-        }
-
-        /// <summary>
-        /// Determines whether lookup Operation.
-        /// </summary>
-        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-        private bool CanLookupOperation()
-        {
-            return IsConnected && !IsBusy && !string.IsNullOrWhiteSpace(OperationIdInput);
-        }
-
-        /// <summary>
-        /// Refreshes the commands.
-        /// </summary>
-        private void RefreshCommands()
-        {
-            RefreshCommand.NotifyCanExecuteChanged();
-            QueryRoutesCommand.NotifyCanExecuteChanged();
-            RunRawCommand.NotifyCanExecuteChanged();
-            LoadConfigCommand.NotifyCanExecuteChanged();
-            LookupOperationCommand.NotifyCanExecuteChanged();
-        }
-
-        /// <summary>
-        /// Refreshes the state Async.
-        /// </summary>
-        /// <returns>The task.</returns>
-        private async Task RefreshStateAsync()
-        {
-            try
-            {
-                var state = await _connection.GetStateAsync(CancellationToken.None);
-                GenerationText = state.CurrentGeneration.ToString(CultureInfo.InvariantCulture);
-                GenerationIdText = string.IsNullOrWhiteSpace(state.CurrentGenerationId)
-                    ? "—"
-                    : ViewModelFormat.ShortHash(state.CurrentGenerationId, 16);
-                StateBirdConfHash = ViewModelFormat.ShortHash(state.GeneratedBirdConfHash);
-                LastBirdReloadText = ViewModelFormat.TimeOrDash(state.LastBirdReloadAt);
-                LastReconciledText = ViewModelFormat.TimeOrDash(state.LastReconciledAt);
-                LastApplyText = state.LastApply is null
-                    ? "—"
-                    : $"{ViewModelFormat.Time(state.LastApply.AppliedAt)} · {state.LastApply.Actor} · {state.LastApply.Result}";
-                HasPending = state.Pending is not null;
-                PendingText = state.Pending is null
-                    ? "无待确认操作"
-                    : $"待确认 {ViewModelFormat.ShortId(state.Pending.OperationId)} · 截止 {ViewModelFormat.Time(state.Pending.Deadline, "HH:mm:ss")}";
-                Drift.Clear();
-                foreach (var item in state.Drift)
+            var response = await _connection.GetBirdRoutesAsync(
+                new BirdRoutesRequest
                 {
-                    Drift.Add(new DriftRowViewModel(item));
-                }
-
-                HasDrift = Drift.Count > 0;
-                DriftSummary = HasDrift ? $"{Drift.Count} 项漂移" : "没有检测到漂移。";
-                HasState = true;
-                StateErrorText = string.Empty;
-                HasStateError = false;
-            }
-            catch (Exception exception)
+                    Table = table,
+                    Prefix = prefix.Length == 0 ? null : prefix,
+                    Limit = limit
+                },
+                CancellationToken.None);
+            Routes.Clear();
+            foreach (var row in response.Routes)
             {
-                // The applied state is supplementary here; BIRD status/protocols are the primary
-                // signals, so a state failure is surfaced in its own tab instead of the page banner.
-                StateErrorText = "读取节点状态失败：" + ConnectionErrors.Describe(exception);
-                HasStateError = true;
-                DriftSummary = "尚未拉取漂移信息。";
+                Routes.Add(new RouteRowViewModel(row));
             }
+
+            HasRoutes = true;
+            RouteTruncated = response.Truncated;
+            RouteRaw = response.Raw;
+            RouteSummary = response.Truncated
+                ? $"返回 {response.Routes.Count} 条（已截断，缩小前缀或降低 limit 可看全）"
+                : $"返回 {response.Routes.Count} 条";
+            StatusText = "路由查询完成。";
+        }
+        catch (Exception exception)
+        {
+            SetError("查询路由失败：" + ConnectionErrors.Describe(exception));
+            StatusText = "查询路由失败，已保留上次结果。";
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshCommands();
+        }
+    }
+
+    /// <summary>
+    /// Performs run Raw Async.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [RelayCommand(CanExecute = nameof(CanRunQuery))]
+    private async Task RunRawAsync()
+    {
+        var option = SelectedRawCommand ?? RawCommandOptions.Of(BirdCommandKind.Status);
+        var argument = RawArgument.Trim();
+        if (option.RequiresArgument && argument.Length == 0)
+        {
+            SetError("该命令需要参数：" + option.Label);
+            return;
         }
 
-        /// <summary>
-        /// Performs compare With Local Preview.
-        /// </summary>
-        private void CompareWithLocalPreview()
+        IsBusy = true;
+        ClearError();
+        StatusText = "正在执行 " + option.Label + " ...";
+        try
         {
-            ConfigCompareKnown = false;
-            ConfigMatchesLocal = false;
-            var snapshot = _project.Snapshot;
-            var nodeName = _connection.NodeName;
-            if (snapshot is null || string.IsNullOrWhiteSpace(nodeName))
+            var response = await _connection.GetBirdRawAsync(
+                new BirdRawRequest
+                {
+                    Command = option.Kind,
+                    Argument = argument.Length == 0 ? null : argument
+                },
+                CancellationToken.None);
+            RawOutput = response.Raw;
+            HasRawOutput = !string.IsNullOrWhiteSpace(response.Raw);
+            RawSummary = response.Truncated
+                ? "输出超过 1 MB，已截断；请在节点上直接查看完整输出。"
+                : "命令 " + response.Command + " 执行完成。";
+            StatusText = "只读命令执行完成。";
+        }
+        catch (Exception exception)
+        {
+            SetError("执行只读命令失败：" + ConnectionErrors.Describe(exception));
+            StatusText = "命令执行失败。";
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshCommands();
+        }
+    }
+
+    /// <summary>
+    /// Loads the config Async.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [RelayCommand(CanExecute = nameof(CanRunQuery))]
+    private async Task LoadConfigAsync()
+    {
+        IsBusy = true;
+        ClearError();
+        StatusText = "正在读取节点生成的 bird.conf ...";
+        try
+        {
+            var response = await _connection.GetBirdConfigAsync(CancellationToken.None);
+            ConfigContent = response.Content;
+            HasConfig = true;
+            ConfigHash = string.IsNullOrWhiteSpace(response.Sha256) ? "—" : response.Sha256;
+            CompareWithLocalPreview();
+            StatusText = "已读取节点生成的 bird.conf。";
+        }
+        catch (Exception exception)
+        {
+            SetError("读取生成配置失败：" + ConnectionErrors.Describe(exception));
+            StatusText = "读取生成配置失败。";
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshCommands();
+        }
+    }
+
+    /// <summary>
+    /// Performs lookup Operation Async.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [RelayCommand(CanExecute = nameof(CanLookupOperation))]
+    private async Task LookupOperationAsync()
+    {
+        var id = OperationIdInput.Trim();
+        if (id.Length == 0)
+        {
+            SetError("请输入操作 ID（可在历史行中看到）。");
+            return;
+        }
+
+        IsBusy = true;
+        ClearError();
+        StatusText = "正在查询操作 " + ViewModelFormat.ShortId(id) + " ...";
+        try
+        {
+            var operation = await _connection.GetOperationAsync(id, CancellationToken.None);
+            OperationDetail = DescribeOperation(operation);
+            HasOperationDetail = true;
+            StatusText = "操作查询完成。";
+        }
+        catch (Exception exception)
+        {
+            SetError("查询操作失败：" + ConnectionErrors.Describe(exception));
+            HasOperationDetail = false;
+            StatusText = "操作查询失败。";
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshCommands();
+        }
+    }
+
+    /// <summary>
+    /// Handles the is Connected Changed event or notification.
+    /// </summary>
+    /// <param name="value">The value to assign.</param>
+    partial void OnIsConnectedChanged(bool value)
+    {
+        RefreshCommands();
+    }
+
+    /// <summary>
+    /// Handles the is Busy Changed event or notification.
+    /// </summary>
+    /// <param name="value">The value to assign.</param>
+    partial void OnIsBusyChanged(bool value)
+    {
+        RefreshCommands();
+    }
+
+    /// <summary>
+    /// Handles the selected Raw Command Changed event or notification.
+    /// </summary>
+    /// <param name="value">The value to assign.</param>
+    partial void OnSelectedRawCommandChanged(RawCommandOption value)
+    {
+        OnPropertyChanged(nameof(RawArgumentRequired));
+    }
+
+    /// <summary>
+    /// Handles the operation Id Input Changed event or notification.
+    /// </summary>
+    /// <param name="value">The value to assign.</param>
+    partial void OnOperationIdInputChanged(string value)
+    {
+        RefreshCommands();
+    }
+
+    /// <summary>
+    /// Determines whether refresh.
+    /// </summary>
+    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
+    private bool CanRefresh()
+    {
+        return IsConnected && !IsBusy;
+    }
+
+    /// <summary>
+    /// Determines whether run Query.
+    /// </summary>
+    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
+    private bool CanRunQuery()
+    {
+        return IsConnected && !IsBusy;
+    }
+
+    /// <summary>
+    /// Determines whether lookup Operation.
+    /// </summary>
+    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
+    private bool CanLookupOperation()
+    {
+        return IsConnected && !IsBusy && !string.IsNullOrWhiteSpace(OperationIdInput);
+    }
+
+    /// <summary>
+    /// Refreshes the commands.
+    /// </summary>
+    private void RefreshCommands()
+    {
+        RefreshCommand.NotifyCanExecuteChanged();
+        QueryRoutesCommand.NotifyCanExecuteChanged();
+        RunRawCommand.NotifyCanExecuteChanged();
+        LoadConfigCommand.NotifyCanExecuteChanged();
+        LookupOperationCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Refreshes the state Async.
+    /// </summary>
+    /// <returns>The task.</returns>
+    private async Task RefreshStateAsync()
+    {
+        try
+        {
+            var state = await _connection.GetStateAsync(CancellationToken.None);
+            GenerationText = state.CurrentGeneration.ToString(CultureInfo.InvariantCulture);
+            GenerationIdText = string.IsNullOrWhiteSpace(state.CurrentGenerationId)
+                ? "—"
+                : ViewModelFormat.ShortHash(state.CurrentGenerationId, 16);
+            StateBirdConfHash = ViewModelFormat.ShortHash(state.GeneratedBirdConfHash);
+            LastBirdReloadText = ViewModelFormat.TimeOrDash(state.LastBirdReloadAt);
+            LastReconciledText = ViewModelFormat.TimeOrDash(state.LastReconciledAt);
+            LastApplyText = state.LastApply is null
+                ? "—"
+                : $"{ViewModelFormat.Time(state.LastApply.AppliedAt)} · {state.LastApply.Actor} · {state.LastApply.Result}";
+            HasPending = state.Pending is not null;
+            PendingText = state.Pending is null
+                ? "无待确认操作"
+                : $"待确认 {ViewModelFormat.ShortId(state.Pending.OperationId)} · 截止 {ViewModelFormat.Time(state.Pending.Deadline, "HH:mm:ss")}";
+            Drift.Clear();
+            foreach (var item in state.Drift)
             {
-                ConfigCompareText = "未加载项目，无法比较本地预览。";
+                Drift.Add(new DriftRowViewModel(item));
+            }
+
+            HasDrift = Drift.Count > 0;
+            DriftSummary = HasDrift ? $"{Drift.Count} 项漂移" : "没有检测到漂移。";
+            HasState = true;
+            StateErrorText = string.Empty;
+            HasStateError = false;
+        }
+        catch (Exception exception)
+        {
+            // The applied state is supplementary here; BIRD status/protocols are the primary
+            // signals, so a state failure is surfaced in its own tab instead of the page banner.
+            StateErrorText = "读取节点状态失败：" + ConnectionErrors.Describe(exception);
+            HasStateError = true;
+            DriftSummary = "尚未拉取漂移信息。";
+        }
+    }
+
+    /// <summary>
+    /// Performs compare With Local Preview.
+    /// </summary>
+    private void CompareWithLocalPreview()
+    {
+        ConfigCompareKnown = false;
+        ConfigMatchesLocal = false;
+        var snapshot = _project.Snapshot;
+        var nodeName = _connection.NodeName;
+        if (snapshot is null || string.IsNullOrWhiteSpace(nodeName))
+        {
+            ConfigCompareText = "未加载项目，无法比较本地预览。";
+            return;
+        }
+
+        if (!snapshot.Nodes.ContainsKey(nodeName))
+        {
+            ConfigCompareText = $"项目中不存在节点“{nodeName}”，无法比较本地预览。";
+            return;
+        }
+
+        try
+        {
+            var preview = BirdPreviewBuilder.Build(new BirdPreviewRequest
+            {
+                Snapshot = snapshot,
+                NodeName = nodeName,
+                BirdRoot = string.IsNullOrWhiteSpace(_settings.BirdRoot) ? AppSettings.DefaultBirdRoot : _settings.BirdRoot
+            });
+            LocalPreviewHash = string.IsNullOrWhiteSpace(preview.BirdConfHash) ? "—" : preview.BirdConfHash;
+            if (!preview.Success)
+            {
+                ConfigCompareText = "本地预览生成失败：" + preview.ErrorMessage;
                 return;
             }
 
-            if (!snapshot.Nodes.ContainsKey(nodeName))
-            {
-                ConfigCompareText = $"项目中不存在节点“{nodeName}”，无法比较本地预览。";
-                return;
-            }
-
-            try
-            {
-                var preview = BirdPreviewBuilder.Build(new BirdPreviewRequest
-                {
-                    Snapshot = snapshot,
-                    NodeName = nodeName,
-                    BirdRoot = string.IsNullOrWhiteSpace(_settings.BirdRoot) ? AppSettings.DefaultBirdRoot : _settings.BirdRoot
-                });
-                LocalPreviewHash = string.IsNullOrWhiteSpace(preview.BirdConfHash) ? "—" : preview.BirdConfHash;
-                if (!preview.Success)
-                {
-                    ConfigCompareText = "本地预览生成失败：" + preview.ErrorMessage;
-                    return;
-                }
-
-                ConfigCompareKnown = true;
-                ConfigMatchesLocal = string.Equals(preview.BirdConfHash, ConfigHash, StringComparison.Ordinal);
-                ConfigCompareText = ConfigMatchesLocal
-                    ? "本地预览与节点生成结果一致。"
-                    : "本地预览与节点生成结果不一致：节点的 blocks/assets 或 birdRoot 可能与项目不同（例如有人直接推送或手工改动过）。";
-            }
-            catch (Exception exception)
-            {
-                ConfigCompareText = "本地预览计算失败：" + exception.Message;
-            }
+            ConfigCompareKnown = true;
+            ConfigMatchesLocal = string.Equals(preview.BirdConfHash, ConfigHash, StringComparison.Ordinal);
+            ConfigCompareText = ConfigMatchesLocal
+                ? "本地预览与节点生成结果一致。"
+                : "本地预览与节点生成结果不一致：节点的 blocks/assets 或 birdRoot 可能与项目不同（例如有人直接推送或手工改动过）。";
         }
-
-        /// <summary>
-        /// Refreshes the bird Status Async.
-        /// </summary>
-        /// <param name="errors">The errors.</param>
-        /// <returns>The task.</returns>
-        private async Task RefreshBirdStatusAsync(List<string> errors)
+        catch (Exception exception)
         {
-            try
-            {
-                var status = await _connection.GetBirdStatusAsync(CancellationToken.None);
-                BirdVersion = ValueOrDash(status.Version);
-                RouterId = ValueOrDash(status.RouterId);
-                ServerTime = ValueOrDash(status.ServerTime);
-                LastReconfiguration = ValueOrDash(status.LastReconfiguration);
-                Uptime = ValueOrDash(status.Uptime);
-                BirdRaw = status.Raw;
-                HasBirdRaw = !string.IsNullOrWhiteSpace(status.Raw);
-                HasBirdStatus = true;
-            }
-            catch (Exception exception)
-            {
-                errors.Add("BIRD 状态：" + ConnectionErrors.Describe(exception));
-            }
+            ConfigCompareText = "本地预览计算失败：" + exception.Message;
         }
+    }
 
-        /// <summary>
-        /// Refreshes the protocols Async.
-        /// </summary>
-        /// <param name="errors">The errors.</param>
-        /// <returns>The task.</returns>
-        private async Task RefreshProtocolsAsync(List<string> errors)
+    /// <summary>
+    /// Refreshes the bird Status Async.
+    /// </summary>
+    /// <param name="errors">The errors.</param>
+    /// <returns>The task.</returns>
+    private async Task RefreshBirdStatusAsync(List<string> errors)
+    {
+        try
         {
-            try
-            {
-                var protocols = await _connection.GetBirdProtocolsAsync(
-                    includeAll: false,
-                    protocolName: null,
-                    CancellationToken.None);
-                Protocols.Clear();
-                foreach (var protocol in protocols)
-                {
-                    Protocols.Add(new ProtocolRowViewModel(protocol));
-                }
-
-                ProtocolSummary = protocols.Count == 0
-                    ? "BIRD 未返回协议。"
-                    : $"{protocols.Count} 个协议 · 其中 {protocols.Count(static protocol => string.Equals(protocol.State, "up", StringComparison.OrdinalIgnoreCase))} 个 up";
-            }
-            catch (Exception exception)
-            {
-                errors.Add("协议列表：" + ConnectionErrors.Describe(exception));
-            }
+            var status = await _connection.GetBirdStatusAsync(CancellationToken.None);
+            BirdVersion = ValueOrDash(status.Version);
+            RouterId = ValueOrDash(status.RouterId);
+            ServerTime = ValueOrDash(status.ServerTime);
+            LastReconfiguration = ValueOrDash(status.LastReconfiguration);
+            Uptime = ValueOrDash(status.Uptime);
+            BirdRaw = status.Raw;
+            HasBirdRaw = !string.IsNullOrWhiteSpace(status.Raw);
+            HasBirdStatus = true;
         }
-
-        /// <summary>
-        /// Refreshes the history Async.
-        /// </summary>
-        /// <param name="errors">The errors.</param>
-        /// <returns>The task.</returns>
-        private async Task RefreshHistoryAsync(List<string> errors)
+        catch (Exception exception)
         {
-            try
-            {
-                var history = await _connection.GetHistoryAsync(limit: 20, CancellationToken.None);
-                History.Clear();
-                foreach (var entry in history)
-                {
-                    History.Add(new HistoryRowViewModel(entry, OnOpenGeneration));
-                }
-
-                HistorySummary = history.Count == 0
-                    ? "暂无操作历史。"
-                    : $"最近 {history.Count} 条操作记录";
-            }
-            catch (Exception exception)
-            {
-                errors.Add("操作历史：" + ConnectionErrors.Describe(exception));
-            }
+            errors.Add("BIRD 状态：" + ConnectionErrors.Describe(exception));
         }
+    }
 
-        /// <summary>
-        /// Handles the open Generation event or notification.
-        /// </summary>
-        /// <param name="generation">The generation.</param>
-        private void OnOpenGeneration(long generation)
+    /// <summary>
+    /// Refreshes the protocols Async.
+    /// </summary>
+    /// <param name="errors">The errors.</param>
+    /// <returns>The task.</returns>
+    private async Task RefreshProtocolsAsync(List<string> errors)
+    {
+        try
         {
-            if (generation > 0)
+            var protocols = await _connection.GetBirdProtocolsAsync(
+                includeAll: false,
+                protocolName: null,
+                CancellationToken.None);
+            Protocols.Clear();
+            foreach (var protocol in protocols)
             {
-                OpenGenerationRequested?.Invoke(this, generation);
-            }
-        }
-
-        /// <summary>
-        /// Handles the connection Changed event or notification.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnConnectionChanged(object? sender, EventArgs e)
-        {
-            UpdateConnectionState();
-        }
-
-        /// <summary>
-        /// Updates the connection State.
-        /// </summary>
-        private void UpdateConnectionState()
-        {
-            IsConnected = _connection.IsConnected;
-            ConnectionSummary = IsConnected
-                ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
-                : "未连接 daemon";
-            if (!IsConnected)
-            {
-                StatusText = "连接已断开，无法刷新运行状态。";
-                HasState = false;
+                Protocols.Add(new ProtocolRowViewModel(protocol));
             }
 
-            RefreshCommands();
+            ProtocolSummary = protocols.Count == 0
+                ? "BIRD 未返回协议。"
+                : $"{protocols.Count} 个协议 · 其中 {protocols.Count(static protocol => string.Equals(protocol.State, "up", StringComparison.OrdinalIgnoreCase))} 个 up";
         }
-
-        /// <summary>
-        /// Performs describe Operation.
-        /// </summary>
-        /// <param name="operation">The operation.</param>
-        /// <returns>The string.</returns>
-        private static string DescribeOperation(OperationSnapshot operation)
+        catch (Exception exception)
         {
-            var lines = new List<string>
-            {
-                "操作 ID：     " + operation.Id,
-                "状态：        " + StateLabel(operation.State),
-                "进度：        " + operation.Progress.ToString(CultureInfo.InvariantCulture) + "%",
-                "开始时间：    " + ViewModelFormat.Time(operation.StartedAt),
-                "完成时间：    " + ViewModelFormat.TimeOrDash(operation.CompletedAt)
-            };
+            errors.Add("协议列表：" + ConnectionErrors.Describe(exception));
+        }
+    }
 
-            if (!string.IsNullOrWhiteSpace(operation.Error))
+    /// <summary>
+    /// Refreshes the history Async.
+    /// </summary>
+    /// <param name="errors">The errors.</param>
+    /// <returns>The task.</returns>
+    private async Task RefreshHistoryAsync(List<string> errors)
+    {
+        try
+        {
+            var history = await _connection.GetHistoryAsync(limit: 20, CancellationToken.None);
+            History.Clear();
+            foreach (var entry in history)
             {
-                lines.Add("错误：        " + operation.Error);
+                History.Add(new HistoryRowViewModel(entry, OnOpenGeneration));
             }
 
-            if (operation.Result is { } result)
-            {
-                lines.Add("发生变更：    " + (result.Changed ? "是" : "否"));
-                if (result.State is { } state)
-                {
-                    lines.Add("代次：        " + state.CurrentGeneration.ToString(CultureInfo.InvariantCulture));
-                    lines.Add("bird.conf：   " + ViewModelFormat.ShortHash(state.GeneratedBirdConfHash));
-                }
+            HistorySummary = history.Count == 0
+                ? "暂无操作历史。"
+                : $"最近 {history.Count} 条操作记录";
+        }
+        catch (Exception exception)
+        {
+            errors.Add("操作历史：" + ConnectionErrors.Describe(exception));
+        }
+    }
 
-                if (result.Pending is { } pending)
-                {
-                    lines.Add("待确认截止：  " + ViewModelFormat.Time(pending.Deadline));
-                }
+    /// <summary>
+    /// Handles the open Generation event or notification.
+    /// </summary>
+    /// <param name="generation">The generation.</param>
+    private void OnOpenGeneration(long generation)
+    {
+        if (generation > 0)
+        {
+            OpenGenerationRequested?.Invoke(this, generation);
+        }
+    }
+
+    /// <summary>
+    /// Handles the connection Changed event or notification.
+    /// </summary>
+    /// <param name="sender">The source of the event.</param>
+    /// <param name="e">The event arguments.</param>
+    private void OnConnectionChanged(object? sender, EventArgs e)
+    {
+        UpdateConnectionState();
+    }
+
+    /// <summary>
+    /// Updates the connection State.
+    /// </summary>
+    private void UpdateConnectionState()
+    {
+        IsConnected = _connection.IsConnected;
+        ConnectionSummary = IsConnected
+            ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
+            : "未连接 daemon";
+        if (!IsConnected)
+        {
+            StatusText = "连接已断开，无法刷新运行状态。";
+            HasState = false;
+        }
+
+        RefreshCommands();
+    }
+
+    /// <summary>
+    /// Performs describe Operation.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>The string.</returns>
+    private static string DescribeOperation(OperationSnapshot operation)
+    {
+        var lines = new List<string>
+        {
+            "操作 ID：     " + operation.Id,
+            "状态：        " + StateLabel(operation.State),
+            "进度：        " + operation.Progress.ToString(CultureInfo.InvariantCulture) + "%",
+            "开始时间：    " + ViewModelFormat.Time(operation.StartedAt),
+            "完成时间：    " + ViewModelFormat.TimeOrDash(operation.CompletedAt)
+        };
+
+        if (!string.IsNullOrWhiteSpace(operation.Error))
+        {
+            lines.Add("错误：        " + operation.Error);
+        }
+
+        if (operation.Result is { } result)
+        {
+            lines.Add("发生变更：    " + (result.Changed ? "是" : "否"));
+            if (result.State is { } state)
+            {
+                lines.Add("代次：        " + state.CurrentGeneration.ToString(CultureInfo.InvariantCulture));
+                lines.Add("bird.conf：   " + ViewModelFormat.ShortHash(state.GeneratedBirdConfHash));
             }
 
-            return string.Join(Environment.NewLine, lines);
-        }
-
-        /// <summary>
-        /// Performs state Label.
-        /// </summary>
-        /// <param name="state">The state.</param>
-        /// <returns>The string.</returns>
-        private static string StateLabel(OperationState state)
-        {
-            return state switch
+            if (result.Pending is { } pending)
             {
-                OperationState.Queued => "排队中",
-                OperationState.Validating => "校验中",
-                OperationState.Applying => "应用中",
-                OperationState.AwaitingConfirmation => "等待确认",
-                OperationState.Succeeded => "成功",
-                OperationState.Failed => "失败",
-                OperationState.RolledBack => "已回滚",
-                OperationState.RollbackFailed => "回滚失败",
-                _ => state.ToString()
-            };
+                lines.Add("待确认截止：  " + ViewModelFormat.Time(pending.Deadline));
+            }
         }
 
-        /// <summary>
-        /// Sets the error.
-        /// </summary>
-        /// <param name="message">The message.</param>
-        private void SetError(string message)
-        {
-            ErrorText = message;
-            HasError = true;
-        }
+        return string.Join(Environment.NewLine, lines);
+    }
 
-        /// <summary>
-        /// Clears the error.
-        /// </summary>
-        private void ClearError()
+    /// <summary>
+    /// Performs state Label.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <returns>The string.</returns>
+    private static string StateLabel(OperationState state)
+    {
+        return state switch
         {
-            ErrorText = string.Empty;
-            HasError = false;
-        }
+            OperationState.Queued => "排队中",
+            OperationState.Validating => "校验中",
+            OperationState.Applying => "应用中",
+            OperationState.AwaitingConfirmation => "等待确认",
+            OperationState.Succeeded => "成功",
+            OperationState.Failed => "失败",
+            OperationState.RolledBack => "已回滚",
+            OperationState.RollbackFailed => "回滚失败",
+            _ => state.ToString()
+        };
+    }
 
-        /// <summary>
-        /// Performs value Or Dash.
-        /// </summary>
-        /// <param name="value">The value to assign.</param>
-        /// <returns>The string.</returns>
-        private static string ValueOrDash(string? value)
-        {
-            return string.IsNullOrWhiteSpace(value) ? "—" : value;
-        }
+    /// <summary>
+    /// Sets the error.
+    /// </summary>
+    /// <param name="message">The message.</param>
+    private void SetError(string message)
+    {
+        ErrorText = message;
+        HasError = true;
+    }
+
+    /// <summary>
+    /// Clears the error.
+    /// </summary>
+    private void ClearError()
+    {
+        ErrorText = string.Empty;
+        HasError = false;
+    }
+
+    /// <summary>
+    /// Performs value Or Dash.
+    /// </summary>
+    /// <param name="value">The value to assign.</param>
+    /// <returns>The string.</returns>
+    private static string ValueOrDash(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "—" : value;
     }
 }

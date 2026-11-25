@@ -6,66 +6,65 @@ using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
 using System.Threading.Tasks;
 
-namespace Dn42Daemon.Frontend.Services
+namespace Dn42Daemon.Frontend.Services;
+
+/// <summary>
+/// Service that provides resource Editor operations.
+/// </summary>
+public sealed class ResourceEditorService : IResourceEditorService
 {
     /// <summary>
-    /// Service that provides resource Editor operations.
+    /// Shows the interface Async.
     /// </summary>
-    public sealed class ResourceEditorService : IResourceEditorService
+    /// <param name="viewModel">The view Model.</param>
+    /// <returns>The resulting task&lt; Interface Desired&gt;, or `null` when unavailable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+    public async Task<InterfaceDesired?> ShowInterfaceAsync(InterfaceEditorViewModel viewModel)
     {
-        /// <summary>
-        /// Shows the interface Async.
-        /// </summary>
-        /// <param name="viewModel">The view Model.</param>
-        /// <returns>The resulting task&lt; Interface Desired&gt;, or `null` when unavailable.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-        public async Task<InterfaceDesired?> ShowInterfaceAsync(InterfaceEditorViewModel viewModel)
+        ArgumentNullException.ThrowIfNull(viewModel);
+        var owner = GetOwner();
+        if (owner is null)
         {
-            ArgumentNullException.ThrowIfNull(viewModel);
-            var owner = GetOwner();
-            if (owner is null)
-            {
-                return null;
-            }
-
-            var window = new InterfaceEditorWindow
-            {
-                DataContext = viewModel
-            };
-            await window.ShowDialog(owner);
-            return window.Result;
+            return null;
         }
 
-        /// <summary>
-        /// Shows the tunnel Async.
-        /// </summary>
-        /// <param name="viewModel">The view Model.</param>
-        /// <returns>The resulting task&lt; Tunnel Desired&gt;, or `null` when unavailable.</returns>
-        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-        public async Task<TunnelDesired?> ShowTunnelAsync(TunnelEditorViewModel viewModel)
+        var window = new InterfaceEditorWindow
         {
-            ArgumentNullException.ThrowIfNull(viewModel);
-            var owner = GetOwner();
-            if (owner is null)
-            {
-                return null;
-            }
+            DataContext = viewModel
+        };
+        await window.ShowDialog(owner);
+        return window.Result;
+    }
 
-            var window = new TunnelEditorWindow
-            {
-                DataContext = viewModel
-            };
-            await window.ShowDialog(owner);
-            return window.Result;
+    /// <summary>
+    /// Shows the tunnel Async.
+    /// </summary>
+    /// <param name="viewModel">The view Model.</param>
+    /// <returns>The resulting task&lt; Tunnel Desired&gt;, or `null` when unavailable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+    public async Task<TunnelDesired?> ShowTunnelAsync(TunnelEditorViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        var owner = GetOwner();
+        if (owner is null)
+        {
+            return null;
         }
 
-        /// <summary>
-        /// Gets the owner.
-        /// </summary>
-        /// <returns>The resulting window, or `null` when unavailable.</returns>
-        private static Window? GetOwner()
+        var window = new TunnelEditorWindow
         {
-            return (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        }
+            DataContext = viewModel
+        };
+        await window.ShowDialog(owner);
+        return window.Result;
+    }
+
+    /// <summary>
+    /// Gets the owner.
+    /// </summary>
+    /// <returns>The resulting window, or `null` when unavailable.</returns>
+    private static Window? GetOwner()
+    {
+        return (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
     }
 }

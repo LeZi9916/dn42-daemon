@@ -1,86 +1,85 @@
 using Dn42Daemon.Contracts.Models;
 using System.Collections.Concurrent;
 
-namespace Dn42Daemon.Daemon.Apply
+namespace Dn42Daemon.Daemon.Apply;
+
+/// <summary>
+/// Tracks the lifecycle and progress of apply operations.
+/// </summary>
+public sealed class OperationManager
 {
     /// <summary>
-    /// Tracks the lifecycle and progress of apply operations.
+    /// The operation snapshots indexed by operation identifier.
     /// </summary>
-    public sealed class OperationManager
+    private readonly ConcurrentDictionary<string, OperationSnapshot> _operations = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Creates a new operation snapshot in the given state.
+    /// </summary>
+    /// <param name="operationId">The unique identifier of the operation.</param>
+    /// <param name="state">The initial state of the operation.</param>
+    /// <returns>The newly created snapshot.</returns>
+    public OperationSnapshot Create(string operationId, OperationState state)
     {
-        /// <summary>
-        /// The operation snapshots indexed by operation identifier.
-        /// </summary>
-        private readonly ConcurrentDictionary<string, OperationSnapshot> _operations = new(StringComparer.Ordinal);
-
-        /// <summary>
-        /// Creates a new operation snapshot in the given state.
-        /// </summary>
-        /// <param name="operationId">The unique identifier of the operation.</param>
-        /// <param name="state">The initial state of the operation.</param>
-        /// <returns>The newly created snapshot.</returns>
-        public OperationSnapshot Create(string operationId, OperationState state)
+        var snapshot = new OperationSnapshot
         {
-            var snapshot = new OperationSnapshot
-            {
-                Id = operationId,
-                State = state,
-                Progress = 0,
-                StartedAt = DateTimeOffset.UtcNow
-            };
-            _operations[operationId] = snapshot;
-            return snapshot;
-        }
+            Id = operationId,
+            State = state,
+            Progress = 0,
+            StartedAt = DateTimeOffset.UtcNow
+        };
+        _operations[operationId] = snapshot;
+        return snapshot;
+    }
 
-        /// <summary>
-        /// Updates the state and progress of an existing operation.
-        /// </summary>
-        /// <param name="operationId">The unique identifier of the operation.</param>
-        /// <param name="state">The new state of the operation.</param>
-        /// <param name="progress">The completion percentage, from 0 to 100.</param>
-        /// <param name="result">The optional result payload for a completed operation.</param>
-        /// <param name="error">The optional error message for a failed operation.</param>
-        /// <returns>The updated snapshot.</returns>
-        public OperationSnapshot Update(
-            string operationId,
-            OperationState state,
-            int progress,
-            ApplyResult? result = null,
-            string? error = null)
+    /// <summary>
+    /// Updates the state and progress of an existing operation.
+    /// </summary>
+    /// <param name="operationId">The unique identifier of the operation.</param>
+    /// <param name="state">The new state of the operation.</param>
+    /// <param name="progress">The completion percentage, from 0 to 100.</param>
+    /// <param name="result">The optional result payload for a completed operation.</param>
+    /// <param name="error">The optional error message for a failed operation.</param>
+    /// <returns>The updated snapshot.</returns>
+    public OperationSnapshot Update(
+        string operationId,
+        OperationState state,
+        int progress,
+        ApplyResult? result = null,
+        string? error = null)
+    {
+        var snapshot = new OperationSnapshot
         {
-            var snapshot = new OperationSnapshot
-            {
-                Id = operationId,
-                State = state,
-                Progress = progress,
-                StartedAt = _operations.TryGetValue(operationId, out var existing) ? existing.StartedAt : DateTimeOffset.UtcNow,
-                CompletedAt = state is OperationState.Succeeded or OperationState.Failed or OperationState.RolledBack or OperationState.RollbackFailed
-                    ? DateTimeOffset.UtcNow
-                    : null,
-                Error = error,
-                Result = result
-            };
-            _operations[operationId] = snapshot;
-            return snapshot;
-        }
+            Id = operationId,
+            State = state,
+            Progress = progress,
+            StartedAt = _operations.TryGetValue(operationId, out var existing) ? existing.StartedAt : DateTimeOffset.UtcNow,
+            CompletedAt = state is OperationState.Succeeded or OperationState.Failed or OperationState.RolledBack or OperationState.RollbackFailed
+                ? DateTimeOffset.UtcNow
+                : null,
+            Error = error,
+            Result = result
+        };
+        _operations[operationId] = snapshot;
+        return snapshot;
+    }
 
-        /// <summary>
-        /// Gets the snapshot for an operation identifier.
-        /// </summary>
-        /// <param name="operationId">The unique identifier of the operation.</param>
-        /// <returns>The snapshot, or <see langword="null"/> when the operation is unknown.</returns>
-        public OperationSnapshot? Get(string operationId)
-        {
-            return _operations.TryGetValue(operationId, out var snapshot) ? snapshot : null;
-        }
+    /// <summary>
+    /// Gets the snapshot for an operation identifier.
+    /// </summary>
+    /// <param name="operationId">The unique identifier of the operation.</param>
+    /// <returns>The snapshot, or <see langword="null"/> when the operation is unknown.</returns>
+    public OperationSnapshot? Get(string operationId)
+    {
+        return _operations.TryGetValue(operationId, out var snapshot) ? snapshot : null;
+    }
 
-        /// <summary>
-        /// Lists all operation snapshots, most recently started first.
-        /// </summary>
-        /// <returns>A read-only list of operation snapshots.</returns>
-        public IReadOnlyList<OperationSnapshot> List()
-        {
-            return _operations.Values.OrderByDescending(static operation => operation.StartedAt).ToList();
-        }
+    /// <summary>
+    /// Lists all operation snapshots, most recently started first.
+    /// </summary>
+    /// <returns>A read-only list of operation snapshots.</returns>
+    public IReadOnlyList<OperationSnapshot> List()
+    {
+        return _operations.Values.OrderByDescending(static operation => operation.StartedAt).ToList();
     }
 }

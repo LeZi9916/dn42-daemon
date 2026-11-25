@@ -1,18 +1,17 @@
 using Avalonia.Controls;
 
-namespace Dn42Daemon.Frontend.Views
+namespace Dn42Daemon.Frontend.Views;
+
+/// <summary>
+/// View that displays peer Editor.
+/// </summary>
+public partial class PeerEditorView : UserControl
 {
     /// <summary>
-    /// View that displays peer Editor.
+    /// Initializes a new instance of the PeerEditorView class.
     /// </summary>
-    public partial class PeerEditorView : UserControl
+    public PeerEditorView()
     {
-        /// <summary>
-        /// Initializes a new instance of the PeerEditorView class.
-        /// </summary>
-        public PeerEditorView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

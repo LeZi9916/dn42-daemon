@@ -1,18 +1,17 @@
 using Avalonia.Controls;
 
-namespace Dn42Daemon.Frontend.Views
+namespace Dn42Daemon.Frontend.Views;
+
+/// <summary>
+/// View that displays settings.
+/// </summary>
+public partial class SettingsView : UserControl
 {
     /// <summary>
-    /// View that displays settings.
+    /// Initializes a new instance of the SettingsView class.
     /// </summary>
-    public partial class SettingsView : UserControl
+    public SettingsView()
     {
-        /// <summary>
-        /// Initializes a new instance of the SettingsView class.
-        /// </summary>
-        public SettingsView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

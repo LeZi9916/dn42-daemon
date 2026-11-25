@@ -1,18 +1,17 @@
 using Avalonia.Controls;
 
-namespace Dn42Daemon.Frontend.Views
+namespace Dn42Daemon.Frontend.Views;
+
+/// <summary>
+/// View that displays peers.
+/// </summary>
+public partial class PeersView : UserControl
 {
     /// <summary>
-    /// View that displays peers.
+    /// Initializes a new instance of the PeersView class.
     /// </summary>
-    public partial class PeersView : UserControl
+    public PeersView()
     {
-        /// <summary>
-        /// Initializes a new instance of the PeersView class.
-        /// </summary>
-        public PeersView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

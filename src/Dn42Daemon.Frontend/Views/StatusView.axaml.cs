@@ -1,18 +1,17 @@
 using Avalonia.Controls;
 
-namespace Dn42Daemon.Frontend.Views
+namespace Dn42Daemon.Frontend.Views;
+
+/// <summary>
+/// View that displays status.
+/// </summary>
+public partial class StatusView : UserControl
 {
     /// <summary>
-    /// View that displays status.
+    /// Initializes a new instance of the StatusView class.
     /// </summary>
-    public partial class StatusView : UserControl
+    public StatusView()
     {
-        /// <summary>
-        /// Initializes a new instance of the StatusView class.
-        /// </summary>
-        public StatusView()
-        {
-            InitializeComponent();
-        }
+        InitializeComponent();
     }
 }

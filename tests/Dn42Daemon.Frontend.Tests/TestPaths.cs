@@ -1,31 +1,30 @@
-namespace Dn42Daemon.Frontend.Tests
+namespace Dn42Daemon.Frontend.Tests;
+
+/// <summary>
+/// Provides the test paths implementation used by tests.
+/// </summary>
+internal static class TestPaths
 {
     /// <summary>
-    /// Provides the test paths implementation used by tests.
+    /// Gets the refs root.
     /// </summary>
-    internal static class TestPaths
+    public static string RefsRoot
     {
-        /// <summary>
-        /// Gets the refs root.
-        /// </summary>
-        public static string RefsRoot
+        get
         {
-            get
+            var current = new DirectoryInfo(AppContext.BaseDirectory);
+            while (current is not null)
             {
-                var current = new DirectoryInfo(AppContext.BaseDirectory);
-                while (current is not null)
+                var candidate = Path.Combine(current.FullName, "refs");
+                if (File.Exists(Path.Combine(candidate, "bird.conf")))
                 {
-                    var candidate = Path.Combine(current.FullName, "refs");
-                    if (File.Exists(Path.Combine(candidate, "bird.conf")))
-                    {
-                        return candidate;
-                    }
-
-                    current = current.Parent;
+                    return candidate;
                 }
 
-                throw new DirectoryNotFoundException("Could not locate the repository refs directory.");
+                current = current.Parent;
             }
+
+            throw new DirectoryNotFoundException("Could not locate the repository refs directory.");
         }
     }
 }

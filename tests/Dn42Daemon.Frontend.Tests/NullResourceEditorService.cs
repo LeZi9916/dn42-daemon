@@ -2,56 +2,55 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 
-namespace Dn42Daemon.Frontend.Tests
+namespace Dn42Daemon.Frontend.Tests;
+
+/// <summary>
+/// Test double for the modal network editors. Tests set <see cref="InterfaceResult"/> or
+/// <see cref="TunnelResult"/> to simulate the operator accepting the dialog.
+/// </summary>
+internal sealed class NullResourceEditorService : IResourceEditorService
 {
     /// <summary>
-    /// Test double for the modal network editors. Tests set <see cref="InterfaceResult"/> or
-    /// <see cref="TunnelResult"/> to simulate the operator accepting the dialog.
+    /// Gets or sets the interface result.
     /// </summary>
-    internal sealed class NullResourceEditorService : IResourceEditorService
+    public InterfaceDesired? InterfaceResult { get; set; }
+
+    /// <summary>
+    /// Gets or sets the tunnel result.
+    /// </summary>
+    public TunnelDesired? TunnelResult { get; set; }
+
+    /// <summary>
+    /// Gets or sets the interface shown.
+    /// </summary>
+    public int InterfaceShown { get; private set; }
+
+    /// <summary>
+    /// Gets or sets the tunnel shown.
+    /// </summary>
+    public int TunnelShown { get; private set; }
+
+    /// <summary>
+    /// Performs show interface async.
+    /// </summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public Task<InterfaceDesired?> ShowInterfaceAsync(InterfaceEditorViewModel viewModel)
     {
-        /// <summary>
-        /// Gets or sets the interface result.
-        /// </summary>
-        public InterfaceDesired? InterfaceResult { get; set; }
+        ArgumentNullException.ThrowIfNull(viewModel);
+        InterfaceShown++;
+        return Task.FromResult(InterfaceResult);
+    }
 
-        /// <summary>
-        /// Gets or sets the tunnel result.
-        /// </summary>
-        public TunnelDesired? TunnelResult { get; set; }
-
-        /// <summary>
-        /// Gets or sets the interface shown.
-        /// </summary>
-        public int InterfaceShown { get; private set; }
-
-        /// <summary>
-        /// Gets or sets the tunnel shown.
-        /// </summary>
-        public int TunnelShown { get; private set; }
-
-        /// <summary>
-        /// Performs show interface async.
-        /// </summary>
-        /// <param name="viewModel">The view model.</param>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        public Task<InterfaceDesired?> ShowInterfaceAsync(InterfaceEditorViewModel viewModel)
-        {
-            ArgumentNullException.ThrowIfNull(viewModel);
-            InterfaceShown++;
-            return Task.FromResult(InterfaceResult);
-        }
-
-        /// <summary>
-        /// Performs show tunnel async.
-        /// </summary>
-        /// <param name="viewModel">The view model.</param>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        public Task<TunnelDesired?> ShowTunnelAsync(TunnelEditorViewModel viewModel)
-        {
-            ArgumentNullException.ThrowIfNull(viewModel);
-            TunnelShown++;
-            return Task.FromResult(TunnelResult);
-        }
+    /// <summary>
+    /// Performs show tunnel async.
+    /// </summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    public Task<TunnelDesired?> ShowTunnelAsync(TunnelEditorViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        TunnelShown++;
+        return Task.FromResult(TunnelResult);
     }
 }

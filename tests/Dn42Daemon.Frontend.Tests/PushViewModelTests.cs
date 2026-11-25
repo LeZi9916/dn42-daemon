@@ -3,269 +3,268 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
 
-namespace Dn42Daemon.Frontend.Tests
+namespace Dn42Daemon.Frontend.Tests;
+
+/// <summary>
+/// Contains unit tests for push view model.
+/// </summary>
+public sealed class PushViewModelTests
 {
     /// <summary>
-    /// Contains unit tests for push view model.
+    /// Pull validate plan and apply refreshes generation.
     /// </summary>
-    public sealed class PushViewModelTests
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task PullValidatePlanAndApplyRefreshesGeneration()
     {
-        /// <summary>
-        /// Pull validate plan and apply refreshes generation.
-        /// </summary>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        [Fact]
-        public async Task PullValidatePlanAndApplyRefreshesGeneration()
+        using var session = new FrontendTestSession();
+        var push = session.Push;
+        var fake = session.Connection;
+        push.SelectedNodeName = "cn1";
+        fake.State = FakeDaemonConnection.CreateState("cn1", 4);
+        fake.Validation = new ValidateResponse
         {
-            using var session = new FrontendTestSession();
-            var push = session.Push;
-            var fake = session.Connection;
-            push.SelectedNodeName = "cn1";
-            fake.State = FakeDaemonConnection.CreateState("cn1", 4);
-            fake.Validation = new ValidateResponse
-            {
-                Valid = true,
-                GeneratedBirdConfHash = "abcdef0123456789",
-                Messages =
-                [
-                    new ValidationMessage
-                    {
-                        Severity = "Warning",
-                        Message = "配置块顺序有重复。",
-                        Target = "node.id"
-                    }
-                ]
-            };
-            fake.Plan = new PlanResult
-            {
-                Changed = true,
-                BaseGeneration = 4,
-                EstimatedBytes = 2048,
-                BlocksChanged = 1,
-                BirdConfChanged = true,
-                RequiresConfirmation = false,
-                Warnings = ["warning: order duplicated"],
-                Operations =
-                [
-                    new PlanOperation
-                    {
-                        Kind = PlanOperationKind.BlockUpdate,
-                        Target = "node.id",
-                        Description = "更新节点身份块"
-                    }
-                ]
-            };
-            fake.ApplyOperation = FakeDaemonConnection.CreateOperation(
-                "op-1",
-                OperationState.Succeeded,
-                new ApplyResult
+            Valid = true,
+            GeneratedBirdConfHash = "abcdef0123456789",
+            Messages =
+            [
+                new ValidationMessage
                 {
-                    OperationId = "op-1",
-                    Changed = true,
-                    State = FakeDaemonConnection.CreateState("cn1", 5)
-                });
-
-            await push.PullStateCommand.ExecuteAsync(null);
-
-            Assert.True(push.IsRemoteLoaded);
-            Assert.Equal("4", push.GenerationText);
-            Assert.Equal("4", push.BaseGenerationText);
-            Assert.Contains("增量", push.IncrementSummary, StringComparison.Ordinal);
-            Assert.Equal(1, fake.PullCount);
-
-            await push.ValidateCommand.ExecuteAsync(null);
-
-            Assert.True(push.HasValidation);
-            Assert.True(push.ValidationValid);
-            var validation = Assert.Single(push.ValidationMessages);
-            Assert.False(validation.IsError);
-            Assert.Equal("node.id", validation.Target);
-            var validated = Assert.Single(fake.ValidatedManifests);
-            Assert.Equal("cn1", validated.NodeName);
-
-            await push.PlanCommand.ExecuteAsync(null);
-
-            Assert.True(push.HasPlan);
-            var operation = Assert.Single(push.PlanOperations);
-            Assert.Equal("更新块", operation.KindLabel);
-            Assert.Contains("预计传输 2.0 KB", push.PlanSummary, StringComparison.Ordinal);
-            Assert.Contains("order duplicated", push.PlanWarnings, StringComparison.Ordinal);
-            Assert.Equal(4, fake.PlannedManifests[0].BaseGeneration);
-
-            fake.State = FakeDaemonConnection.CreateState("cn1", 5);
-            await push.ApplyCommand.ExecuteAsync(null);
-
-            Assert.Equal(1, fake.ApplyCount);
-            Assert.Equal(4, fake.AppliedManifests[0].BaseGeneration);
-            Assert.False(push.HasPendingConfirmation);
-            Assert.Equal("5", push.GenerationText);
-            Assert.Equal("成功", push.OperationStateText);
-            Assert.Equal(100, push.OperationProgress);
-            Assert.False(push.HasError);
-        }
-
-        /// <summary>
-        /// Pending confirmation shows countdown and confirm refreshes state.
-        /// </summary>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        [Fact]
-        public async Task PendingConfirmationShowsCountdownAndConfirmRefreshesState()
+                    Severity = "Warning",
+                    Message = "配置块顺序有重复。",
+                    Target = "node.id"
+                }
+            ]
+        };
+        fake.Plan = new PlanResult
         {
-            using var session = new FrontendTestSession();
-            var push = session.Push;
-            var fake = session.Connection;
-            push.SelectedNodeName = "cn1";
-            fake.State = FakeDaemonConnection.CreateState("cn1", 4);
-            var pending = new PendingConfirmation
+            Changed = true,
+            BaseGeneration = 4,
+            EstimatedBytes = 2048,
+            BlocksChanged = 1,
+            BirdConfChanged = true,
+            RequiresConfirmation = false,
+            Warnings = ["warning: order duplicated"],
+            Operations =
+            [
+                new PlanOperation
+                {
+                    Kind = PlanOperationKind.BlockUpdate,
+                    Target = "node.id",
+                    Description = "更新节点身份块"
+                }
+            ]
+        };
+        fake.ApplyOperation = FakeDaemonConnection.CreateOperation(
+            "op-1",
+            OperationState.Succeeded,
+            new ApplyResult
+            {
+                OperationId = "op-1",
+                Changed = true,
+                State = FakeDaemonConnection.CreateState("cn1", 5)
+            });
+
+        await push.PullStateCommand.ExecuteAsync(null);
+
+        Assert.True(push.IsRemoteLoaded);
+        Assert.Equal("4", push.GenerationText);
+        Assert.Equal("4", push.BaseGenerationText);
+        Assert.Contains("增量", push.IncrementSummary, StringComparison.Ordinal);
+        Assert.Equal(1, fake.PullCount);
+
+        await push.ValidateCommand.ExecuteAsync(null);
+
+        Assert.True(push.HasValidation);
+        Assert.True(push.ValidationValid);
+        var validation = Assert.Single(push.ValidationMessages);
+        Assert.False(validation.IsError);
+        Assert.Equal("node.id", validation.Target);
+        var validated = Assert.Single(fake.ValidatedManifests);
+        Assert.Equal("cn1", validated.NodeName);
+
+        await push.PlanCommand.ExecuteAsync(null);
+
+        Assert.True(push.HasPlan);
+        var operation = Assert.Single(push.PlanOperations);
+        Assert.Equal("更新块", operation.KindLabel);
+        Assert.Contains("预计传输 2.0 KB", push.PlanSummary, StringComparison.Ordinal);
+        Assert.Contains("order duplicated", push.PlanWarnings, StringComparison.Ordinal);
+        Assert.Equal(4, fake.PlannedManifests[0].BaseGeneration);
+
+        fake.State = FakeDaemonConnection.CreateState("cn1", 5);
+        await push.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, fake.ApplyCount);
+        Assert.Equal(4, fake.AppliedManifests[0].BaseGeneration);
+        Assert.False(push.HasPendingConfirmation);
+        Assert.Equal("5", push.GenerationText);
+        Assert.Equal("成功", push.OperationStateText);
+        Assert.Equal(100, push.OperationProgress);
+        Assert.False(push.HasError);
+    }
+
+    /// <summary>
+    /// Pending confirmation shows countdown and confirm refreshes state.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task PendingConfirmationShowsCountdownAndConfirmRefreshesState()
+    {
+        using var session = new FrontendTestSession();
+        var push = session.Push;
+        var fake = session.Connection;
+        push.SelectedNodeName = "cn1";
+        fake.State = FakeDaemonConnection.CreateState("cn1", 4);
+        var pending = new PendingConfirmation
+        {
+            OperationId = "op-2",
+            Deadline = DateTimeOffset.UtcNow.AddMinutes(2),
+            Summary = "应用 BIRD 配置后需要确认"
+        };
+        fake.ApplyOperation = FakeDaemonConnection.CreateOperation(
+            "op-2",
+            OperationState.AwaitingConfirmation,
+            new ApplyResult
             {
                 OperationId = "op-2",
-                Deadline = DateTimeOffset.UtcNow.AddMinutes(2),
-                Summary = "应用 BIRD 配置后需要确认"
-            };
-            fake.ApplyOperation = FakeDaemonConnection.CreateOperation(
-                "op-2",
-                OperationState.AwaitingConfirmation,
-                new ApplyResult
-                {
-                    OperationId = "op-2",
-                    Changed = true,
-                    Pending = pending
-                });
-            fake.ConfirmOperation = FakeDaemonConnection.CreateOperation(
-                "op-2",
-                OperationState.Succeeded,
-                new ApplyResult
-                {
-                    OperationId = "op-2",
-                    Changed = true,
-                    State = FakeDaemonConnection.CreateState("cn1", 6)
-                });
+                Changed = true,
+                Pending = pending
+            });
+        fake.ConfirmOperation = FakeDaemonConnection.CreateOperation(
+            "op-2",
+            OperationState.Succeeded,
+            new ApplyResult
+            {
+                OperationId = "op-2",
+                Changed = true,
+                State = FakeDaemonConnection.CreateState("cn1", 6)
+            });
 
-            await push.PullStateCommand.ExecuteAsync(null);
-            await push.ApplyCommand.ExecuteAsync(null);
+        await push.PullStateCommand.ExecuteAsync(null);
+        await push.ApplyCommand.ExecuteAsync(null);
 
-            Assert.True(push.HasPendingConfirmation);
-            Assert.Equal("应用 BIRD 配置后需要确认", push.PendingSummary);
-            Assert.Contains("剩余", push.CountdownText, StringComparison.Ordinal);
-            Assert.False(push.IsCountdownExpired);
-            Assert.True(push.ConfirmCommand.CanExecute(null));
-            Assert.True(push.RollbackCommand.CanExecute(null));
-            Assert.Equal("4", push.GenerationText);
-            Assert.Equal("等待确认", push.OperationStateText);
+        Assert.True(push.HasPendingConfirmation);
+        Assert.Equal("应用 BIRD 配置后需要确认", push.PendingSummary);
+        Assert.Contains("剩余", push.CountdownText, StringComparison.Ordinal);
+        Assert.False(push.IsCountdownExpired);
+        Assert.True(push.ConfirmCommand.CanExecute(null));
+        Assert.True(push.RollbackCommand.CanExecute(null));
+        Assert.Equal("4", push.GenerationText);
+        Assert.Equal("等待确认", push.OperationStateText);
 
-            fake.State = FakeDaemonConnection.CreateState("cn1", 6);
-            await push.ConfirmCommand.ExecuteAsync(null);
+        fake.State = FakeDaemonConnection.CreateState("cn1", 6);
+        await push.ConfirmCommand.ExecuteAsync(null);
 
-            Assert.Equal(1, fake.ConfirmCount);
-            Assert.Equal("op-2", fake.LastOperationId);
-            Assert.False(push.HasPendingConfirmation);
-            Assert.False(push.HasError);
-            Assert.Equal("6", push.GenerationText);
-            Assert.Equal("成功", push.OperationStateText);
-        }
+        Assert.Equal(1, fake.ConfirmCount);
+        Assert.Equal("op-2", fake.LastOperationId);
+        Assert.False(push.HasPendingConfirmation);
+        Assert.False(push.HasError);
+        Assert.Equal("6", push.GenerationText);
+        Assert.Equal("成功", push.OperationStateText);
+    }
 
-        /// <summary>
-        /// Rollback clears pending and refreshes generation.
-        /// </summary>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        [Fact]
-        public async Task RollbackClearsPendingAndRefreshesGeneration()
-        {
-            using var session = new FrontendTestSession();
-            var push = session.Push;
-            var fake = session.Connection;
-            push.SelectedNodeName = "cn1";
-            fake.State = FakeDaemonConnection.CreateState("cn1", 4);
-            fake.ApplyOperation = FakeDaemonConnection.CreateOperation(
-                "op-3",
-                OperationState.AwaitingConfirmation,
-                new ApplyResult
+    /// <summary>
+    /// Rollback clears pending and refreshes generation.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task RollbackClearsPendingAndRefreshesGeneration()
+    {
+        using var session = new FrontendTestSession();
+        var push = session.Push;
+        var fake = session.Connection;
+        push.SelectedNodeName = "cn1";
+        fake.State = FakeDaemonConnection.CreateState("cn1", 4);
+        fake.ApplyOperation = FakeDaemonConnection.CreateOperation(
+            "op-3",
+            OperationState.AwaitingConfirmation,
+            new ApplyResult
+            {
+                OperationId = "op-3",
+                Changed = true,
+                Pending = new PendingConfirmation
                 {
                     OperationId = "op-3",
-                    Changed = true,
-                    Pending = new PendingConfirmation
-                    {
-                        OperationId = "op-3",
-                        Deadline = DateTimeOffset.UtcNow.AddMinutes(1),
-                        Summary = "待确认"
-                    }
-                });
-            fake.RollbackOperation = FakeDaemonConnection.CreateOperation(
-                "op-3",
-                OperationState.RolledBack,
-                new ApplyResult
-                {
-                    OperationId = "op-3",
-                    Changed = true,
-                    State = FakeDaemonConnection.CreateState("cn1", 3)
-                });
+                    Deadline = DateTimeOffset.UtcNow.AddMinutes(1),
+                    Summary = "待确认"
+                }
+            });
+        fake.RollbackOperation = FakeDaemonConnection.CreateOperation(
+            "op-3",
+            OperationState.RolledBack,
+            new ApplyResult
+            {
+                OperationId = "op-3",
+                Changed = true,
+                State = FakeDaemonConnection.CreateState("cn1", 3)
+            });
 
-            await push.PullStateCommand.ExecuteAsync(null);
-            await push.ApplyCommand.ExecuteAsync(null);
-            Assert.True(push.HasPendingConfirmation);
+        await push.PullStateCommand.ExecuteAsync(null);
+        await push.ApplyCommand.ExecuteAsync(null);
+        Assert.True(push.HasPendingConfirmation);
 
-            fake.State = FakeDaemonConnection.CreateState("cn1", 3);
-            await push.RollbackCommand.ExecuteAsync(null);
+        fake.State = FakeDaemonConnection.CreateState("cn1", 3);
+        await push.RollbackCommand.ExecuteAsync(null);
 
-            Assert.Equal(1, fake.RollbackCount);
-            Assert.Equal("op-3", fake.LastOperationId);
-            Assert.False(push.HasPendingConfirmation);
-            Assert.False(push.HasError);
-            Assert.Equal("3", push.GenerationText);
-        }
+        Assert.Equal(1, fake.RollbackCount);
+        Assert.Equal("op-3", fake.LastOperationId);
+        Assert.False(push.HasPendingConfirmation);
+        Assert.False(push.HasError);
+        Assert.Equal("3", push.GenerationText);
+    }
 
-        /// <summary>
-        /// Daemon error is displayed without crashing.
-        /// </summary>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        [Fact]
-        public async Task DaemonErrorIsDisplayedWithoutCrashing()
-        {
-            using var session = new FrontendTestSession();
-            var push = session.Push;
-            var fake = session.Connection;
-            push.SelectedNodeName = "cn1";
-            fake.Failure = new DaemonClientException("fingerprint_mismatch", "mismatch");
+    /// <summary>
+    /// Daemon error is displayed without crashing.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task DaemonErrorIsDisplayedWithoutCrashing()
+    {
+        using var session = new FrontendTestSession();
+        var push = session.Push;
+        var fake = session.Connection;
+        push.SelectedNodeName = "cn1";
+        fake.Failure = new DaemonClientException("fingerprint_mismatch", "mismatch");
 
-            await push.PullStateCommand.ExecuteAsync(null);
+        await push.PullStateCommand.ExecuteAsync(null);
 
-            Assert.True(push.HasError);
-            Assert.Contains("指纹", push.ErrorText, StringComparison.Ordinal);
-            Assert.Equal("拉取状态失败。", push.StatusText);
-            Assert.False(push.IsRemoteLoaded);
+        Assert.True(push.HasError);
+        Assert.Contains("指纹", push.ErrorText, StringComparison.Ordinal);
+        Assert.Equal("拉取状态失败。", push.StatusText);
+        Assert.False(push.IsRemoteLoaded);
 
-            fake.Failure = new DaemonClientException("http_error", "boom");
-            await push.PlanCommand.ExecuteAsync(null);
+        fake.Failure = new DaemonClientException("http_error", "boom");
+        await push.PlanCommand.ExecuteAsync(null);
 
-            Assert.True(push.HasError);
-            Assert.Contains("生成计划失败", push.ErrorText, StringComparison.Ordinal);
-            Assert.False(push.HasPlan);
+        Assert.True(push.HasError);
+        Assert.Contains("生成计划失败", push.ErrorText, StringComparison.Ordinal);
+        Assert.False(push.HasPlan);
 
-            fake.Failure = new DaemonClientException("generation_conflict", "generation");
-            await push.PlanCommand.ExecuteAsync(null);
+        fake.Failure = new DaemonClientException("generation_conflict", "generation");
+        await push.PlanCommand.ExecuteAsync(null);
 
-            Assert.Contains("代次已变化", push.ErrorText, StringComparison.Ordinal);
-        }
+        Assert.Contains("代次已变化", push.ErrorText, StringComparison.Ordinal);
+    }
 
-        /// <summary>
-        /// Disconnect disables push commands.
-        /// </summary>
-        /// <returns>A task that represents the asynchronous operation.</returns>
-        [Fact]
-        public async Task DisconnectDisablesPushCommands()
-        {
-            using var session = new FrontendTestSession();
-            var push = session.Push;
-            push.SelectedNodeName = "cn1";
-            Assert.True(push.PullStateCommand.CanExecute(null));
+    /// <summary>
+    /// Disconnect disables push commands.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task DisconnectDisablesPushCommands()
+    {
+        using var session = new FrontendTestSession();
+        var push = session.Push;
+        push.SelectedNodeName = "cn1";
+        Assert.True(push.PullStateCommand.CanExecute(null));
 
-            await session.Connection.DisconnectAsync();
+        await session.Connection.DisconnectAsync();
 
-            Assert.False(push.IsConnected);
-            Assert.False(push.PullStateCommand.CanExecute(null));
-            Assert.False(push.ValidateCommand.CanExecute(null));
-            Assert.False(push.PlanCommand.CanExecute(null));
-            Assert.False(push.ApplyCommand.CanExecute(null));
-        }
+        Assert.False(push.IsConnected);
+        Assert.False(push.PullStateCommand.CanExecute(null));
+        Assert.False(push.ValidateCommand.CanExecute(null));
+        Assert.False(push.PlanCommand.CanExecute(null));
+        Assert.False(push.ApplyCommand.CanExecute(null));
     }
 }

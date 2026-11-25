@@ -1,45 +1,44 @@
-namespace Dn42Daemon.Core.Tests
+namespace Dn42Daemon.Core.Tests;
+
+/// <summary>
+/// Provides the tunnel test directory implementation used by tests.
+/// </summary>
+internal sealed class TunnelTestDirectory : IDisposable
 {
     /// <summary>
-    /// Provides the tunnel test directory implementation used by tests.
+    /// Initializes a new instance of the TunnelTestDirectory class.
     /// </summary>
-    internal sealed class TunnelTestDirectory : IDisposable
+    public TunnelTestDirectory()
     {
-        /// <summary>
-        /// Initializes a new instance of the TunnelTestDirectory class.
-        /// </summary>
-        public TunnelTestDirectory()
+        Path = System.IO.Path.Combine(
+            AppContext.BaseDirectory,
+            "tunnel-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path);
+    }
+
+    /// <summary>
+    /// Gets the path.
+    /// </summary>
+    public string Path { get; }
+
+    /// <summary>
+    /// Releases the resources used by the object.
+    /// </summary>
+    public void Dispose()
+    {
+        try
         {
-            Path = System.IO.Path.Combine(
-                AppContext.BaseDirectory,
-                "tunnel-tests",
-                Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
+            if (Directory.Exists(Path))
+            {
+                Directory.Delete(Path, recursive: true);
+            }
         }
-
-        /// <summary>
-        /// Gets the path.
-        /// </summary>
-        public string Path { get; }
-
-        /// <summary>
-        /// Releases the resources used by the object.
-        /// </summary>
-        public void Dispose()
+        catch (IOException)
         {
-            try
-            {
-                if (Directory.Exists(Path))
-                {
-                    Directory.Delete(Path, recursive: true);
-                }
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 }
