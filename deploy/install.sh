@@ -14,6 +14,8 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon.service"
+PERSIST_UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon-network-persist.service"
+NM_DISPATCHER_SOURCE="${SCRIPT_DIR}/networkmanager/90-dn42-daemon"
 
 BINARY=""
 NODE_NAME=""
@@ -28,6 +30,9 @@ CIDRS=()
 DEFAULT_CONFIG_PATH="/etc/dn42-daemon/daemon.json"
 DEFAULT_STORAGE_ROOT="/var/lib/dn42-daemon"
 UNIT_PATH="/etc/systemd/system/dn42-daemon.service"
+PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
+NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
+HOOK_DIR="/usr/local/lib/dn42-daemon"
 BINARY_PATH="/usr/local/bin/dn42-daemon"
 DROPIN_DIR="/etc/systemd/system/dn42-daemon.service.d"
 
@@ -47,13 +52,17 @@ Options:
   --storage <dir>        State directory (default /var/lib/dn42-daemon)
   --listen <url>         Listen URL (default http://127.0.0.1:8787, http only)
   --allowed-cidr <cidr>  Allowed client CIDR, repeatable (default loopback only)
-  --backend <name>       Interface backend (default ifupdown)
+  --backend <name>       Interface backend: ifupdown, systemd-networkd,
+                         netplan, networkmanager or runtime-only (default ifupdown)
+  --network-backend <name>  Alias for --backend
   --dry-run              Print actions without changing the system
   -h, --help             Show this help
 
 Notes:
   * Linux + systemd + root are required (except --dry-run).
   * Requires: gpg, ssh-keygen, bird, birdc, ip.
+  * Native backends additionally need networkctl (systemd-networkd),
+    netplan (netplan) or nmcli (networkmanager).
   * Existing configuration is never overwritten.
   * Firewall rules are NOT modified. /etc/bird is NOT deleted.
 EOF
@@ -143,8 +152,8 @@ while (($# > 0)); do
             USER_CIDRS=1
             shift 2
             ;;
-        --backend)
-            [[ $# -ge 2 ]] || usage_error "--backend requires a value"
+        --backend|--network-backend)
+            [[ $# -ge 2 ]] || usage_error "$1 requires a value"
             BACKEND=$2
             shift 2
             ;;
@@ -178,8 +187,14 @@ case "$LISTEN" in
     *) NON_LOOPBACK=1 ;;
 esac
 
-if [[ $BACKEND != "ifupdown" ]]; then
-    warn "backend '${BACKEND}' is not supported by the current implementation (only ifupdown is planned); writing it anyway"
+BACKEND=$(printf '%s' "$BACKEND" | tr '[:upper:]' '[:lower:]')
+case "$BACKEND" in
+    ifupdown|systemd-networkd|netplan|networkmanager|runtime-only) ;;
+    *) usage_error "unsupported backend '${BACKEND}' (use ifupdown, systemd-networkd, netplan, networkmanager or runtime-only)" ;;
+esac
+
+if [[ $BACKEND == "runtime-only" ]]; then
+    warn "backend 'runtime-only' does not persist interfaces; state is lost after reboot"
 fi
 
 if (( NON_LOOPBACK )) && (( USER_CIDRS == 0 )); then
@@ -210,6 +225,18 @@ check_command "bird" /usr/sbin/bird bird
 check_command "birdc" /usr/sbin/birdc birdc
 check_command "ip" ip /usr/sbin/ip /sbin/ip
 
+case "$BACKEND" in
+    systemd-networkd)
+        check_command "networkctl" networkctl /usr/bin/networkctl
+        ;;
+    netplan)
+        check_command "netplan" netplan /usr/sbin/netplan /usr/bin/netplan
+        ;;
+    networkmanager)
+        check_command "nmcli" nmcli /usr/bin/nmcli
+        ;;
+esac
+
 if [[ ! -f $BINARY ]]; then
     if (( DRY_RUN )); then
         warn "binary not found: ${BINARY} (dry-run continues)"
@@ -234,17 +261,36 @@ if [[ -f $BINARY ]] && command -v file >/dev/null 2>&1; then
     fi
 fi
 [[ -f $UNIT_SOURCE ]] || die "systemd unit not found: ${UNIT_SOURCE}"
+[[ -f $PERSIST_UNIT_SOURCE ]] || die "physical persistence unit not found: ${PERSIST_UNIT_SOURCE}"
+if [[ $BACKEND == "networkmanager" ]]; then
+    [[ -f $NM_DISPATCHER_SOURCE ]] || die "NetworkManager dispatcher not found: ${NM_DISPATCHER_SOURCE}"
+fi
 
 if [[ ! -d /etc/bird ]]; then
     warn "/etc/bird does not exist; creating it (Bird itself is not installed by this script)"
     run install -d -m 0755 /etc/bird
 fi
 
-for dir in /etc/network/interfaces.d /etc/network/if-up.d; do
-    if [[ ! -d $dir ]]; then
-        warn "missing ${dir}; the unit tolerates it, but interface management will not work"
-    fi
-done
+case "$BACKEND" in
+    ifupdown)
+        for dir in /etc/network/interfaces.d /etc/network/if-up.d; do
+            if [[ ! -d $dir ]]; then
+                warn "missing ${dir}; interface persistence will not work until it is created"
+            fi
+        done
+        ;;
+    systemd-networkd)
+        run install -d -m 0755 /etc/systemd/network
+        ;;
+    netplan)
+        run install -d -m 0755 /etc/netplan
+        ;;
+    networkmanager)
+        run install -d -m 0700 /etc/NetworkManager/system-connections
+        run install -d -m 0755 /etc/NetworkManager/dispatcher.d
+        ;;
+esac
+run install -d -m 0755 "$HOOK_DIR"
 
 # ---------------------------------------------------------------- install
 
@@ -258,6 +304,14 @@ run install -m 0755 "$BINARY" "$BINARY_PATH"
 
 log "installing systemd unit to ${UNIT_PATH}"
 run install -m 0644 "$UNIT_SOURCE" "$UNIT_PATH"
+
+log "installing physical persistence unit to ${PERSIST_UNIT_PATH}"
+run install -m 0644 "$PERSIST_UNIT_SOURCE" "$PERSIST_UNIT_PATH"
+
+if [[ $BACKEND == "networkmanager" ]]; then
+    log "installing NetworkManager dispatcher to ${NM_DISPATCHER_PATH}"
+    run install -m 0755 "$NM_DISPATCHER_SOURCE" "$NM_DISPATCHER_PATH"
+fi
 
 DROPIN=""
 if [[ $STORAGE_ROOT != "$DEFAULT_STORAGE_ROOT" ]]; then
@@ -341,6 +395,8 @@ fi
 log "enabling dn42-daemon.service"
 run systemctl daemon-reload
 run systemctl enable dn42-daemon.service
+log "enabling dn42-daemon-network-persist.service"
+run systemctl enable dn42-daemon-network-persist.service
 
 if systemctl is-active --quiet dn42-daemon.service 2>/dev/null; then
     log "restarting dn42-daemon.service"
@@ -373,6 +429,8 @@ printf '  binary   : %s\n' "$BINARY_PATH"
 printf '  config   : %s\n' "$CONFIG_PATH"
 printf '  storage  : %s\n' "$STORAGE_ROOT"
 printf '  unit     : %s\n' "$UNIT_PATH"
+printf '  persist  : %s\n' "$PERSIST_UNIT_PATH"
+printf '  backend  : %s (requested)\n' "$BACKEND"
 printf '  listen   : %s\n' "$LISTEN"
 printf '  allowed  : %s\n' "${CIDRS[*]}"
 if [[ -n $FINGERPRINT ]]; then

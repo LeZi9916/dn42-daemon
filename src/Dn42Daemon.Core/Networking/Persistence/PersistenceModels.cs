@@ -86,6 +86,12 @@ public sealed class PersistenceApplyResult
     public bool InterfacesDirectorySourced { get; init; }
 
     /// <summary>
+    /// True when the generated configuration is loaded by the system at boot. This is the
+    /// generic equivalent of <see cref="InterfacesDirectorySourced"/> for the native backends.
+    /// </summary>
+    public bool BootActivationConfigured { get; init; }
+
+    /// <summary>
     /// Gets or initializes the warnings.
     /// </summary>
     public List<string> Warnings { get; init; } = [];

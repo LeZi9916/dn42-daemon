@@ -42,8 +42,9 @@ StandardError=journal
 SyslogIdentifier=dn42-daemon
 
 # --- sandbox ------------------------------------------------------------
-# Only Bird configuration, ifupdown fragments and hooks are writable; the
-# rest of the filesystem is read-only.
+# Bird configuration, ifupdown fragments/hooks, native backend fragments and
+# the generated physical persistence hook are writable; the rest of the
+# filesystem is read-only.
 # When bird.root or storage.root is customized, add ReadWritePaths through a
 # drop-in (deploy/install.sh handles storage.root and config path overrides).
 # The "-" prefix tolerates missing directories (e.g. no ifupdown installed).
@@ -71,7 +72,13 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # ifupdown hooks need more capabilities.
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER CAP_SETUID CAP_SETGID
 
-ReadWritePaths=/etc/bird -/etc/network/interfaces.d -/etc/network/if-up.d
+ReadWritePaths=/etc/bird \
+  -/etc/network/interfaces.d \
+  -/etc/network/if-up.d \
+  -/etc/systemd/network \
+  -/etc/netplan \
+  -/etc/NetworkManager/system-connections \
+  -/usr/local/lib/dn42-daemon
 # Add extra paths (custom config dir, etc.) through a drop-in, for example:
 # ReadWritePaths=/etc/dn42-daemon
 

@@ -533,7 +533,7 @@ public sealed class ApplyCoordinatorTests
             },
             Network = new NetworkOptions
             {
-                Backend = "runtime",
+                Backend = "runtime-only",
                 CommitConfirmSeconds = 120
             }
         };

@@ -2,6 +2,7 @@ using Dn42Daemon.Contracts;
 using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Networking.Persistence;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -69,11 +70,99 @@ public static class DaemonConfigLoader
             AllowedCidrs = parsed.AllowedCidrs ?? [.. defaults.AllowedCidrs],
             Storage = parsed.Storage ?? defaults.Storage,
             Bird = parsed.Bird ?? defaults.Bird,
-            Network = parsed.Network ?? defaults.Network,
+            Network = NormalizeNetwork(parsed.Network),
             Security = parsed.Security ?? defaults.Security,
             AuditAnchor = parsed.AuditAnchor ?? defaults.AuditAnchor,
             Tools = parsed.Tools ?? defaults.Tools,
             Logging = parsed.Logging ?? defaults.Logging
+        };
+    }
+
+    /// <summary>
+    /// Fills missing network paths and the backend name with their defaults. The source
+    /// generator binds an incomplete JSON section with null or zero values, so a partial
+    /// <c>network</c> section must not make an ifupdown path null.
+    /// </summary>
+    /// <param name="network">The deserialized network section, or null when it was omitted.</param>
+    /// <returns>A network section with string defaults applied.</returns>
+    private static NetworkOptions NormalizeNetwork(NetworkOptions? network)
+    {
+        var defaults = new NetworkOptions();
+        if (network is null)
+        {
+            return defaults;
+        }
+
+        return new NetworkOptions
+        {
+            Backend = string.IsNullOrWhiteSpace(network.Backend) ? defaults.Backend : network.Backend,
+            CommitConfirmSeconds = network.CommitConfirmSeconds,
+            ReconcileSeconds = network.ReconcileSeconds,
+            InterfacesFile = string.IsNullOrWhiteSpace(network.InterfacesFile)
+                ? defaults.InterfacesFile
+                : network.InterfacesFile,
+            InterfacesDirectory = string.IsNullOrWhiteSpace(network.InterfacesDirectory)
+                ? defaults.InterfacesDirectory
+                : network.InterfacesDirectory,
+            IfUpDirectory = string.IsNullOrWhiteSpace(network.IfUpDirectory)
+                ? defaults.IfUpDirectory
+                : network.IfUpDirectory
+        };
+    }
+
+    /// <summary>
+    /// Returns a copy of the configuration with the backend replaced by the supplied
+    /// command-line override. All other values, including the ifupdown paths, are preserved.
+    /// </summary>
+    /// <param name="configuration">The loaded configuration.</param>
+    /// <param name="backend">The backend name supplied on the command line.</param>
+    /// <returns>A new configuration whose network backend is the canonical override value.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="configuration"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="backend"/> is not supported.</exception>
+    public static DaemonConfiguration WithNetworkBackend(DaemonConfiguration configuration, string backend)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (!NetworkBackendNames.TryParse(backend, out var kind))
+        {
+            throw new ArgumentException(
+                $"Unsupported network backend '{backend}'. Supported backends: {NetworkBackendNames.FormatSupported()}.",
+                nameof(backend));
+        }
+
+        var normalized = Normalize(configuration);
+        var canonical = NetworkBackendNames.ToName(kind);
+        return new DaemonConfiguration
+        {
+            SchemaVersion = normalized.SchemaVersion,
+            NodeName = normalized.NodeName,
+            Listen = [.. normalized.Listen],
+            AllowedCidrs = [.. normalized.AllowedCidrs],
+            Storage = normalized.Storage,
+            Bird = normalized.Bird,
+            Network = CloneNetwork(normalized.Network, canonical),
+            Security = normalized.Security,
+            AuditAnchor = normalized.AuditAnchor,
+            Tools = normalized.Tools,
+            Logging = normalized.Logging
+        };
+    }
+
+    /// <summary>
+    /// Copies a network section while replacing its backend.
+    /// </summary>
+    /// <param name="network">Source network section.</param>
+    /// <param name="backend">Canonical backend name.</param>
+    /// <returns>The copied network section.</returns>
+    private static NetworkOptions CloneNetwork(NetworkOptions network, string backend)
+    {
+        return new NetworkOptions
+        {
+            Backend = backend,
+            CommitConfirmSeconds = network.CommitConfirmSeconds,
+            ReconcileSeconds = network.ReconcileSeconds,
+            InterfacesFile = network.InterfacesFile,
+            InterfacesDirectory = network.InterfacesDirectory,
+            IfUpDirectory = network.IfUpDirectory
         };
     }
 
@@ -156,6 +245,12 @@ public static class DaemonConfigLoader
         if (configuration.Network.CommitConfirmSeconds is < 0 or > 3600)
         {
             throw new InvalidDataException("network.commitConfirmSeconds must be between 0 and 3600.");
+        }
+
+        if (!NetworkBackendNames.TryParse(configuration.Network.Backend, out _))
+        {
+            throw new InvalidDataException(
+                "network.backend must be one of " + NetworkBackendNames.FormatSupported() + ".");
         }
 
         if (configuration.AuditAnchor.Enabled)

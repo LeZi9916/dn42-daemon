@@ -1,6 +1,6 @@
 # ADR-004：ifupdown 作为默认网络后端与 commit-confirm
 
-- 状态：已接受（执行器已实现；ifupdown 持久化接入中）
+- 状态：已接受（执行器已实现；ifupdown 持久化已接入；多后端扩展见 ADR-006）
 - 日期：2026-11-23
 - 相关：[configuration.md](../configuration.md)、[operations.md](../operations.md)
 
@@ -22,7 +22,7 @@
 3. 隧道独立于物理接口建模（`TunnelDesired`），WireGuard 使用 `wg`，GRE/IPIP 使用 `ip`。
 4. **commit-confirm**：物理接口变更默认 120 秒确认窗口（`network.commitConfirmSeconds`，可被 manifest 覆盖）。窗口内未确认则自动回滚。
 5. 外部工具路径可配置（`tools.*`），便于测试注入与固定版本。
-6. 后端抽象为 `network.backend`，当前只承诺 `ifupdown`；其他后端为后续。
+6. 后端抽象为 `network.backend`，当时只承诺 `ifupdown`；`systemd-networkd`/`netplan`/`networkmanager` 由 ADR-006 扩展。
 
 ## 后果
 
@@ -35,7 +35,7 @@
 
 负面/代价：
 
-- 只支持 ifupdown；systemd-networkd/NetworkManager 节点需要额外适配。
+- 最初只支持 ifupdown；其他后端由 ADR-006 扩展。
 - 依赖 `ifup`/`ifquery` 行为与发行版钩子（`if-up.d`）差异。
 - 写 `/etc/network/interfaces.d` 需要 root，且与手工配置可能冲突（需清晰的所有权约定）。
 - 确认窗口内进程崩溃会留下「未确认变更」；启动时会恢复 `Pending` 操作状态，但接口漂移对账尚未实现。

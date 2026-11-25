@@ -228,6 +228,13 @@ ssh -N -L 8787:127.0.0.1:8787 admin@node.example
 | `<storage>/audit/*.jsonl` | `0600` | 审计 |
 | `/run/dn42-daemon/` | `0750` | runtime（`control.sock`、隧道临时文件） |
 | `/etc/bird/bird.conf`、块/资产 | `0444` | 生成文件，只读 |
+| `/etc/systemd/network/10-dn42-*.{network,netdev}` | `0644` | systemd-networkd 托管片段 |
+| `/etc/netplan/90-dn42-*.yaml` | `0600` | netplan 托管片段，避免过于开放的权限告警 |
+| `/etc/NetworkManager/system-connections` | `0700` | NM keyfile 目录（daemon 创建时收紧权限） |
+| `/etc/NetworkManager/system-connections/dn42-*.nmconnection` | `0600` | NM keyfile 插件要求仅 root 可读写 |
+| `/usr/local/lib/dn42-daemon/network-persist.sh` | `0755` | 物理接口增量 hook；不含密钥 |
+| `/etc/systemd/system/dn42-daemon-network-persist.service` | `0644` | 安装脚本放置的 boot hook unit |
+| `/etc/NetworkManager/dispatcher.d/90-dn42-daemon` | `0755` | NM dispatcher，转调托管 hook |
 | `/usr/local/bin/dn42-daemon` | `0755` | root 所有 |
 
 ---

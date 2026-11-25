@@ -128,4 +128,107 @@ public sealed class DaemonConfigLoaderTests
         var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
         Assert.Contains("bird.configFile", exception.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// Accepts every supported network backend name without regard to case.
+    /// </summary>
+    /// <param name="backend">Backend name.</param>
+    [Theory]
+    [InlineData("ifupdown")]
+    [InlineData("systemd-networkd")]
+    [InlineData("SYSTEMD-NETWORKD")]
+    [InlineData("netplan")]
+    [InlineData("NetworkManager")]
+    [InlineData("runtime-only")]
+    public void AcceptsSupportedNetworkBackend(string backend)
+    {
+        var config = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            Network = new NetworkOptions { Backend = backend }
+        };
+
+        DaemonConfigLoader.Validate(config);
+    }
+
+    /// <summary>
+    /// Rejects an unknown network backend instead of silently using runtime-only.
+    /// </summary>
+    [Fact]
+    public void RejectsUnknownNetworkBackend()
+    {
+        var config = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            Network = new NetworkOptions { Backend = "networkd" }
+        };
+
+        var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
+        Assert.Contains("network.backend", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("systemd-networkd", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Fills the network section defaults when a hand-written section is partial.
+    /// </summary>
+    [Fact]
+    public void PartialNetworkSectionGetsDefaults()
+    {
+        var config = DaemonConfigLoader.Normalize(JsonSerializer.Deserialize(
+            """{"schemaVersion":1,"nodeName":"cn1","network":{}}""",
+            Dn42JsonContext.Default.DaemonConfiguration)!);
+
+        Assert.Equal("ifupdown", config.Network.Backend);
+        Assert.Equal("/etc/network/interfaces", config.Network.InterfacesFile);
+        Assert.Equal("/etc/network/interfaces.d", config.Network.InterfacesDirectory);
+        Assert.Equal("/etc/network/if-up.d", config.Network.IfUpDirectory);
+        DaemonConfigLoader.Validate(config);
+    }
+
+    /// <summary>
+    /// Copies the configuration while replacing only the network backend.
+    /// </summary>
+    [Fact]
+    public void WithNetworkBackendPreservesOtherValues()
+    {
+        var original = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            Listen = ["http://127.0.0.1:8787"],
+            AllowedCidrs = ["127.0.0.1/32"],
+            Storage = new StorageOptions { Root = "/srv/dn42", KeepGenerations = 4 },
+            Bird = new BirdOptions { Enabled = false, Root = "/srv/bird" },
+            Network = new NetworkOptions
+            {
+                Backend = "ifupdown",
+                CommitConfirmSeconds = 30,
+                InterfacesDirectory = "/srv/interfaces.d"
+            },
+            Logging = new LoggingOptions { Level = "Debug" }
+        };
+
+        var overridden = DaemonConfigLoader.WithNetworkBackend(original, "NETPLAN");
+
+        Assert.Equal("netplan", overridden.Network.Backend);
+        Assert.Equal(30, overridden.Network.CommitConfirmSeconds);
+        Assert.Equal("/srv/interfaces.d", overridden.Network.InterfacesDirectory);
+        Assert.Equal("/srv/dn42", overridden.Storage.Root);
+        Assert.Equal(4, overridden.Storage.KeepGenerations);
+        Assert.False(overridden.Bird.Enabled);
+        Assert.Equal("Debug", overridden.Logging.Level);
+        Assert.Equal(original.NodeName, overridden.NodeName);
+        Assert.Equal(original.AllowedCidrs, overridden.AllowedCidrs);
+    }
+
+    /// <summary>
+    /// Rejects an unknown command-line backend when copying the configuration.
+    /// </summary>
+    [Fact]
+    public void WithNetworkBackendRejectsUnknownValue()
+    {
+        var config = new DaemonConfiguration { NodeName = "cn1" };
+
+        Assert.Throws<ArgumentException>(
+            () => DaemonConfigLoader.WithNetworkBackend(config, "networkd"));
+    }
 }

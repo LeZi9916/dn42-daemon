@@ -94,10 +94,10 @@
 | `bird.blocksDirectory` / `assetsDirectory` | `blocks` / `assets` | 相对 `bird.root` 的目录名（当前生成器固定使用这两个值） |
 | `bird.reloadTimeoutSeconds` | `30` | `birdc configure` 超时 |
 | `bird.validationTimeoutSeconds` | `15` | `bird -p` 语法预检查超时 |
-| `network.backend` | `ifupdown` | 接口持久化后端：`ifupdown` 写入 `interfaces.d`；其他值使用 runtime-only（重启不恢复） |
+| `network.backend` | `ifupdown` | 接口持久化后端：`ifupdown`、`systemd-networkd`、`netplan`、`networkmanager`、`runtime-only`。原生后端写虚拟接口的原生片段；物理接口的附加地址/MTU/up-down 由共享启动 hook 持久化。 |
 | `network.commitConfirmSeconds` | `120` | 物理接口变更的确认窗口（0–3600） |
 | `network.reconcileSeconds` | `60` | 周期对账间隔（后台 `ReconcileService`；启动时还会执行一次 autostart 恢复） |
-| `network.interfacesFile` / `interfacesDirectory` / `ifUpDirectory` | Debian 默认 | 接口文件与钩子目录（ifupdown 后端使用） |
+| `network.interfacesFile` / `interfacesDirectory` / `ifUpDirectory` | Debian 默认 | 接口文件与钩子目录（仅 ifupdown 后端使用；原生后端使用固定约定路径） |
 | `security.sessionIdleMinutes` | `15` | 会话空闲超时 |
 | `security.sessionMaxHours` | `8` | 会话最长寿命 |
 | `security.clockSkewSeconds` | `60` | 握手时间容忍 |
@@ -116,6 +116,24 @@
 
 > `security.gpgHome` 与 `security.trustedRoot` 均按「相对 `storage.root`」解析（已实现；CLI 与守护进程一致）。
 
+### 1.2.1 网络持久化后端
+
+`network.backend` 大小写不敏感，非法值会让配置加载失败（不再静默回落到 runtime-only）。命令行 `--network-backend` 覆盖该值，优先级最高。
+
+| 后端 | 虚拟接口（Dummy/Anycast） | 物理接口 | 依赖 |
+| --- | --- | --- | --- |
+| `ifupdown`（默认） | `/etc/network/interfaces.d/dn42-<name>` | `/etc/network/if-up.d/dn42-extras` | `ifup`/`ifquery` |
+| `systemd-networkd` | `/etc/systemd/network/10-dn42-<name>.{netdev,network}` | 共享 `/usr/local/lib/dn42-daemon/network-persist.sh` | systemd ≥ 248、`networkctl` |
+| `netplan` | `/etc/netplan/90-dn42-<name>.yaml`（networkd renderer） | 同上 | netplan ≥ 0.107、`netplan` |
+| `networkmanager` | `/etc/NetworkManager/system-connections/dn42-<name>.nmconnection` | 同上 + NM dispatcher | `nmcli` |
+| `runtime-only` | 不写 | 不写 | 无 |
+
+> 物理接口不写原生配置：systemd-networkd 只应用第一个匹配的 `.network`，netplan 无法安全合并使用 `match:` 的已有定义，NetworkManager 的 profile 会替换而不是追加。共享 hook 只做增量 `ip addr replace`/MTU/up-down，删除地址仍由 reconcile 负责。
+>
+> 虚拟接口 `desiredState=Down` 时：systemd-networkd 写 `ActivationPolicy=down`；netplan 写 `activation-mode: manual`（netplan 的 `off` 会渲染为 `always-down`，会与后续改为 Up 的 live 操作冲突）；NetworkManager 由共享 hook 置 down。
+>
+> 原生后端的路径是固定约定值，不新增 `daemon.json` 路径字段。`systemd-networkd` 与 `netplan`/`networkmanager` 的物理持久化需要安装并启用 `dn42-daemon-network-persist.service`；NetworkManager 还会安装 `/etc/NetworkManager/dispatcher.d/90-dn42-daemon`。
+
 ### 1.3 校验规则
 
 `DaemonConfigLoader.Validate` 会拒绝：
@@ -129,6 +147,7 @@
 - `maxBodyBytes < 1024`；
 - `sessionIdleMinutes < 1`、`sessionMaxHours < 1`、`clockSkewSeconds < 0`；
 - `bird.configFile` 不是简单相对文件名；
+- `network.backend` 不是 `ifupdown|systemd-networkd|netplan|networkmanager|runtime-only` 之一；
 - `commitConfirmSeconds` 不在 `0..3600`；
 - `auditAnchor.enabled=true` 但 `endpoint` 为空/非 http(s)；
 - `auditAnchor.intervalSeconds` 不在 `5..86400`、`timeoutSeconds` 不在 `1..120` 或 `maxPending` 不在 `1..10000`。
@@ -143,6 +162,9 @@ dn42-daemon init --node-name ca1 \
 
 # Basic checks (config parses; storage and Bird root exist)
 dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
+
+# Startup override (does not modify daemon.json)
+dn42-daemon run --config /etc/dn42-daemon/daemon.json --network-backend systemd-networkd
 ```
 
 `init` 创建：`<storage>/{identity,trusted,generations,blobs,secrets,gnupg}`并写出 `daemon.json`（UTF-8 无 BOM）；同时尝试生成节点 PGP 身份（RSA-4096 签名主密钥 + 加密子密钥）并写入 `identity/node.pub.asc`、`identity/node.fingerprint`。`gpg` 不可用时只打印警告。它**不会**创建 `/etc/bird`。
@@ -159,10 +181,11 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 
 ### 1.5 配置来源优先级
 
-1. 命令行 `--config <path>`；
-2. 默认 `/etc/dn42-daemon/daemon.json`。
+1. 命令行 `--network-backend <name>`（仅 `run` / `doctor`；覆盖 `network.backend`）；
+2. 命令行 `--config <path>`；
+3. 默认 `/etc/dn42-daemon/daemon.json`。
 
-没有环境变量覆盖，也没有自动重载：修改配置后需重启服务（`systemctl restart dn42-daemon`）。
+没有环境变量覆盖，也没有自动重载：修改配置后需重启服务（`systemctl restart dn42-daemon`）。切换后端后建议执行一次 apply/手动对账，新后端会重写持久化文件并清理其他后端遗留的托管文件；诊断页的 `network.inactiveFiles` 会提示尚未清理的文件。
 
 ---
 
@@ -382,7 +405,7 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 | `addresses[]` | `cidr`、`owned`（是否为节点自有地址）、`scope`、`label` |
 | `adoptExisting` | 是否接管已存在但未纳管的接口（默认 `false`） |
 
-> 物理接口管理仅支持「额外地址 / MTU / up-down」等增量操作，**不重写**整个 `/etc/network/interfaces`；变更走 commit-confirm（默认 120s）；持久化由 `network.backend` 选择。
+> 物理接口管理仅支持「额外地址 / MTU / up-down」等增量操作，**不重写**整个网络配置（ifupdown 不重写 `/etc/network/interfaces`；原生后端不为物理接口写原生片段）；变更走 commit-confirm（默认 120s）；持久化由 `network.backend` 选择。
 
 ### 3.4 隧道（`TunnelDesired`）
 

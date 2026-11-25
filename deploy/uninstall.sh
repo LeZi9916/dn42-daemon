@@ -26,8 +26,12 @@ DRY_RUN=0
 
 BINARY_PATH="/usr/local/bin/dn42-daemon"
 UNIT_PATH="/etc/systemd/system/dn42-daemon.service"
+PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
+NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
+HOOK_SCRIPT_PATH="/usr/local/lib/dn42-daemon/network-persist.sh"
 DROPIN_DIR="/etc/systemd/system/dn42-daemon.service.d"
 SERVICE_NAME="dn42-daemon.service"
+PERSIST_SERVICE_NAME="dn42-daemon-network-persist.service"
 
 usage() {
     cat <<'EOF'
@@ -177,12 +181,21 @@ if command -v systemctl >/dev/null 2>&1; then
     log "stopping ${SERVICE_NAME}"
     run systemctl stop "$SERVICE_NAME" || warn "service was not running or could not be stopped"
 
+    log "stopping ${PERSIST_SERVICE_NAME}"
+    run systemctl stop "$PERSIST_SERVICE_NAME" || warn "persistence unit was not running or could not be stopped"
+
     log "disabling ${SERVICE_NAME}"
     run systemctl disable "$SERVICE_NAME" || warn "service was not enabled"
+
+    log "disabling ${PERSIST_SERVICE_NAME}"
+    run systemctl disable "$PERSIST_SERVICE_NAME" || warn "persistence unit was not enabled"
 
     log "removing unit files"
     if [[ -f $UNIT_PATH ]]; then
         run rm -f -- "$UNIT_PATH"
+    fi
+    if [[ -f $PERSIST_UNIT_PATH ]]; then
+        run rm -f -- "$PERSIST_UNIT_PATH"
     fi
     if [[ -d $DROPIN_DIR ]]; then
         run rm -rf -- "$DROPIN_DIR"
@@ -190,8 +203,17 @@ if command -v systemctl >/dev/null 2>&1; then
 
     run systemctl daemon-reload || warn "systemctl daemon-reload failed"
     run systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
+    run systemctl reset-failed "$PERSIST_SERVICE_NAME" 2>/dev/null || true
 else
     warn "systemctl not found; skipping service removal"
+fi
+
+log "removing NetworkManager dispatcher and managed hook"
+if [[ -f $NM_DISPATCHER_PATH ]]; then
+    run rm -f -- "$NM_DISPATCHER_PATH"
+fi
+if [[ -f $HOOK_SCRIPT_PATH ]] && grep -q 'Managed by dn42-daemon' "$HOOK_SCRIPT_PATH"; then
+    run rm -f -- "$HOOK_SCRIPT_PATH"
 fi
 
 log "removing binary"
@@ -272,6 +294,7 @@ fi
 printf '\n'
 log "uninstall complete"
 printf '  removed : unit %s, binary %s\n' "$UNIT_PATH" "$BINARY_PATH"
+printf '  removed : persistence unit %s, dispatcher %s\n' "$PERSIST_UNIT_PATH" "$NM_DISPATCHER_PATH"
 if (( PURGE )); then
     printf '  removed : config %s, state %s\n' "$CONFIG_PATH" "$STORAGE_ROOT"
 else
@@ -291,6 +314,10 @@ Notes:
     files remain. If Bird is still running, reload or restart it as needed:
       birdc configure      # expected to fail after bird.conf removal
       systemctl restart bird
+  * Native backend fragments in /etc/systemd/network, /etc/netplan and
+    /etc/NetworkManager/system-connections are intentionally kept because
+    deleting them can disconnect the node. Remove dn42-* managed files
+    manually after verifying no interface depends on them.
   * To reinstall later, keep (or restore) ${CONFIG_PATH} and ${STORAGE_ROOT}.
   * Secrets and the node PGP key live under ${STORAGE_ROOT}; --purge deletes them.
 EOF

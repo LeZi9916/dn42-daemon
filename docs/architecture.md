@@ -19,7 +19,7 @@ src/
 │    Project：项目加载/保存/导入
 │    State：状态快照、generation、blob、secret、历史、审计日志
 │    Planning：期望状态与差异计算
-│    Networking：接口对账、ifupdown 持久化、commit-confirm
+│    Networking：接口对账、多后端持久化、commit-confirm
 │    Tunnels：WireGuard / GRE / IPIP
 │    Process：外部进程执行器
 ├─ Dn42Daemon.Security         （已实现）
@@ -174,7 +174,8 @@ POST /v1/apply
  10. 若 plan.Changed=false → 直接 Succeeded（不产生新 generation）
  11. 写 secrets（secretValues）
  12. 应用接口：读取实际状态，执行增量 `ip` 命令，记录 inverse 命令
- 13. 通过 `network.backend` 持久化接口（ifupdown 写入 `interfaces.d`；runtime-only 不写）
+ 13. 通过 `network.backend` 持久化接口（ifupdown / systemd-networkd / netplan /
+     NetworkManager；runtime-only 不写；物理接口增量设置走共享 hook）
  14. 应用/删除隧道（WireGuard/GRE/IPIP，secret 从 StateStore 解析）
  15. 写 Bird 文件；birdConfHash 变化时执行 `birdc configure`
  16. 保存 generation 快照（generation.json + bird/）、state.json（Pending 可选）、
@@ -192,6 +193,25 @@ POST /v1/apply
 - `POST /v1/apply/rollback`：取消/回滚指定 `operationId` 的待确认变更。
 - **不恢复 Bird 文件或历史 generation**：`RollbackRequest.Generation` 未使用；`birdc configure` 失败后也不会自动恢复旧文件（校验已在写盘前完成，但 reload 失败需要人工从 `generations/<n>/bird/` 恢复）。
 - 失败路径：接口命令有 inverse 回滚；Bird/状态写入失败会记录 `Failed`，已写入的文件不自动回退。
+
+### 5.1 网络持久化后端
+
+`INetworkPersistenceBackend` 只接收 `InterfaceDesired`；隧道仍由 `TunnelRegistry` 运行时管理。
+
+```
+NetworkPersistenceBackendFactory
+ ├─ IfupdownBackend       /etc/network/interfaces.d + if-up.d
+ ├─ SystemdNetworkdBackend /etc/systemd/network/10-dn42-*
+ ├─ NetplanBackend         /etc/netplan/90-dn42-*
+ ├─ NetworkManagerBackend  system-connections/dn42-*.nmconnection
+ └─ RuntimeOnlyBackend     no files
+```
+
+- 虚拟接口（Dummy/Anycast）写各后端原生片段。
+- 物理接口只做增量管理：共享 `network-persist.sh` 由 `dn42-daemon-network-persist.service` 在 boot 执行，NetworkManager 还会在 dispatcher `up` 事件执行；只 `ip addr replace`/MTU/up-down，不删除非 owned 地址。
+- `FilePersistenceBackendBase` 负责临时文件、托管头校验、备份/回滚、stale 清理和 dry-run；`networkctl reload`/`netplan apply`/`nmcli connection up` 不会被持久化后端执行，live 变更仍由 `InterfaceManager` + commit-confirm 负责。
+- 启动时 `ApplyCoordinator.InitializeAsync` 会按当前 state 重写持久化文件，因此切换后端后不必重新推送相同 manifest；无 pending 时会清理其他后端的托管文件。`/v1/diagnostics` 的 `network.inactiveFiles` 报告尚未清理的遗留文件。
+- `--network-backend` 在加载配置后覆盖 `network.backend`；下游（host、coordinator、diagnostics、`/v1/daemon/config` 投影）都使用 effective 配置。
 
 ## 6. Native AOT 约束
 

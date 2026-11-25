@@ -49,6 +49,10 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     private readonly INetworkPersistenceBackend _persistence;
     /// <summary>
+    /// Conventional paths used for backend selection and inactive backend cleanup.
+    /// </summary>
+    private readonly NetworkBackendPaths _networkPaths;
+    /// <summary>
     /// Registry of supported tunnel providers.
     /// </summary>
     private readonly TunnelRegistry _tunnels;
@@ -95,6 +99,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="operations">Manager that receives operation snapshots.</param>
     /// <param name="logger">Logger used for coordinator diagnostics.</param>
     /// <param name="timeProvider">Optional time provider; the system clock is used when null.</param>
+    /// <param name="networkPaths">Optional backend paths, primarily for tests.</param>
     /// <exception cref="ArgumentNullException">A required service or configuration argument is null.</exception>
     public ApplyCoordinator(
         DaemonConfiguration configuration,
@@ -102,7 +107,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         IProcessRunner processRunner,
         OperationManager operations,
         ILogger<ApplyCoordinator> logger,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        NetworkBackendPaths? networkPaths = null)
     {
         _configuration = configuration;
         _state = state;
@@ -113,16 +119,29 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         _history = new HistoryStore(configuration.Storage.Root);
         _audit = new AuditLog(configuration.Storage.Root);
         _interfaces = new InterfaceManager(processRunner);
-        _persistence = string.Equals(configuration.Network.Backend, "ifupdown", StringComparison.OrdinalIgnoreCase)
-            ? new IfupdownBackend(
-                processRunner,
-                new IfupdownOptions
-                {
-                    InterfacesDirectory = configuration.Network.InterfacesDirectory,
-                    IfUpDownDirectory = configuration.Network.IfUpDirectory,
-                    InterfacesFile = configuration.Network.InterfacesFile
-                })
-            : new RuntimeOnlyBackend();
+        var defaults = NetworkBackendPaths.Default;
+        _networkPaths = networkPaths ?? new NetworkBackendPaths
+        {
+            IfupdownInterfacesDirectory = string.IsNullOrWhiteSpace(configuration.Network.InterfacesDirectory)
+                ? defaults.IfupdownInterfacesDirectory
+                : configuration.Network.InterfacesDirectory,
+            IfupdownIfUpDirectory = string.IsNullOrWhiteSpace(configuration.Network.IfUpDirectory)
+                ? defaults.IfupdownIfUpDirectory
+                : configuration.Network.IfUpDirectory
+        };
+        _persistence = NetworkPersistenceBackendFactory.Create(
+            configuration.Network.Backend,
+            processRunner,
+            new IfupdownOptions
+            {
+                InterfacesDirectory = _networkPaths.IfupdownInterfacesDirectory,
+                IfUpDownDirectory = _networkPaths.IfupdownIfUpDirectory,
+                InterfacesFile = string.IsNullOrWhiteSpace(configuration.Network.InterfacesFile)
+                    ? _networkPaths.IfupdownInterfacesFile
+                    : configuration.Network.InterfacesFile
+            },
+            _networkPaths);
+        LogPersistenceBackendSelected(_logger, _persistence.Name);
         _validator = new BirdConfigValidator(
             processRunner,
             configuration.Bird.Binary,
@@ -165,8 +184,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     public CommitConfirmManager CommitConfirm => _commitConfirm;
 
     /// <summary>
-    /// Restores pending commit-confirm state and reconciles drift at daemon startup.
-    /// A restored pending change is represented as an operation awaiting confirmation.
+    /// Restores pending commit-confirm state, refreshes the selected network persistence backend,
+    /// and reconciles drift at daemon startup. A restored pending change is represented as an
+    /// operation awaiting confirmation.
     /// </summary>
     /// <param name="cancellationToken">Token that cancels restore and reconciliation.</param>
     /// <returns>A task that completes after startup recovery and reconciliation.</returns>
@@ -190,7 +210,75 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 });
         }
 
+        await RefreshPersistenceAsync(cancellationToken).ConfigureAwait(false);
         await ReconcileAsync("startup", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Rewrites the current desired state through the selected persistence backend at startup.
+    /// This makes a backend switch take effect even when the next pushed manifest would be
+    /// unchanged, and repairs missing generated files without touching live interfaces.
+    /// </summary>
+    /// <param name="cancellationToken">Token that cancels the persistence refresh.</param>
+    /// <returns>A task that completes when the refresh and inactive backend cleanup finish.</returns>
+    private async Task RefreshPersistenceAsync(CancellationToken cancellationToken)
+    {
+        var state = _state.LoadState();
+        if (state is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _persistence.ApplyAsync(
+                state.Resources.Interfaces,
+                PersistenceApplyContext.Default,
+                cancellationToken).ConfigureAwait(false);
+            foreach (var warning in result.Warnings)
+            {
+                LogPersistenceWarning(_logger, warning);
+            }
+
+            if (_commitConfirm.Pending is null)
+            {
+                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogPersistenceStartupRefreshFailed(_logger, exception);
+        }
+    }
+
+    /// <summary>
+    /// Removes managed files left behind by a backend that is no longer selected.
+    /// Failures are logged and do not fail the apply or reconcile operation.
+    /// </summary>
+    /// <param name="cancellationToken">Token that cancels the cleanup.</param>
+    /// <returns>A task that completes when cleanup finishes.</returns>
+    private async Task CleanupInactiveBackendsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await NetworkBackendCleanup.CleanupInactiveAsync(
+                _persistence.Name,
+                _networkPaths,
+                cancellationToken).ConfigureAwait(false);
+            foreach (var warning in result.Warnings)
+            {
+                LogPersistenceWarning(_logger, warning);
+            }
+
+            foreach (var path in result.RemovedFiles)
+            {
+                LogInactiveBackendFileRemoved(_logger, path);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogInactiveBackendCleanupFailed(_logger, exception);
+        }
     }
 
     /// <summary>
@@ -308,6 +396,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
 
                 var reconciledAt = _time.GetUtcNow();
                 _state.SaveState(CopyState(state, drift: [], reconciledAt: reconciledAt));
+                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
 
                 if (!string.Equals(actor, "reconciler", StringComparison.Ordinal))
                 {
@@ -688,7 +777,11 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                     "network interface changes",
                     cancellationToken).ConfigureAwait(false);
                 pending = pendingCommit.ToContract();
-                _pendingContexts[operationId] = new PendingApplyContext(current, previousBird, persistenceSnapshot);
+                _pendingContexts[operationId] = new PendingApplyContext(
+                    current,
+                    previousBird,
+                    persistenceSnapshot,
+                    cleanupInactiveBackends: true);
                 _ = TrackCommitTimeoutAsync(operationId);
             }
 
@@ -755,6 +848,11 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 pending is null ? OperationState.Succeeded : OperationState.AwaitingConfirmation,
                 100,
                 result);
+            if (pending is null)
+            {
+                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             LogApplyCompleted(_logger, operationId, true);
             return _operations.Get(operationId)!;
         }
@@ -1065,11 +1163,16 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
 
         if (outcome == CommitConfirmOutcome.Confirmed)
         {
-            _pendingContexts.TryRemove(operationId, out _);
+            var context = _pendingContexts.TryRemove(operationId, out var pendingContext) ? pendingContext : null;
             var state = _state.LoadState();
             if (state is not null)
             {
                 _state.SaveState(WithPending(state, null));
+            }
+
+            if (context?.CleanupInactiveBackends == true)
+            {
+                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return _operations.Update(operationId, OperationState.Succeeded, 100, operation.Result);
@@ -1707,14 +1810,17 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         /// <param name="previousState">Applied state before the pending change, when available.</param>
         /// <param name="previousBird">Previously generated Bird files, when available.</param>
         /// <param name="persistence">Network persistence snapshot, when available.</param>
+        /// <param name="cleanupInactiveBackends">Whether inactive backend files should be removed after confirmation.</param>
         public PendingApplyContext(
             StateSnapshot? previousState,
             BirdGeneratedConfig? previousBird,
-            PersistenceSnapshot? persistence)
+            PersistenceSnapshot? persistence,
+            bool cleanupInactiveBackends)
         {
             PreviousState = previousState;
             PreviousBird = previousBird;
             Persistence = persistence;
+            CleanupInactiveBackends = cleanupInactiveBackends;
         }
 
         /// <summary>
@@ -1731,6 +1837,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         /// Gets the network persistence snapshot captured before the pending change.
         /// </summary>
         public PersistenceSnapshot? Persistence { get; }
+
+        /// <summary>
+        /// Gets a value indicating whether inactive backend files should be removed after a
+        /// successful confirmation.
+        /// </summary>
+        public bool CleanupInactiveBackends { get; }
     }
 
     /// <summary>
@@ -1788,6 +1900,50 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         Level = LogLevel.Warning,
         Message = "Network persistence rollback failed.")]
     private static partial void LogPersistenceRollbackFailed(ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Records the selected network persistence backend at startup.
+    /// </summary>
+    /// <param name="logger">Logger used to write the entry.</param>
+    /// <param name="backend">Canonical backend name.</param>
+    [LoggerMessage(
+        EventId = 12,
+        Level = LogLevel.Information,
+        Message = "Network persistence backend: {Backend}")]
+    private static partial void LogPersistenceBackendSelected(ILogger logger, string backend);
+
+    /// <summary>
+    /// Warns that the startup persistence refresh failed.
+    /// </summary>
+    /// <param name="logger">Logger used to write the entry.</param>
+    /// <param name="exception">Exception raised by the refresh.</param>
+    [LoggerMessage(
+        EventId = 13,
+        Level = LogLevel.Warning,
+        Message = "Startup network persistence refresh failed.")]
+    private static partial void LogPersistenceStartupRefreshFailed(ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Records that a file from an inactive backend was removed.
+    /// </summary>
+    /// <param name="logger">Logger used to write the entry.</param>
+    /// <param name="path">Removed file path.</param>
+    [LoggerMessage(
+        EventId = 14,
+        Level = LogLevel.Information,
+        Message = "Removed inactive network backend file {Path}.")]
+    private static partial void LogInactiveBackendFileRemoved(ILogger logger, string path);
+
+    /// <summary>
+    /// Warns that inactive backend cleanup failed.
+    /// </summary>
+    /// <param name="logger">Logger used to write the entry.</param>
+    /// <param name="exception">Exception raised by cleanup.</param>
+    [LoggerMessage(
+        EventId = 15,
+        Level = LogLevel.Warning,
+        Message = "Inactive network backend cleanup failed.")]
+    private static partial void LogInactiveBackendCleanupFailed(ILogger logger, Exception exception);
 
     /// <summary>
     /// Warns that an automatic reconcile operation failed.

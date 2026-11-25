@@ -2,6 +2,8 @@ using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Networking.Persistence;
+using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Daemon.Configuration;
 using Dn42Daemon.Daemon.Hosting;
 using Dn42Daemon.Daemon.LocalControl;
@@ -87,8 +89,18 @@ public static class CliApplication
         IReadOnlyDictionary<string, string?> options,
         CancellationToken cancellationToken)
     {
+        if (!TryGetNetworkBackend(options, out var backend, out var exitCode))
+        {
+            return exitCode;
+        }
+
         var configPath = GetOption(options, "config") ?? DefaultConfigPath;
         var configuration = DaemonConfigLoader.Load(configPath);
+        if (backend is not null)
+        {
+            configuration = DaemonConfigLoader.WithNetworkBackend(configuration, backend);
+        }
+
         var identity = LoadIdentity(configuration);
         await DaemonHost.RunAsync(
             configuration,
@@ -420,10 +432,20 @@ public static class CliApplication
     /// <exception cref="FileNotFoundException">The configuration file cannot be found.</exception>
     private static int Doctor(IReadOnlyDictionary<string, string?> options)
     {
+        if (!TryGetNetworkBackend(options, out var backend, out var exitCode))
+        {
+            return exitCode;
+        }
+
         var configPath = GetOption(options, "config") ?? DefaultConfigPath;
         try
         {
             var configuration = DaemonConfigLoader.Load(configPath);
+            if (backend is not null)
+            {
+                configuration = DaemonConfigLoader.WithNetworkBackend(configuration, backend);
+            }
+
             var errors = new List<string>();
 
             if (!Directory.Exists(configuration.Storage.Root))
@@ -446,6 +468,15 @@ public static class CliApplication
                 return ExitCodes.Failure;
             }
 
+            var canonicalBackend = NetworkBackendNames.TryParse(configuration.Network.Backend, out var kind)
+                ? NetworkBackendNames.ToName(kind)
+                : configuration.Network.Backend;
+            Console.WriteLine("network backend: " + canonicalBackend);
+            foreach (var warning in GetBackendWarnings(configuration, kind))
+            {
+                Console.Error.WriteLine("warning: " + warning);
+            }
+
             Console.WriteLine("doctor: basic configuration checks passed.");
             return ExitCodes.Success;
         }
@@ -453,6 +484,89 @@ public static class CliApplication
         {
             Console.Error.WriteLine("error: " + exception.Message);
             return ExitCodes.Failure;
+        }
+    }
+
+    /// <summary>
+    /// Collects non-fatal checks for the selected network backend.
+    /// </summary>
+    /// <param name="configuration">Effective daemon configuration.</param>
+    /// <param name="kind">Parsed backend kind.</param>
+    /// <returns>Warning messages for missing directories, tools, or helper units.</returns>
+    private static List<string> GetBackendWarnings(
+        DaemonConfiguration configuration,
+        NetworkPersistenceBackendKind kind)
+    {
+        var warnings = new List<string>();
+        var paths = NetworkBackendPaths.Default;
+        switch (kind)
+        {
+            case NetworkPersistenceBackendKind.Ifupdown:
+                AddDirectoryWarning(warnings, configuration.Network.InterfacesDirectory, "ifupdown interfaces.d");
+                break;
+            case NetworkPersistenceBackendKind.SystemdNetworkd:
+                AddDirectoryWarning(warnings, paths.SystemdNetworkDirectory, "systemd-networkd");
+                AddFileWarning(warnings, paths.HookUnitPath, "physical persistence unit");
+                AddToolWarning(warnings, "networkctl");
+                break;
+            case NetworkPersistenceBackendKind.Netplan:
+                AddDirectoryWarning(warnings, paths.NetplanDirectory, "netplan");
+                AddFileWarning(warnings, paths.HookUnitPath, "physical persistence unit");
+                AddToolWarning(warnings, "netplan");
+                break;
+            case NetworkPersistenceBackendKind.NetworkManager:
+                AddDirectoryWarning(warnings, paths.NetworkManagerConnectionDirectory, "NetworkManager connections");
+                AddDirectoryWarning(warnings, paths.NetworkManagerDispatcherDirectory, "NetworkManager dispatcher");
+                AddFileWarning(warnings, paths.NetworkManagerDispatcherScriptPath, "NetworkManager dispatcher script");
+                AddFileWarning(warnings, paths.HookUnitPath, "physical persistence unit");
+                AddToolWarning(warnings, "nmcli");
+                break;
+            case NetworkPersistenceBackendKind.RuntimeOnly:
+                warnings.Add("network.backend=runtime-only: interface persistence is disabled; state is lost after reboot.");
+                break;
+        }
+
+        return warnings;
+    }
+
+    /// <summary>
+    /// Adds a warning when a directory does not exist.
+    /// </summary>
+    /// <param name="warnings">Warning collection.</param>
+    /// <param name="path">Directory path.</param>
+    /// <param name="label">Human-readable label.</param>
+    private static void AddDirectoryWarning(List<string> warnings, string path, string label)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && !Directory.Exists(path))
+        {
+            warnings.Add($"{label} directory does not exist: {path}");
+        }
+    }
+
+    /// <summary>
+    /// Adds a warning when a file does not exist.
+    /// </summary>
+    /// <param name="warnings">Warning collection.</param>
+    /// <param name="path">File path.</param>
+    /// <param name="label">Human-readable label.</param>
+    private static void AddFileWarning(List<string> warnings, string path, string label)
+    {
+        if (!File.Exists(path))
+        {
+            warnings.Add($"{label} is not installed: {path}");
+        }
+    }
+
+    /// <summary>
+    /// Adds a warning when an executable cannot be resolved.
+    /// </summary>
+    /// <param name="warnings">Warning collection.</param>
+    /// <param name="binary">Executable name.</param>
+    private static void AddToolWarning(List<string> warnings, string binary)
+    {
+        if (DiagnosticsService.Probe(binary) is null)
+        {
+            warnings.Add($"'{binary}' was not found on PATH.");
         }
     }
 
@@ -531,6 +645,45 @@ public static class CliApplication
     }
 
     /// <summary>
+    /// Reads and validates the optional <c>--network-backend</c> command-line override.
+    /// </summary>
+    /// <param name="options">Parsed option dictionary.</param>
+    /// <param name="backend">Canonical backend name, or null when no override was supplied.</param>
+    /// <param name="exitCode">Usage exit code when the option is invalid.</param>
+    /// <returns><see langword="true"/> when the option is absent or valid; otherwise <see langword="false"/>.</returns>
+    private static bool TryGetNetworkBackend(
+        IReadOnlyDictionary<string, string?> options,
+        out string? backend,
+        out int exitCode)
+    {
+        backend = null;
+        exitCode = ExitCodes.Success;
+        if (!options.TryGetValue("network-backend", out var value))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Console.Error.WriteLine("error: --network-backend requires a value.");
+            Console.Error.WriteLine("Supported backends: " + NetworkBackendNames.FormatSupported());
+            exitCode = ExitCodes.Usage;
+            return false;
+        }
+
+        if (!NetworkBackendNames.TryParse(value, out var kind))
+        {
+            Console.Error.WriteLine($"error: unsupported network backend '{value}'.");
+            Console.Error.WriteLine("Supported backends: " + NetworkBackendNames.FormatSupported());
+            exitCode = ExitCodes.Usage;
+            return false;
+        }
+
+        backend = NetworkBackendNames.ToName(kind);
+        return true;
+    }
+
+    /// <summary>
     /// Determines whether a named option was supplied, regardless of its value.
     /// </summary>
     /// <param name="options">Parsed option dictionary.</param>
@@ -598,6 +751,8 @@ public static class CliApplication
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  --config <path>  daemon.json path (default " + DefaultConfigPath + ")");
+        Console.WriteLine("  --network-backend <name>  override network.backend ("
+            + NetworkBackendNames.FormatSupported() + ")");
         Console.WriteLine("  --node-name <n>  node name for init");
         Console.WriteLine("  --storage <dir>  state directory for init");
         Console.WriteLine("  --force          overwrite config on init");

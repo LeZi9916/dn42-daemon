@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Protocol;
+using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Security.Trust;
@@ -24,7 +25,7 @@ public sealed class DiagnosticsServiceTests
         {
             var configuration = CreateConfiguration(root, birdEnabled: false);
             var store = new StateStore(root);
-            var service = new DiagnosticsService(configuration, store);
+            var service = new DiagnosticsService(configuration, store, null, CreatePaths(root));
 
             var response = await service.RunAsync(TestContext.Current.CancellationToken);
 
@@ -84,7 +85,7 @@ public sealed class DiagnosticsServiceTests
                 null,
                 TestContext.Current.CancellationToken);
 
-            var service = new DiagnosticsService(configuration, store, trust);
+            var service = new DiagnosticsService(configuration, store, trust, CreatePaths(root));
             var response = await service.RunAsync(TestContext.Current.CancellationToken);
 
             var trustCheck = Check(response, "security.trust");
@@ -130,6 +131,75 @@ public sealed class DiagnosticsServiceTests
     }
 
     /// <summary>
+    /// Reports backend-specific directories and helper files for the native backends.
+    /// </summary>
+    /// <param name="backend">Backend name.</param>
+    /// <param name="checkId">Backend-specific directory check id.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Theory]
+    [InlineData("systemd-networkd", "network.systemdNetwork")]
+    [InlineData("netplan", "network.netplan")]
+    [InlineData("networkmanager", "network.connections")]
+    public async Task ReportsNativeBackendChecks(string backend, string checkId)
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var configuration = CreateConfiguration(root, birdEnabled: false, backend);
+            var paths = CreatePaths(root);
+            Directory.CreateDirectory(paths.SystemdNetworkDirectory);
+            Directory.CreateDirectory(paths.NetplanDirectory);
+            Directory.CreateDirectory(paths.NetworkManagerConnectionDirectory);
+            Directory.CreateDirectory(Path.GetDirectoryName(paths.HookUnitPath)!);
+            File.WriteAllText(paths.HookUnitPath, "[Unit]\nDescription=test\n");
+            var store = new StateStore(root);
+            var service = new DiagnosticsService(configuration, store, null, paths);
+
+            var response = await service.RunAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(DiagnosticStatus.Ok, Check(response, "network.backend").Status);
+            Assert.Equal(DiagnosticStatus.Ok, Check(response, checkId).Status);
+            Assert.Equal(DiagnosticStatus.Ok, Check(response, "network.hookUnit").Status);
+            Assert.Equal(DiagnosticStatus.Ok, Check(response, "network.inactiveFiles").Status);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Warns about managed files left behind by an inactive backend.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    [Fact]
+    public async Task ReportsInactiveBackendFiles()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var configuration = CreateConfiguration(root, birdEnabled: false, "ifupdown");
+            var paths = CreatePaths(root);
+            Directory.CreateDirectory(paths.NetplanDirectory);
+            File.WriteAllText(
+                Path.Combine(paths.NetplanDirectory, "90-dn42-old.yaml"),
+                "# Managed by dn42-daemon\nnetwork:\n  version: 2\n");
+            var store = new StateStore(root);
+            var service = new DiagnosticsService(configuration, store, null, paths);
+
+            var response = await service.RunAsync(TestContext.Current.CancellationToken);
+
+            var inactive = Check(response, "network.inactiveFiles");
+            Assert.Equal(DiagnosticStatus.Warning, inactive.Status);
+            Assert.Contains("90-dn42-old.yaml", inactive.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// Performs check.
     /// </summary>
     /// <param name="response">The response.</param>
@@ -145,8 +215,12 @@ public sealed class DiagnosticsServiceTests
     /// </summary>
     /// <param name="root">The root.</param>
     /// <param name="birdEnabled">The bird enabled.</param>
+    /// <param name="backend">The network backend.</param>
     /// <returns>The computed result.</returns>
-    private static DaemonConfiguration CreateConfiguration(string root, bool birdEnabled)
+    private static DaemonConfiguration CreateConfiguration(
+        string root,
+        bool birdEnabled,
+        string backend = "runtime-only")
     {
         return new DaemonConfiguration
         {
@@ -165,9 +239,31 @@ public sealed class DiagnosticsServiceTests
             },
             Network = new NetworkOptions
             {
-                Backend = "runtime-only",
+                Backend = backend,
                 InterfacesDirectory = Path.Combine(root, "interfaces.d")
             }
+        };
+    }
+
+    /// <summary>
+    /// Creates backend paths rooted in a temporary directory.
+    /// </summary>
+    /// <param name="root">Temporary root.</param>
+    /// <returns>The backend paths.</returns>
+    private static NetworkBackendPaths CreatePaths(string root)
+    {
+        return new NetworkBackendPaths
+        {
+            IfupdownInterfacesDirectory = Path.Combine(root, "interfaces.d"),
+            IfupdownInterfacesFile = Path.Combine(root, "interfaces"),
+            IfupdownIfUpDirectory = Path.Combine(root, "if-up.d"),
+            SystemdNetworkDirectory = Path.Combine(root, "systemd-network"),
+            NetplanDirectory = Path.Combine(root, "netplan"),
+            NetworkManagerConnectionDirectory = Path.Combine(root, "system-connections"),
+            NetworkManagerDispatcherDirectory = Path.Combine(root, "dispatcher.d"),
+            NetworkManagerDispatcherScriptPath = Path.Combine(root, "dispatcher.d", "90-dn42-daemon"),
+            HookScriptPath = Path.Combine(root, "hooks", "network-persist.sh"),
+            HookUnitPath = Path.Combine(root, "systemd", "dn42-daemon-network-persist.service")
         };
     }
 

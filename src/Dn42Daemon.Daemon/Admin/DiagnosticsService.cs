@@ -1,4 +1,5 @@
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Versioning;
 using Dn42Daemon.Security.Trust;
@@ -25,6 +26,10 @@ public sealed class DiagnosticsService
     /// Optional trust store used to report trust entries and administrator coverage.
     /// </summary>
     private readonly TrustStore? _trust;
+    /// <summary>
+    /// Conventional paths used for backend-specific checks.
+    /// </summary>
+    private readonly NetworkBackendPaths _backendPaths;
 
     /// <summary>
     /// Initializes the diagnostics service with daemon state and optional trust data.
@@ -32,11 +37,13 @@ public sealed class DiagnosticsService
     /// <param name="configuration">Daemon configuration to check.</param>
     /// <param name="state">State store containing applied state.</param>
     /// <param name="trust">Optional trust store used for trust checks.</param>
+    /// <param name="backendPaths">Optional backend paths, primarily for tests.</param>
     /// <exception cref="ArgumentNullException">A required configuration or state argument is null.</exception>
     public DiagnosticsService(
         DaemonConfiguration configuration,
         StateStore state,
-        TrustStore? trust = null)
+        TrustStore? trust = null,
+        NetworkBackendPaths? backendPaths = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(state);
@@ -44,6 +51,19 @@ public sealed class DiagnosticsService
         _configuration = configuration;
         _state = state;
         _trust = trust;
+        var defaults = NetworkBackendPaths.Default;
+        _backendPaths = backendPaths ?? new NetworkBackendPaths
+        {
+            IfupdownInterfacesDirectory = string.IsNullOrWhiteSpace(configuration.Network.InterfacesDirectory)
+                ? defaults.IfupdownInterfacesDirectory
+                : configuration.Network.InterfacesDirectory,
+            IfupdownIfUpDirectory = string.IsNullOrWhiteSpace(configuration.Network.IfUpDirectory)
+                ? defaults.IfupdownIfUpDirectory
+                : configuration.Network.IfUpDirectory,
+            IfupdownInterfacesFile = string.IsNullOrWhiteSpace(configuration.Network.InterfacesFile)
+                ? defaults.IfupdownInterfacesFile
+                : configuration.Network.InterfacesFile
+        };
     }
 
     /// <summary>
@@ -56,6 +76,9 @@ public sealed class DiagnosticsService
     public Task<DiagnosticsResponse> RunAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var backendKind = NetworkBackendNames.TryParse(_configuration.Network.Backend, out var parsedBackend)
+            ? parsedBackend
+            : NetworkPersistenceBackendKind.RuntimeOnly;
         var checks = new List<DiagnosticCheck>
         {
             CheckStorageRoot(),
@@ -64,11 +87,70 @@ public sealed class DiagnosticsService
             CheckBirdBinary("bird", _configuration.Bird.Binary, "安装 bird2 或修正 bird.binary。"),
             CheckBirdBinary("birdc", _configuration.Bird.Ctl, "安装 bird2 或修正 bird.ctl。"),
             CheckNetworkBackend(),
-            CheckInterfacesDirectory(),
+            CheckInterfacesDirectory(backendKind),
+            CheckBackendDirectory(
+                "network.systemdNetwork",
+                "systemd-networkd 配置目录",
+                _backendPaths.SystemdNetworkDirectory,
+                backendKind == NetworkPersistenceBackendKind.SystemdNetworkd,
+                "安装 systemd-networkd 或创建 /etc/systemd/network。"),
+            CheckBackendDirectory(
+                "network.netplan",
+                "netplan 配置目录",
+                _backendPaths.NetplanDirectory,
+                backendKind == NetworkPersistenceBackendKind.Netplan,
+                "安装 netplan.io 或创建 /etc/netplan。"),
+            CheckBackendDirectory(
+                "network.connections",
+                "NetworkManager 连接目录",
+                _backendPaths.NetworkManagerConnectionDirectory,
+                backendKind == NetworkPersistenceBackendKind.NetworkManager,
+                "安装 NetworkManager 或创建 system-connections 目录。"),
+            CheckBackendFile(
+                "network.hookUnit",
+                "物理接口持久化 unit",
+                _backendPaths.HookUnitPath,
+                backendKind is NetworkPersistenceBackendKind.SystemdNetworkd
+                    or NetworkPersistenceBackendKind.Netplan
+                    or NetworkPersistenceBackendKind.NetworkManager,
+                "安装 deploy/systemd/dn42-daemon-network-persist.service 或重新运行安装脚本。"),
+            CheckBackendFile(
+                "network.dispatcherScript",
+                "NetworkManager dispatcher",
+                _backendPaths.NetworkManagerDispatcherScriptPath,
+                backendKind == NetworkPersistenceBackendKind.NetworkManager,
+                "安装 deploy/networkmanager/90-dn42-daemon 或重新运行安装脚本。"),
+            CheckInactiveBackendFiles(backendKind),
+            CheckBackendTool(
+                "tools.ifup",
+                _configuration.Tools.IfUpBinary,
+                backendKind == NetworkPersistenceBackendKind.Ifupdown,
+                "安装 ifupdown（network.backend=ifupdown 时需要）。"),
+            CheckBackendTool(
+                "tools.networkctl",
+                "networkctl",
+                backendKind == NetworkPersistenceBackendKind.SystemdNetworkd,
+                "安装 systemd-networkd（network.backend=systemd-networkd 时需要）。"),
+            CheckBackendTool(
+                "tools.netplan",
+                "netplan",
+                backendKind == NetworkPersistenceBackendKind.Netplan,
+                "安装 netplan.io（network.backend=netplan 时需要）。"),
+            CheckBackendTool(
+                "tools.nmcli",
+                "nmcli",
+                backendKind == NetworkPersistenceBackendKind.NetworkManager,
+                "安装 NetworkManager（network.backend=networkmanager 时需要）。"),
+            CheckBackendTool(
+                "tools.systemctl",
+                "systemctl",
+                backendKind is NetworkPersistenceBackendKind.SystemdNetworkd
+                    or NetworkPersistenceBackendKind.Netplan
+                    or NetworkPersistenceBackendKind.NetworkManager,
+                "安装 systemd 工具（物理接口持久化 unit 需要）。"),
             CheckTool("tools.ip", _configuration.Tools.IpBinary, "安装 iproute2。"),
             CheckTool("tools.wg", _configuration.Tools.WgBinary, "安装 wireguard-tools（创建 WireGuard 隧道时需要）。"),
             CheckTool("tools.sh", _configuration.Tools.ShBinary, "安装 POSIX shell。"),
-            CheckTool("tools.ifup", _configuration.Tools.IfUpBinary, "安装 ifupdown（network.backend=ifupdown 时需要）。"),
             CheckTool("tools.gpg", _configuration.Security.GpgBinary, "安装 GnuPG。"),
             CheckTool("tools.sshkeygen", _configuration.Security.SshKeygenBinary, "安装 OpenSSH client。"),
             CheckTrustStore(),
@@ -164,27 +246,49 @@ public sealed class DiagnosticsService
     private DiagnosticCheck CheckNetworkBackend()
     {
         var backend = _configuration.Network.Backend;
-        return backend switch
+        if (!NetworkBackendNames.TryParse(backend, out var kind))
         {
-            "ifupdown" => Ok("network.backend", "网络持久化后端", "ifupdown（写入 interfaces.d）"),
-            "runtime-only" => Warning(
+            return Error(
                 "network.backend",
                 "网络持久化后端",
-                "runtime-only：重启后接口/隧道状态丢失。",
-                "生产节点建议使用 ifupdown。"),
-            _ => Error("network.backend", "网络持久化后端", $"未知后端：{backend}", "只能使用 ifupdown 或 runtime-only。")
+                $"未知后端：{backend}",
+                "只能使用 " + NetworkBackendNames.FormatSupported() + "。");
+        }
+
+        return kind switch
+        {
+            NetworkPersistenceBackendKind.Ifupdown => Ok("network.backend", "网络持久化后端", "ifupdown（写入 interfaces.d）"),
+            NetworkPersistenceBackendKind.SystemdNetworkd => Ok(
+                "network.backend",
+                "网络持久化后端",
+                "systemd-networkd（写入 /etc/systemd/network）"),
+            NetworkPersistenceBackendKind.Netplan => Ok(
+                "network.backend",
+                "网络持久化后端",
+                "netplan（写入 /etc/netplan，networkd renderer）"),
+            NetworkPersistenceBackendKind.NetworkManager => Ok(
+                "network.backend",
+                "网络持久化后端",
+                "NetworkManager（写入 system-connections）"),
+            NetworkPersistenceBackendKind.RuntimeOnly => Warning(
+                "network.backend",
+                "网络持久化后端",
+                "runtime-only：重启后接口状态丢失。",
+                "生产节点建议使用 ifupdown、systemd-networkd、netplan 或 networkmanager。"),
+            _ => Error("network.backend", "网络持久化后端", $"未知后端：{backend}", "选择受支持的持久化后端。")
         };
     }
 
     /// <summary>
     /// Checks the ifupdown interfaces directory when that backend is active.
     /// </summary>
+    /// <param name="backendKind">The selected backend.</param>
     /// <returns>Ok, Warning, or Error check describing the interfaces directory.</returns>
-    private DiagnosticCheck CheckInterfacesDirectory()
+    private DiagnosticCheck CheckInterfacesDirectory(NetworkPersistenceBackendKind backendKind)
     {
-        if (!string.Equals(_configuration.Network.Backend, "ifupdown", StringComparison.Ordinal))
+        if (backendKind != NetworkPersistenceBackendKind.Ifupdown)
         {
-            return Warning("network.interfacesDirectory", "ifupdown 目录", "当前后端不是 ifupdown，本次不检查。", string.Empty);
+            return Ok("network.interfacesDirectory", "ifupdown 目录", "当前后端不是 ifupdown，本次不检查。");
         }
 
         var path = _configuration.Network.InterfacesDirectory;
@@ -198,6 +302,120 @@ public sealed class DiagnosticsService
         }
 
         return Ok("network.interfacesDirectory", "ifupdown 目录", path);
+    }
+
+    /// <summary>
+    /// Checks a backend-specific directory when its backend is active.
+    /// </summary>
+    /// <param name="id">Stable diagnostic identifier.</param>
+    /// <param name="label">Human-readable label.</param>
+    /// <param name="path">Directory path.</param>
+    /// <param name="active">Whether the backend is active.</param>
+    /// <param name="remedy">Remediation guidance.</param>
+    /// <returns>Ok, Warning, or Error check describing the directory.</returns>
+    private static DiagnosticCheck CheckBackendDirectory(
+        string id,
+        string label,
+        string path,
+        bool active,
+        string remedy)
+    {
+        if (!active)
+        {
+            return Ok(id, label, "当前后端不使用该目录，本次不检查。");
+        }
+
+        if (!Directory.Exists(path))
+        {
+            return Error(id, label, $"目录不存在：{path}", remedy);
+        }
+
+        return Ok(id, label, path);
+    }
+
+    /// <summary>
+    /// Checks a backend-specific helper file when its backend is active.
+    /// </summary>
+    /// <param name="id">Stable diagnostic identifier.</param>
+    /// <param name="label">Human-readable label.</param>
+    /// <param name="path">File path.</param>
+    /// <param name="active">Whether the backend is active.</param>
+    /// <param name="remedy">Remediation guidance.</param>
+    /// <returns>Ok, Warning, or Error check describing the file.</returns>
+    private static DiagnosticCheck CheckBackendFile(
+        string id,
+        string label,
+        string path,
+        bool active,
+        string remedy)
+    {
+        if (!active)
+        {
+            return Ok(id, label, "当前后端不使用该文件，本次不检查。");
+        }
+
+        if (!File.Exists(path))
+        {
+            return Warning(id, label, $"文件不存在：{path}", remedy);
+        }
+
+        return Ok(id, label, path);
+    }
+
+    /// <summary>
+    /// Checks a tool only when the selected backend needs it.
+    /// </summary>
+    /// <param name="id">Stable diagnostic identifier.</param>
+    /// <param name="binary">Executable name or path.</param>
+    /// <param name="active">Whether the tool is relevant to the selected backend.</param>
+    /// <param name="remedy">Remediation guidance.</param>
+    /// <returns>Ok, Warning, or Error check describing the tool.</returns>
+    private static DiagnosticCheck CheckBackendTool(string id, string binary, bool active, string remedy)
+    {
+        if (!active)
+        {
+            return Ok(id, "工具 " + binary, "当前后端不需要该工具，本次不检查。");
+        }
+
+        return Probe(binary) is { } resolved
+            ? Ok(id, "工具 " + binary, resolved)
+            : Warning(id, "工具 " + binary, $"未在 PATH 中找到 {binary}。", remedy);
+    }
+
+    /// <summary>
+    /// Reports managed files left behind by a network backend that is not selected.
+    /// </summary>
+    /// <param name="backendKind">The selected backend.</param>
+    /// <returns>Ok or Warning check describing inactive backend files.</returns>
+    private DiagnosticCheck CheckInactiveBackendFiles(NetworkPersistenceBackendKind backendKind)
+    {
+        IReadOnlyList<string> files;
+        try
+        {
+            files = NetworkBackendCleanup.FindInactiveManagedFiles(
+                NetworkBackendNames.ToName(backendKind),
+                _backendPaths);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Warning(
+                "network.inactiveFiles",
+                "非活动后端文件",
+                $"无法检查遗留文件：{exception.Message}",
+                "检查 /etc 下网络后端目录的读取权限。");
+        }
+
+        if (files.Count == 0)
+        {
+            return Ok("network.inactiveFiles", "非活动后端文件", "没有发现其他后端遗留的托管文件。");
+        }
+
+        var sample = string.Join(", ", files.Take(3));
+        return Warning(
+            "network.inactiveFiles",
+            "非活动后端文件",
+            $"发现 {files.Count.ToString(CultureInfo.InvariantCulture)} 个其他后端遗留文件：{sample}",
+            "推送一次当前项目或执行手动对账，新的后端会清理这些托管文件。");
     }
 
     /// <summary>

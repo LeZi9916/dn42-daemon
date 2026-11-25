@@ -15,9 +15,9 @@
 
 | 项 | 要求 |
 | --- | --- |
-| 系统 | Linux + systemd（Debian/Ubuntu 优先，ifupdown 后端） |
+| 系统 | Linux + systemd（Debian/Ubuntu 优先；支持 ifupdown、systemd-networkd、netplan 或 NetworkManager 后端） |
 | 权限 | root（需要写 `/etc/bird`、管理接口/Bird 重载） |
-| 依赖 | `gpg`、`ssh-keygen`、`bird`/`birdc`、`ip`；可选 `wg`、`ifupdown`（`ifup`/`ifquery`） |
+| 依赖 | `gpg`、`ssh-keygen`、`bird`/`birdc`、`ip`；按后端可选 `ifupdown`（`ifup`/`ifquery`）、`networkctl`、`netplan`、`nmcli`、`wg` |
 | 目录 | `/etc/dn42-daemon`、`/var/lib/dn42-daemon`、`/etc/bird` |
 | 端口 | 默认 `127.0.0.1:8787`（仅回环） |
 
@@ -65,7 +65,7 @@ sudo ./install.sh \
 | `--storage <dir>` | `/var/lib/dn42-daemon` | 状态目录 |
 | `--listen <url>` | `http://127.0.0.1:8787` | 监听地址（仅 `http://`） |
 | `--allowed-cidr <cidr>` | 回环 | 可重复；直连时必填 |
-| `--backend <name>` | `ifupdown` | 接口后端 |
+| `--backend <name>` | `ifupdown` | 接口后端：`ifupdown`/`systemd-networkd`/`netplan`/`networkmanager`/`runtime-only`；也可写 `--network-backend` |
 | `--dry-run` | — | 只打印动作，不写文件 |
 
 示例（SSH 隧道访问，不开端口）：
@@ -87,10 +87,11 @@ sudo ./install.sh --binary ./dn42-daemon --node-name ca1 \
 1. 检查 Linux/root/systemd 与依赖命令；
 2. 创建配置目录、状态目录、`/usr/local/bin`；`/etc/bird` 缺失时创建（从不删除）；
 3. 安装二进制到 `/usr/local/bin/dn42-daemon`（`0755`）；
-4. 安装 unit 到 `/etc/systemd/system/dn42-daemon.service`；`--storage` 或 `--config` 非默认路径时写 drop-in；
-5. 配置不存在时执行 `dn42-daemon init --node-name ... --storage ...`；已存在则**不覆盖**（仅提示不一致）；
-6. `systemctl daemon-reload`、`enable`，然后启动或重启；
-7. 打印指纹与后续信任步骤；**不修改防火墙**。
+4. 安装 unit 到 `/etc/systemd/system/dn42-daemon.service`，安装并启用物理持久化 unit `dn42-daemon-network-persist.service`；`--storage` 或 `--config` 非默认路径时写 drop-in；
+5. NetworkManager 后端额外安装 `/etc/NetworkManager/dispatcher.d/90-dn42-daemon`；原生后端创建对应配置目录与 `/usr/local/lib/dn42-daemon`；
+6. 配置不存在时执行 `dn42-daemon init --node-name ... --storage ...`；已存在则**不覆盖**（仅提示不一致）；
+7. `systemctl daemon-reload`、`enable`，然后启动或重启；
+8. 打印指纹与后续信任步骤；**不修改防火墙**。
 
 > `--listen`/`--allowed-cidr`/`--backend` 只在**新生成**配置时写入。已有配置不会被脚本改写，请手工编辑 `daemon.json` 后重启（见 2.4）。
 
@@ -107,7 +108,7 @@ curl -fsS http://127.0.0.1:8787/v1/health
 期望：
 
 - `version` 输出版本号（如 `0.2.0`）；
-- `doctor` 输出 `doctor: basic configuration checks passed.`；
+- `doctor` 输出 `network backend: <name>`、可能的依赖 warning，以及 `doctor: basic configuration checks passed.`；
 - `health` 返回 `{"status":"ok","version":"0.2.0"}`。
 
 ### 2.4 修改配置
@@ -122,7 +123,30 @@ sudo systemctl restart dn42-daemon
 
 - 直连监听：`listen` 改为 `http://<内网地址>:8787`，并设置 `allowedCidrs`；
 - 改 Bird 根：`bird.root`（确保目录存在且属主正确）；
-- 保留更少 generation：`storage.keepGenerations`（≥1）。
+- 保留更少 generation：`storage.keepGenerations`（≥1）；
+- 切换接口后端：`network.backend`，或用启动参数 `--network-backend` 覆盖。
+
+### 2.4.1 切换网络后端
+
+1. 确认目标后端依赖可用：
+   - `systemd-networkd`：`networkctl --version`，systemd ≥ 248；
+   - `netplan`：`netplan info`，netplan ≥ 0.107 且使用 networkd renderer；
+   - `networkmanager`：`nmcli --version`。
+   同时确认不会有两套网络管理方式争用同一接口（例如同时启用 ifupdown 与 NetworkManager）；daemon 只会清理自己托管头的文件。
+2. 停止服务：`systemctl stop dn42-daemon`。
+3. 修改 `daemon.json` 的 `network.backend`，或在 drop-in 的 `ExecStart=` 中追加 `--network-backend <name>`。
+4. 启动服务：`systemctl start dn42-daemon`。启动时会用新后端重写当前 state 的持久化文件；没有 pending 确认时，会删除其他后端遗留的托管文件。
+5. 检查：
+
+```bash
+sudo dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
+curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/diagnostics
+```
+
+6. 如诊断仍有 `network.inactiveFiles`，推送一次当前项目或执行 `POST /v1/reconcile` 触发清理。
+7. 重启节点验证配置生效；切换前建议在维护窗口执行，并保留 `ifupdown` 旧配置直至确认新后端正常。
+
+> 切换后端不会删除 `/etc/systemd/network`、`/etc/netplan` 或 NetworkManager 连接目录中的**非托管**文件。`--purge` 卸载也不会自动删除网络片段，避免断网。
 
 ### 2.5 节点身份与信任（已实现）
 

@@ -2,7 +2,7 @@
 
 dn42 多节点 Bird 配置与网络资源管理守护进程。用一个集中的桌面客户端管理多台 Linux 节点的 Bird 配置块、隧道与接口，由节点上的守护进程（Native AOT）落地并自动重载 Bird。
 
-> 状态：**0.2.0 MVP（桌面端能力补齐）**。已实现：Bird 块合并/生成/落盘、`bird -p` 校验与重载失败恢复、`refs/` 导入、项目/状态/历史/审计、节点身份生成与 `identity`/`trust` CLI、会话握手 + AES-GCM 信封 + 信任库、X25519 前向保密、`plan/validate/apply`、接口/ifupdown/commit-confirm、WireGuard/GRE/IPIP 隧道、周期对账与自动修复、`/v1/bird/*` 查询、`/v1/files`、`/v1/bird/config`、`/v1/network/state`、`/v1/generations/rollback`、`/v1/audit`（哈希链）、`/v1/reconcile`、`/v1/generations/list|get`、`/v1/diagnostics`、`/v1/daemon/config`、`/v1/trust/list|add|remove`、审计远端签名锚定、跨进程限流、认证失败锁定、多节点批量推送，以及桌面端 Bird 编辑器（行号、语法高亮、关键字补全、本地语法检查、变量占位符）、Peer 管理（侧边栏信息、独立窗口编辑与生成的 protocol 预览）、节点集群（节点 endpoint、列设置与自定义列）、节点变量（身份变量就地编辑）、**网络资源页（接口/隧道/密钥编辑 + 实况对照 + 手动对账）**、**审计与代次页（哈希链校验、代次内容、按代次回滚）**、**安全与诊断页（身份/指纹、信任管理、doctor 检查、生效配置）**、运行状态页（路由/只读命令/生成配置对照/漂移/操作详情）与连接/推送 UI。节点名称创建后只读；节点身份在「节点变量」页以身份变量维护，编辑节点只维护名称与连接参数；未实现：`logging.level` 过滤、`maxTotalBytes` 强制清理、`ManifestOptions.force`；AOT 发布需在 Linux/CI 构建。
+> 状态：**0.2.0 MVP（桌面端能力补齐）**。已实现：Bird 块合并/生成/落盘、`bird -p` 校验与重载失败恢复、`refs/` 导入、项目/状态/历史/审计、节点身份生成与 `identity`/`trust` CLI、会话握手 + AES-GCM 信封 + 信任库、X25519 前向保密、`plan/validate/apply`、接口/ifupdown/commit-confirm、**systemd-networkd / netplan / NetworkManager 接口持久化后端（启动参数 `--network-backend` 选择）**、WireGuard/GRE/IPIP 隧道、周期对账与自动修复、`/v1/bird/*` 查询、`/v1/files`、`/v1/bird/config`、`/v1/network/state`、`/v1/generations/rollback`、`/v1/audit`（哈希链）、`/v1/reconcile`、`/v1/generations/list|get`、`/v1/diagnostics`、`/v1/daemon/config`、`/v1/trust/list|add|remove`、审计远端签名锚定、跨进程限流、认证失败锁定、多节点批量推送，以及桌面端 Bird 编辑器（行号、语法高亮、关键字补全、本地语法检查、变量占位符）、Peer 管理（侧边栏信息、独立窗口编辑与生成的 protocol 预览）、节点集群（节点 endpoint、列设置与自定义列）、节点变量（身份变量就地编辑）、**网络资源页（接口/隧道/密钥编辑 + 实况对照 + 手动对账）**、**审计与代次页（哈希链校验、代次内容、按代次回滚）**、**安全与诊断页（身份/指纹、信任管理、doctor 检查、生效配置）**、运行状态页（路由/只读命令/生成配置对照/漂移/操作详情）与连接/推送 UI。节点名称创建后只读；节点身份在「节点变量」页以身份变量维护，编辑节点只维护名称与连接参数；未实现：`logging.level` 过滤、`maxTotalBytes` 强制清理、`ManifestOptions.force`；AOT 发布需在 Linux/CI 构建。
 
 ---
 
@@ -14,7 +14,7 @@ dn42 多节点 Bird 配置与网络资源管理守护进程。用一个集中的
 | --- | --- |
 | 构建 | .NET SDK **10.0.401**（见 `global.json`），Windows 10/11 或 Linux |
 | 守护进程运行 | Linux（systemd），root（接口管理另需 `CAP_NET_ADMIN`） |
-| 运行时依赖 | `gpg`、`ssh-keygen`、`bird`/`birdc`、`ip`，可选 `wg`、`ifupdown` |
+| 运行时依赖 | `gpg`、`ssh-keygen`、`bird`/`birdc`、`ip`，可选 `wg`、`ifupdown`；原生后端另需 `networkctl`（systemd-networkd）、`netplan` 或 `nmcli`（NetworkManager） |
 | 桌面客户端 | Windows / Linux 桌面，Avalonia 12.1.4 |
 
 Linux Native AOT 必须在 **Linux** 上发布，Windows 无法交叉编译 Linux 目标（详见 `docs/architecture.md`）。已在 WSL Ubuntu 24.04 上验证 `linux-x64` AOT 发布、启动和 `/v1/health`、`/v1/identity`。
@@ -37,6 +37,10 @@ dotnet run --project src/Dn42Daemon.Daemon -c Release -- \
 # Start the HTTP daemon
 dotnet run --project src/Dn42Daemon.Daemon -c Release -- \
   run --config ./tmp/daemon.json
+
+# Optionally override the interface persistence backend at startup
+dotnet run --project src/Dn42Daemon.Daemon -c Release -- \
+  run --config ./tmp/daemon.json --network-backend systemd-networkd
 
 # Verify from another terminal
 curl -fsS http://127.0.0.1:8787/v1/health
@@ -140,10 +144,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-frontend.p
 │             管理端点（reconcile/diagnostics/config/trust）   │
 └───────┬────────────────────┬──────────────────────┬──────────┘
         │                    │                      │
-  /etc/bird            /var/lib/dn42-daemon     ip / wg / ifup
+  /etc/bird            /var/lib/dn42-daemon     ip / wg
   生成 include-only     state.json, generations  接口与隧道
-  bird.conf + blocks/   blobs/, secrets/, audit/  （已实现）
-  + assets/
+  bird.conf + blocks/   blobs/, secrets/, audit/
+  + assets/             （已实现）
+        │
+        ├─ ifupdown: /etc/network/interfaces.d
+        ├─ systemd-networkd: /etc/systemd/network
+        ├─ netplan: /etc/netplan
+        └─ NetworkManager: /etc/NetworkManager/system-connections
 ```
 
 数据流（守护进程 API 与桌面端推送已接入，见 [docs/architecture.md](docs/architecture.md#5-应用流水线已实现)）：
@@ -217,7 +226,7 @@ docs/                       架构、协议、安全、配置、运维、迁移�
 | [docs/operations.md](docs/operations.md) | 安装/升级/卸载、首启、信任、推送/确认/回滚、恢复、排障 |
 | [docs/migration.md](docs/migration.md) | `refs/` 与 wget updater 的迁移对照、验证与回滚 |
 | [docs/limitations.md](docs/limitations.md) | 当前限制与待办（实现中/后续） |
-| [docs/adr/](docs/adr/) | 架构决策记录 001–005（005：管理端点与桌面端密钥存放） |
+| [docs/adr/](docs/adr/) | 架构决策记录 001–006（006：多网络持久化后端） |
 
 部署材料：[deploy/systemd/dn42-daemon.service](deploy/systemd/dn42-daemon.service)、[deploy/install.sh](deploy/install.sh)、[deploy/uninstall.sh](deploy/uninstall.sh)。
 
