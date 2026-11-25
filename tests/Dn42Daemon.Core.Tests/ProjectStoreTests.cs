@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for project store.
+    /// </summary>
     public sealed class ProjectStoreTests
     {
+        /// <summary>
+        /// Import save and reload round trips refs.
+        /// </summary>
         [Fact]
         public void ImportSaveAndReloadRoundTripsRefs()
         {
@@ -46,6 +52,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Import copies legacy scripts.
+        /// </summary>
         [Fact]
         public void ImportCopiesLegacyScripts()
         {
@@ -61,6 +70,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Load accepts node schema versions one and two and rejects others.
+        /// </summary>
         [Fact]
         public void LoadAcceptsNodeSchemaVersionsOneAndTwoAndRejectsOthers()
         {
@@ -84,6 +96,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Save and load preserves node connection settings and variables.
+        /// </summary>
         [Fact]
         public void SaveAndLoadPreservesNodeConnectionSettingsAndVariables()
         {
@@ -134,6 +149,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Save writes the project manifest after node payloads.
+        /// </summary>
         [Fact]
         public void SaveWritesTheProjectManifestAfterNodePayloads()
         {
@@ -176,6 +194,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Save removes deleted node directories after writing the manifest.
+        /// </summary>
         [Fact]
         public void SaveRemovesDeletedNodeDirectoriesAfterWritingTheManifest()
         {
@@ -217,6 +238,11 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Performs write node project.
+        /// </summary>
+        /// <param name="root">The root.</param>
+        /// <param name="schemaVersion">The schema version.</param>
         private static void WriteNodeProject(string root, int schemaVersion)
         {
             File.WriteAllText(
@@ -229,6 +255,10 @@ namespace Dn42Daemon.Core.Tests
                 "{\"schemaVersion\":" + schemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"name\":\"cn1\"}");
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));

@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for state store.
+    /// </summary>
     public sealed class StateStoreTests
     {
+        /// <summary>
+        /// Blobs are content addressed and readable.
+        /// </summary>
         [Fact]
         public void BlobsAreContentAddressedAndReadable()
         {
@@ -27,6 +33,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// State and generations round trip.
+        /// </summary>
         [Fact]
         public void StateAndGenerationsRoundTrip()
         {
@@ -74,6 +83,10 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));

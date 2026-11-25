@@ -14,6 +14,9 @@ namespace Dn42Daemon.Frontend.Tests
     /// </summary>
     public sealed class FleetViewLayoutTests
     {
+        /// <summary>
+        /// Performs narrow window hides detail panel and keeps table width.
+        /// </summary>
         [AvaloniaFact]
         public void NarrowWindowHidesDetailPanelAndKeepsTableWidth()
         {
@@ -65,6 +68,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs wide window shows detail panel without overflow.
+        /// </summary>
         [AvaloniaFact]
         public void WideWindowShowsDetailPanelWithoutOverflow()
         {

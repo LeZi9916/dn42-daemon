@@ -4,8 +4,17 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Provides the tunnel recorded command implementation used by tests.
+    /// </summary>
     internal sealed class TunnelRecordedCommand
     {
+        /// <summary>
+        /// Initializes a new instance of the TunnelRecordedCommand class.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="workingDirectory">The working directory.</param>
         public TunnelRecordedCommand(string fileName, IReadOnlyList<string> arguments, string? workingDirectory)
         {
             FileName = fileName;
@@ -13,21 +22,51 @@ namespace Dn42Daemon.Core.Tests
             WorkingDirectory = workingDirectory;
         }
 
+        /// <summary>
+        /// Gets the file name.
+        /// </summary>
         public string FileName { get; }
 
+        /// <summary>
+        /// Gets the arguments.
+        /// </summary>
         public IReadOnlyList<string> Arguments { get; }
 
+        /// <summary>
+        /// Gets the working directory.
+        /// </summary>
         public string? WorkingDirectory { get; }
     }
 
+    /// <summary>
+    /// Provides the tunnel fake process runner implementation used by tests.
+    /// </summary>
     internal sealed class TunnelFakeProcessRunner : IProcessRunner
     {
+        /// <summary>
+        /// Stores the _commands value used by tests.
+        /// </summary>
         private readonly List<TunnelRecordedCommand> _commands = [];
 
+        /// <summary>
+        /// Gets the commands.
+        /// </summary>
         public IReadOnlyList<TunnelRecordedCommand> Commands => _commands;
 
+        /// <summary>
+        /// Gets or sets the handler.
+        /// </summary>
         public Func<TunnelRecordedCommand, ProcessResult>? Handler { get; set; }
 
+        /// <summary>
+        /// Performs run async.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="timeout">The timeout.</param>
+        /// <param name="workingDirectory">The working directory.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         public Task<ProcessResult> RunAsync(
             string fileName,
             IReadOnlyList<string> arguments,
@@ -40,6 +79,12 @@ namespace Dn42Daemon.Core.Tests
             return Task.FromResult(Handler?.Invoke(command) ?? Ok());
         }
 
+        /// <summary>
+        /// Performs contains.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The collection of arguments.</param>
+        /// <returns>True if the condition is satisfied; otherwise, false.</returns>
         public bool Contains(string fileName, params string[] arguments)
         {
             return _commands.Any(
@@ -47,6 +92,12 @@ namespace Dn42Daemon.Core.Tests
                            command.Arguments.SequenceEqual(arguments, StringComparer.Ordinal));
         }
 
+        /// <summary>
+        /// Performs find.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="firstArgument">The first argument.</param>
+        /// <returns>The computed result.</returns>
         public TunnelRecordedCommand Find(string fileName, string firstArgument)
         {
             return _commands.First(
@@ -55,17 +106,30 @@ namespace Dn42Daemon.Core.Tests
                            string.Equals(command.Arguments[0], firstArgument, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Performs any argument contains.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>True if the condition is satisfied; otherwise, false.</returns>
         public bool AnyArgumentContains(string value)
         {
             return _commands.Any(
                 command => command.Arguments.Any(argument => argument.Contains(value, StringComparison.Ordinal)));
         }
 
+        /// <summary>
+        /// Performs reset.
+        /// </summary>
         public void Reset()
         {
             _commands.Clear();
         }
 
+        /// <summary>
+        /// Performs ok.
+        /// </summary>
+        /// <param name="stdout">The stdout.</param>
+        /// <returns>The computed result.</returns>
         public static ProcessResult Ok(string stdout = "")
         {
             return new ProcessResult
@@ -75,6 +139,12 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs fail.
+        /// </summary>
+        /// <param name="exitCode">The exit code.</param>
+        /// <param name="stderr">The stderr.</param>
+        /// <returns>The computed result.</returns>
         public static ProcessResult Fail(int exitCode = 1, string stderr = "failed")
         {
             return new ProcessResult
@@ -84,6 +154,11 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs key.
+        /// </summary>
+        /// <param name="seed">The seed.</param>
+        /// <returns>The resulting string.</returns>
         public static string Key(byte seed)
         {
             var bytes = new byte[32];
@@ -91,6 +166,14 @@ namespace Dn42Daemon.Core.Tests
             return Convert.ToBase64String(bytes);
         }
 
+        /// <summary>
+        /// Performs link json.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="infoKind">The info kind.</param>
+        /// <param name="mtu">The mtu.</param>
+        /// <param name="up">The up.</param>
+        /// <returns>The resulting string.</returns>
         public static string LinkJson(string name, string infoKind, int mtu, bool up)
         {
             var flags = up
@@ -108,6 +191,12 @@ namespace Dn42Daemon.Core.Tests
                 "\"}}]");
         }
 
+        /// <summary>
+        /// Performs address json.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="addresses">The collection of addresses.</param>
+        /// <returns>The resulting string.</returns>
         public static string AddressJson(
             string name,
             params (string Address, int PrefixLength, string Scope)[] addresses)
@@ -138,6 +227,14 @@ namespace Dn42Daemon.Core.Tests
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Performs wire guard dump.
+        /// </summary>
+        /// <param name="privateKey">The private key.</param>
+        /// <param name="publicKey">The public key.</param>
+        /// <param name="listenPort">The listen port.</param>
+        /// <param name="peers">The collection of peers.</param>
+        /// <returns>The resulting string.</returns>
         public static string WireGuardDump(
             string privateKey,
             string publicKey,
@@ -159,6 +256,17 @@ namespace Dn42Daemon.Core.Tests
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Performs wire guard peer dump.
+        /// </summary>
+        /// <param name="publicKey">The public key.</param>
+        /// <param name="endpoint">The endpoint.</param>
+        /// <param name="allowedIps">The allowed ips.</param>
+        /// <param name="handshakeSeconds">The handshake seconds.</param>
+        /// <param name="receivedBytes">The received bytes.</param>
+        /// <param name="sentBytes">The sent bytes.</param>
+        /// <param name="keepalive">The keepalive.</param>
+        /// <returns>The resulting string.</returns>
         public static string WireGuardPeerDump(
             string publicKey,
             string endpoint,

@@ -13,16 +13,43 @@ namespace Dn42Daemon.Security.Tests.TestSupport
     /// </summary>
     public sealed class SshTestEnvironment : IDisposable
     {
+        /// <summary>
+        /// Defines the TimeoutSeconds value used by tests.
+        /// </summary>
         private const int TimeoutSeconds = 30;
 
+        /// <summary>
+        /// Stores the s_gate value used by tests.
+        /// </summary>
         private static readonly object s_gate = new();
+        /// <summary>
+        /// Stores the s_initialized value used by tests.
+        /// </summary>
         private static bool s_initialized;
+        /// <summary>
+        /// Stores the s_available value used by tests.
+        /// </summary>
         private static bool s_available;
+        /// <summary>
+        /// Stores the s_privateKeyPath value used by tests.
+        /// </summary>
         private static string s_privateKeyPath = string.Empty;
+        /// <summary>
+        /// Stores the s_publicKey value used by tests.
+        /// </summary>
         private static string s_publicKey = string.Empty;
+        /// <summary>
+        /// Stores the s_fingerprint value used by tests.
+        /// </summary>
         private static string s_fingerprint = string.Empty;
+        /// <summary>
+        /// Stores the s_service value used by tests.
+        /// </summary>
         private static SshKeygenService? s_service;
 
+        /// <summary>
+        /// Initializes a new instance of the SshTestEnvironment class.
+        /// </summary>
         public SshTestEnvironment()
         {
             lock (s_gate)
@@ -41,20 +68,41 @@ namespace Dn42Daemon.Security.Tests.TestSupport
             }
         }
 
+        /// <summary>
+        /// Gets the available.
+        /// </summary>
         public bool Available { get; }
 
+        /// <summary>
+        /// Gets the private key path.
+        /// </summary>
         public string PrivateKeyPath { get; }
 
+        /// <summary>
+        /// Gets the public key.
+        /// </summary>
         public string PublicKey { get; }
 
+        /// <summary>
+        /// Gets the fingerprint.
+        /// </summary>
         public string Fingerprint { get; }
 
+        /// <summary>
+        /// Gets the service.
+        /// </summary>
         public SshKeygenService Service { get; }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
         }
 
+        /// <summary>
+        /// Performs initialize.
+        /// </summary>
         private static void Initialize()
         {
             var root = System.IO.Path.Combine(

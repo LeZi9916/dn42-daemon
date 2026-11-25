@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for node variables.
+    /// </summary>
     public sealed class NodeVariablesTests
     {
+        /// <summary>
+        /// Identity variables are editable and node name is derived.
+        /// </summary>
         [Fact]
         public void IdentityVariablesAreEditableAndNodeNameIsDerived()
         {
@@ -26,6 +32,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(viewModel.IdentityVariableCount > 0);
         }
 
+        /// <summary>
+        /// Editing identity variables updates identity and node id block.
+        /// </summary>
         [Fact]
         public void EditingIdentityVariablesUpdatesIdentityAndNodeIdBlock()
         {
@@ -49,6 +58,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("172.22.137.240", identityBlock.Content, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Invalid identity values block save and keep the snapshot unchanged.
+        /// </summary>
         [Fact]
         public void InvalidIdentityValuesBlockSaveAndKeepTheSnapshotUnchanged()
         {
@@ -69,6 +81,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(before, session.Service.Snapshot.Nodes[nodeName].Identity.OwnIpv4);
         }
 
+        /// <summary>
+        /// Custom variables round trip to node id.
+        /// </summary>
         [Fact]
         public void CustomVariablesRoundTripToNodeId()
         {
@@ -105,6 +120,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain("PEER_AS", identityBlock.Content, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Draft is preserved when switching nodes.
+        /// </summary>
         [Fact]
         public void DraftIsPreservedWhenSwitchingNodes()
         {
@@ -127,6 +145,9 @@ namespace Dn42Daemon.Frontend.Tests
                 row => row.IsCustom && row.Name == "DRAFT_VALUE" && row.Value == "edge");
         }
 
+        /// <summary>
+        /// Identity draft is preserved when switching nodes.
+        /// </summary>
         [Fact]
         public void IdentityDraftIsPreservedWhenSwitchingNodes()
         {
@@ -149,6 +170,9 @@ namespace Dn42Daemon.Frontend.Tests
                     row.IsIdentity && string.Equals(row.Name, "OWNIP", StringComparison.Ordinal)).Value);
         }
 
+        /// <summary>
+        /// Invalid variable names block save.
+        /// </summary>
         [Fact]
         public void InvalidVariableNamesBlockSave()
         {
@@ -167,6 +191,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(session.Service.Snapshot!.Nodes[nodeName].Variables.ContainsKey("BAD-NAME"));
         }
 
+        /// <summary>
+        /// Saving after delete removes the node directory.
+        /// </summary>
         [Fact]
         public void SavingAfterDeleteRemovesTheNodeDirectory()
         {
@@ -184,6 +211,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain(deleted, reloaded.Snapshot!.Project.Nodes);
         }
 
+        /// <summary>
+        /// Delete node removes the node and protects the last node.
+        /// </summary>
         [Fact]
         public void DeleteNodeRemovesTheNodeAndProtectsTheLastNode()
         {

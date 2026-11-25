@@ -7,8 +7,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for peer editor window.
+    /// </summary>
     public sealed class PeerEditorWindowTests
     {
+        /// <summary>
+        /// Performs peer editor window renders form and protocol preview.
+        /// </summary>
         [AvaloniaFact]
         public void PeerEditorWindowRendersFormAndProtocolPreview()
         {
@@ -41,6 +47,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs fleet view renders configured columns without binding errors.
+        /// </summary>
         [AvaloniaFact]
         public void FleetViewRendersConfiguredColumnsWithoutBindingErrors()
         {
@@ -75,6 +84,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs column settings flyout binds to the fleet view model.
+        /// </summary>
         [AvaloniaFact]
         public void ColumnSettingsFlyoutBindsToTheFleetViewModel()
         {
@@ -102,6 +114,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs node variables view lets identity rows be edited.
+        /// </summary>
         [AvaloniaFact]
         public void NodeVariablesViewLetsIdentityRowsBeEdited()
         {

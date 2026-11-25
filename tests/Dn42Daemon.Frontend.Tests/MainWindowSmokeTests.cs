@@ -9,8 +9,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for main window smoke.
+    /// </summary>
     public sealed class MainWindowSmokeTests
     {
+        /// <summary>
+        /// Performs main window renders shell and navigates.
+        /// </summary>
         [AvaloniaFact]
         public void MainWindowRendersShellAndNavigates()
         {
@@ -167,12 +173,19 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs assert view present.
+        /// </summary>
+        /// <param name="content">The content.</param>
         private static void AssertViewPresent<TView>(ContentControl content)
             where TView : Control
         {
             Assert.Contains(content.GetVisualDescendants(), visual => visual is TView);
         }
 
+        /// <summary>
+        /// Performs connected pages are disabled without connection.
+        /// </summary>
         [AvaloniaFact]
         public void ConnectedPagesAreDisabledWithoutConnection()
         {

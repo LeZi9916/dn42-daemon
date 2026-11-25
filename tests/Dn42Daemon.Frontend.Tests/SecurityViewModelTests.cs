@@ -4,8 +4,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for security view model.
+    /// </summary>
     public sealed class SecurityViewModelTests
     {
+        /// <summary>
+        /// Refresh shows identity and matches pinned fingerprint.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshShowsIdentityAndMatchesPinnedFingerprint()
         {
@@ -25,6 +32,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(security.ProtocolMismatch);
         }
 
+        /// <summary>
+        /// Disconnected session clears identity and disables commands.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DisconnectedSessionClearsIdentityAndDisablesCommands()
         {
@@ -40,6 +51,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(security.HasDiagnostics);
         }
 
+        /// <summary>
+        /// Add trust entry submits the form and refreshes.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddTrustEntrySubmitsTheFormAndRefreshes()
         {
@@ -77,6 +92,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(string.Empty, security.TrustName);
         }
 
+        /// <summary>
+        /// Add trust failure is surfaced.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddTrustFailureIsSurfaced()
         {
@@ -97,6 +116,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("公钥无法解析", security.ErrorText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Remove trust uses the selected entry method.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RemoveTrustUsesTheSelectedEntryMethod()
         {
@@ -122,6 +145,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(security.HasError);
         }
 
+        /// <summary>
+        /// Diagnostics renders checks and daemon config.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DiagnosticsRendersChecksAndDaemonConfig()
         {

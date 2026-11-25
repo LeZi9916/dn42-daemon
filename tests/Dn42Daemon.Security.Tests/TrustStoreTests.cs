@@ -8,10 +8,20 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for trust store.
+    /// </summary>
     public sealed class TrustStoreTests
     {
+        /// <summary>
+        /// Defines the SshFingerprint value used by tests.
+        /// </summary>
         private const string SshFingerprint = "SHA256:0123456789ABCDEF0123456789ABCDEF0123456789AB";
 
+        /// <summary>
+        /// Load missing document starts empty.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task LoadMissingDocumentStartsEmpty()
         {
@@ -26,6 +36,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.False(File.Exists(directory.GetPath("trust.json")));
         }
 
+        /// <summary>
+        /// Add open pgp entry writes normalized document.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddOpenPgpEntryWritesNormalizedDocument()
         {
@@ -71,6 +85,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustRole.Admin, found!.Role);
         }
 
+        /// <summary>
+        /// Duplicate entry is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DuplicateEntryIsRejected()
         {
@@ -88,6 +106,12 @@ namespace Dn42Daemon.Security.Tests
             Assert.Single(store.Entries);
         }
 
+        /// <summary>
+        /// Invalid identity or name is rejected.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="identity">The identity.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Theory]
         [InlineData("", TestData.ClientIdentity)]
         [InlineData("Alice", "")]
@@ -115,6 +139,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.InvalidEntry, result.Failure);
         }
 
+        /// <summary>
+        /// Invalid open pgp fingerprint is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task InvalidOpenPgpFingerprintIsRejected()
         {
@@ -139,6 +167,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.InvalidEntry, result.Failure);
         }
 
+        /// <summary>
+        /// Set role changes version and entry.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SetRoleChangesVersionAndEntry()
         {
@@ -161,6 +193,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustRole.ReadOnly, found!.Role);
         }
 
+        /// <summary>
+        /// Remove deletes entry and ssh key file.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RemoveDeletesEntryAndSshKeyFile()
         {
@@ -199,6 +235,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Empty(Directory.GetFiles(directory.GetPath("ssh")));
         }
 
+        /// <summary>
+        /// Ssh entry reloads public key file.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SshEntryReloadsPublicKeyFile()
         {
@@ -232,6 +272,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(fingerprint, reloaded.Entries[0].Fingerprint);
         }
 
+        /// <summary>
+        /// Ssh fingerprint mismatch is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SshFingerprintMismatchIsRejected()
         {
@@ -256,6 +300,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.FingerprintMismatch, result.Failure);
         }
 
+        /// <summary>
+        /// Ssh entry requires public key.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SshEntryRequiresPublicKey()
         {
@@ -280,6 +328,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.KeyMissing, result.Failure);
         }
 
+        /// <summary>
+        /// Version is stable regardless of insertion order.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task VersionIsStableRegardlessOfInsertionOrder()
         {
@@ -310,6 +362,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(firstStore.Version, secondStore.Version);
         }
 
+        /// <summary>
+        /// Invalid document is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task InvalidDocumentIsRejected()
         {
@@ -327,6 +383,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.InvalidDocument, exception.Reason);
         }
 
+        /// <summary>
+        /// Unsupported schema version is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task UnsupportedSchemaVersionIsRejected()
         {
@@ -344,6 +404,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.InvalidDocument, exception.Reason);
         }
 
+        /// <summary>
+        /// Null entries list is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task NullEntriesListIsRejected()
         {
@@ -361,6 +425,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.InvalidDocument, exception.Reason);
         }
 
+        /// <summary>
+        /// Duplicate document entries are rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DuplicateDocumentEntriesAreRejected()
         {
@@ -389,6 +457,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(TrustFailureReason.InvalidDocument, exception.Reason);
         }
 
+        /// <summary>
+        /// Creates open pgp entry.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static TrustEntry CreateOpenPgpEntry()
         {
             return new TrustEntry

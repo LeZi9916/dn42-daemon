@@ -6,12 +6,27 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for node connection resolver.
+    /// </summary>
     public sealed class NodeConnectionResolverTests
     {
+        /// <summary>
+        /// Defines the Fingerprint value used by tests.
+        /// </summary>
         private const string Fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567";
+        /// <summary>
+        /// Defines the OtherFingerprint value used by tests.
+        /// </summary>
         private const string OtherFingerprint = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+        /// <summary>
+        /// Stores the s_publicKey value used by tests.
+        /// </summary>
         private static readonly Lazy<(string Armored, string Fingerprint)> s_publicKey = new(CreatePublicKeyCore);
 
+        /// <summary>
+        /// Node settings override legacy profile and global settings.
+        /// </summary>
         [Fact]
         public void NodeSettingsOverrideLegacyProfileAndGlobalSettings()
         {
@@ -74,6 +89,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Empty(resolution.Errors);
         }
 
+        /// <summary>
+        /// Legacy profile fills fields when node connection is absent.
+        /// </summary>
         [Fact]
         public void LegacyProfileFillsFieldsWhenNodeConnectionIsAbsent()
         {
@@ -119,6 +137,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(resolution.CanConnect);
         }
 
+        /// <summary>
+        /// Blank node pgp key path inherits settings default.
+        /// </summary>
         [Fact]
         public void BlankNodePgpKeyPathInheritsSettingsDefault()
         {
@@ -144,6 +165,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(resolution.CanConnect);
         }
 
+        /// <summary>
+        /// Blank ssh fields inherit settings defaults.
+        /// </summary>
         [Fact]
         public void BlankSshFieldsInheritSettingsDefaults()
         {
@@ -172,6 +196,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(resolution.CanConnect);
         }
 
+        /// <summary>
+        /// Missing node connection uses built in defaults and requires per node fingerprint.
+        /// </summary>
         [Fact]
         public void MissingNodeConnectionUsesBuiltInDefaultsAndRequiresPerNodeFingerprint()
         {
@@ -207,6 +234,9 @@ namespace Dn42Daemon.Frontend.Tests
                 issue => issue.Field == ConnectionProfileFields.PinnedPgpPublicKeyArmored);
         }
 
+        /// <summary>
+        /// Node name is always taken from node configuration.
+        /// </summary>
         [Fact]
         public void NodeNameIsAlwaysTakenFromNodeConfiguration()
         {
@@ -229,6 +259,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(ConnectionFieldSource.NodeConfiguration, resolution.SourceOf(ConnectionProfileFields.NodeName));
         }
 
+        /// <summary>
+        /// Invalid node values report errors and fall back to legacy values.
+        /// </summary>
         [Fact]
         public void InvalidNodeValuesReportErrorsAndFallBackToLegacyValues()
         {
@@ -267,6 +300,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(resolution.CanConnect);
         }
 
+        /// <summary>
+        /// Fingerprint is normalized from colons and lowercase.
+        /// </summary>
         [Fact]
         public void FingerprintIsNormalizedFromColonsAndLowercase()
         {
@@ -287,6 +323,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(resolution.CanConnect);
         }
 
+        /// <summary>
+        /// Invalid fingerprint blocks connect.
+        /// </summary>
         [Fact]
         public void InvalidFingerprintBlocksConnect()
         {
@@ -307,6 +346,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(resolution.Errors, issue => issue.Field == ConnectionProfileFields.PinnedPgpFingerprint);
         }
 
+        /// <summary>
+        /// Pinned public key must match fingerprint and contain encryption subkey.
+        /// </summary>
         [Fact]
         public void PinnedPublicKeyMustMatchFingerprintAndContainEncryptionSubkey()
         {
@@ -331,6 +373,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain(resolution.Errors, issue => issue.Field == ConnectionProfileFields.PinnedPgpPublicKeyArmored);
         }
 
+        /// <summary>
+        /// Invalid pinned public key is reported.
+        /// </summary>
         [Fact]
         public void InvalidPinnedPublicKeyIsReported()
         {
@@ -352,6 +397,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(resolution.Errors, issue => issue.Field == ConnectionProfileFields.PinnedPgpPublicKeyArmored);
         }
 
+        /// <summary>
+        /// Matching pinned public key is accepted.
+        /// </summary>
         [Fact]
         public void MatchingPinnedPublicKeyIsAccepted()
         {
@@ -375,6 +423,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(publicKey.Fingerprint, resolution.Profile.PinnedPgpFingerprint);
         }
 
+        /// <summary>
+        /// Expands tilde and environment variables.
+        /// </summary>
         [Fact]
         public void ExpandsTildeAndEnvironmentVariables()
         {
@@ -405,6 +456,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Expanded node key paths are used in the resolved profile.
+        /// </summary>
         [Fact]
         public void ExpandedNodeKeyPathsAreUsedInTheResolvedProfile()
         {
@@ -433,6 +487,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Legacy profile import maps paths and trust material.
+        /// </summary>
         [Fact]
         public void LegacyProfileImportMapsPathsAndTrustMaterial()
         {
@@ -473,6 +530,12 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Null(missing);
         }
 
+        /// <summary>
+        /// Creates node.
+        /// </summary>
+        /// <param name="connection">The connection.</param>
+        /// <param name="name">The name.</param>
+        /// <returns>The computed result.</returns>
         private static NodeConfiguration CreateNode(NodeConnectionSettings? connection, string name = "cn1")
         {
             return new NodeConfiguration
@@ -482,6 +545,12 @@ namespace Dn42Daemon.Frontend.Tests
             };
         }
 
+        /// <summary>
+        /// Performs write file.
+        /// </summary>
+        /// <param name="project">The project.</param>
+        /// <param name="fileName">The file name.</param>
+        /// <returns>The resulting string.</returns>
         private static string WriteFile(TemporaryProject project, string fileName)
         {
             var path = Path.Combine(project.Root, fileName);
@@ -489,11 +558,19 @@ namespace Dn42Daemon.Frontend.Tests
             return path;
         }
 
+        /// <summary>
+        /// Creates public key.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static (string Armored, string Fingerprint) CreatePublicKey()
         {
             return s_publicKey.Value;
         }
 
+        /// <summary>
+        /// Creates public key core.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static (string Armored, string Fingerprint) CreatePublicKeyCore()
         {
             var key = PgpClientKey.Generate("resolver-test@dn42", string.Empty, keySize: 2048);

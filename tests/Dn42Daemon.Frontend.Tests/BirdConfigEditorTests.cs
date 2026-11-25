@@ -10,8 +10,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird config editor.
+    /// </summary>
     public sealed class BirdConfigEditorTests
     {
+        /// <summary>
+        /// Performs editor shows line numbers and diagnostics for missing semicolon.
+        /// </summary>
         [AvaloniaFact]
         public void EditorShowsLineNumbersAndDiagnosticsForMissingSemicolon()
         {
@@ -51,6 +57,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs editing the document pushes text back to the binding.
+        /// </summary>
         [AvaloniaFact]
         public void EditingTheDocumentPushesTextBackToTheBinding()
         {
@@ -82,6 +91,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs ctrl space opens keyword completion.
+        /// </summary>
         [AvaloniaFact]
         public void CtrlSpaceOpensKeywordCompletion()
         {
@@ -116,6 +128,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs block editor binding pushes changes to view model.
+        /// </summary>
         [AvaloniaFact]
         public void BlockEditorBindingPushesChangesToViewModel()
         {
@@ -145,6 +160,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs valid configuration reports syntax passed.
+        /// </summary>
         [AvaloniaFact]
         public void ValidConfigurationReportsSyntaxPassed()
         {

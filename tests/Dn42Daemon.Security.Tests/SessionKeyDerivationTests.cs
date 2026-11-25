@@ -6,8 +6,14 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for session key derivation.
+    /// </summary>
     public sealed class SessionKeyDerivationTests
     {
+        /// <summary>
+        /// Transcript hash is sha256 of handshake.
+        /// </summary>
         [Fact]
         public void TranscriptHashIsSha256OfHandshake()
         {
@@ -16,6 +22,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SHA256.HashData(handshake), SessionCanonicalizer.ComputeTranscriptHash(handshake));
         }
 
+        /// <summary>
+        /// Derived keys match independent hkdf.
+        /// </summary>
         [Fact]
         public void DerivedKeysMatchIndependentHkdf()
         {
@@ -46,6 +55,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.NotEqual(requestKey, responseKey);
         }
 
+        /// <summary>
+        /// Server confirmation matches independent hmac.
+        /// </summary>
         [Fact]
         public void ServerConfirmationMatchesIndependentHmac()
         {
@@ -67,6 +79,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(HMACSHA256.HashData(sessionKey, data), confirmation);
         }
 
+        /// <summary>
+        /// Server confirmation binds transcript and nonce.
+        /// </summary>
         [Fact]
         public void ServerConfirmationBindsTranscriptAndNonce()
         {

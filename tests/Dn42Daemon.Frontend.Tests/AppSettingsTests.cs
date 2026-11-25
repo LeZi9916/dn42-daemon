@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for app settings.
+    /// </summary>
     public sealed class AppSettingsTests
     {
+        /// <summary>
+        /// Normalize trims default connection settings and repairs invalid auth method.
+        /// </summary>
         [Fact]
         public void NormalizeTrimsDefaultConnectionSettingsAndRepairsInvalidAuthMethod()
         {
@@ -26,6 +32,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("lezi@dn42", settings.DefaultSshPrincipal);
         }
 
+        /// <summary>
+        /// Old settings json without default connection fields still loads.
+        /// </summary>
         [Fact]
         public void OldSettingsJsonWithoutDefaultConnectionFieldsStillLoads()
         {
@@ -52,6 +61,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Empty(settings.NodeListColumns);
         }
 
+        /// <summary>
+        /// Node list columns are normalized.
+        /// </summary>
         [Fact]
         public void NodeListColumnsAreNormalized()
         {
@@ -97,6 +109,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(NodeListColumnSetting.DefaultCustomWidth, secondCustom.Width);
         }
 
+        /// <summary>
+        /// Node list columns round trip.
+        /// </summary>
         [Fact]
         public void NodeListColumnsRoundTrip()
         {
@@ -127,6 +142,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("{{OWNIP}}", column.Template);
         }
 
+        /// <summary>
+        /// Default connection fields round trip.
+        /// </summary>
         [Fact]
         public void DefaultConnectionFieldsRoundTrip()
         {
@@ -149,6 +167,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("lezi@dn42", loaded.DefaultSshPrincipal);
         }
 
+        /// <summary>
+        /// Node list name column width is normalized and round trips.
+        /// </summary>
         [Fact]
         public void NodeListNameColumnWidthIsNormalizedAndRoundTrips()
         {

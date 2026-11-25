@@ -13,6 +13,9 @@ namespace Dn42Daemon.Core.Tests
     /// </summary>
     public sealed class AdminContractsJsonTests
     {
+        /// <summary>
+        /// Generations and detail round trip.
+        /// </summary>
         [Fact]
         public void GenerationsAndDetailRoundTrip()
         {
@@ -47,6 +50,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("\"generation\":7", requestJson, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Reconcile diagnostics and config round trip.
+        /// </summary>
         [Fact]
         public void ReconcileDiagnosticsAndConfigRoundTrip()
         {
@@ -104,6 +110,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.NotNull(configParsed.AuditAnchorEndpoint);
         }
 
+        /// <summary>
+        /// Trust contracts round trip.
+        /// </summary>
         [Fact]
         public void TrustContractsRoundTrip()
         {
@@ -145,6 +154,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("pgp", removeJson, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Empty request round trips.
+        /// </summary>
         [Fact]
         public void EmptyRequestRoundTrips()
         {

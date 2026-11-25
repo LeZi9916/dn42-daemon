@@ -10,14 +10,31 @@ namespace Dn42Daemon.Frontend.Tests
     /// </summary>
     internal sealed class NullResourceEditorService : IResourceEditorService
     {
+        /// <summary>
+        /// Gets or sets the interface result.
+        /// </summary>
         public InterfaceDesired? InterfaceResult { get; set; }
 
+        /// <summary>
+        /// Gets or sets the tunnel result.
+        /// </summary>
         public TunnelDesired? TunnelResult { get; set; }
 
+        /// <summary>
+        /// Gets or sets the interface shown.
+        /// </summary>
         public int InterfaceShown { get; private set; }
 
+        /// <summary>
+        /// Gets or sets the tunnel shown.
+        /// </summary>
         public int TunnelShown { get; private set; }
 
+        /// <summary>
+        /// Performs show interface async.
+        /// </summary>
+        /// <param name="viewModel">The view model.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         public Task<InterfaceDesired?> ShowInterfaceAsync(InterfaceEditorViewModel viewModel)
         {
             ArgumentNullException.ThrowIfNull(viewModel);
@@ -25,6 +42,11 @@ namespace Dn42Daemon.Frontend.Tests
             return Task.FromResult(InterfaceResult);
         }
 
+        /// <summary>
+        /// Performs show tunnel async.
+        /// </summary>
+        /// <param name="viewModel">The view model.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         public Task<TunnelDesired?> ShowTunnelAsync(TunnelEditorViewModel viewModel)
         {
             ArgumentNullException.ThrowIfNull(viewModel);

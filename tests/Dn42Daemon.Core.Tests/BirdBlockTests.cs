@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird block.
+    /// </summary>
     public sealed class BirdBlockTests
     {
+        /// <summary>
+        /// Merge orders global and node blocks with replacement.
+        /// </summary>
         [Fact]
         public void MergeOrdersGlobalAndNodeBlocksWithReplacement()
         {
@@ -39,6 +45,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(-1, bIndex);
         }
 
+        /// <summary>
+        /// Disabled global block is omitted.
+        /// </summary>
         [Fact]
         public void DisabledGlobalBlockIsOmitted()
         {
@@ -62,6 +71,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain("global.b.conf", generated.BirdConf, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Order only change keeps block files and changes bird conf hash.
+        /// </summary>
         [Fact]
         public void OrderOnlyChangeKeepsBlockFilesAndChangesBirdConfHash()
         {
@@ -84,6 +96,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.NotEqual(firstGenerated.BirdConfHash, secondGenerated.BirdConfHash);
         }
 
+        /// <summary>
+        /// Duplicate replacement is rejected.
+        /// </summary>
         [Fact]
         public void DuplicateReplacementIsRejected()
         {
@@ -105,6 +120,9 @@ namespace Dn42Daemon.Core.Tests
                 blobs));
         }
 
+        /// <summary>
+        /// Missing blob is rejected.
+        /// </summary>
         [Fact]
         public void MissingBlobIsRejected()
         {
@@ -131,6 +149,16 @@ namespace Dn42Daemon.Core.Tests
                 new Dictionary<string, byte[]>()));
         }
 
+        /// <summary>
+        /// Performs descriptor.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="order">The order.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="replaces">The replaces.</param>
+        /// <returns>The computed result.</returns>
         private static BirdBlockDescriptor Descriptor(
             string id,
             BirdBlockScope scope,

@@ -6,8 +6,15 @@ using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests
 {
+    /// <summary>
+    /// Contains unit tests for trust admin service.
+    /// </summary>
     public sealed class TrustAdminServiceTests
     {
+        /// <summary>
+        /// Add imports pgp key and remove deletes the entry.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddImportsPgpKeyAndRemoveDeletesTheEntry()
         {
@@ -48,6 +55,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Add rejects invalid requests.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddRejectsInvalidRequests()
         {
@@ -105,6 +116,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Add seeds ssh entry with computed fingerprint.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddSeedsSshEntryWithComputedFingerprint()
         {
@@ -138,6 +153,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));

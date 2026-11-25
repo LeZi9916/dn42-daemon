@@ -6,10 +6,19 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird preview builder.
+    /// </summary>
     public sealed class BirdPreviewBuilderTests
     {
+        /// <summary>
+        /// Defines the BirdRoot value used by tests.
+        /// </summary>
         private const string BirdRoot = "/etc/bird";
 
+        /// <summary>
+        /// Build matches apply manifest builder for snapshot without variables.
+        /// </summary>
         [Fact]
         public void BuildMatchesApplyManifestBuilderForSnapshotWithoutVariables()
         {
@@ -45,6 +54,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.All(preview.Blocks, static block => Assert.Equal(64, block.Sha256.Length));
         }
 
+        /// <summary>
+        /// Global block variables render per node.
+        /// </summary>
         [Fact]
         public void GlobalBlockVariablesRenderPerNode()
         {
@@ -69,6 +81,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(first.BirdConf, second.BirdConf);
         }
 
+        /// <summary>
+        /// Draft overlay changes hash but leaves snapshot unchanged.
+        /// </summary>
         [Fact]
         public void DraftOverlayChangesHashButLeavesSnapshotUnchanged()
         {
@@ -117,6 +132,9 @@ namespace Dn42Daemon.Frontend.Tests
                 baseline.Blocks.Single(static block => block.Id == "global.defines").Content);
         }
 
+        /// <summary>
+        /// Unresolved variable returns friendly failure.
+        /// </summary>
         [Fact]
         public void UnresolvedVariableReturnsFriendlyFailure()
         {
@@ -132,6 +150,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Empty(preview.BirdConf);
         }
 
+        /// <summary>
+        /// New node without blocks returns empty state instead of merger error.
+        /// </summary>
         [Fact]
         public void NewNodeWithoutBlocksReturnsEmptyStateInsteadOfMergerError()
         {
@@ -162,6 +183,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Empty(preview.Blocks);
         }
 
+        /// <summary>
+        /// Disabled only node returns friendly failure.
+        /// </summary>
         [Fact]
         public void DisabledOnlyNodeReturnsFriendlyFailure()
         {
@@ -174,6 +198,12 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain("No enabled Bird blocks", preview.ErrorMessage, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Builds preview.
+        /// </summary>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="nodeName">The node name.</param>
+        /// <returns>The computed result.</returns>
         private static BirdPreviewResult BuildPreview(ProjectSnapshot snapshot, string nodeName)
         {
             return BirdPreviewBuilder.Build(new BirdPreviewRequest
@@ -185,11 +215,19 @@ namespace Dn42Daemon.Frontend.Tests
         }
 
         /// <summary>Placeholder syntax understood by <see cref="BirdVariableRenderer"/>.</summary>
+        /// <param name="variableName">The variable name.</param>
+        /// <returns>The resulting string.</returns>
         private static string VariableToken(string variableName)
         {
             return "{{" + variableName + "}}";
         }
 
+        /// <summary>
+        /// Creates single global block snapshot.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <param name="enabled">The enabled.</param>
+        /// <returns>The computed result.</returns>
         private static ProjectSnapshot CreateSingleGlobalBlockSnapshot(string content, bool enabled = true)
         {
             return new ProjectSnapshot
@@ -225,6 +263,11 @@ namespace Dn42Daemon.Frontend.Tests
             };
         }
 
+        /// <summary>
+        /// Creates variable snapshot.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <returns>The computed result.</returns>
         private static ProjectSnapshot CreateVariableSnapshot(string token)
         {
             return new ProjectSnapshot
@@ -276,6 +319,10 @@ namespace Dn42Daemon.Frontend.Tests
             };
         }
 
+        /// <summary>
+        /// Creates snapshot.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static ProjectSnapshot CreateSnapshot()
         {
             return new ProjectSnapshot

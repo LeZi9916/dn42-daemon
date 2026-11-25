@@ -4,8 +4,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for fleet node.
+    /// </summary>
     public sealed class FleetNodeTests
     {
+        /// <summary>
+        /// Fleet row can connect and disconnect its node.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FleetRowCanConnectAndDisconnectItsNode()
         {
@@ -44,6 +51,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(session.Connection.IsNodeConnected(nodeName));
         }
 
+        /// <summary>
+        /// Fleet delete requires confirmation and protects the last node.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FleetDeleteRequiresConfirmationAndProtectsTheLastNode()
         {
@@ -68,6 +79,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(session.Fleet.DeleteNodeCommand.CanExecute(null));
         }
 
+        /// <summary>
+        /// Fleet can add and edit a node through the editor service.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FleetCanAddAndEditANodeThroughTheEditorService()
         {

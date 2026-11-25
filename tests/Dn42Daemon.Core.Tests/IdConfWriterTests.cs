@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for id conf writer.
+    /// </summary>
     public sealed class IdConfWriterTests
     {
+        /// <summary>
+        /// Create writes known defines and router id.
+        /// </summary>
         [Fact]
         public void CreateWritesKnownDefinesAndRouterId()
         {
@@ -40,6 +46,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("OWNIP", parsed.RouterId);
         }
 
+        /// <summary>
+        /// Create omits empty values and undefined router id.
+        /// </summary>
         [Fact]
         public void CreateOmitsEmptyValuesAndUndefinedRouterId()
         {
@@ -55,6 +64,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(content).Diagnostics);
         }
 
+        /// <summary>
+        /// Create emits literal router id when the identity uses an address.
+        /// </summary>
         [Fact]
         public void CreateEmitsLiteralRouterIdWhenTheIdentityUsesAnAddress()
         {
@@ -78,6 +90,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(content).Diagnostics);
         }
 
+        /// <summary>
+        /// Create includes extra defines without duplicating known names.
+        /// </summary>
         [Fact]
         public void CreateIncludesExtraDefinesWithoutDuplicatingKnownNames()
         {
@@ -111,6 +126,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(content).Diagnostics);
         }
 
+        /// <summary>
+        /// Update changes known values in place and preserves comments and unknown lines.
+        /// </summary>
         [Fact]
         public void UpdateChangesKnownValuesInPlaceAndPreservesCommentsAndUnknownLines()
         {
@@ -141,6 +159,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(7, int.Parse(parsed.ExtraDefines["OLD_CONST"], CultureInfo.InvariantCulture));
         }
 
+        /// <summary>
+        /// Update synchronizes identity extra defines.
+        /// </summary>
         [Fact]
         public void UpdateSynchronizesIdentityExtraDefines()
         {
@@ -166,6 +187,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(updated).Diagnostics);
         }
 
+        /// <summary>
+        /// Update removes extra defines that were deleted.
+        /// </summary>
         [Fact]
         public void UpdateRemovesExtraDefinesThatWereDeleted()
         {
@@ -193,6 +217,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(updated).Diagnostics);
         }
 
+        /// <summary>
+        /// Update does not remove known or still present extra defines.
+        /// </summary>
         [Fact]
         public void UpdateDoesNotRemoveKnownOrStillPresentExtraDefines()
         {
@@ -213,6 +240,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("define CUSTOM_KEEP = 8;", updated, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Update appends missing known defines before the router id statement.
+        /// </summary>
         [Fact]
         public void UpdateAppendsMissingKnownDefinesBeforeTheRouterIdStatement()
         {
@@ -235,6 +265,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(updated).Diagnostics);
         }
 
+        /// <summary>
+        /// Update appends router id when it is missing.
+        /// </summary>
         [Fact]
         public void UpdateAppendsRouterIdWhenItIsMissing()
         {
@@ -246,6 +279,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(BirdConfigSyntaxChecker.Analyze(updated).Diagnostics);
         }
 
+        /// <summary>
+        /// Update replaces an existing router id expression.
+        /// </summary>
         [Fact]
         public void UpdateReplacesAnExistingRouterIdExpression()
         {
@@ -258,6 +294,9 @@ namespace Dn42Daemon.Core.Tests
             AssertNoDuplicateDefines(updated);
         }
 
+        /// <summary>
+        /// Update with empty content delegates to create.
+        /// </summary>
         [Fact]
         public void UpdateWithEmptyContentDelegatesToCreate()
         {
@@ -266,6 +305,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(IdConfWriter.Create(identity, "cn1"), IdConfWriter.Update("   \n", identity, "cn1"));
         }
 
+        /// <summary>
+        /// Update is idempotent.
+        /// </summary>
         [Fact]
         public void UpdateIsIdempotent()
         {
@@ -275,6 +317,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(first, second);
         }
 
+        /// <summary>
+        /// Update round trips every reference id conf.
+        /// </summary>
         [Fact]
         public void UpdateRoundTripsEveryReferenceIdConf()
         {
@@ -313,6 +358,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Update of an unchanged reference file returns the exact same content.
+        /// </summary>
         [Fact]
         public void UpdateOfAnUnchangedReferenceFileReturnsTheExactSameContent()
         {
@@ -324,6 +372,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(original, updated);
         }
 
+        /// <summary>
+        /// Creates identity.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static NodeIdentity CreateIdentity()
         {
             return new NodeIdentity
@@ -346,11 +398,21 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs reference id conf.
+        /// </summary>
+        /// <param name="nodeName">The node name.</param>
+        /// <returns>The resulting string.</returns>
         private static string ReferenceIdConf(string nodeName)
         {
             return Path.Combine(TestPaths.RefsRoot, "node", nodeName, "id.conf");
         }
 
+        /// <summary>
+        /// Performs define names.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> DefineNames(string content)
         {
             return content
@@ -361,6 +423,10 @@ namespace Dn42Daemon.Core.Tests
                 .ToList();
         }
 
+        /// <summary>
+        /// Performs assert no duplicate defines.
+        /// </summary>
+        /// <param name="content">The content.</param>
         private static void AssertNoDuplicateDefines(string content)
         {
             var names = DefineNames(content);

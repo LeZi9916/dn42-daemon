@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for ifupdown backend.
+    /// </summary>
     public sealed class IfupdownBackendTests
     {
+        /// <summary>
+        /// Defines the DummyStanza value used by tests.
+        /// </summary>
         private const string DummyStanza = """
             # Managed by dn42-daemon
             # Interface: dn42-dummy0 (Dummy)
@@ -20,6 +26,9 @@ namespace Dn42Daemon.Core.Tests
                 post-down ip link delete dev dn42-dummy0 2>/dev/null || true
             """;
 
+        /// <summary>
+        /// Defines the ExtrasHook value used by tests.
+        /// </summary>
         private const string ExtrasHook = """
             #!/bin/sh
             # Managed by dn42-daemon
@@ -40,6 +49,10 @@ namespace Dn42Daemon.Core.Tests
             exit 0
             """;
 
+        /// <summary>
+        /// Generates managed stanza for owned virtual interface.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GeneratesManagedStanzaForOwnedVirtualInterface()
         {
@@ -67,6 +80,10 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Omits auto line when auto start disabled.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task OmitsAutoLineWhenAutoStartDisabled()
         {
@@ -92,6 +109,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("iface dn42-dummy0 inet manual", content, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Generates extras hook for physical interfaces.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GeneratesExtrasHookForPhysicalInterfaces()
         {
@@ -118,6 +139,10 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Refuses to overwrite unmanaged file.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefusesToOverwriteUnmanagedFile()
         {
@@ -133,6 +158,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("# handwritten configuration\nauto dn42-dummy0\n", File.ReadAllText(path));
         }
 
+        /// <summary>
+        /// Refuses to remove unmanaged stale file.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefusesToRemoveUnmanagedStaleFile()
         {
@@ -149,6 +178,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, warning => warning.Contains("Refusing to remove unmanaged file", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Validates scripts and stanzas before commit.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ValidatesScriptsAndStanzasBeforeCommit()
         {
@@ -175,6 +208,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(DummyName, stanzaCheck.Arguments[^1]);
         }
 
+        /// <summary>
+        /// Reports fallback when interfaces file is missing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReportsFallbackWhenInterfacesFileIsMissing()
         {
@@ -191,6 +228,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.True(File.Exists(environment.GetStanzaPath(DummyName)));
         }
 
+        /// <summary>
+        /// Reports fallback when interfaces file does not source directory.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReportsFallbackWhenInterfacesFileDoesNotSourceDirectory()
         {
@@ -207,6 +248,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, warning => warning.Contains("does not source", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Removes stanza when interface becomes absent.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RemovesStanzaWhenInterfaceBecomesAbsent()
         {
@@ -232,6 +277,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.True(result.Changed);
         }
 
+        /// <summary>
+        /// Removes extras hook when no physical interfaces remain.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RemovesExtrasHookWhenNoPhysicalInterfacesRemain()
         {
@@ -248,6 +297,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(environment.ExtrasPath, result.RemovedFiles);
         }
 
+        /// <summary>
+        /// Rollback restores previous contents and deletes new files.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RollbackRestoresPreviousContentsAndDeletesNewFiles()
         {
@@ -274,6 +327,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(newPath, rollback.DeletedFiles);
         }
 
+        /// <summary>
+        /// Aborts without writing when ifup validation fails.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AbortsWithoutWritingWhenIfupValidationFails()
         {
@@ -292,6 +349,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(Directory.GetFiles(environment.InterfacesDirectory, "*.tmp.*"));
         }
 
+        /// <summary>
+        /// Skips ifup validation when ifup is unavailable.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SkipsIfupValidationWhenIfupIsUnavailable()
         {
@@ -311,6 +372,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, warning => warning.Contains("not available", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Dry run plans without writing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DryRunPlansWithoutWriting()
         {
@@ -329,6 +394,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(runner.Calls);
         }
 
+        /// <summary>
+        /// Runtime only backend writes no files.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RuntimeOnlyBackendWritesNoFiles()
         {
@@ -348,16 +417,33 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(Directory.Exists(environment.IfUpDownDirectory));
         }
 
+        /// <summary>
+        /// Performs normalize.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string Normalize(string value)
         {
             return value.Replace("\r\n", "\n", StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs expected file.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string ExpectedFile(string value)
         {
             return Normalize(value) + "\n";
         }
 
+        /// <summary>
+        /// Performs dummy.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="mtu">The mtu.</param>
+        /// <param name="addresses">The collection of addresses.</param>
+        /// <returns>The computed result.</returns>
         private static InterfaceDesired Dummy(string name, int? mtu, params string[] addresses)
         {
             return new InterfaceDesired
@@ -372,6 +458,13 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs physical.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="mtu">The mtu.</param>
+        /// <param name="addresses">The collection of addresses.</param>
+        /// <returns>The computed result.</returns>
         private static InterfaceDesired Physical(string name, int? mtu, params string[] addresses)
         {
             return new InterfaceDesired
@@ -386,6 +479,9 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Defines the DummyName value used by tests.
+        /// </summary>
         private const string DummyName = "dn42-dummy0";
     }
 }

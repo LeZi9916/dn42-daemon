@@ -4,10 +4,20 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for interface manager.
+    /// </summary>
     public sealed class InterfaceManagerTests
     {
+        /// <summary>
+        /// Defines the DummyName value used by tests.
+        /// </summary>
         private const string DummyName = "dn42-dummy0";
 
+        /// <summary>
+        /// Read async parses dummy link and addresses.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadAsyncParsesDummyLinkAndAddresses()
         {
@@ -31,6 +41,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "-j", "addr", "show", "dev", DummyName }, runner.Calls[1].Arguments);
         }
 
+        /// <summary>
+        /// Read async reports missing interface.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadAsyncReportsMissingInterface()
         {
@@ -45,6 +59,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Single(runner.Calls);
         }
 
+        /// <summary>
+        /// Read async throws for unexpected ip failure.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadAsyncThrowsForUnexpectedIpFailure()
         {
@@ -58,6 +76,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("Operation not permitted", exception.Message, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Apply creates dummy and configures it.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyCreatesDummyAndConfiguresIt()
         {
@@ -89,6 +111,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "link", "delete", "dev", DummyName }, result.Changes.InverseCommands[0].Arguments);
         }
 
+        /// <summary>
+        /// Apply is no op when live state matches.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyIsNoOpWhenLiveStateMatches()
         {
@@ -108,6 +134,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "10.100.0.1/32", "fe80::1/64" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Apply removes stale managed address on dummy.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyRemovesStaleManagedAddressOnDummy()
         {
@@ -125,6 +155,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "10.100.0.1/32", "fe80::1/64" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Physical apply adds owned addresses and mtu.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PhysicalApplyAddsOwnedAddressesAndMtu()
         {
@@ -152,6 +186,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "10.100.0.1/32", "10.100.0.2/32" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Physical apply never removes unowned addresses.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PhysicalApplyNeverRemovesUnownedAddresses()
         {
@@ -177,6 +215,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "10.100.0.1/32", "192.168.1.5/24" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Physical apply removes previously managed address.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PhysicalApplyRemovesPreviouslyManagedAddress()
         {
@@ -204,6 +246,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "10.100.0.1/32", "192.168.1.5/24" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Physical interface cannot be created.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PhysicalInterfaceCannotBeCreated()
         {
@@ -219,6 +265,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(runner.Calls);
         }
 
+        /// <summary>
+        /// Unmanaged existing interface requires adoption.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task UnmanagedExistingInterfaceRequiresAdoption()
         {
@@ -239,6 +289,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "addr", "add", "10.100.0.1/32", "dev", "eth0" }, runner.Calls[0].Arguments);
         }
 
+        /// <summary>
+        /// Absent dummy is deleted with recreate inverse.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AbsentDummyIsDeletedWithRecreateInverse()
         {
@@ -263,6 +317,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "link", "set", "dev", DummyName, "up" }, result.Changes.InverseCommands[3].Arguments);
         }
 
+        /// <summary>
+        /// Absent physical only releases owned addresses.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AbsentPhysicalOnlyReleasesOwnedAddresses()
         {
@@ -285,6 +343,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "192.168.1.5/24" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Down state sets link down.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DownStateSetsLinkDown()
         {
@@ -302,6 +364,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "link", "set", "dev", DummyName, "up" }, result.Changes.InverseCommands[0].Arguments);
         }
 
+        /// <summary>
+        /// Dry run records commands without executing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DryRunRecordsCommandsWithoutExecuting()
         {
@@ -322,6 +388,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "10.100.0.1/32" }, result.State.Addresses);
         }
 
+        /// <summary>
+        /// Failed command throws with output.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FailedCommandThrowsWithOutput()
         {
@@ -340,6 +410,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("File exists", exception.Message, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Validation rejects invalid desired state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ValidationRejectsInvalidDesiredState()
         {
@@ -380,6 +454,10 @@ namespace Dn42Daemon.Core.Tests
                 () => manager.ApplyAsync(invalidMtu, live, new InterfaceApplyContext()));
         }
 
+        /// <summary>
+        /// Snapshot captures inverse commands in reverse interface order.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SnapshotCapturesInverseCommandsInReverseInterfaceOrder()
         {
@@ -409,6 +487,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(new[] { "link", "delete", "dev", DummyName }, commands[^1].Arguments);
         }
 
+        /// <summary>
+        /// Snapshot without explicit commands restores captured state.
+        /// </summary>
         [Fact]
         public void SnapshotWithoutExplicitCommandsRestoresCapturedState()
         {

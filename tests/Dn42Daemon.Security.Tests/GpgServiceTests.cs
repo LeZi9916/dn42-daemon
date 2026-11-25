@@ -5,15 +5,29 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for gpg service.
+    /// </summary>
     public sealed class GpgServiceTests : IClassFixture<GpgTestEnvironment>
     {
+        /// <summary>
+        /// Stores the _environment value used by tests.
+        /// </summary>
         private readonly GpgTestEnvironment _environment;
 
+        /// <summary>
+        /// Initializes a new instance of the GpgServiceTests class.
+        /// </summary>
+        /// <param name="environment">The environment.</param>
         public GpgServiceTests(GpgTestEnvironment environment)
         {
             _environment = environment;
         }
 
+        /// <summary>
+        /// Get fingerprint and export public key.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GetFingerprintAndExportPublicKey()
         {
@@ -34,6 +48,10 @@ namespace Dn42Daemon.Security.Tests
                 StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Sign detached then verify returns signing fingerprint.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SignDetachedThenVerifyReturnsSigningFingerprint()
         {
@@ -72,6 +90,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(GpgFailureReason.VerificationFailed, tamperedResult.Failure);
         }
 
+        /// <summary>
+        /// Verify detached rejects wrong expected fingerprint.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task VerifyDetachedRejectsWrongExpectedFingerprint()
         {
@@ -95,6 +117,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(GpgFailureReason.FingerprintMismatch, result.Failure);
         }
 
+        /// <summary>
+        /// Decrypt requires decryption okay and good mdc.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DecryptRequiresDecryptionOkayAndGoodMdc()
         {
@@ -109,6 +135,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(plaintext, decrypted.Data);
         }
 
+        /// <summary>
+        /// Decrypt rejects tampered ciphertext.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DecryptRejectsTamperedCiphertext()
         {
@@ -127,6 +157,10 @@ namespace Dn42Daemon.Security.Tests
                 decrypted.Failure.ToString());
         }
 
+        /// <summary>
+        /// Decrypt rejects garbage and empty input.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DecryptRejectsGarbageAndEmptyInput()
         {
@@ -143,6 +177,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.False(garbage.Success);
         }
 
+        /// <summary>
+        /// Get fingerprint rejects option like key spec.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GetFingerprintRejectsOptionLikeKeySpec()
         {
@@ -154,6 +192,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(GpgFailureReason.InvalidArguments, result.Failure);
         }
 
+        /// <summary>
+        /// Decrypt honors output limit.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DecryptHonorsOutputLimit()
         {
@@ -181,6 +223,10 @@ namespace Dn42Daemon.Security.Tests
                 decrypted.Failure.ToString());
         }
 
+        /// <summary>
+        /// Missing binary reports tool unavailable.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MissingBinaryReportsToolUnavailable()
         {

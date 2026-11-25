@@ -6,8 +6,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for node editor.
+    /// </summary>
     public sealed class NodeEditorTests
     {
+        /// <summary>
+        /// Create mode builds configuration with default connection.
+        /// </summary>
         [Fact]
         public void CreateModeBuildsConfigurationWithDefaultConnection()
         {
@@ -32,6 +38,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(viewModel.HasErrors);
         }
 
+        /// <summary>
+        /// Validation rejects invalid name and duplicate name.
+        /// </summary>
         [Fact]
         public void ValidationRejectsInvalidNameAndDuplicateName()
         {
@@ -52,6 +61,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(duplicateErrors, error => error.Contains("已存在", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Direct connection validates url fingerprint and key paths.
+        /// </summary>
         [Fact]
         public void DirectConnectionValidatesUrlFingerprintAndKeyPaths()
         {
@@ -72,6 +84,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(errors, error => error.Contains("绝对路径", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Tunnel connection validates ports host and user.
+        /// </summary>
         [Fact]
         public void TunnelConnectionValidatesPortsHostAndUser()
         {
@@ -91,6 +106,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(errors, error => error.Contains("SSH 用户名", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Unused ssh port does not block saving when tunnel is disabled.
+        /// </summary>
         [Fact]
         public void UnusedSshPortDoesNotBlockSavingWhenTunnelIsDisabled()
         {
@@ -108,6 +126,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(ConnectionProfileModel.DefaultRemotePort, result.Configuration.Connection.RemotePort);
         }
 
+        /// <summary>
+        /// Fingerprint is normalized and blank client keys inherit settings.
+        /// </summary>
         [Fact]
         public void FingerprintIsNormalizedAndBlankClientKeysInheritSettings()
         {
@@ -128,6 +149,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(defaultKeyPath, viewModel.PgpSecretKeyHint, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Connection is optional to connect but always persisted.
+        /// </summary>
         [Fact]
         public void ConnectionIsOptionalToConnectButAlwaysPersisted()
         {
@@ -143,6 +167,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(string.Empty, result.Configuration.Connection!.PinnedPgpFingerprint);
         }
 
+        /// <summary>
+        /// Editor keeps custom variables and validates them.
+        /// </summary>
         [Fact]
         public void EditorKeepsCustomVariablesAndValidatesThem()
         {
@@ -181,6 +208,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(shadowErrors, error => error.Contains("内置变量", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Legacy connection profile prefills node connection settings.
+        /// </summary>
         [Fact]
         public void LegacyConnectionProfilePrefillsNodeConnectionSettings()
         {
@@ -219,6 +249,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("admin@example", result.Configuration.Connection!.ClientSshPrincipal);
         }
 
+        /// <summary>
+        /// Saving node preserves the loaded identity.
+        /// </summary>
         [Fact]
         public void SavingNodePreservesTheLoadedIdentity()
         {
@@ -241,6 +274,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("http://127.0.0.1:9999/", result.Configuration.Connection!.BaseUrl);
         }
 
+        /// <summary>
+        /// Add node creates identity block and raises nodes changed.
+        /// </summary>
         [Fact]
         public void AddNodeCreatesIdentityBlockAndRaisesNodesChanged()
         {
@@ -281,6 +317,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(1, raised);
         }
 
+        /// <summary>
+        /// Add node rejects invalid or duplicate names.
+        /// </summary>
         [Fact]
         public void AddNodeRejectsInvalidOrDuplicateNames()
         {
@@ -291,6 +330,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Throws<InvalidOperationException>(() => service.AddNode(new NodeConfiguration { Name = "cn1" }));
         }
 
+        /// <summary>
+        /// Update node preserves interfaces tunnels and other blocks.
+        /// </summary>
         [Fact]
         public void UpdateNodePreservesInterfacesTunnelsAndOtherBlocks()
         {
@@ -370,6 +412,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(1, raised);
         }
 
+        /// <summary>
+        /// Update node without identity change leaves identity block content.
+        /// </summary>
         [Fact]
         public void UpdateNodeWithoutIdentityChangeLeavesIdentityBlockContent()
         {
@@ -398,6 +443,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.NotNull(service.Snapshot.Nodes["cn1"].Connection);
         }
 
+        /// <summary>
+        /// Preview builds bird conf from draft node.
+        /// </summary>
         [Fact]
         public void PreviewBuildsBirdConfFromDraftNode()
         {
@@ -420,6 +468,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(viewModel.IsPreviewStale);
         }
 
+        /// <summary>
+        /// Preview builder is used when supplied.
+        /// </summary>
         [Fact]
         public void PreviewBuilderIsUsedWhenSupplied()
         {
@@ -454,6 +505,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(viewModel.IsPreviewStale);
         }
 
+        /// <summary>
+        /// Load does not mutate the snapshot configuration.
+        /// </summary>
         [Fact]
         public void LoadDoesNotMutateTheSnapshotConfiguration()
         {
@@ -474,6 +528,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(NodeEditorMode.Edit, viewModel.Mode);
         }
 
+        /// <summary>
+        /// Ssh authentication skips validation of hidden pgp credentials.
+        /// </summary>
         [Fact]
         public void SshAuthenticationSkipsValidationOfHiddenPgpCredentials()
         {
@@ -500,6 +557,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(pathErrors, error => error.Contains("节点 SSH 私钥路径", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Pgp authentication skips validation of hidden ssh credentials.
+        /// </summary>
         [Fact]
         public void PgpAuthenticationSkipsValidationOfHiddenSshCredentials()
         {
@@ -523,6 +583,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(pathErrors, error => error.Contains("节点 PGP 私钥路径", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Connection mode selects http or ssh tunnel.
+        /// </summary>
         [Fact]
         public void ConnectionModeSelectsHttpOrSshTunnel()
         {
@@ -562,6 +625,11 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("https://daemon.example.net/", httpResult.Configuration.Connection!.BaseUrl);
         }
 
+        /// <summary>
+        /// Creates settings.
+        /// </summary>
+        /// <param name="pgpSecretKeyPath">The pgp secret key path.</param>
+        /// <returns>The computed result.</returns>
         private static AppSettings CreateSettings(string? pgpSecretKeyPath = null)
         {
             return new AppSettings
@@ -575,6 +643,11 @@ namespace Dn42Daemon.Frontend.Tests
             };
         }
 
+        /// <summary>
+        /// Creates loaded service.
+        /// </summary>
+        /// <param name="project">The project.</param>
+        /// <returns>The computed result.</returns>
         private static ProjectService CreateLoadedService(TemporaryProject project)
         {
             var service = new ProjectService();

@@ -1,7 +1,13 @@
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Provides the test paths implementation used by tests.
+    /// </summary>
     internal static class TestPaths
     {
+        /// <summary>
+        /// Gets the refs root.
+        /// </summary>
         public static string RefsRoot
         {
             get

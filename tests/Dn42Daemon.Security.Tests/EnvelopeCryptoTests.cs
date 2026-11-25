@@ -7,8 +7,14 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for envelope crypto.
+    /// </summary>
     public sealed class EnvelopeCryptoTests
     {
+        /// <summary>
+        /// Nonce uses direction prefix and big endian counter.
+        /// </summary>
         [Fact]
         public void NonceUsesDirectionPrefixAndBigEndianCounter()
         {
@@ -26,6 +32,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(EnvelopeCrypto.NonceBytes, clientNonce.Length);
         }
 
+        /// <summary>
+        /// Additional data matches canonical layout.
+        /// </summary>
         [Fact]
         public void AdditionalDataMatchesCanonicalLayout()
         {
@@ -41,6 +50,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.DoesNotContain("\n", Encoding.UTF8.GetString(aad[^1..]), StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Encrypt decrypt round trips.
+        /// </summary>
         [Fact]
         public void EncryptDecryptRoundTrips()
         {
@@ -78,6 +90,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(plaintext, decrypted.Plaintext);
         }
 
+        /// <summary>
+        /// Empty plaintext round trips.
+        /// </summary>
         [Fact]
         public void EmptyPlaintextRoundTrips()
         {
@@ -112,6 +127,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Empty(decrypted.Plaintext);
         }
 
+        /// <summary>
+        /// Decrypt rejects tampered ciphertext.
+        /// </summary>
         [Fact]
         public void DecryptRejectsTamperedCiphertext()
         {
@@ -135,6 +153,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Empty(result.Plaintext);
         }
 
+        /// <summary>
+        /// Decrypt rejects tampered tag.
+        /// </summary>
         [Fact]
         public void DecryptRejectsTamperedTag()
         {
@@ -157,6 +178,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(EnvelopeFailureReason.AuthenticationFailed, result.Failure);
         }
 
+        /// <summary>
+        /// Decrypt rejects wrong direction counter and context.
+        /// </summary>
         [Fact]
         public void DecryptRejectsWrongDirectionCounterAndContext()
         {
@@ -240,6 +264,9 @@ namespace Dn42Daemon.Security.Tests
                 fixture.Tag).Success);
         }
 
+        /// <summary>
+        /// Decrypt rejects invalid arguments without details.
+        /// </summary>
         [Fact]
         public void DecryptRejectsInvalidArgumentsWithoutDetails()
         {
@@ -272,6 +299,9 @@ namespace Dn42Daemon.Security.Tests
                     [1]).Failure);
         }
 
+        /// <summary>
+        /// Decrypt result does not expose exception text.
+        /// </summary>
         [Fact]
         public void DecryptResultDoesNotExposeExceptionText()
         {
@@ -295,6 +325,19 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(EnvelopeFailureReason.AuthenticationFailed, result.Failure);
         }
 
+        /// <summary>
+        /// Performs decrypt test.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="direction">The direction.</param>
+        /// <param name="counter">The counter.</param>
+        /// <param name="sessionId">The session id.</param>
+        /// <param name="method">The method.</param>
+        /// <param name="path">The path.</param>
+        /// <param name="requestId">The request id.</param>
+        /// <param name="ciphertext">The ciphertext.</param>
+        /// <param name="tag">The tag.</param>
+        /// <returns>The computed result.</returns>
         private static EnvelopeDecryptResult DecryptTest(
             byte[] key,
             EnvelopeDirection direction,
@@ -319,6 +362,10 @@ namespace Dn42Daemon.Security.Tests
                 tag);
         }
 
+        /// <summary>
+        /// Creates fixture.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static EnvelopeFixture CreateFixture()
         {
             var key = TestData.SessionKey();
@@ -346,14 +393,29 @@ namespace Dn42Daemon.Security.Tests
             };
         }
 
+        /// <summary>
+        /// Provides the envelope fixture implementation used by tests.
+        /// </summary>
         private sealed class EnvelopeFixture
         {
+            /// <summary>
+            /// Gets or sets the key.
+            /// </summary>
             public required byte[] Key { get; init; }
 
+            /// <summary>
+            /// Gets or sets the session id.
+            /// </summary>
             public required byte[] SessionId { get; init; }
 
+            /// <summary>
+            /// Gets or sets the ciphertext.
+            /// </summary>
             public required byte[] Ciphertext { get; init; }
 
+            /// <summary>
+            /// Gets or sets the tag.
+            /// </summary>
             public required byte[] Tag { get; init; }
         }
     }

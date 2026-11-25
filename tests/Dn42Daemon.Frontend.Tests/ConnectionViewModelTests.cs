@@ -6,8 +6,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for connection view model.
+    /// </summary>
     public sealed class ConnectionViewModelTests
     {
+        /// <summary>
+        /// Connect with ssh identity updates state and clears passphrase.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ConnectWithSshIdentityUpdatesStateAndClearsPassphrase()
         {
@@ -33,6 +40,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("已连接 cn1", viewModel.StatusText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Fingerprint mismatch shows actionable chinese error.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FingerprintMismatchShowsActionableChineseError()
         {
@@ -54,6 +65,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("连接失败。", viewModel.StatusText);
         }
 
+        /// <summary>
+        /// Test connection does not keep session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TestConnectionDoesNotKeepSession()
         {
@@ -72,6 +87,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("连接测试通过", viewModel.StatusText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Trust failure maps to actionable text.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TrustFailureMapsToActionableText()
         {
@@ -90,6 +109,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("中间人", viewModel.ErrorText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Try create profile validates required fields.
+        /// </summary>
         [Fact]
         public void TryCreateProfileValidatesRequiredFields()
         {
@@ -113,6 +135,11 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("SSH 私钥文件不存在", viewModel.ErrorText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs write dummy key.
+        /// </summary>
+        /// <param name="session">The session.</param>
+        /// <returns>The resulting string.</returns>
         private static string WriteDummyKey(FrontendTestSession session)
         {
             var path = Path.Combine(session.ProjectRoot, "ssh-key-" + Guid.NewGuid().ToString("N"));
@@ -120,6 +147,11 @@ namespace Dn42Daemon.Frontend.Tests
             return path;
         }
 
+        /// <summary>
+        /// Performs configure ssh.
+        /// </summary>
+        /// <param name="viewModel">The view model.</param>
+        /// <param name="keyPath">The key path.</param>
         private static void ConfigureSsh(ConnectionViewModel viewModel, string keyPath)
         {
             viewModel.NodeName = "cn1";

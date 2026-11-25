@@ -7,8 +7,14 @@ using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests
 {
+    /// <summary>
+    /// Contains unit tests for daemon config loader.
+    /// </summary>
     public sealed class DaemonConfigLoaderTests
     {
+        /// <summary>
+        /// Non loopback listen requires allowed cidr.
+        /// </summary>
         [Fact]
         public void NonLoopbackListenRequiresAllowedCidr()
         {
@@ -22,6 +28,9 @@ namespace Dn42Daemon.Daemon.Tests
             Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
         }
 
+        /// <summary>
+        /// Audit anchor requires endpoint when enabled.
+        /// </summary>
         [Fact]
         public void AuditAnchorRequiresEndpointWhenEnabled()
         {
@@ -34,6 +43,9 @@ namespace Dn42Daemon.Daemon.Tests
             Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
         }
 
+        /// <summary>
+        /// Valid loopback config loads.
+        /// </summary>
         [Fact]
         public void ValidLoopbackConfigLoads()
         {
@@ -58,6 +70,9 @@ namespace Dn42Daemon.Daemon.Tests
                 Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
             }
         }
+        /// <summary>
+        /// Minimal hand written config gets section defaults.
+        /// </summary>
         [Fact]
         public void MinimalHandWrittenConfigGetsSectionDefaults()
         {
@@ -97,6 +112,9 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Partial nested section fails validation instead of throwing null reference.
+        /// </summary>
         [Fact]
         public void PartialNestedSectionFailsValidationInsteadOfThrowingNullReference()
         {

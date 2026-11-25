@@ -5,10 +5,19 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for planner secret.
+    /// </summary>
     public sealed class PlannerSecretTests
     {
+        /// <summary>
+        /// Defines the SecretId value used by tests.
+        /// </summary>
         private const string SecretId = "wg0-key";
 
+        /// <summary>
+        /// Unreferenced secret is planned for deletion.
+        /// </summary>
         [Fact]
         public void UnreferencedSecretIsPlannedForDeletion()
         {
@@ -27,6 +36,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.True(operation.Destructive);
         }
 
+        /// <summary>
+        /// Referenced secret is kept when the manifest stops declaring it.
+        /// </summary>
         [Fact]
         public void ReferencedSecretIsKeptWhenTheManifestStopsDeclaringIt()
         {
@@ -47,6 +59,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, static warning => warning.Contains("still referenced", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Declared secret with matching value is silent.
+        /// </summary>
         [Fact]
         public void DeclaredSecretWithMatchingValueIsSilent()
         {
@@ -72,6 +87,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(result.Warnings);
         }
 
+        /// <summary>
+        /// Secret value that does not match the descriptor warns.
+        /// </summary>
         [Fact]
         public void SecretValueThatDoesNotMatchTheDescriptorWarns()
         {
@@ -90,6 +108,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, static warning => warning.Contains("does not match the declared SHA-256", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Tunnel referencing an unknown secret warns.
+        /// </summary>
         [Fact]
         public void TunnelReferencingAnUnknownSecretWarns()
         {
@@ -106,6 +127,11 @@ namespace Dn42Daemon.Core.Tests
                 static warning => warning.Contains("neither declared in the manifest nor stored", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Performs secret.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The computed result.</returns>
         private static SecretDescriptor Secret(string value)
         {
             return new SecretDescriptor
@@ -116,6 +142,11 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs tunnel.
+        /// </summary>
+        /// <param name="privateKeyRef">The private key ref.</param>
+        /// <returns>The computed result.</returns>
         private static TunnelDesired Tunnel(string privateKeyRef)
         {
             return new TunnelDesired

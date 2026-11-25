@@ -3,8 +3,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for audit view model.
+    /// </summary>
     public sealed class AuditViewModelTests
     {
+        /// <summary>
+        /// Refresh loads audit entries chain status and generations.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshLoadsAuditEntriesChainStatusAndGenerations()
         {
@@ -63,6 +70,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Same(generation, audit.SelectedGeneration);
         }
 
+        /// <summary>
+        /// Loading generation content uses blobs and reports missing ones.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task LoadingGenerationContentUsesBlobsAndReportsMissingOnes()
         {
@@ -126,6 +137,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("缺失", audit.GenerationContentSummary, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Rollback requires confirmation and refreshes generations.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RollbackRequiresConfirmationAndRefreshesGenerations()
         {
@@ -154,6 +169,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(audit.HasError);
         }
 
+        /// <summary>
+        /// Invalid chain is surfaced.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task InvalidChainIsSurfaced()
         {

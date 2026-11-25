@@ -4,14 +4,23 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for peer protocol preview.
+    /// </summary>
     public sealed class PeerProtocolPreviewTests
     {
+        /// <summary>
+        /// Stores the s_variables value used by tests.
+        /// </summary>
         private static readonly Dictionary<string, string> s_variables = new(StringComparer.Ordinal)
         {
             ["PEER_IP"] = "198.51.100.2",
             ["INTAS"] = "4233770007"
         };
 
+        /// <summary>
+        /// Structured definition preview renders variables and keeps the source.
+        /// </summary>
         [Fact]
         public void StructuredDefinitionPreviewRendersVariablesAndKeepsTheSource()
         {
@@ -34,6 +43,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain("{{PEER_IP}}", preview.ProtocolText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Missing variable is reported without losing the preview.
+        /// </summary>
         [Fact]
         public void MissingVariableIsReportedWithoutLosingThePreview()
         {
@@ -52,6 +64,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("UNKNOWN_PEER_IP", preview.ProtocolText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Raw block preview uses the block source.
+        /// </summary>
         [Fact]
         public void RawBlockPreviewUsesTheBlockSource()
         {
@@ -65,6 +80,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("{{INTAS}}", preview.SourceText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Empty name fails gracefully.
+        /// </summary>
         [Fact]
         public void EmptyNameFailsGracefully()
         {

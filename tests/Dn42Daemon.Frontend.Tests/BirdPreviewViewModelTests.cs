@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird preview view model.
+    /// </summary>
     public sealed class BirdPreviewViewModelTests
     {
+        /// <summary>
+        /// Refresh copies successful result into observable state.
+        /// </summary>
         [Fact]
         public void RefreshCopiesSuccessfulResultIntoObservableState()
         {
@@ -48,6 +54,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.NotNull(viewModel.RefreshPreviewCommand);
         }
 
+        /// <summary>
+        /// Refresh shows failure without throwing.
+        /// </summary>
         [Fact]
         public void RefreshShowsFailureWithoutThrowing()
         {
@@ -70,6 +79,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(viewModel.IsDirty);
         }
 
+        /// <summary>
+        /// Refresh converts builder exceptions into error state.
+        /// </summary>
         [Fact]
         public void RefreshConvertsBuilderExceptionsIntoErrorState()
         {
@@ -81,6 +93,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("boom", viewModel.ErrorText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Mark stale keeps preview and clear resets it.
+        /// </summary>
         [Fact]
         public void MarkStaleKeepsPreviewAndClearResetsIt()
         {

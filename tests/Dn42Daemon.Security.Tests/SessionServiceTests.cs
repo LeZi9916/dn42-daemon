@@ -8,8 +8,15 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for session service.
+    /// </summary>
     public sealed class SessionServiceTests
     {
+        /// <summary>
+        /// Create session accepts valid open pgp handshake.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task CreateSessionAcceptsValidOpenPgpHandshake()
         {
@@ -45,6 +52,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(1, harness.Service.ActiveSessionCount);
         }
 
+        /// <summary>
+        /// Server signing fingerprint signs canonical response.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ServerSigningFingerprintSignsCanonicalResponse()
         {
@@ -72,6 +83,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(expectedSignedBytes, harness.Gpg.SignedData[0]);
         }
 
+        /// <summary>
+        /// Server signing failure rejects session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ServerSigningFailureRejectsSession()
         {
@@ -93,6 +108,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Service.ActiveSessionCount);
         }
 
+        /// <summary>
+        /// Request envelope round trips and enforces strict counters.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RequestEnvelopeRoundTripsAndEnforcesStrictCounters()
         {
@@ -132,6 +151,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.CounterRejected, skippedResult.Failure);
         }
 
+        /// <summary>
+        /// Response seal uses incrementing server counters.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ResponseSealUsesIncrementingServerCounters()
         {
@@ -172,6 +195,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(1, second.Envelope!.Counter);
         }
 
+        /// <summary>
+        /// Envelope validation rejects wrong session and tampered context.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task EnvelopeValidationRejectsWrongSessionAndTamperedContext()
         {
@@ -223,6 +250,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.True(valid.Success, valid.Failure.ToString());
         }
 
+        /// <summary>
+        /// Unknown expired and idle sessions are rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task UnknownExpiredAndIdleSessionsAreRejected()
         {
@@ -262,6 +293,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.UnknownSession, opened.Failure);
         }
 
+        /// <summary>
+        /// Max lifetime expires session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MaxLifetimeExpiresSession()
         {
@@ -284,6 +319,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.SessionExpired, lookup.Failure);
         }
 
+        /// <summary>
+        /// Trust version change invalidates session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TrustVersionChangeInvalidatesSession()
         {
@@ -302,6 +341,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Service.ActiveSessionCount);
         }
 
+        /// <summary>
+        /// Revoke and revoke all remove sessions.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RevokeAndRevokeAllRemoveSessions()
         {
@@ -323,6 +366,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Service.ActiveSessionCount);
         }
 
+        /// <summary>
+        /// Replayed handshake is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReplayedHandshakeIsRejected()
         {
@@ -338,6 +385,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.ReplayDetected, second.Failure);
         }
 
+        /// <summary>
+        /// Trust change during handshake rejects session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TrustChangeDuringHandshakeRejectsSession()
         {
@@ -353,6 +404,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Service.ActiveSessionCount);
         }
 
+        /// <summary>
+        /// Replayed signature with different session id is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReplayedSignatureWithDifferentSessionIdIsRejected()
         {
@@ -371,6 +426,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.ReplayDetected, result.Failure);
         }
 
+        /// <summary>
+        /// Null request collections are rejected without throwing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task NullRequestCollectionsAreRejectedWithoutThrowing()
         {
@@ -395,6 +454,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.InvalidRequest, result.Failure);
         }
 
+        /// <summary>
+        /// Null envelope fields are rejected without throwing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task NullEnvelopeFieldsAreRejectedWithoutThrowing()
         {
@@ -419,6 +482,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.EnvelopeInvalid, result.Failure);
         }
 
+        /// <summary>
+        /// Reused session id is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReusedSessionIdIsRejected()
         {
@@ -438,6 +505,13 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.ReplayDetected, result.Failure);
         }
 
+        /// <summary>
+        /// Handshake time window is validated.
+        /// </summary>
+        /// <param name="issuedOffsetSeconds">The issued offset seconds.</param>
+        /// <param name="lifetimeSeconds">The lifetime seconds.</param>
+        /// <param name="expected">The expected.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Theory]
         [InlineData(-300, 60, SessionFailureReason.RequestExpired)]
         [InlineData(120, 60, SessionFailureReason.RequestNotYetValid)]
@@ -459,6 +533,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(expected, result.Failure);
         }
 
+        /// <summary>
+        /// Invalid signature is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task InvalidSignatureIsRejected()
         {
@@ -474,6 +552,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Gpg.DecryptCallCount);
         }
 
+        /// <summary>
+        /// Untrusted identity is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task UntrustedIdentityIsRejected()
         {
@@ -488,6 +570,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Gpg.VerifyCallCount);
         }
 
+        /// <summary>
+        /// Unsupported version and auth method are rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task UnsupportedVersionAndAuthMethodAreRejected()
         {
@@ -503,6 +589,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.UnsupportedAuthMethod, methodResult.Failure);
         }
 
+        /// <summary>
+        /// Missing client ephemeral key is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MissingClientEphemeralKeyIsRejected()
         {
@@ -529,6 +619,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(0, harness.Service.ActiveSessionCount);
         }
 
+        /// <summary>
+        /// Payload decrypt failure is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PayloadDecryptFailureIsRejected()
         {
@@ -542,6 +636,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.PayloadDecryptFailed, result.Failure);
         }
 
+        /// <summary>
+        /// Payload mismatch and invalid payload are rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PayloadMismatchAndInvalidPayloadAreRejected()
         {
@@ -573,6 +671,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.PayloadInvalid, versionResult.Failure);
         }
 
+        /// <summary>
+        /// Max sessions is enforced.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MaxSessionsIsEnforced()
         {
@@ -595,6 +697,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.TooManySessions, result.Failure);
         }
 
+        /// <summary>
+        /// Ssh handshake uses allowed signers and principal.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SshHandshakeUsesAllowedSignersAndPrincipal()
         {
@@ -617,6 +723,10 @@ namespace Dn42Daemon.Security.Tests
                 StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Ssh identity with whitespace uses wildcard principal.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SshIdentityWithWhitespaceUsesWildcardPrincipal()
         {
@@ -654,6 +764,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(PrincipalName, ssh.LastPrincipal);
         }
 
+        /// <summary>
+        /// Ssh missing public key or bad signature is rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SshMissingPublicKeyOrBadSignatureIsRejected()
         {
@@ -704,6 +818,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SessionFailureReason.SignatureInvalid, signature.Failure);
         }
 
+        /// <summary>
+        /// Session service rejects invalid options.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SessionServiceRejectsInvalidOptions()
         {
@@ -730,6 +848,13 @@ namespace Dn42Daemon.Security.Tests
                 new ManualTimeProvider(TestData.DefaultNow)));
         }
 
+        /// <summary>
+        /// Creates with payload async.
+        /// </summary>
+        /// <param name="harness">The harness.</param>
+        /// <param name="client">The client.</param>
+        /// <param name="payload">The payload.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         private static async Task<SessionCreationResult> CreateWithPayloadAsync(
             SessionHarness harness,
             ClientHandshake client,
@@ -759,6 +884,14 @@ namespace Dn42Daemon.Security.Tests
             return await harness.Service.CreateSessionAsync(request, CancellationToken.None);
         }
 
+        /// <summary>
+        /// Performs copy request.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="version">The version.</param>
+        /// <param name="method">The method.</param>
+        /// <param name="signature">The signature.</param>
+        /// <returns>The computed result.</returns>
         private static SessionRequest CopyRequest(
             SessionRequest request,
             int? version = null,
@@ -780,6 +913,11 @@ namespace Dn42Daemon.Security.Tests
             };
         }
 
+        /// <summary>
+        /// Performs clone envelope.
+        /// </summary>
+        /// <param name="envelope">The envelope.</param>
+        /// <returns>The computed result.</returns>
         private static EncryptedEnvelope CloneEnvelope(EncryptedEnvelope envelope)
         {
             return new EncryptedEnvelope
@@ -793,6 +931,14 @@ namespace Dn42Daemon.Security.Tests
             };
         }
 
+        /// <summary>
+        /// Creates harness.
+        /// </summary>
+        /// <param name="method">The method.</param>
+        /// <param name="options">The options.</param>
+        /// <param name="addTrust">The add trust.</param>
+        /// <param name="includeSshKey">The include ssh key.</param>
+        /// <returns>The computed result.</returns>
         private static SessionHarness CreateHarness(
             AuthenticationMethod method = AuthenticationMethod.OpenPgp,
             SessionServiceOptions? options = null,
@@ -833,6 +979,10 @@ namespace Dn42Daemon.Security.Tests
             return harness;
         }
 
+        /// <summary>
+        /// Refresh trust version keeps only the acting session usable.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshTrustVersionKeepsOnlyTheActingSessionUsable()
         {
@@ -864,8 +1014,15 @@ namespace Dn42Daemon.Security.Tests
             Assert.False(harness.Service.RefreshTrustVersion([1, 2, 3]));
         }
 
+        /// <summary>
+        /// Provides the session harness implementation used by tests.
+        /// </summary>
         private sealed class SessionHarness
         {
+            /// <summary>
+            /// Initializes a new instance of the SessionHarness class.
+            /// </summary>
+            /// <param name="options">The options.</param>
             public SessionHarness(SessionServiceOptions? options)
             {
                 Options = options ?? new SessionServiceOptions { NodeName = TestData.NodeName };
@@ -873,16 +1030,34 @@ namespace Dn42Daemon.Security.Tests
                 Service = new SessionService(Trust, Gpg, Ssh, Options, Time);
             }
 
+            /// <summary>
+            /// Gets the trust.
+            /// </summary>
             public FakeTrustStore Trust { get; } = new();
 
+            /// <summary>
+            /// Gets the gpg.
+            /// </summary>
             public FakeGpgService Gpg { get; } = new();
 
+            /// <summary>
+            /// Gets the ssh.
+            /// </summary>
             public FakeSshKeygenService Ssh { get; } = new();
 
+            /// <summary>
+            /// Gets the time.
+            /// </summary>
             public ManualTimeProvider Time { get; }
 
+            /// <summary>
+            /// Gets the options.
+            /// </summary>
             public SessionServiceOptions Options { get; }
 
+            /// <summary>
+            /// Gets the service.
+            /// </summary>
             public SessionService Service { get; }
         }
     }

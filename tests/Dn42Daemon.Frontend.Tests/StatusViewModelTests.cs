@@ -5,8 +5,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for status view model.
+    /// </summary>
     public sealed class StatusViewModelTests
     {
+        /// <summary>
+        /// Refresh loads bird status protocols and history.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshLoadsBirdStatusProtocolsAndHistory()
         {
@@ -51,6 +58,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("已刷新运行状态", status.StatusText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Refresh keeps previous data and reports errors.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshKeepsPreviousDataAndReportsErrors()
         {
@@ -72,6 +83,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(status.HasBirdStatus);
         }
 
+        /// <summary>
+        /// Refresh without connection reports actionable error.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshWithoutConnectionReportsActionableError()
         {

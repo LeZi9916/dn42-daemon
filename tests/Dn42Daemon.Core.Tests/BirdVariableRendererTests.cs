@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird variable renderer.
+    /// </summary>
     public sealed class BirdVariableRendererTests
     {
+        /// <summary>
+        /// Build values exposes all built ins.
+        /// </summary>
         [Fact]
         public void BuildValuesExposesAllBuiltIns()
         {
@@ -28,6 +34,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("(4242423377, 2, 1)", values["NODE_OWN_IP_LARGE_COMM"]);
         }
 
+        /// <summary>
+        /// Build values skips empty and zero built ins.
+        /// </summary>
         [Fact]
         public void BuildValuesSkipsEmptyAndZeroBuiltIns()
         {
@@ -45,6 +54,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(values.ContainsKey("ROUTE_ORIGIN_LARGE_COMM"));
         }
 
+        /// <summary>
+        /// Node variables override built ins and add custom values.
+        /// </summary>
         [Fact]
         public void NodeVariablesOverrideBuiltInsAndAddCustomValues()
         {
@@ -69,6 +81,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("neighbor 172.22.137.97 as 42 DN42_PEER;", rendered.Text);
         }
 
+        /// <summary>
+        /// Render without placeholders returns the exact same text.
+        /// </summary>
         [Fact]
         public void RenderWithoutPlaceholdersReturnsTheExactSameText()
         {
@@ -81,6 +96,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Same(text, result.Text);
         }
 
+        /// <summary>
+        /// Render reports undefined variables with position.
+        /// </summary>
         [Fact]
         public void RenderReportsUndefinedVariablesWithPosition()
         {
@@ -95,6 +113,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("{{MISSING}}", result.Text, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Render reports malformed placeholders.
+        /// </summary>
+        /// <param name="text">The text.</param>
         [Theory]
         [InlineData("{{}}")]
         [InlineData("{{9BAD}}")]
@@ -111,6 +133,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.All(result.Issues, static issue => Assert.False(string.IsNullOrWhiteSpace(issue.Message)));
         }
 
+        /// <summary>
+        /// Render reports unterminated placeholder once.
+        /// </summary>
         [Fact]
         public void RenderReportsUnterminatedPlaceholderOnce()
         {
@@ -121,6 +146,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(12, issue.Column);
         }
 
+        /// <summary>
+        /// Invalid variable definitions are rejected.
+        /// </summary>
+        /// <param name="value">The value.</param>
         [Theory]
         [InlineData("")]
         [InlineData("   ")]
@@ -151,6 +180,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(string.IsNullOrWhiteSpace(issue.Message));
         }
 
+        /// <summary>
+        /// Variable definitions cannot be recursive.
+        /// </summary>
         [Fact]
         public void VariableDefinitionsCannotBeRecursive()
         {
@@ -169,6 +201,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("{{ALIAS}}", result.Text);
         }
 
+        /// <summary>
+        /// Overlong values and names are rejected.
+        /// </summary>
         [Fact]
         public void OverlongValuesAndNamesAreRejected()
         {
@@ -191,6 +226,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Issues, static issue => issue.Name == "-BAD");
         }
 
+        /// <summary>
+        /// Dictionary overload validates values.
+        /// </summary>
         [Fact]
         public void DictionaryOverloadValidatesValues()
         {
@@ -207,6 +245,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("4242420002", result.Text, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Values are not expanded recursively.
+        /// </summary>
         [Fact]
         public void ValuesAreNotExpandedRecursively()
         {
@@ -223,6 +264,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("{{A}}", result.Text);
         }
 
+        /// <summary>
+        /// Contains variable detects double braces.
+        /// </summary>
         [Fact]
         public void ContainsVariableDetectsDoubleBraces()
         {
@@ -233,6 +277,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(BirdVariableRenderer.ContainsVariable("{ NODE_ID }"));
         }
 
+        /// <summary>
+        /// Mask for syntax check preserves length and produces valid bird identifiers.
+        /// </summary>
         [Fact]
         public void MaskForSyntaxCheckPreservesLengthAndProducesValidBirdIdentifiers()
         {
@@ -255,6 +302,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(analysis.Tokens, static token => token.Kind == BirdSyntaxTokenKind.Variable);
         }
 
+        /// <summary>
+        /// Unmasked placeholder statements do not produce syntax diagnostics.
+        /// </summary>
         [Fact]
         public void UnmaskedPlaceholderStatementsDoNotProduceSyntaxDiagnostics()
         {
@@ -270,6 +320,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(2, result.Tokens.Count(static token => token.Kind == BirdSyntaxTokenKind.Variable));
         }
 
+        /// <summary>
+        /// Masking reference configs keeps zero diagnostics.
+        /// </summary>
         [Fact]
         public void MaskingReferenceConfigsKeepsZeroDiagnostics()
         {
@@ -292,6 +345,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Syntax example is a renderable placeholder.
+        /// </summary>
         [Fact]
         public void SyntaxExampleIsARenderablePlaceholder()
         {
@@ -303,6 +359,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("1", result.Text);
         }
 
+        /// <summary>
+        /// Creates node.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static NodeConfiguration CreateNode()
         {
             return new NodeConfiguration

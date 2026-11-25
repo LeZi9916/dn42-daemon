@@ -10,8 +10,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for node editor window.
+    /// </summary>
     public sealed class NodeEditorWindowTests
     {
+        /// <summary>
+        /// Performs node editor window renders form and preview.
+        /// </summary>
         [AvaloniaFact]
         public void NodeEditorWindowRendersFormAndPreview()
         {
@@ -39,6 +45,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs port fields only show while the ssh tunnel is enabled.
+        /// </summary>
         [AvaloniaFact]
         public void PortFieldsOnlyShowWhileTheSshTunnelIsEnabled()
         {
@@ -86,6 +95,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs client identity fields follow the authentication method.
+        /// </summary>
         [AvaloniaFact]
         public void ClientIdentityFieldsFollowTheAuthenticationMethod()
         {
@@ -140,6 +152,9 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs connection mode selects http or tunnel fields.
+        /// </summary>
         [AvaloniaFact]
         public void ConnectionModeSelectsHttpOrTunnelFields()
         {
@@ -198,6 +213,10 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        /// <summary>
+        /// Performs update layout.
+        /// </summary>
+        /// <param name="window">The window.</param>
         private static void UpdateLayout(Window window)
         {
             Dispatcher.UIThread.RunJobs();

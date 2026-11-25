@@ -7,8 +7,15 @@ using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests
 {
+    /// <summary>
+    /// Contains unit tests for diagnostics service.
+    /// </summary>
     public sealed class DiagnosticsServiceTests
     {
+        /// <summary>
+        /// Reports storage bird and backend checks.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReportsStorageBirdAndBackendChecks()
         {
@@ -43,6 +50,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Reports trust entries and applied state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReportsTrustEntriesAndAppliedState()
         {
@@ -90,6 +101,9 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Config projection omits audit anchor bearer token.
+        /// </summary>
         [Fact]
         public void ConfigProjectionOmitsAuditAnchorBearerToken()
         {
@@ -115,11 +129,23 @@ namespace Dn42Daemon.Daemon.Tests
             Assert.DoesNotContain("super-secret-token", json, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs check.
+        /// </summary>
+        /// <param name="response">The response.</param>
+        /// <param name="id">The id.</param>
+        /// <returns>The computed result.</returns>
         private static DiagnosticCheck Check(DiagnosticsResponse response, string id)
         {
             return Assert.Single(response.Checks, check => string.Equals(check.Id, id, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Creates configuration.
+        /// </summary>
+        /// <param name="root">The root.</param>
+        /// <param name="birdEnabled">The bird enabled.</param>
+        /// <returns>The computed result.</returns>
         private static DaemonConfiguration CreateConfiguration(string root, bool birdEnabled)
         {
             return new DaemonConfiguration
@@ -145,8 +171,15 @@ namespace Dn42Daemon.Daemon.Tests
             };
         }
 
+        /// <summary>
+        /// Gets the contract version.
+        /// </summary>
         private static string ContractVersion => Dn42Daemon.Daemon.Versioning.DaemonVersionInfo.Version;
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));

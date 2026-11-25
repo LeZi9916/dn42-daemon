@@ -3,8 +3,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird peer config.
+    /// </summary>
     public sealed class BirdPeerConfigTests
     {
+        /// <summary>
+        /// Defines the RouteCollectorBlock value used by tests.
+        /// </summary>
         private const string RouteCollectorBlock = """
             protocol bgp DN42_ROUTE_COLLECTOR_v4
             {
@@ -32,6 +38,9 @@ namespace Dn42Daemon.Core.Tests
             }
             """;
 
+        /// <summary>
+        /// Parses route collector block and preserves extra options.
+        /// </summary>
         [Fact]
         public void ParsesRouteCollectorBlockAndPreservesExtraOptions()
         {
@@ -52,6 +61,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("interpret communities off;", peer.ExtraConfig, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Parses template based peer.
+        /// </summary>
         [Fact]
         public void ParsesTemplateBasedPeer()
         {
@@ -77,6 +89,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("filter dn42_export", peer.Ipv4.Export);
         }
 
+        /// <summary>
+        /// Writer round trips and produces valid bird syntax.
+        /// </summary>
         [Fact]
         public void WriterRoundTripsAndProducesValidBirdSyntax()
         {
@@ -96,6 +111,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(syntax.Diagnostics, static diagnostic => diagnostic.Severity == BirdSyntaxSeverity.Error);
         }
 
+        /// <summary>
+        /// Writes timers description and channels.
+        /// </summary>
         [Fact]
         public void WritesTimersDescriptionAndChannels()
         {
@@ -145,6 +163,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(syntax.Diagnostics, static diagnostic => diagnostic.Severity == BirdSyntaxSeverity.Error);
         }
 
+        /// <summary>
+        /// Leading top level content is rejected.
+        /// </summary>
         [Fact]
         public void LeadingTopLevelContentIsRejected()
         {
@@ -158,6 +179,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(BirdPeerConfigParser.Parse(text).IsSupported);
         }
 
+        /// <summary>
+        /// Template block is not treated as peer.
+        /// </summary>
         [Fact]
         public void TemplateBlockIsNotTreatedAsPeer()
         {
@@ -175,6 +199,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("dnpeers", name);
         }
 
+        /// <summary>
+        /// Multiple protocols are rejected.
+        /// </summary>
         [Fact]
         public void MultipleProtocolsAreRejected()
         {
@@ -190,6 +217,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(BirdPeerConfigParser.Parse(text).IsSupported);
         }
 
+        /// <summary>
+        /// Peer fields can use node variables without losing source tokens.
+        /// </summary>
         [Fact]
         public void PeerFieldsCanUseNodeVariablesWithoutLosingSourceTokens()
         {
@@ -222,6 +252,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("{{REMOTE_IP}}", parsed.Peer!.RemoteAddress);
         }
 
+        /// <summary>
+        /// Undefined peer variable is a validation error.
+        /// </summary>
         [Fact]
         public void UndefinedPeerVariableIsAValidationError()
         {
@@ -239,6 +272,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(issues, static issue => issue.Severity == BirdPeerValidationSeverity.Error);
         }
 
+        /// <summary>
+        /// Validator rejects invalid peer fields.
+        /// </summary>
         [Fact]
         public void ValidatorRejectsInvalidPeerFields()
         {
@@ -258,6 +294,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(issues, static issue => issue.Field == "LocalAs" && issue.Severity == BirdPeerValidationSeverity.Error);
         }
 
+        /// <summary>
+        /// Validator accepts a valid template peer.
+        /// </summary>
         [Fact]
         public void ValidatorAcceptsAValidTemplatePeer()
         {
@@ -279,6 +318,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(issues, static issue => issue.Severity == BirdPeerValidationSeverity.Error);
         }
 
+        /// <summary>
+        /// All reference bgp blocks can be parsed.
+        /// </summary>
         [Fact]
         public void AllReferenceBgpBlocksCanBeParsed()
         {

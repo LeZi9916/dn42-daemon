@@ -3,8 +3,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for scope and override.
+    /// </summary>
     public sealed class ScopeAndOverrideTests
     {
+        /// <summary>
+        /// Scope filter labels match the ui.
+        /// </summary>
         [Fact]
         public void ScopeFilterLabelsMatchTheUi()
         {
@@ -13,6 +19,9 @@ namespace Dn42Daemon.Frontend.Tests
                 ScopeFilterOption.Options.Select(static option => option.Label));
         }
 
+        /// <summary>
+        /// Bird blocks filters by scope.
+        /// </summary>
         [Fact]
         public void BirdBlocksFiltersByScope()
         {
@@ -31,6 +40,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain(session.Blocks.VisibleBlocks, static row => row.IsNode);
         }
 
+        /// <summary>
+        /// Peers filters by scope and keeps search.
+        /// </summary>
         [Fact]
         public void PeersFiltersByScopeAndKeepsSearch()
         {
@@ -52,6 +64,9 @@ namespace Dn42Daemon.Frontend.Tests
                 Assert.Contains(added.Name, peer.Name, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>
+        /// Global peer can be disabled for only the selected node.
+        /// </summary>
         [Fact]
         public void GlobalPeerCanBeDisabledForOnlyTheSelectedNode()
         {
@@ -73,6 +88,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(peer.Block.IsDisabledForSelectedNode);
         }
 
+        /// <summary>
+        /// Global block can be disabled for only the selected node.
+        /// </summary>
         [Fact]
         public void GlobalBlockCanBeDisabledForOnlyTheSelectedNode()
         {
@@ -93,6 +111,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(block.IsDisabledForSelectedNode);
         }
 
+        /// <summary>
+        /// Global block can be disabled for every node.
+        /// </summary>
         [Fact]
         public void GlobalBlockCanBeDisabledForEveryNode()
         {
@@ -109,6 +130,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(peer.Block.IsGloballyDisabled);
         }
 
+        /// <summary>
+        /// Peer editor can disable global peer for every node.
+        /// </summary>
         [Fact]
         public void PeerEditorCanDisableGlobalPeerForEveryNode()
         {

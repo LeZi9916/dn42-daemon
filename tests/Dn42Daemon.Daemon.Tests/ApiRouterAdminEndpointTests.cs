@@ -25,10 +25,17 @@ namespace Dn42Daemon.Daemon.Tests
     /// </summary>
     public sealed class ApiRouterAdminEndpointTests
     {
+        /// <summary>
+        /// Stores the s_sessionId value used by tests.
+        /// </summary>
         private static readonly byte[] s_sessionId = Enumerable.Range(0, ProtocolConstants.SessionIdBytes)
             .Select(static index => (byte)(index + 1))
             .ToArray();
 
+        /// <summary>
+        /// Logout seals the ack before revoking the session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task LogoutSealsTheAckBeforeRevokingTheSession()
         {
@@ -51,6 +58,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Trust add refreshes the acting session before sealing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TrustAddRefreshesTheActingSessionBeforeSealing()
         {
@@ -80,6 +91,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Trust add is rejected for read only sessions.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TrustAddIsRejectedForReadOnlySessions()
         {
@@ -109,6 +124,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Generations list is available to read only sessions.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GenerationsListIsAvailableToReadOnlySessions()
         {
@@ -129,6 +148,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Missing session header is rejected before body parsing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MissingSessionHeaderIsRejectedBeforeBodyParsing()
         {
@@ -157,6 +180,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));
@@ -164,8 +191,17 @@ namespace Dn42Daemon.Daemon.Tests
             return path;
         }
 
+        /// <summary>
+        /// Provides the harness implementation used by tests.
+        /// </summary>
         private sealed class Harness
         {
+            /// <summary>
+            /// Initializes a new instance of the Harness class.
+            /// </summary>
+            /// <param name="router">The router.</param>
+            /// <param name="sessions">The sessions.</param>
+            /// <param name="trust">The trust.</param>
             private Harness(
                 ApiRouter router,
                 FakeSessionService sessions,
@@ -176,12 +212,27 @@ namespace Dn42Daemon.Daemon.Tests
                 Trust = trust;
             }
 
+            /// <summary>
+            /// Gets the router.
+            /// </summary>
             public ApiRouter Router { get; }
 
+            /// <summary>
+            /// Gets the sessions.
+            /// </summary>
             public FakeSessionService Sessions { get; }
 
+            /// <summary>
+            /// Gets the trust.
+            /// </summary>
             public TrustStore Trust { get; }
 
+            /// <summary>
+            /// Creates async.
+            /// </summary>
+            /// <param name="root">The root.</param>
+            /// <param name="role">The role.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public static async Task<Harness> CreateAsync(string root, TrustRole role)
             {
                 var configuration = new DaemonConfiguration
@@ -242,6 +293,12 @@ namespace Dn42Daemon.Daemon.Tests
                 return new Harness(router, sessions, trust);
             }
 
+            /// <summary>
+            /// Creates request.
+            /// </summary>
+            /// <param name="path">The path.</param>
+            /// <param name="body">The body.</param>
+            /// <returns>The computed result.</returns>
             public DefaultHttpContext CreateRequest(string path, object? body = null)
             {
                 var context = new DefaultHttpContext();
@@ -275,21 +332,46 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Provides the fake session service implementation used by tests.
+        /// </summary>
         private sealed class FakeSessionService : ISessionService
         {
+            /// <summary>
+            /// Stores the _role value used by tests.
+            /// </summary>
             private readonly TrustRole _role;
 
+            /// <summary>
+            /// Initializes a new instance of the FakeSessionService class.
+            /// </summary>
+            /// <param name="role">The role.</param>
             public FakeSessionService(TrustRole role)
             {
                 _role = role;
             }
 
+            /// <summary>
+            /// Gets the calls.
+            /// </summary>
             public List<string> Calls { get; } = [];
 
+            /// <summary>
+            /// Gets or sets the revoked.
+            /// </summary>
             public bool Revoked { get; private set; }
 
+            /// <summary>
+            /// Gets the active session count.
+            /// </summary>
             public int ActiveSessionCount => 1;
 
+            /// <summary>
+            /// Creates session async.
+            /// </summary>
+            /// <param name="request">The request.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<SessionCreationResult> CreateSessionAsync(
                 SessionRequest request,
                 CancellationToken cancellationToken)
@@ -297,11 +379,24 @@ namespace Dn42Daemon.Daemon.Tests
                 return Task.FromResult(SessionCreationResult.Failed(SessionFailureReason.InvalidRequest));
             }
 
+            /// <summary>
+            /// Performs lookup.
+            /// </summary>
+            /// <param name="sessionId">The session id.</param>
+            /// <returns>The computed result.</returns>
             public SessionLookupResult Lookup(ReadOnlySpan<byte> sessionId)
             {
                 return SessionLookupResult.Found(_role, "pgp:TEST", DateTimeOffset.UtcNow.AddHours(1));
             }
 
+            /// <summary>
+            /// Performs open request.
+            /// </summary>
+            /// <param name="sessionId">The session id.</param>
+            /// <param name="envelope">The envelope.</param>
+            /// <param name="method">The method.</param>
+            /// <param name="path">The path.</param>
+            /// <returns>The computed result.</returns>
             public SessionOpenResult OpenRequest(
                 ReadOnlySpan<byte> sessionId,
                 EncryptedEnvelope envelope,
@@ -316,6 +411,15 @@ namespace Dn42Daemon.Daemon.Tests
                     "pgp:TEST");
             }
 
+            /// <summary>
+            /// Performs seal response.
+            /// </summary>
+            /// <param name="sessionId">The session id.</param>
+            /// <param name="plaintext">The plaintext.</param>
+            /// <param name="requestId">The request id.</param>
+            /// <param name="method">The method.</param>
+            /// <param name="path">The path.</param>
+            /// <returns>The computed result.</returns>
             public SessionSealResult SealResponse(
                 ReadOnlySpan<byte> sessionId,
                 ReadOnlyMemory<byte> plaintext,
@@ -334,6 +438,11 @@ namespace Dn42Daemon.Daemon.Tests
                 });
             }
 
+            /// <summary>
+            /// Performs revoke.
+            /// </summary>
+            /// <param name="sessionId">The session id.</param>
+            /// <returns>True if the condition is satisfied; otherwise, false.</returns>
             public bool Revoke(ReadOnlySpan<byte> sessionId)
             {
                 Calls.Add("revoke");
@@ -341,19 +450,39 @@ namespace Dn42Daemon.Daemon.Tests
                 return true;
             }
 
+            /// <summary>
+            /// Performs refresh trust version.
+            /// </summary>
+            /// <param name="sessionId">The session id.</param>
+            /// <returns>True if the condition is satisfied; otherwise, false.</returns>
             public bool RefreshTrustVersion(ReadOnlySpan<byte> sessionId)
             {
                 Calls.Add("refresh-trust");
                 return true;
             }
 
+            /// <summary>
+            /// Performs revoke all.
+            /// </summary>
             public void RevokeAll()
             {
             }
         }
 
+        /// <summary>
+        /// Provides the noop process runner implementation used by tests.
+        /// </summary>
         private sealed class NoopProcessRunner : IProcessRunner
         {
+            /// <summary>
+            /// Performs run async.
+            /// </summary>
+            /// <param name="fileName">The file name.</param>
+            /// <param name="arguments">The arguments.</param>
+            /// <param name="timeout">The timeout.</param>
+            /// <param name="workingDirectory">The working directory.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ProcessResult> RunAsync(
                 string fileName,
                 IReadOnlyList<string> arguments,

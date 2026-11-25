@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for node list column.
+    /// </summary>
     public sealed class NodeListColumnTests
     {
+        /// <summary>
+        /// Endpoint label describes direct tunnel and missing connections.
+        /// </summary>
         [Fact]
         public void EndpointLabelDescribesDirectTunnelAndMissingConnections()
         {
@@ -38,6 +44,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(NodeEndpoint.NotConfigured, none.EndpointLabel);
         }
 
+        /// <summary>
+        /// Endpoint falls back to the legacy connection profile.
+        /// </summary>
         [Fact]
         public void EndpointFallsBackToTheLegacyConnectionProfile()
         {
@@ -57,6 +66,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("http://198.51.100.20:8787/", node.EndpointLabel);
         }
 
+        /// <summary>
+        /// Custom column renders node variables and falls back on missing variable.
+        /// </summary>
         [Fact]
         public void CustomColumnRendersNodeVariablesAndFallsBackOnMissingVariable()
         {
@@ -80,6 +92,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("未定义", cell.ToolTip, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Column visibility keeps header and cells in sync.
+        /// </summary>
         [Fact]
         public void ColumnVisibilityKeepsHeaderAndCellsInSync()
         {
@@ -103,6 +118,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(session.Fleet.VisibleColumns.Count, node.Cells.Count);
         }
 
+        /// <summary>
+        /// Column layout is written back to settings and can be reset.
+        /// </summary>
         [Fact]
         public void ColumnLayoutIsWrittenBackToSettingsAndCanBeReset()
         {
@@ -129,6 +147,9 @@ namespace Dn42Daemon.Frontend.Tests
                 setting => setting.Id.StartsWith(NodeListColumnSetting.CustomIdPrefix, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Custom column can be removed through its own command.
+        /// </summary>
         [Fact]
         public void CustomColumnCanBeRemovedThroughItsOwnCommand()
         {
@@ -145,6 +166,9 @@ namespace Dn42Daemon.Frontend.Tests
                 setting => string.Equals(setting.Id, column.Id, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Custom column template validation rejects broken placeholders.
+        /// </summary>
         [Fact]
         public void CustomColumnTemplateValidationRejectsBrokenPlaceholders()
         {
@@ -155,6 +179,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(string.Empty, NodeListColumnViewModel.ValidateTemplate("静态文本"));
         }
 
+        /// <summary>
+        /// Column width is clamped and shared with cells and settings.
+        /// </summary>
         [Fact]
         public void ColumnWidthIsClampedAndSharedWithCellsAndSettings()
         {
@@ -180,6 +207,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(NodeListColumnSetting.MaxWidth, ipv4.Width);
         }
 
+        /// <summary>
+        /// Width text accepts numbers and ignores garbage.
+        /// </summary>
         [Fact]
         public void WidthTextAcceptsNumbersAndIgnoresGarbage()
         {
@@ -194,6 +224,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("240", column.WidthText);
         }
 
+        /// <summary>
+        /// Table content width includes name columns actions and padding.
+        /// </summary>
         [Fact]
         public void TableContentWidthIncludesNameColumnsActionsAndPadding()
         {
@@ -216,6 +249,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(before + 40, session.Fleet.TableContentWidth);
         }
 
+        /// <summary>
+        /// Name column width is clamped persisted and pushed to rows.
+        /// </summary>
         [Fact]
         public void NameColumnWidthIsClampedPersistedAndPushedToRows()
         {
@@ -233,6 +269,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(NodeListColumnViewModel.MaxNameColumnWidth, session.Fleet.NameColumnWidth);
         }
 
+        /// <summary>
+        /// Narrow viewport collapses detail panel and reports overflow.
+        /// </summary>
         [Fact]
         public void NarrowViewportCollapsesDetailPanelAndReportsOverflow()
         {
@@ -253,6 +292,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("收起详情", session.Fleet.DetailToggleText);
         }
 
+        /// <summary>
+        /// Toggle details command flips the panel.
+        /// </summary>
         [Fact]
         public void ToggleDetailsCommandFlipsThePanel()
         {
@@ -266,6 +308,11 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(session.Fleet.IsDetailVisible);
         }
 
+        /// <summary>
+        /// Creates node.
+        /// </summary>
+        /// <param name="configuration">The configuration.</param>
+        /// <returns>The computed result.</returns>
         private static NodeItemViewModel CreateNode(NodeConfiguration configuration)
         {
             return new NodeItemViewModel(

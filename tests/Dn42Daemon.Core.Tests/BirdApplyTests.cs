@@ -6,8 +6,15 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird apply.
+    /// </summary>
     public sealed class BirdApplyTests
     {
+        /// <summary>
+        /// Applier writes generated files and preserves scripts.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplierWritesGeneratedFilesAndPreservesScripts()
         {
@@ -35,6 +42,10 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Applier deletes stale managed files.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplierDeletesStaleManagedFiles()
         {
@@ -58,6 +69,10 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Validator reports process failure.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ValidatorReportsProcessFailure()
         {
@@ -73,6 +88,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("-p", string.Join(' ', runner.LastArguments));
         }
 
+        /// <summary>
+        /// Reloader throws on failure.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReloaderThrowsOnFailure()
         {
@@ -82,6 +101,11 @@ namespace Dn42Daemon.Core.Tests
             await Assert.ThrowsAsync<BirdConfigurationException>(() => reloader.ReloadAsync(TestContext.Current.CancellationToken));
         }
 
+        /// <summary>
+        /// Creates generated config.
+        /// </summary>
+        /// <param name="birdRoot">The bird root.</param>
+        /// <returns>The computed result.</returns>
         private static BirdGeneratedConfig CreateGeneratedConfig(string birdRoot = "/etc/bird")
         {
             var content = System.Text.Encoding.UTF8.GetBytes("define A = 1;\n");
@@ -109,6 +133,10 @@ namespace Dn42Daemon.Core.Tests
                 new Dictionary<string, byte[]> { [hash] = content });
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));
@@ -116,17 +144,39 @@ namespace Dn42Daemon.Core.Tests
             return path;
         }
 
+        /// <summary>
+        /// Provides the bird test process runner implementation used by tests.
+        /// </summary>
         private sealed class BirdTestProcessRunner : IProcessRunner
         {
+            /// <summary>
+            /// Stores the _result value used by tests.
+            /// </summary>
             private readonly ProcessResult _result;
 
+            /// <summary>
+            /// Initializes a new instance of the BirdTestProcessRunner class.
+            /// </summary>
+            /// <param name="result">The result.</param>
             public BirdTestProcessRunner(ProcessResult result)
             {
                 _result = result;
             }
 
+            /// <summary>
+            /// Gets or sets the last arguments.
+            /// </summary>
             public IReadOnlyList<string> LastArguments { get; private set; } = [];
 
+            /// <summary>
+            /// Performs run async.
+            /// </summary>
+            /// <param name="fileName">The file name.</param>
+            /// <param name="arguments">The arguments.</param>
+            /// <param name="timeout">The timeout.</param>
+            /// <param name="workingDirectory">The working directory.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ProcessResult> RunAsync(
                 string fileName,
                 IReadOnlyList<string> arguments,

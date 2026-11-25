@@ -6,10 +6,28 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Provides the planner test data implementation used by tests.
+    /// </summary>
     internal static class PlannerTestData
     {
+        /// <summary>
+        /// Defines the NodeName value used by tests.
+        /// </summary>
         public const string NodeName = "cn1";
 
+        /// <summary>
+        /// Performs block.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="order">The order.</param>
+        /// <param name="enabled">The enabled.</param>
+        /// <param name="replacesGlobalBlockId">The replaces global block id.</param>
+        /// <param name="kind">The kind.</param>
+        /// <returns>The computed result.</returns>
         public static BirdBlockDescriptor Block(
             string id,
             string content,
@@ -37,6 +55,14 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs asset.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="path">The path.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <returns>The computed result.</returns>
         public static BirdAssetDescriptor Asset(
             string id,
             string path,
@@ -56,6 +82,18 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs manifest.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="assets">The assets.</param>
+        /// <param name="resources">The resources.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="disabledGlobalBlockIds">The disabled global block ids.</param>
+        /// <param name="options">The options.</param>
+        /// <param name="secretValues">The secret values.</param>
+        /// <param name="nodeName">The node name.</param>
+        /// <returns>The computed result.</returns>
         public static ApplyManifest Manifest(
             IEnumerable<BirdBlockDescriptor>? blocks = null,
             IEnumerable<BirdAssetDescriptor>? assets = null,
@@ -87,6 +125,15 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs state.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="assets">The assets.</param>
+        /// <param name="resources">The resources.</param>
+        /// <param name="generation">The generation.</param>
+        /// <param name="generatedBirdConfHash">The generated bird conf hash.</param>
+        /// <returns>The computed result.</returns>
         public static StateSnapshot State(
             IEnumerable<BirdBlockDescriptor>? blocks = null,
             IEnumerable<BirdAssetDescriptor>? assets = null,
@@ -106,6 +153,14 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs generate bird conf hash.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="assets">The assets.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="disabledGlobalBlockIds">The disabled global block ids.</param>
+        /// <returns>The resulting string.</returns>
         public static string GenerateBirdConfHash(
             IEnumerable<BirdBlockDescriptor> blocks,
             IEnumerable<BirdAssetDescriptor>? assets = null,
@@ -124,6 +179,18 @@ namespace Dn42Daemon.Core.Tests
             return generated.BirdConfHash;
         }
 
+        /// <summary>
+        /// Performs interface.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="kind">The kind.</param>
+        /// <param name="desiredState">The desired state.</param>
+        /// <param name="mtu">The mtu.</param>
+        /// <param name="addresses">The addresses.</param>
+        /// <param name="autoStart">The auto start.</param>
+        /// <param name="adoptExisting">The adopt existing.</param>
+        /// <returns>The computed result.</returns>
         public static InterfaceDesired Interface(
             string id,
             string name,
@@ -147,6 +214,14 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs address.
+        /// </summary>
+        /// <param name="cidr">The cidr.</param>
+        /// <param name="owned">The owned.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="label">The label.</param>
+        /// <returns>The computed result.</returns>
         public static InterfaceAddress Address(string cidr, bool owned = true, string? scope = null, string? label = null)
         {
             return new InterfaceAddress
@@ -158,6 +233,17 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs wire guard tunnel.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="desiredState">The desired state.</param>
+        /// <param name="mtu">The mtu.</param>
+        /// <param name="addresses">The addresses.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="adoptExisting">The adopt existing.</param>
+        /// <returns>The computed result.</returns>
         public static TunnelDesired WireGuardTunnel(
             string id,
             string name,
@@ -180,6 +266,13 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Performs secret.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="label">The label.</param>
+        /// <returns>The computed result.</returns>
         public static SecretDescriptor Secret(string id, string value, string? label = null)
         {
             return new SecretDescriptor

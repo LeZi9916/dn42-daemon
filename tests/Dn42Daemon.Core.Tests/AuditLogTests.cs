@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for audit log.
+    /// </summary>
     public sealed class AuditLogTests
     {
+        /// <summary>
+        /// Appends hash chain and detects tampering.
+        /// </summary>
         [Fact]
         public void AppendsHashChainAndDetectsTampering()
         {
@@ -42,6 +48,12 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Performs entry.
+        /// </summary>
+        /// <param name="requestId">The request id.</param>
+        /// <param name="generation">The generation.</param>
+        /// <returns>The computed result.</returns>
         private static AuditEntry Entry(string requestId, int generation)
         {
             return new AuditEntry
@@ -62,6 +74,10 @@ namespace Dn42Daemon.Core.Tests
             };
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-audit-tests", Guid.NewGuid().ToString("N"));

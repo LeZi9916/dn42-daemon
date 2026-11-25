@@ -5,8 +5,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for fleet connection.
+    /// </summary>
     public sealed class FleetConnectionTests
     {
+        /// <summary>
+        /// Fleet connects and disconnects the selected node.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FleetConnectsAndDisconnectsTheSelectedNode()
         {

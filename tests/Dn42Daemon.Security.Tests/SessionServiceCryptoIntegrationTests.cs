@@ -17,9 +17,20 @@ namespace Dn42Daemon.Security.Tests
         IClassFixture<GpgTestEnvironment>,
         IClassFixture<SshTestEnvironment>
     {
+        /// <summary>
+        /// Stores the _gpgEnvironment value used by tests.
+        /// </summary>
         private readonly GpgTestEnvironment _gpgEnvironment;
+        /// <summary>
+        /// Stores the _sshEnvironment value used by tests.
+        /// </summary>
         private readonly SshTestEnvironment _sshEnvironment;
 
+        /// <summary>
+        /// Initializes a new instance of the SessionServiceCryptoIntegrationTests class.
+        /// </summary>
+        /// <param name="gpgEnvironment">The gpg environment.</param>
+        /// <param name="sshEnvironment">The ssh environment.</param>
         public SessionServiceCryptoIntegrationTests(
             GpgTestEnvironment gpgEnvironment,
             SshTestEnvironment sshEnvironment)
@@ -28,6 +39,10 @@ namespace Dn42Daemon.Security.Tests
             _sshEnvironment = sshEnvironment;
         }
 
+        /// <summary>
+        /// Real open pgp handshake creates usable session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RealOpenPgpHandshakeCreatesUsableSession()
         {
@@ -131,6 +146,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(body, opened.Plaintext);
         }
 
+        /// <summary>
+        /// Real ssh handshake creates usable session.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RealSshHandshakeCreatesUsableSession()
         {

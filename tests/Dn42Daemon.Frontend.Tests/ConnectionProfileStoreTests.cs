@@ -6,13 +6,22 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for connection profile store.
+    /// </summary>
     public sealed class ConnectionProfileStoreTests
     {
+        /// <summary>
+        /// Stores the s_testJsonOptions value used by tests.
+        /// </summary>
         private static readonly JsonSerializerOptions s_testJsonOptions = new()
         {
             WriteIndented = true
         };
 
+        /// <summary>
+        /// Save profile persists only non secret material.
+        /// </summary>
         [Fact]
         public void SaveProfilePersistsOnlyNonSecretMaterial()
         {
@@ -60,6 +69,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(@"C:\keys\admin.asc", loaded.AdminSecretKeyPath);
         }
 
+        /// <summary>
+        /// Save profile replaces existing profile with same node name.
+        /// </summary>
         [Fact]
         public void SaveProfileReplacesExistingProfileWithSameNodeName()
         {
@@ -79,6 +91,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("cn1", document.LastNodeName);
         }
 
+        /// <summary>
+        /// Load returns empty document for missing or corrupt file.
+        /// </summary>
         [Fact]
         public void LoadReturnsEmptyDocumentForMissingOrCorruptFile()
         {
@@ -93,6 +108,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Null(store.Find("cn1"));
         }
 
+        /// <summary>
+        /// Default path lives in application data.
+        /// </summary>
         [Fact]
         public void DefaultPathLivesInApplicationData()
         {
@@ -105,6 +123,9 @@ namespace Dn42Daemon.Frontend.Tests
                 StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// View model profile excludes passphrase.
+        /// </summary>
         [Fact]
         public void ViewModelProfileExcludesPassphrase()
         {
@@ -131,6 +152,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain("passphrase", json, StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>
+        /// Remove deletes only requested profile and updates last node name.
+        /// </summary>
         [Fact]
         public void RemoveDeletesOnlyRequestedProfileAndUpdatesLastNodeName()
         {
@@ -163,6 +187,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(store.Remove(""));
         }
 
+        /// <summary>
+        /// Load canonicalizes duplicate and padded profiles.
+        /// </summary>
         [Fact]
         public void LoadCanonicalizesDuplicateAndPaddedProfiles()
         {
@@ -199,6 +226,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("cn1", loaded.LastNodeName);
         }
 
+        /// <summary>
+        /// Save profile canonicalizes node name and find matches trimmed name.
+        /// </summary>
         [Fact]
         public void SaveProfileCanonicalizesNodeNameAndFindMatchesTrimmedName()
         {
@@ -219,6 +249,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.NotNull(store.Find(" cn1 "));
         }
 
+        /// <summary>
+        /// Creates profile.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static ConnectionProfileModel CreateProfile()
         {
             return new ConnectionProfileModel

@@ -6,8 +6,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for project workflow.
+    /// </summary>
     public sealed class ProjectWorkflowTests
     {
+        /// <summary>
+        /// Import and load populates fleet and merged blocks.
+        /// </summary>
         [Fact]
         public void ImportAndLoadPopulatesFleetAndMergedBlocks()
         {
@@ -37,6 +43,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(orders.OrderBy(static order => order), orders);
         }
 
+        /// <summary>
+        /// Moving block changes order and marks project dirty.
+        /// </summary>
         [Fact]
         public void MovingBlockChangesOrderAndMarksProjectDirty()
         {
@@ -60,6 +69,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(target.Order, stored.Order);
         }
 
+        /// <summary>
+        /// Editing block content updates snapshot and preview.
+        /// </summary>
         [Fact]
         public void EditingBlockContentUpdatesSnapshotAndPreview()
         {
@@ -88,6 +100,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("已生成 cn1/bird.conf", session.Blocks.PreviewStatus, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Adding block uses template and selects new block.
+        /// </summary>
         [Fact]
         public void AddingBlockUsesTemplateAndSelectsNewBlock()
         {
@@ -109,6 +124,10 @@ namespace Dn42Daemon.Frontend.Tests
                 block => string.Equals(block.Id, session.Blocks.SelectedBlock.Id, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Save and reload persists block edits.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SaveAndReloadPersistsBlockEdits()
         {

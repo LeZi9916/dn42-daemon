@@ -9,9 +9,18 @@ namespace Dn42Daemon.Security.Tests.TestSupport
     /// </summary>
     public sealed class GpgTestEnvironment : IDisposable
     {
+        /// <summary>
+        /// Stores the _directory value used by tests.
+        /// </summary>
         private readonly TestDirectory _directory;
+        /// <summary>
+        /// Stores the _runner value used by tests.
+        /// </summary>
         private readonly ExternalProcessRunner _runner = new();
 
+        /// <summary>
+        /// Initializes a new instance of the GpgTestEnvironment class.
+        /// </summary>
         public GpgTestEnvironment()
         {
             Timeout = TimeSpan.FromSeconds(60);
@@ -90,18 +99,42 @@ namespace Dn42Daemon.Security.Tests.TestSupport
             }
         }
 
+        /// <summary>
+        /// Gets the available.
+        /// </summary>
         public bool Available { get; }
 
+        /// <summary>
+        /// Gets the home directory.
+        /// </summary>
         public string HomeDirectory { get; }
 
+        /// <summary>
+        /// Gets or sets the fingerprint.
+        /// </summary>
         public string Fingerprint { get; private set; } = string.Empty;
 
+        /// <summary>
+        /// Gets the timeout.
+        /// </summary>
         public TimeSpan Timeout { get; }
 
+        /// <summary>
+        /// Gets or sets the service.
+        /// </summary>
         public GpgService Service { get; private set; } = null!;
 
+        /// <summary>
+        /// Gets the runner.
+        /// </summary>
         public ExternalProcessRunner Runner => _runner;
 
+        /// <summary>
+        /// Performs encrypt.
+        /// </summary>
+        /// <param name="plaintext">The plaintext.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the requested operation cannot be completed.</exception>
         public byte[] Encrypt(byte[] plaintext)
         {
             var plaintextPath = System.IO.Path.Combine(
@@ -138,11 +171,18 @@ namespace Dn42Daemon.Security.Tests.TestSupport
             return File.ReadAllBytes(ciphertextPath);
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             _directory.Dispose();
         }
 
+        /// <summary>
+        /// Builds generation arguments.
+        /// </summary>
+        /// <returns>The resulting collection.</returns>
         private List<string> BuildGenerationArguments()
         {
             return

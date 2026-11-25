@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for client identity factory.
+    /// </summary>
     public sealed class ClientIdentityFactoryTests
     {
+        /// <summary>
+        /// Creates ssh identity from existing private key.
+        /// </summary>
         [Fact]
         public void CreatesSshIdentityFromExistingPrivateKey()
         {
@@ -29,6 +35,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(AuthenticationMethod.Ssh, identity.Method);
         }
 
+        /// <summary>
+        /// Missing ssh private key is reported without throwing.
+        /// </summary>
         [Fact]
         public void MissingSshPrivateKeyIsReportedWithoutThrowing()
         {
@@ -47,6 +56,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("SSH 私钥文件不存在", error!, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Pgp identity reads the configured secret key file.
+        /// </summary>
         [Fact]
         public void PgpIdentityReadsTheConfiguredSecretKeyFile()
         {
@@ -67,6 +79,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(string.IsNullOrWhiteSpace(error));
         }
 
+        /// <summary>
+        /// Missing pgp key path is reported without throwing.
+        /// </summary>
         [Fact]
         public void MissingPgpKeyPathIsReportedWithoutThrowing()
         {

@@ -6,15 +6,29 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for ssh keygen service.
+    /// </summary>
     public sealed class SshKeygenServiceTests : IClassFixture<SshTestEnvironment>
     {
+        /// <summary>
+        /// Stores the _environment value used by tests.
+        /// </summary>
         private readonly SshTestEnvironment _environment;
 
+        /// <summary>
+        /// Initializes a new instance of the SshKeygenServiceTests class.
+        /// </summary>
+        /// <param name="environment">The environment.</param>
         public SshKeygenServiceTests(SshTestEnvironment environment)
         {
             _environment = environment;
         }
 
+        /// <summary>
+        /// Sign then verify succeeds.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task SignThenVerifySucceeds()
         {
@@ -45,6 +59,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(_environment.Fingerprint, verified.Fingerprint);
         }
 
+        /// <summary>
+        /// Verify rejects tampered data.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task VerifyRejectsTamperedData()
         {
@@ -67,6 +85,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SshFailureReason.VerificationFailed, result.Failure);
         }
 
+        /// <summary>
+        /// Verify rejects wrong principal or namespace.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task VerifyRejectsWrongPrincipalOrNamespace()
         {
@@ -101,6 +123,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SshFailureReason.VerificationFailed, wrongNamespace.Failure);
         }
 
+        /// <summary>
+        /// Verify rejects wrong expected fingerprint.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task VerifyRejectsWrongExpectedFingerprint()
         {
@@ -122,6 +148,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SshFailureReason.FingerprintMismatch, result.Failure);
         }
 
+        /// <summary>
+        /// Invalid inputs are rejected.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task InvalidInputsAreRejected()
         {
@@ -169,6 +199,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SshFailureReason.InvalidArguments, unsafeNamespace.Failure);
         }
 
+        /// <summary>
+        /// Missing binary reports tool unavailable.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MissingBinaryReportsToolUnavailable()
         {
@@ -194,6 +228,11 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(SshFailureReason.ToolUnavailable, result.Failure);
         }
 
+        /// <summary>
+        /// Performs sign async.
+        /// </summary>
+        /// <param name="data">The data.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         private async Task<byte[]> SignAsync(byte[] data)
         {
             var signature = await _environment.Service.SignDetachedAsync(

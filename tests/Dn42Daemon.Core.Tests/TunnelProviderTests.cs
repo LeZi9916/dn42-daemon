@@ -5,11 +5,24 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for tunnel provider.
+    /// </summary>
     public sealed class TunnelProviderTests
     {
+        /// <summary>
+        /// Stores the s_expectedAddresses value used by tests.
+        /// </summary>
         private static readonly string[] s_expectedAddresses = ["10.0.0.1/24", "fd00::1/64"];
+        /// <summary>
+        /// Stores the s_expectedAllowedIps value used by tests.
+        /// </summary>
         private static readonly string[] s_expectedAllowedIps = ["10.0.0.0/24", "fd00::/64"];
 
+        /// <summary>
+        /// Wire guard create writes private config and configures link.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WireGuardCreateWritesPrivateConfigAndConfiguresLink()
         {
@@ -127,6 +140,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(Directory.GetFiles(directory.Path));
         }
 
+        /// <summary>
+        /// Wire guard update uses sync conf on existing link.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WireGuardUpdateUsesSyncConfOnExistingLink()
         {
@@ -168,6 +185,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(Directory.GetFiles(directory.Path));
         }
 
+        /// <summary>
+        /// Wire guard absent removes existing link.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WireGuardAbsentRemovesExistingLink()
         {
@@ -201,6 +222,10 @@ namespace Dn42Daemon.Core.Tests
             AssertCommand(runner, 1, "ip", "link", "del", "dev", "wg0");
         }
 
+        /// <summary>
+        /// Wire guard absent is no op when link does not exist.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WireGuardAbsentIsNoOpWhenLinkDoesNotExist()
         {
@@ -231,6 +256,10 @@ namespace Dn42Daemon.Core.Tests
             AssertCommand(runner, 0, "ip", "-j", "-d", "link", "show", "dev", "wg0");
         }
 
+        /// <summary>
+        /// Wire guard conflict throws unless adoption is enabled.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WireGuardConflictThrowsUnlessAdoptionIsEnabled()
         {
@@ -285,6 +314,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("setconf", runner.Commands[3].Arguments[0]);
         }
 
+        /// <summary>
+        /// Wire guard missing secret fails before running commands.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WireGuardMissingSecretFailsBeforeRunningCommands()
         {
@@ -314,6 +347,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(Directory.GetFiles(directory.Path));
         }
 
+        /// <summary>
+        /// Gre create builds tunnel command.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GreCreateBuildsTunnelCommand()
         {
@@ -378,6 +415,10 @@ namespace Dn42Daemon.Core.Tests
             AssertCommand(runner, 4, "ip", "link", "set", "dev", "gre1", "up");
         }
 
+        /// <summary>
+        /// Gre update falls back to recreate when change fails.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task GreUpdateFallsBackToRecreateWhenChangeFails()
         {
@@ -431,6 +472,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(6, runner.Commands.Count);
         }
 
+        /// <summary>
+        /// Ip ip create uses ipip mode.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task IpIpCreateUsesIpipMode()
         {
@@ -483,6 +528,10 @@ namespace Dn42Daemon.Core.Tests
                 "32");
         }
 
+        /// <summary>
+        /// Invalid desired state fails before running commands.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task InvalidDesiredStateFailsBeforeRunningCommands()
         {
@@ -529,6 +578,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(runner.Commands);
         }
 
+        /// <summary>
+        /// Read returns wire guard live state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadReturnsWireGuardLiveState()
         {
@@ -603,6 +656,10 @@ namespace Dn42Daemon.Core.Tests
                 peer.LatestHandshake);
         }
 
+        /// <summary>
+        /// Read returns null for missing interface.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadReturnsNullForMissingInterface()
         {
@@ -624,6 +681,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Single(runner.Commands);
         }
 
+        /// <summary>
+        /// Delete refuses to remove foreign interface.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DeleteRefusesToRemoveForeignInterface()
         {
@@ -648,6 +709,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(runner.Contains("ip", "link", "del", "dev", "wg0"));
         }
 
+        /// <summary>
+        /// Registry maps every tunnel kind.
+        /// </summary>
         [Fact]
         public void RegistryMapsEveryTunnelKind()
         {
@@ -669,6 +733,11 @@ namespace Dn42Daemon.Core.Tests
             Assert.NotNull(provider);
         }
 
+        /// <summary>
+        /// Determines is link show.
+        /// </summary>
+        /// <param name="command">The command.</param>
+        /// <returns>True if the condition is satisfied; otherwise, false.</returns>
         private static bool IsLinkShow(TunnelRecordedCommand command)
         {
             if (!string.Equals(command.FileName, "ip", StringComparison.Ordinal))
@@ -692,6 +761,11 @@ namespace Dn42Daemon.Core.Tests
                    string.Equals(command.Arguments[index + 1], "show", StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Determines is address show.
+        /// </summary>
+        /// <param name="command">The command.</param>
+        /// <returns>True if the condition is satisfied; otherwise, false.</returns>
         private static bool IsAddressShow(TunnelRecordedCommand command)
         {
             if (!string.Equals(command.FileName, "ip", StringComparison.Ordinal))
@@ -704,6 +778,13 @@ namespace Dn42Daemon.Core.Tests
                    string.Equals(command.Arguments[index], "addr", StringComparison.Ordinal) &&
                    string.Equals(command.Arguments[index + 1], "show", StringComparison.Ordinal);
         }
+        /// <summary>
+        /// Performs assert command.
+        /// </summary>
+        /// <param name="runner">The runner.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The collection of arguments.</param>
         private static void AssertCommand(
             TunnelFakeProcessRunner runner,
             int index,

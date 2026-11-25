@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for network view model.
+    /// </summary>
     public sealed class NetworkViewModelTests
     {
+        /// <summary>
+        /// Load builds desired rows and secret status.
+        /// </summary>
         [Fact]
         public void LoadBuildsDesiredRowsAndSecretStatus()
         {
@@ -31,6 +37,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("缺少值", session.Network.SecretSummary, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Saving secret clears the missing value warning.
+        /// </summary>
         [Fact]
         public void SavingSecretClearsTheMissingValueWarning()
         {
@@ -51,6 +60,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Empty(session.Network.SecretValueDraft);
         }
 
+        /// <summary>
+        /// Refresh compares live state with the desired resources.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshComparesLiveStateWithTheDesiredResources()
         {
@@ -115,6 +128,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("期望与实况一致", session.Network.LiveSummary, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Refresh reports missing interface as mismatch.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshReportsMissingInterfaceAsMismatch()
         {
@@ -132,6 +149,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("节点上不存在", row.LiveStatus);
         }
 
+        /// <summary>
+        /// Add interface writes through the project service.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AddInterfaceWritesThroughTheProjectService()
         {
@@ -149,6 +170,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(1, session.ResourceEditor.InterfaceShown);
         }
 
+        /// <summary>
+        /// Delete interface requires confirmation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DeleteInterfaceRequiresConfirmation()
         {
@@ -167,6 +192,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Empty(session.Service.Snapshot!.Nodes["cn1"].Interfaces);
         }
 
+        /// <summary>
+        /// Reconcile triggers the daemon and refreshes live state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReconcileTriggersTheDaemonAndRefreshesLiveState()
         {
@@ -188,6 +217,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("对账", session.Network.StatusText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Reconcile is disabled when the daemon does not implement it.
+        /// </summary>
         [Fact]
         public void ReconcileIsDisabledWhenTheDaemonDoesNotImplementIt()
         {
@@ -201,11 +233,20 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("升级 daemon", session.Network.ReconcileButtonLabel, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs wire guard key.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string WireGuardKey()
         {
             return Convert.ToBase64String(Enumerable.Range(1, 32).Select(static index => (byte)index).ToArray());
         }
 
+        /// <summary>
+        /// Performs interface.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The computed result.</returns>
         private static InterfaceDesired Interface(string name)
         {
             return new InterfaceDesired
@@ -219,6 +260,12 @@ namespace Dn42Daemon.Frontend.Tests
             };
         }
 
+        /// <summary>
+        /// Performs wire guard tunnel.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="secretId">The secret id.</param>
+        /// <returns>The computed result.</returns>
         private static TunnelDesired WireGuardTunnel(string name, string secretId)
         {
             return new TunnelDesired

@@ -5,15 +5,28 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for legacy bird importer.
+    /// </summary>
     public sealed class LegacyBirdImporterTests
     {
+        /// <summary>
+        /// Stores the _output value used by tests.
+        /// </summary>
         private readonly ITestOutputHelper _output;
 
+        /// <summary>
+        /// Initializes a new instance of the LegacyBirdImporterTests class.
+        /// </summary>
+        /// <param name="output">The output.</param>
         public LegacyBirdImporterTests(ITestOutputHelper output)
         {
             _output = output;
         }
 
+        /// <summary>
+        /// Import refs produces nodes and generates bird conf.
+        /// </summary>
         [Fact]
         public void ImportRefsProducesNodesAndGeneratesBirdConf()
         {
@@ -88,6 +101,9 @@ namespace Dn42Daemon.Core.Tests
             _output.WriteLine(generated.BirdConf);
         }
 
+        /// <summary>
+        /// Import refs preserves node specific community overrides.
+        /// </summary>
         [Fact]
         public void ImportRefsPreservesNodeSpecificCommunityOverrides()
         {
@@ -97,6 +113,13 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("(4242423377, 1, 2)", imported.Nodes["us2"].Identity.RouteOriginLargeCommunity);
         }
 
+        /// <summary>
+        /// Performs add blocks.
+        /// </summary>
+        /// <param name="definitions">The definitions.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="descriptors">The descriptors.</param>
+        /// <param name="blobs">The blobs.</param>
         private static void AddBlocks(
             IEnumerable<BirdBlockDefinition> definitions,
             BirdBlockScope scope,

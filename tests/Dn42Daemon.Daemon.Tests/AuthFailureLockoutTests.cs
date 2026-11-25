@@ -3,8 +3,14 @@ using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests
 {
+    /// <summary>
+    /// Contains unit tests for auth failure lockout.
+    /// </summary>
     public sealed class AuthFailureLockoutTests
     {
+        /// <summary>
+        /// Repeated failures lock identity across instances.
+        /// </summary>
         [Fact]
         public void RepeatedFailuresLockIdentityAcrossInstances()
         {

@@ -3,8 +3,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird config syntax checker.
+    /// </summary>
     public sealed class BirdConfigSyntaxCheckerTests
     {
+        /// <summary>
+        /// All reference configs are free of local syntax diagnostics.
+        /// </summary>
         [Fact]
         public void AllReferenceConfigsAreFreeOfLocalSyntaxDiagnostics()
         {
@@ -24,6 +30,9 @@ namespace Dn42Daemon.Core.Tests
             }
         }
 
+        /// <summary>
+        /// Missing include semicolon is reported.
+        /// </summary>
         [Fact]
         public void MissingIncludeSemicolonIsReported()
         {
@@ -35,6 +44,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(1, diagnostic.Line);
         }
 
+        /// <summary>
+        /// Unterminated string is reported.
+        /// </summary>
         [Fact]
         public void UnterminatedStringIsReported()
         {
@@ -43,6 +55,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD001");
         }
 
+        /// <summary>
+        /// Unbalanced braces are reported.
+        /// </summary>
         [Fact]
         public void UnbalancedBracesAreReported()
         {
@@ -54,6 +69,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD005");
         }
 
+        /// <summary>
+        /// Extra closing brace is reported.
+        /// </summary>
         [Fact]
         public void ExtraClosingBraceIsReported()
         {
@@ -64,6 +82,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(3, diagnostic.Line);
         }
 
+        /// <summary>
+        /// Missing local statement semicolon is reported.
+        /// </summary>
         [Fact]
         public void MissingLocalStatementSemicolonIsReported()
         {
@@ -75,6 +96,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD034");
         }
 
+        /// <summary>
+        /// Invalid prefix is reported.
+        /// </summary>
         [Fact]
         public void InvalidPrefixIsReported()
         {
@@ -87,6 +111,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD031");
         }
 
+        /// <summary>
+        /// Duplicate define produces warning.
+        /// </summary>
         [Fact]
         public void DuplicateDefineProducesWarning()
         {
@@ -100,6 +127,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(2, warning.Line);
         }
 
+        /// <summary>
+        /// Variable placeholder is one token and does not break brace tracking.
+        /// </summary>
         [Fact]
         public void VariablePlaceholderIsOneTokenAndDoesNotBreakBraceTracking()
         {
@@ -122,6 +152,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(variableTokens, static token => token.Text == "{{PEER_IP}}");
         }
 
+        /// <summary>
+        /// Variable placeholder may stand in for a whole statement.
+        /// </summary>
         [Fact]
         public void VariablePlaceholderMayStandInForAWholeStatement()
         {
@@ -137,6 +170,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Empty(result.Diagnostics);
         }
 
+        /// <summary>
+        /// Unterminated variable placeholder is reported once.
+        /// </summary>
         [Fact]
         public void UnterminatedVariablePlaceholderIsReportedOnce()
         {
@@ -147,6 +183,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(1, diagnostic.Line);
         }
 
+        /// <summary>
+        /// Invalid variable placeholder name is reported.
+        /// </summary>
         [Fact]
         public void InvalidVariablePlaceholderNameIsReported()
         {
@@ -156,6 +195,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("BIRD036", diagnostic.Code);
         }
 
+        /// <summary>
+        /// Lexer classifies the important bird token kinds.
+        /// </summary>
         [Fact]
         public void LexerClassifiesTheImportantBirdTokenKinds()
         {
@@ -182,6 +224,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(result.Diagnostics, static diagnostic => diagnostic.Severity == BirdSyntaxSeverity.Error);
         }
 
+        /// <summary>
+        /// Function and filter headers with locals are accepted.
+        /// </summary>
         [Fact]
         public void FunctionAndFilterHeadersWithLocalsAreAccepted()
         {
@@ -206,6 +251,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Symbols, static symbol => symbol.Name == "named" && symbol.Kind == BirdSymbolKind.Filter);
         }
 
+        /// <summary>
+        /// Completion catalog offers keywords and snippets.
+        /// </summary>
         [Fact]
         public void CompletionCatalogOffersKeywordsAndSnippets()
         {

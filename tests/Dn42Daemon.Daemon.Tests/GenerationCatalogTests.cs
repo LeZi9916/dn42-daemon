@@ -6,8 +6,14 @@ using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests
 {
+    /// <summary>
+    /// Contains unit tests for generation catalog.
+    /// </summary>
     public sealed class GenerationCatalogTests
     {
+        /// <summary>
+        /// Lists newest first and clamps the limit.
+        /// </summary>
         [Fact]
         public void ListsNewestFirstAndClampsTheLimit()
         {
@@ -58,6 +64,9 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Get returns record or throws generation not found.
+        /// </summary>
         [Fact]
         public void GetReturnsRecordOrThrowsGenerationNotFound()
         {
@@ -88,6 +97,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));

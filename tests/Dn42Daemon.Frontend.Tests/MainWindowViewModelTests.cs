@@ -4,8 +4,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for main window view model.
+    /// </summary>
     public sealed class MainWindowViewModelTests
     {
+        /// <summary>
+        /// Auto load tracks dirty state and saves.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AutoLoadTracksDirtyStateAndSaves()
         {
@@ -44,6 +51,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("main-window-edit", stored.Content, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Selecting node in blocks updates fleet selection.
+        /// </summary>
         [Fact]
         public void SelectingNodeInBlocksUpdatesFleetSelection()
         {
@@ -57,6 +67,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("jp1", main.Push.SelectedNodeName);
         }
 
+        /// <summary>
+        /// Selecting fleet node synchronizes editor and push pages.
+        /// </summary>
         [Fact]
         public void SelectingFleetNodeSynchronizesEditorAndPushPages()
         {
@@ -75,6 +88,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(main.Variables.SelectedNodeName, main.Blocks.SelectedNodeName);
         }
 
+        /// <summary>
+        /// Disconnect disables connected navigation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DisconnectDisablesConnectedNavigation()
         {

@@ -4,8 +4,15 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for external process runner.
+    /// </summary>
     public sealed class ExternalProcessRunnerTests
     {
+        /// <summary>
+        /// Captures standard output and exit code.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task CapturesStandardOutputAndExitCode()
         {
@@ -26,6 +33,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.False(result.TimedOut);
         }
 
+        /// <summary>
+        /// Writes standard input and captures output.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task WritesStandardInputAndCapturesOutput()
         {
@@ -44,6 +55,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Contains("hello dn42", result.GetStandardOutputText(), StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Reports non zero exit code.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReportsNonZeroExitCode()
         {
@@ -62,6 +77,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.False(result.Succeeded);
         }
 
+        /// <summary>
+        /// Missing tool reports start failure.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task MissingToolReportsStartFailure()
         {
@@ -78,6 +97,10 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(-1, result.ExitCode);
         }
 
+        /// <summary>
+        /// Timeout kills process and reports timed out.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TimeoutKillsProcessAndReportsTimedOut()
         {

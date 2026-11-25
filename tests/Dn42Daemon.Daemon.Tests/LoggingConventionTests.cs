@@ -207,6 +207,8 @@ namespace Dn42Daemon.Daemon.Tests
             public List<CapturedEntry> Entries { get; } = [];
 
             /// <inheritdoc />
+            /// <param name="state">The state.</param>
+            /// <returns>The computed result.</returns>
             public IDisposable BeginScope<TState>(TState state)
                 where TState : notnull
             {
@@ -214,12 +216,19 @@ namespace Dn42Daemon.Daemon.Tests
             }
 
             /// <inheritdoc />
+            /// <param name="logLevel">The log level.</param>
+            /// <returns>True if the condition is satisfied; otherwise, false.</returns>
             public bool IsEnabled(LogLevel logLevel)
             {
                 return true;
             }
 
             /// <inheritdoc />
+            /// <param name="logLevel">The log level.</param>
+            /// <param name="eventId">The event id.</param>
+            /// <param name="state">The state.</param>
+            /// <param name="exception">The exception.</param>
+            /// <param name="formatter">The formatter.</param>
             public void Log<TState>(
                 LogLevel logLevel,
                 EventId eventId,
@@ -230,10 +239,19 @@ namespace Dn42Daemon.Daemon.Tests
                 Entries.Add(new CapturedEntry(logLevel, eventId, formatter(state, exception)));
             }
 
+            /// <summary>
+            /// Provides the null scope implementation used by tests.
+            /// </summary>
             private sealed class NullScope : IDisposable
             {
+                /// <summary>
+                /// Stores the Instance value used by tests.
+                /// </summary>
                 public static readonly NullScope Instance = new();
 
+                /// <summary>
+                /// Releases the resources used by the object.
+                /// </summary>
                 public void Dispose()
                 {
                 }
@@ -246,6 +264,12 @@ namespace Dn42Daemon.Daemon.Tests
         private sealed class NoopProcessRunner : IProcessRunner
         {
             /// <inheritdoc />
+            /// <param name="fileName">The file name.</param>
+            /// <param name="arguments">The arguments.</param>
+            /// <param name="timeout">The timeout.</param>
+            /// <param name="workingDirectory">The working directory.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ProcessResult> RunAsync(
                 string fileName,
                 IReadOnlyList<string> arguments,

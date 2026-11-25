@@ -8,8 +8,15 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for session forward secrecy.
+    /// </summary>
     public sealed class SessionForwardSecrecyTests
     {
+        /// <summary>
+        /// Ephemeral x25519 handshake produces unique session keys.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task EphemeralX25519HandshakeProducesUniqueSessionKeys()
         {

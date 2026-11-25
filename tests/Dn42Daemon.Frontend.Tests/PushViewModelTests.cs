@@ -5,8 +5,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for push view model.
+    /// </summary>
     public sealed class PushViewModelTests
     {
+        /// <summary>
+        /// Pull validate plan and apply refreshes generation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PullValidatePlanAndApplyRefreshesGeneration()
         {
@@ -97,6 +104,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(push.HasError);
         }
 
+        /// <summary>
+        /// Pending confirmation shows countdown and confirm refreshes state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PendingConfirmationShowsCountdownAndConfirmRefreshesState()
         {
@@ -153,6 +164,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("成功", push.OperationStateText);
         }
 
+        /// <summary>
+        /// Rollback clears pending and refreshes generation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RollbackClearsPendingAndRefreshesGeneration()
         {
@@ -199,6 +214,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("3", push.GenerationText);
         }
 
+        /// <summary>
+        /// Daemon error is displayed without crashing.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DaemonErrorIsDisplayedWithoutCrashing()
         {
@@ -228,6 +247,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("代次已变化", push.ErrorText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Disconnect disables push commands.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DisconnectDisablesPushCommands()
         {

@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for peers view model.
+    /// </summary>
     public sealed class PeersViewModelTests
     {
+        /// <summary>
+        /// Lists bgp peers from global protocol blocks.
+        /// </summary>
         [Fact]
         public void ListsBgpPeersFromGlobalProtocolBlocks()
         {
@@ -18,6 +24,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(session.Peers.Peers, static peer => peer.IsManaged);
         }
 
+        /// <summary>
+        /// Add peer creates managed block and marks project dirty.
+        /// </summary>
         [Fact]
         public void AddPeerCreatesManagedBlockAndMarksProjectDirty()
         {
@@ -36,6 +45,9 @@ namespace Dn42Daemon.Frontend.Tests
                 block => string.Equals(block.Id, session.Peers.SelectedPeer.Block.Id, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Applying editor writes peer block content.
+        /// </summary>
         [Fact]
         public void ApplyingEditorWritesPeerBlockContent()
         {
@@ -52,6 +64,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal("198.51.100.10", session.Peers.SelectedPeer.RemoteAddress);
         }
 
+        /// <summary>
+        /// Invalid peer is not applied.
+        /// </summary>
         [Fact]
         public void InvalidPeerIsNotApplied()
         {
@@ -67,6 +82,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(original, peer.Block.Content);
         }
 
+        /// <summary>
+        /// Open in blocks raises block request.
+        /// </summary>
         [Fact]
         public void OpenInBlocksRaisesBlockRequest()
         {
@@ -79,6 +97,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Same(session.Peers.SelectedPeer!.Block, requested);
         }
 
+        /// <summary>
+        /// Delete peer removes block.
+        /// </summary>
         [Fact]
         public void DeletePeerRemovesBlock()
         {
@@ -94,6 +115,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.DoesNotContain(session.Peers.Peers, peer => string.Equals(peer.Name, peerName, StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Refresh sessions maps protocol state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RefreshSessionsMapsProtocolState()
         {
@@ -116,6 +141,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("2026-01-01", peer.SinceText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Changing node rebuilds peer list.
+        /// </summary>
         [Fact]
         public void ChangingNodeRebuildsPeerList()
         {
@@ -130,6 +158,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(session.Peers.Peers, static peer => peer.IsGlobal);
         }
 
+        /// <summary>
+        /// Sidebar details show peer information and generated protocol.
+        /// </summary>
         [Fact]
         public void SidebarDetailsShowPeerInformationAndGeneratedProtocol()
         {
@@ -149,6 +180,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("192.0.2.1", details.ProtocolText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Details render protocol with node variables but keep the block source unchanged.
+        /// </summary>
         [Fact]
         public void DetailsRenderProtocolWithNodeVariablesButKeepTheBlockSourceUnchanged()
         {
@@ -172,6 +206,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("198.51.100.9", session.Peers.Details.ProtocolText, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Editor protocol preview tracks the draft.
+        /// </summary>
         [Fact]
         public void EditorProtocolPreviewTracksTheDraft()
         {
@@ -188,6 +225,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.False(editor.HasProtocolPreviewError, editor.ProtocolPreviewStatus);
         }
 
+        /// <summary>
+        /// Edit peer command opens the editor window.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task EditPeerCommandOpensTheEditorWindow()
         {
@@ -199,6 +240,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(1, session.PeerEditorService.ShowCount);
         }
 
+        /// <summary>
+        /// Raw peer details show the block source instead of protocol.
+        /// </summary>
         [Fact]
         public void RawPeerDetailsShowTheBlockSourceInsteadOfProtocol()
         {

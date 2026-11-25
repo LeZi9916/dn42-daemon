@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for manifest builder.
+    /// </summary>
     public sealed class ManifestBuilderTests
     {
+        /// <summary>
+        /// Build merges scopes and resolves node overrides.
+        /// </summary>
         [Fact]
         public void BuildMergesScopesAndResolvesNodeOverrides()
         {
@@ -51,6 +57,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.All(result.Manifest.Blobs.Keys, static hash => Assert.Equal(64, hash.Length));
         }
 
+        /// <summary>
+        /// Build includes only missing blobs when remote state is available.
+        /// </summary>
         [Fact]
         public void BuildIncludesOnlyMissingBlobsWhenRemoteStateIsAvailable()
         {
@@ -103,6 +112,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(incremental.UploadedBytes < full.UploadedBytes);
         }
 
+        /// <summary>
+        /// Build generates request id when not provided.
+        /// </summary>
         [Fact]
         public void BuildGeneratesRequestIdWhenNotProvided()
         {
@@ -113,6 +125,9 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(Guid.TryParseExact(result.Manifest.RequestId, "N", out _));
         }
 
+        /// <summary>
+        /// Build rejects unknown node and duplicate block ids.
+        /// </summary>
         [Fact]
         public void BuildRejectsUnknownNodeAndDuplicateBlockIds()
         {
@@ -138,6 +153,10 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains("配置块 ID 重复", error.Message, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Creates snapshot.
+        /// </summary>
+        /// <returns>The computed result.</returns>
         private static ProjectSnapshot CreateSnapshot()
         {
             return new ProjectSnapshot

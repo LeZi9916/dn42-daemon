@@ -8,8 +8,15 @@ using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests
 {
+    /// <summary>
+    /// Contains unit tests for apply coordinator.
+    /// </summary>
     public sealed class ApplyCoordinatorTests
     {
+        /// <summary>
+        /// Apply writes state and generation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyWritesStateAndGeneration()
         {
@@ -74,6 +81,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Reconcile repairs missing bird file.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReconcileRepairsMissingBirdFile()
         {
@@ -138,6 +149,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// No op apply does not create generation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task NoOpApplyDoesNotCreateGeneration()
         {
@@ -173,6 +188,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Apply reloads bird when only block content changes.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyReloadsBirdWhenOnlyBlockContentChanges()
         {
@@ -230,6 +249,12 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Creates manifest.
+        /// </summary>
+        /// <param name="baseGeneration">The base generation.</param>
+        /// <param name="blockContent">The block content.</param>
+        /// <returns>The computed result.</returns>
         private static ApplyManifest CreateManifest(long baseGeneration, string blockContent)
         {
             var content = System.Text.Encoding.UTF8.GetBytes(blockContent);
@@ -259,6 +284,12 @@ namespace Dn42Daemon.Daemon.Tests
             };
         }
 
+        /// <summary>
+        /// Performs count reloads.
+        /// </summary>
+        /// <param name="runner">The runner.</param>
+        /// <param name="birdCtl">The bird ctl.</param>
+        /// <returns>The computed result.</returns>
         private static int CountReloads(RecordingProcessRunner runner, string birdCtl)
         {
             return runner.Calls.Count(call =>
@@ -267,6 +298,10 @@ namespace Dn42Daemon.Daemon.Tests
                 string.Equals(call.Arguments[0], "configure", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Apply rejects tunnel that references an unresolved secret.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyRejectsTunnelThatReferencesAnUnresolvedSecret()
         {
@@ -305,6 +340,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Apply writes declared secrets and prunes unreferenced ones.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ApplyWritesDeclaredSecretsAndPrunesUnreferencedOnes()
         {
@@ -378,6 +417,10 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Manual reconcile records history and audit.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ManualReconcileRecordsHistoryAndAudit()
         {
@@ -444,6 +487,11 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Performs wire guard tunnel.
+        /// </summary>
+        /// <param name="privateKeyRef">The private key ref.</param>
+        /// <returns>The computed result.</returns>
         private static TunnelDesired WireGuardTunnel(string privateKeyRef)
         {
             return new TunnelDesired
@@ -462,6 +510,12 @@ namespace Dn42Daemon.Daemon.Tests
             };
         }
 
+        /// <summary>
+        /// Creates configuration.
+        /// </summary>
+        /// <param name="root">The root.</param>
+        /// <param name="birdEnabled">The bird enabled.</param>
+        /// <returns>The computed result.</returns>
         private static DaemonConfiguration CreateConfiguration(string root, bool birdEnabled = false)
         {
             return new DaemonConfiguration
@@ -485,6 +539,10 @@ namespace Dn42Daemon.Daemon.Tests
             };
         }
 
+        /// <summary>
+        /// Creates temp directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string CreateTempDirectory()
         {
             var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"));
@@ -492,8 +550,20 @@ namespace Dn42Daemon.Daemon.Tests
             return path;
         }
 
+        /// <summary>
+        /// Provides the noop process runner implementation used by tests.
+        /// </summary>
         private sealed class NoopProcessRunner : IProcessRunner
         {
+            /// <summary>
+            /// Performs run async.
+            /// </summary>
+            /// <param name="fileName">The file name.</param>
+            /// <param name="arguments">The arguments.</param>
+            /// <param name="timeout">The timeout.</param>
+            /// <param name="workingDirectory">The working directory.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ProcessResult> RunAsync(
                 string fileName,
                 IReadOnlyList<string> arguments,
@@ -505,10 +575,25 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Provides the recording process runner implementation used by tests.
+        /// </summary>
         private sealed class RecordingProcessRunner : IProcessRunner
         {
+            /// <summary>
+            /// Gets the calls.
+            /// </summary>
             public List<(string FileName, IReadOnlyList<string> Arguments)> Calls { get; } = [];
 
+            /// <summary>
+            /// Performs run async.
+            /// </summary>
+            /// <param name="fileName">The file name.</param>
+            /// <param name="arguments">The arguments.</param>
+            /// <param name="timeout">The timeout.</param>
+            /// <param name="workingDirectory">The working directory.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ProcessResult> RunAsync(
                 string fileName,
                 IReadOnlyList<string> arguments,
@@ -521,22 +606,43 @@ namespace Dn42Daemon.Daemon.Tests
             }
         }
 
+        /// <summary>
+        /// Provides the test time provider implementation used by tests.
+        /// </summary>
         private sealed class TestTimeProvider : TimeProvider
         {
+            /// <summary>
+            /// Stores the _utcNow value used by tests.
+            /// </summary>
             private DateTimeOffset _utcNow;
 
+            /// <summary>
+            /// Initializes a new instance of the TestTimeProvider class.
+            /// </summary>
+            /// <param name="utcNow">The utc now.</param>
             public TestTimeProvider(DateTimeOffset utcNow)
             {
                 _utcNow = utcNow;
             }
 
+            /// <summary>
+            /// Gets the local time zone.
+            /// </summary>
             public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
 
+            /// <summary>
+            /// Gets the current coordinated universal time.
+            /// </summary>
+            /// <returns>The computed result.</returns>
             public override DateTimeOffset GetUtcNow()
             {
                 return _utcNow;
             }
 
+            /// <summary>
+            /// Sets utc now.
+            /// </summary>
+            /// <param name="value">The value.</param>
             public void SetUtcNow(DateTimeOffset value)
             {
                 _utcNow = value;

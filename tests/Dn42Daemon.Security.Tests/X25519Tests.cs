@@ -4,8 +4,14 @@ using Xunit;
 
 namespace Dn42Daemon.Security.Tests
 {
+    /// <summary>
+    /// Contains unit tests for x25519.
+    /// </summary>
     public sealed class X25519Tests
     {
+        /// <summary>
+        /// Matches rfc7748 alice key pair.
+        /// </summary>
         [Fact]
         public void MatchesRfc7748AliceKeyPair()
         {
@@ -14,6 +20,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(expectedPublic, X25519.GetPublicKey(privateKey));
         }
 
+        /// <summary>
+        /// Matches rfc7748 shared secret.
+        /// </summary>
         [Fact]
         public void MatchesRfc7748SharedSecret()
         {
@@ -23,6 +32,9 @@ namespace Dn42Daemon.Security.Tests
             Assert.Equal(expected, X25519.DeriveSharedSecret(alicePrivate, bobPublic));
         }
 
+        /// <summary>
+        /// Rejects all zero peer key.
+        /// </summary>
         [Fact]
         public void RejectsAllZeroPeerKey()
         {
@@ -31,6 +43,11 @@ namespace Dn42Daemon.Security.Tests
                 () => X25519.DeriveSharedSecret(privateKey, new byte[X25519.KeyBytes]));
         }
 
+        /// <summary>
+        /// Performs hex.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting collection.</returns>
         private static byte[] Hex(string value)
         {
             return Convert.FromHexString(value);

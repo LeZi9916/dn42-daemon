@@ -5,8 +5,15 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for bird status reader.
+    /// </summary>
     public sealed class BirdStatusReaderTests
     {
+        /// <summary>
+        /// Read status parses common fields.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadStatusParsesCommonFields()
         {
@@ -27,6 +34,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains("up and running", response.Status.Uptime, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Read protocols parses rows.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadProtocolsParsesRows()
         {
@@ -45,6 +56,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("up", response.Protocols[0].State);
         }
 
+        /// <summary>
+        /// Read routes limits rows.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ReadRoutesLimitsRows()
         {
@@ -65,15 +80,34 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("172.22.137.96/28", response.Routes[0].Prefix);
         }
 
+        /// <summary>
+        /// Provides the status test runner implementation used by tests.
+        /// </summary>
         private sealed class StatusTestRunner : IProcessRunner
         {
+            /// <summary>
+            /// Stores the _output value used by tests.
+            /// </summary>
             private readonly string _output;
 
+            /// <summary>
+            /// Initializes a new instance of the StatusTestRunner class.
+            /// </summary>
+            /// <param name="output">The output.</param>
             public StatusTestRunner(string output)
             {
                 _output = output;
             }
 
+            /// <summary>
+            /// Performs run async.
+            /// </summary>
+            /// <param name="fileName">The file name.</param>
+            /// <param name="arguments">The arguments.</param>
+            /// <param name="timeout">The timeout.</param>
+            /// <param name="workingDirectory">The working directory.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ProcessResult> RunAsync(
                 string fileName,
                 IReadOnlyList<string> arguments,

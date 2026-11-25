@@ -4,8 +4,15 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for commit confirm.
+    /// </summary>
     public sealed class CommitConfirmTests
     {
+        /// <summary>
+        /// Arm and confirm clears pending state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ArmAndConfirmClearsPendingState()
         {
@@ -33,6 +40,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(store.Load());
         }
 
+        /// <summary>
+        /// Timeout rolls back pending snapshot.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TimeoutRollsBackPendingSnapshot()
         {
@@ -54,6 +65,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(store.Load());
         }
 
+        /// <summary>
+        /// Timeout does not fire before deadline.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task TimeoutDoesNotFireBeforeDeadline()
         {
@@ -71,6 +86,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(CommitConfirmOutcome.TimedOut, await manager.WaitForTimeoutRollbackAsync());
         }
 
+        /// <summary>
+        /// Confirm after deadline rolls back.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ConfirmAfterDeadlineRollsBack()
         {
@@ -88,6 +107,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(manager.Pending);
         }
 
+        /// <summary>
+        /// Cancel rolls back and clears state.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task CancelRollsBackAndClearsState()
         {
@@ -105,6 +128,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(store.Load());
         }
 
+        /// <summary>
+        /// Rollback expired is no op before deadline.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RollbackExpiredIsNoOpBeforeDeadline()
         {
@@ -122,6 +149,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.NotNull(manager.Pending);
         }
 
+        /// <summary>
+        /// Restart restores pending window.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RestartRestoresPendingWindow()
         {
@@ -160,6 +191,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(File.Exists(statePath));
         }
 
+        /// <summary>
+        /// Restore after deadline rolls back immediately.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RestoreAfterDeadlineRollsBackImmediately()
         {
@@ -191,6 +226,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(File.Exists(statePath));
         }
 
+        /// <summary>
+        /// Dispose keeps persisted pending document.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task DisposeKeepsPersistedPendingDocument()
         {
@@ -211,6 +250,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("op-1", loaded.OperationId);
         }
 
+        /// <summary>
+        /// Arm rejects second pending operation.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ArmRejectsSecondPendingOperation()
         {
@@ -226,6 +269,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("op-1", manager.Pending!.OperationId);
         }
 
+        /// <summary>
+        /// Arm rejects cancelled token.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ArmRejectsCancelledToken()
         {
@@ -242,6 +289,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(manager.Pending);
         }
 
+        /// <summary>
+        /// Confirm unknown operation returns not found.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ConfirmUnknownOperationReturnsNotFound()
         {
@@ -255,6 +306,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.NotNull(manager.Pending);
         }
 
+        /// <summary>
+        /// Failed rollback reports failure.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task FailedRollbackReportsFailure()
         {
@@ -272,6 +327,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(store.Load());
         }
 
+        /// <summary>
+        /// Pending contract exposes deadline.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task PendingContractExposesDeadline()
         {
@@ -289,6 +348,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal("roll me back", contract.Summary);
         }
 
+        /// <summary>
+        /// Pending document round trips through json.
+        /// </summary>
         [Fact]
         public void PendingDocumentRoundTripsThroughJson()
         {
@@ -342,6 +404,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(1420, loadedInterface.Mtu);
         }
 
+        /// <summary>
+        /// Restore without document returns empty result.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task RestoreWithoutDocumentReturnsEmptyResult()
         {
@@ -355,6 +421,10 @@ namespace Dn42Daemon.Core.Tests
             Assert.Null(restored.Outcome);
         }
 
+        /// <summary>
+        /// Process rollback executor collects best effort failures.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ProcessRollbackExecutorCollectsBestEffortFailures()
         {
@@ -381,6 +451,10 @@ namespace Dn42Daemon.Core.Tests
                 runner.Calls[0].Arguments);
         }
 
+        /// <summary>
+        /// Process rollback executor fails hard for non best effort commands.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task ProcessRollbackExecutorFailsHardForNonBestEffortCommands()
         {

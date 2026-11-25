@@ -6,6 +6,10 @@ namespace Dn42Daemon.Security.Tests.TestSupport
     /// </summary>
     public sealed class TestDirectory : IDisposable
     {
+        /// <summary>
+        /// Initializes a new instance of the TestDirectory class.
+        /// </summary>
+        /// <param name="prefix">The prefix.</param>
         public TestDirectory(string prefix = "d42t")
         {
             Path = System.IO.Path.Combine(
@@ -15,13 +19,24 @@ namespace Dn42Daemon.Security.Tests.TestSupport
             Directory.CreateDirectory(Path);
         }
 
+        /// <summary>
+        /// Gets the path.
+        /// </summary>
         public string Path { get; }
 
+        /// <summary>
+        /// Gets path.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The resulting string.</returns>
         public string GetPath(string name)
         {
             return System.IO.Path.Combine(Path, name);
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             try

@@ -5,8 +5,14 @@ using Xunit;
 
 namespace Dn42Daemon.Core.Tests
 {
+    /// <summary>
+    /// Contains unit tests for planner.
+    /// </summary>
     public sealed class PlannerTests
     {
+        /// <summary>
+        /// No op plan reports no changes.
+        /// </summary>
         [Fact]
         public void NoOpPlanReportsNoChanges()
         {
@@ -29,6 +35,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Equal(hash, result.GeneratedBirdConfHash);
         }
 
+        /// <summary>
+        /// Block order only change updates blocks and regenerates config.
+        /// </summary>
         [Fact]
         public void BlockOrderOnlyChangeUpdatesBlocksAndRegeneratesConfig()
         {
@@ -66,6 +75,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.NotEqual("stale", result.GeneratedBirdConfHash);
         }
 
+        /// <summary>
+        /// Block content change updates block.
+        /// </summary>
         [Fact]
         public void BlockContentChangeUpdatesBlock()
         {
@@ -86,6 +98,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.False(operation.Destructive);
         }
 
+        /// <summary>
+        /// Removed block is deleted destructively.
+        /// </summary>
         [Fact]
         public void RemovedBlockIsDeletedDestructively()
         {
@@ -111,6 +126,9 @@ namespace Dn42Daemon.Core.Tests
                 static warning => warning.Contains("AllowDangerous is not set", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Resource changes produce create update and delete operations.
+        /// </summary>
         [Fact]
         public void ResourceChangesProduceCreateUpdateAndDeleteOperations()
         {
@@ -191,6 +209,9 @@ namespace Dn42Daemon.Core.Tests
                 static operation => operation.Kind == PlanOperationKind.SecretDelete && operation.Target == "obsolete" && operation.Destructive);
         }
 
+        /// <summary>
+        /// Physical interface mtu change requires confirmation.
+        /// </summary>
         [Fact]
         public void PhysicalInterfaceMtuChangeRequiresConfirmation()
         {
@@ -234,6 +255,9 @@ namespace Dn42Daemon.Core.Tests
                 static warning => warning.Contains("Physical interface 'eth0'", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Physical interface down is destructive and requires confirmation.
+        /// </summary>
         [Fact]
         public void PhysicalInterfaceDownIsDestructiveAndRequiresConfirmation()
         {
@@ -273,6 +297,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, static warning => warning.Contains("Destructive operation:", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Physical interface deletion requires confirmation.
+        /// </summary>
         [Fact]
         public void PhysicalInterfaceDeletionRequiresConfirmation()
         {
@@ -304,6 +331,9 @@ namespace Dn42Daemon.Core.Tests
                 static warning => warning.Contains("would be deleted", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Physical interface creation requires confirmation.
+        /// </summary>
         [Fact]
         public void PhysicalInterfaceCreationRequiresConfirmation()
         {
@@ -320,6 +350,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Operations, static operation => operation.Kind == PlanOperationKind.InterfaceCreate);
         }
 
+        /// <summary>
+        /// Tunnel only change does not regenerate bird configuration.
+        /// </summary>
         [Fact]
         public void TunnelOnlyChangeDoesNotRegenerateBirdConfiguration()
         {
@@ -346,6 +379,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(result.Operations, static operation => operation.Kind == PlanOperationKind.BirdReload);
         }
 
+        /// <summary>
+        /// Missing blob warns regenerates config and estimates upload size.
+        /// </summary>
         [Fact]
         public void MissingBlobWarnsRegeneratesConfigAndEstimatesUploadSize()
         {
@@ -369,6 +405,9 @@ namespace Dn42Daemon.Core.Tests
                 static operation => operation.Kind == PlanOperationKind.BlockAdd && operation.Target == "node.id");
         }
 
+        /// <summary>
+        /// Blob resolver supplies content for generation.
+        /// </summary>
         [Fact]
         public void BlobResolverSuppliesContentForGeneration()
         {
@@ -393,6 +432,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.True(result.BirdConfChanged);
         }
 
+        /// <summary>
+        /// Invalid block replacement is reported as warning.
+        /// </summary>
         [Fact]
         public void InvalidBlockReplacementIsReportedAsWarning()
         {
@@ -415,6 +457,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Operations, static operation => operation.Kind == PlanOperationKind.BlockAdd);
         }
 
+        /// <summary>
+        /// Disabled global block change is reported and excluded from generated config.
+        /// </summary>
         [Fact]
         public void DisabledGlobalBlockChangeIsReportedAndExcludedFromGeneratedConfig()
         {
@@ -458,6 +503,9 @@ namespace Dn42Daemon.Core.Tests
                 static operation => operation.Kind == PlanOperationKind.BirdConfUpdate && operation.Target == "bird.conf");
         }
 
+        /// <summary>
+        /// Secret value mismatch and undeclared secrets are reported.
+        /// </summary>
         [Fact]
         public void SecretValueMismatchAndUndeclaredSecretsAreReported()
         {
@@ -485,6 +533,9 @@ namespace Dn42Daemon.Core.Tests
                 static warning => warning.Contains("undeclared secret 'ghost'", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Asset changes produce add update and delete operations.
+        /// </summary>
         [Fact]
         public void AssetChangesProduceAddUpdateAndDeleteOperations()
         {
@@ -519,6 +570,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.DoesNotContain(result.Operations, static operation => operation.Kind == PlanOperationKind.BlockUpdate);
         }
 
+        /// <summary>
+        /// Tunnel update to down is destructive.
+        /// </summary>
         [Fact]
         public void TunnelUpdateToDownIsDestructive()
         {
@@ -541,6 +595,9 @@ namespace Dn42Daemon.Core.Tests
             Assert.Contains(result.Warnings, static warning => warning.Contains("Destructive operation:", StringComparison.Ordinal));
         }
 
+        /// <summary>
+        /// Address and peer ordering does not produce changes.
+        /// </summary>
         [Fact]
         public void AddressAndPeerOrderingDoesNotProduceChanges()
         {

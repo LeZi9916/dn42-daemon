@@ -4,8 +4,15 @@ using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests
 {
+    /// <summary>
+    /// Contains unit tests for batch push service.
+    /// </summary>
     public sealed class BatchPushServiceTests
     {
+        /// <summary>
+        /// Applies changed nodes and reports no op nodes.
+        /// </summary>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         [Fact]
         public async Task AppliesChangedNodesAndReportsNoOpNodes()
         {
@@ -38,11 +45,26 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(result.Items, static item => item.NodeName == "jp1" && item.ErrorCode == "validation_failed");
         }
 
+        /// <summary>
+        /// Provides the fake node client implementation used by tests.
+        /// </summary>
         private sealed class FakeNodeClient : IBatchNodeClient
         {
+            /// <summary>
+            /// Stores the _changed value used by tests.
+            /// </summary>
             private readonly bool _changed;
+            /// <summary>
+            /// Stores the _valid value used by tests.
+            /// </summary>
             private readonly bool _valid;
 
+            /// <summary>
+            /// Initializes a new instance of the FakeNodeClient class.
+            /// </summary>
+            /// <param name="nodeName">The node name.</param>
+            /// <param name="changed">The changed.</param>
+            /// <param name="valid">The valid.</param>
             public FakeNodeClient(string nodeName, bool changed = true, bool valid = true)
             {
                 NodeName = nodeName;
@@ -50,10 +72,21 @@ namespace Dn42Daemon.Frontend.Tests
                 _valid = valid;
             }
 
+            /// <summary>
+            /// Gets the node name.
+            /// </summary>
             public string NodeName { get; }
 
+            /// <summary>
+            /// Gets or sets the applied.
+            /// </summary>
             public bool Applied { get; private set; }
 
+            /// <summary>
+            /// Gets state async.
+            /// </summary>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<StateResponse> GetStateAsync(CancellationToken cancellationToken)
             {
                 return Task.FromResult(new StateResponse
@@ -67,6 +100,12 @@ namespace Dn42Daemon.Frontend.Tests
                 });
             }
 
+            /// <summary>
+            /// Performs validate async.
+            /// </summary>
+            /// <param name="manifest">The manifest.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ValidateResponse> ValidateAsync(ApplyManifest manifest, CancellationToken cancellationToken)
             {
                 return Task.FromResult(new ValidateResponse
@@ -76,6 +115,12 @@ namespace Dn42Daemon.Frontend.Tests
                 });
             }
 
+            /// <summary>
+            /// Performs plan async.
+            /// </summary>
+            /// <param name="manifest">The manifest.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<PlanResponse> PlanAsync(ApplyManifest manifest, CancellationToken cancellationToken)
             {
                 return Task.FromResult(new PlanResponse
@@ -84,6 +129,12 @@ namespace Dn42Daemon.Frontend.Tests
                 });
             }
 
+            /// <summary>
+            /// Performs apply async.
+            /// </summary>
+            /// <param name="manifest">The manifest.</param>
+            /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+            /// <returns>A task that represents the asynchronous operation.</returns>
             public Task<ApplyResponse> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
             {
                 Applied = true;
