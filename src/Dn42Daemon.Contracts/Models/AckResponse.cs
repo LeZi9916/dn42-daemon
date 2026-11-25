@@ -1,7 +1,13 @@
 namespace Dn42Daemon.Contracts.Models
 {
+    /// <summary>
+    /// Represents a generic success acknowledgement for operations without a result payload.
+    /// </summary>
     public sealed class AckResponse
     {
+        /// <summary>
+        /// Gets or initializes a value indicating whether the operation succeeded.
+        /// </summary>
         public bool Ok { get; init; } = true;
     }
 

@@ -6,6 +6,9 @@ using System.Text.Json.Serialization;
 namespace Dn42Daemon.Contracts.Json
 {
 
+    /// <summary>
+    /// Source-generated JSON serialization context for all daemon contract types.
+    /// </summary>
     [JsonSourceGenerationOptions(
         PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -128,12 +131,25 @@ namespace Dn42Daemon.Contracts.Json
     {
     }
 
+    /// <summary>
+    /// Provides shared JSON serializer options configured for the daemon protocol.
+    /// </summary>
     public static class Dn42Json
     {
+        /// <summary>
+        /// Gets the default compact JSON serializer options backed by the generated context.
+        /// </summary>
         public static JsonSerializerOptions Options { get; } = CreateOptions();
 
+        /// <summary>
+        /// Gets the indented JSON serializer options backed by the generated context.
+        /// </summary>
         public static JsonSerializerOptions IndentedOptions { get; } = CreateIndentedOptions();
 
+        /// <summary>
+        /// Creates indented JSON serializer options derived from the default options.
+        /// </summary>
+        /// <returns>The indented serializer options.</returns>
         private static JsonSerializerOptions CreateIndentedOptions()
         {
             var options = new JsonSerializerOptions(Options)
@@ -144,6 +160,10 @@ namespace Dn42Daemon.Contracts.Json
             return options;
         }
 
+        /// <summary>
+        /// Creates the default JSON serializer options using the source-generated type info resolver.
+        /// </summary>
+        /// <returns>The default serializer options.</returns>
         private static JsonSerializerOptions CreateOptions()
         {
             var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
