@@ -14,66 +14,138 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class AuditViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Defines the max Blob Hashes Per Request constant.
+        /// </summary>
         private const int MaxBlobHashesPerRequest = 200;
 
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the dialogs.
+        /// </summary>
         private readonly IDialogService _dialogs;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Backing field for the month Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _monthText = DateTime.UtcNow.ToString("yyyyMM", CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Backing field for the limit Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _limitText = "200";
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the connection Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionSummary = "未连接 daemon";
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "连接 daemon 后可查询审计哈希链与历史代次。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the has Chain observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasChain;
 
+        /// <summary>
+        /// Backing field for the chain Valid observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _chainValid;
 
+        /// <summary>
+        /// Backing field for the chain Invalid observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _chainInvalid;
 
+        /// <summary>
+        /// Backing field for the chain Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _chainSummary = "尚未拉取审计。";
 
+        /// <summary>
+        /// Backing field for the audit Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _auditSummary = "尚未拉取审计。";
 
+        /// <summary>
+        /// Backing field for the generation Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _generationSummary = "尚未拉取代次。";
 
+        /// <summary>
+        /// Backing field for the selected Generation observable property.
+        /// </summary>
         [ObservableProperty]
         private GenerationRowViewModel? _selectedGeneration;
 
+        /// <summary>
+        /// Backing field for the generation Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private string _generationDetail = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Generation Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasGenerationDetail;
 
+        /// <summary>
+        /// Backing field for the generation Content Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _generationContentSummary = "选择代次后可查看该代次的块内容（/v1/files）。";
 
+        /// <summary>
+        /// Initializes a new instance of the AuditViewModel class.
+        /// </summary>
+        /// <param name="connection">The connection.</param>
+        /// <param name="dialogs">The dialogs.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public AuditViewModel(IConnectionService connection, IDialogService dialogs)
         {
             ArgumentNullException.ThrowIfNull(connection);
@@ -85,12 +157,24 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Gets or sets the audit Entries.
+        /// </summary>
         public ObservableCollection<AuditRowViewModel> AuditEntries { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the generations.
+        /// </summary>
         public ObservableCollection<GenerationRowViewModel> Generations { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the generation Files.
+        /// </summary>
         public ObservableCollection<GenerationFileRowViewModel> GenerationFiles { get; } = [];
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -115,6 +199,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRefresh))]
         private async Task RefreshAsync()
         {
@@ -143,6 +231,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Loads the generation Content Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanUseGeneration))]
         private async Task LoadGenerationContentAsync()
         {
@@ -213,6 +305,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs rollback To Generation Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRollback))]
         private async Task RollbackToGenerationAsync()
         {
@@ -259,6 +355,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Generation Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedGenerationChanged(GenerationRowViewModel? value)
         {
             HasGenerationDetail = false;
@@ -270,31 +370,54 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Connected Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsConnectedChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Busy Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsBusyChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Determines whether refresh.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRefresh()
         {
             return IsConnected && !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether use Generation.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanUseGeneration()
         {
             return IsConnected && !IsBusy && SelectedGeneration is not null;
         }
 
+        /// <summary>
+        /// Determines whether rollback.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRollback()
         {
             return CanUseGeneration();
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             RefreshCommand.NotifyCanExecuteChanged();
@@ -302,6 +425,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             RollbackToGenerationCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Refreshes the audit Async.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshAuditAsync(List<string> errors)
         {
             try
@@ -332,6 +460,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the generations Async.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshGenerationsAsync(List<string> errors)
         {
             try
@@ -358,6 +491,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs describe Generation.
+        /// </summary>
+        /// <param name="record">The record.</param>
+        /// <returns>The string.</returns>
         private static string DescribeGeneration(GenerationRecord record)
         {
             var builder = new StringBuilder();
@@ -383,6 +521,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Performs decode Blob.
+        /// </summary>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="sha256">The sha256.</param>
+        /// <returns>The string.</returns>
         private static string DecodeBlob(IReadOnlyDictionary<string, byte[]> blobs, string sha256)
         {
             if (string.IsNullOrWhiteSpace(sha256) || !blobs.TryGetValue(sha256, out var content))
@@ -400,6 +544,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs normalize Month.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeMonth(string text)
         {
             var trimmed = text.Trim();
@@ -416,6 +565,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return DateTime.UtcNow.ToString("yyyyMM", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Performs parse Limit.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="fallback">The fallback.</param>
+        /// <returns>The int.</returns>
         private static int ParseLimit(string text, int fallback)
         {
             return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
@@ -423,6 +578,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : fallback;
         }
 
+        /// <summary>
+        /// Performs operation State Label.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <returns>The string.</returns>
         private static string OperationStateLabel(OperationState state)
         {
             return state switch
@@ -439,11 +599,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Updates the connection State.
+        /// </summary>
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
@@ -458,12 +626,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;

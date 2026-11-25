@@ -10,27 +10,69 @@ using System.Linq;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages fleet state and user interactions.
+    /// </summary>
     public sealed partial class FleetViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Defines the detail Panel Gap constant.
+        /// </summary>
         private const double DetailPanelGap = 16;
 
         /// <summary>Horizontal padding of one row (Border Padding="16,9" on both sides).</summary>
         private const double RowHorizontalPadding = 32;
 
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the dialogs.
+        /// </summary>
         private readonly IDialogService _dialogs;
+        /// <summary>
+        /// Backing field that stores the profiles.
+        /// </summary>
         private readonly ConnectionProfileStore _profiles;
+        /// <summary>
+        /// Backing field that stores the settings.
+        /// </summary>
         private readonly AppSettings _settings;
+        /// <summary>
+        /// Backing field that stores the node Editor.
+        /// </summary>
         private readonly INodeEditorService _nodeEditor;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
+        /// <summary>
+        /// Backing field that stores the syncing Columns.
+        /// </summary>
         private bool _syncingColumns;
+        /// <summary>
+        /// Backing field that stores the is Compact.
+        /// </summary>
         private bool _isCompact;
+        /// <summary>
+        /// Backing field that stores the viewport Width.
+        /// </summary>
         private double _viewportWidth = double.NaN;
 
+        /// <summary>
+        /// Backing field for the selected Node observable property.
+        /// </summary>
         [ObservableProperty]
         private NodeItemViewModel? _selectedNode;
 
+        /// <summary>
+        /// Backing field for the summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _summary = "尚未加载项目。";
 
@@ -49,6 +91,16 @@ namespace Dn42Daemon.Frontend.ViewModels
         [ObservableProperty]
         private bool _isTableOverflowing;
 
+        /// <summary>
+        /// Initializes a new instance of the FleetViewModel class.
+        /// </summary>
+        /// <param name="project">The project to use.</param>
+        /// <param name="connection">The connection.</param>
+        /// <param name="profiles">The profiles.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="nodeEditor">The node Editor.</param>
+        /// <param name="dialogs">The dialogs.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public FleetViewModel(
             IProjectService project,
             IConnectionService connection,
@@ -76,6 +128,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             LoadColumnLayout();
         }
 
+        /// <summary>
+        /// Gets or sets the connection.
+        /// </summary>
         public FleetConnectionViewModel Connection { get; }
 
         /// <summary>Configurable columns of the node list, including hidden ones.</summary>
@@ -87,6 +142,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// <summary>Only the custom columns, used by the column settings flyout.</summary>
         public ObservableCollection<NodeListColumnViewModel> CustomColumns { get; } = [];
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -100,15 +158,30 @@ namespace Dn42Daemon.Frontend.ViewModels
             Connection.Dispose();
         }
 
+        /// <summary>
+        /// Gets or sets the nodes.
+        /// </summary>
         public ObservableCollection<NodeItemViewModel> Nodes { get; } = [];
 
+        /// <summary>
+        /// Gets a value indicating whether selection is available.
+        /// </summary>
         public bool HasSelection => SelectedNode is not null;
 
+        /// <summary>
+        /// Gets a value indicating whether custom Columns is available.
+        /// </summary>
         public bool HasCustomColumns => Columns.Any(static column => column.IsCustom);
 
+        /// <summary>
+        /// Gets a value indicating whether add Custom Column is allowed.
+        /// </summary>
         public bool CanAddCustomColumn =>
             Columns.Count(static column => column.IsCustom) < NodeListColumnSetting.MaxCustomColumns;
 
+        /// <summary>
+        /// Gets or sets the columns Summary.
+        /// </summary>
         public string ColumnsSummary =>
             $"{VisibleColumns.Count} 列可见 · {Columns.Count(static column => column.IsCustom)} 个自定义列";
 
@@ -123,6 +196,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             + NodeListColumnViewModel.ActionsColumnWidth
             + RowHorizontalPadding);
 
+        /// <summary>
+        /// Gets or sets the table Hint Text.
+        /// </summary>
         public string TableHintText
         {
             get
@@ -142,8 +218,14 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Gets or sets the detail Toggle Text.
+        /// </summary>
         public string DetailToggleText => IsDetailVisible ? "收起详情" : "身份详情";
 
+        /// <summary>
+        /// Gets or sets the detail Toggle Hint.
+        /// </summary>
         public string DetailToggleHint => IsDetailVisible
             ? "收起右侧的身份与连接详情，给节点清单更多宽度"
             : "展开右侧的身份与连接详情";
@@ -204,12 +286,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             NameColumnWidth = NodeListColumnViewModel.ClampNameWidth(width);
         }
 
+        /// <summary>
+        /// Performs toggle Details.
+        /// </summary>
         [RelayCommand]
         private void ToggleDetails()
         {
             IsDetailVisible = !IsDetailVisible;
         }
 
+        /// <summary>
+        /// Handles the name Column Width Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnNameColumnWidthChanged(double value)
         {
             var clamped = NodeListColumnViewModel.ClampNameWidth(value);
@@ -231,6 +320,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateOverflowState();
         }
 
+        /// <summary>
+        /// Handles the is Detail Visible Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsDetailVisibleChanged(bool value)
         {
             OnPropertyChanged(nameof(DetailToggleText));
@@ -239,6 +332,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateOverflowState();
         }
 
+        /// <summary>
+        /// Updates the overflow State.
+        /// </summary>
         private void UpdateOverflowState()
         {
             var viewport = TableViewportWidth;
@@ -256,6 +352,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(TableHintText));
         }
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="snapshot">The optional snapshot.</param>
         public void Load(ProjectSnapshot? snapshot)
         {
             var previousName = SelectedNode?.Name;
@@ -310,6 +410,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             DeleteNodeCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Refreshes the the value.
+        /// </summary>
         [RelayCommand]
         private void Refresh()
         {
@@ -331,6 +434,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             return legacy is null ? NodeEndpoint.NotConfigured : NodeEndpoint.Describe(legacy);
         }
 
+        /// <summary>
+        /// Adds the custom Column.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanAddCustomColumnCommand))]
         private void AddCustomColumn()
         {
@@ -348,6 +454,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             Summary = "已添加自定义列；设置列名与模板后即可显示节点数据。";
         }
 
+        /// <summary>
+        /// Removes the custom Column.
+        /// </summary>
+        /// <param name="column">The optional column.</param>
         [RelayCommand]
         private void RemoveCustomColumn(NodeListColumnViewModel? column)
         {
@@ -361,6 +471,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshColumnLayout();
         }
 
+        /// <summary>
+        /// Resets the columns.
+        /// </summary>
         [RelayCommand]
         private void ResetColumns()
         {
@@ -369,6 +482,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             Summary = "已恢复默认列布局。";
         }
 
+        /// <summary>
+        /// Saves the column Layout.
+        /// </summary>
         [RelayCommand]
         private void SaveColumnLayout()
         {
@@ -384,12 +500,20 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Loads the column Layout.
+        /// </summary>
         private void LoadColumnLayout()
         {
             NameColumnWidth = NodeListColumnViewModel.ClampNameWidth(_settings.NodeListNameColumnWidth);
             LoadColumnLayoutCore(NodeListColumnViewModel.CreateLayout(_settings.NodeListColumns));
         }
 
+        /// <summary>
+        /// Loads the column Layout Core.
+        /// </summary>
+        /// <param name="columns">The columns.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         private void LoadColumnLayoutCore(IReadOnlyList<NodeListColumnViewModel> columns)
         {
             ArgumentNullException.ThrowIfNull(columns);
@@ -408,18 +532,31 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshColumnLayout();
         }
 
+        /// <summary>
+        /// Performs wire Column.
+        /// </summary>
+        /// <param name="column">The column.</param>
         private void WireColumn(NodeListColumnViewModel column)
         {
             column.PropertyChanged += OnColumnPropertyChanged;
             column.RemoveRequested += OnColumnRemoveRequested;
         }
 
+        /// <summary>
+        /// Performs unwire Column.
+        /// </summary>
+        /// <param name="column">The column.</param>
         private void UnwireColumn(NodeListColumnViewModel column)
         {
             column.PropertyChanged -= OnColumnPropertyChanged;
             column.RemoveRequested -= OnColumnRemoveRequested;
         }
 
+        /// <summary>
+        /// Handles the column Remove Requested event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnColumnRemoveRequested(object? sender, EventArgs e)
         {
             if (sender is NodeListColumnViewModel column)
@@ -428,6 +565,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the column Property Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnColumnPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (_syncingColumns)
@@ -453,6 +595,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the column Layout.
+        /// </summary>
         private void RefreshColumnLayout()
         {
             _syncingColumns = true;
@@ -487,6 +632,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the columns To Nodes.
+        /// </summary>
         private void ApplyColumnsToNodes()
         {
             var visible = VisibleColumns.ToList();
@@ -497,12 +645,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs sync Column Settings.
+        /// </summary>
         private void SyncColumnSettings()
         {
             _settings.NodeListColumns = Columns.Select(static column => column.ToSetting()).ToList();
             _settings.NodeListNameColumnWidth = NameColumnWidth;
         }
 
+        /// <summary>
+        /// Adds the node Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditNode))]
         private async Task AddNodeAsync()
         {
@@ -531,6 +686,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs edit Node Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditNode))]
         private async Task EditNodeAsync()
         {
@@ -571,6 +730,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs delete Node Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanDeleteNode))]
         private async Task DeleteNodeAsync()
         {
@@ -609,21 +772,38 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Determines whether edit Node.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanEditNode()
         {
             return _project.IsLoaded;
         }
 
+        /// <summary>
+        /// Determines whether add Custom Column Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanAddCustomColumnCommand()
         {
             return CanAddCustomColumn;
         }
 
+        /// <summary>
+        /// Determines whether delete Node.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanDeleteNode()
         {
             return _project.IsLoaded && SelectedNode is not null && Nodes.Count > 1;
         }
 
+        /// <summary>
+        /// Performs connect Node Async.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <returns>The task.</returns>
         private async Task ConnectNodeAsync(NodeItemViewModel node)
         {
             SelectedNode = node;
@@ -638,6 +818,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             await Connection.ConnectCommand.ExecuteAsync(null);
         }
 
+        /// <summary>
+        /// Performs disconnect Node Async.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <returns>The task.</returns>
         private async Task DisconnectNodeAsync(NodeItemViewModel node)
         {
             SelectedNode = node;
@@ -647,17 +832,30 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the nodes Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnNodesChanged(object? sender, EventArgs e)
         {
             Load(_project.Snapshot);
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             RefreshNodeConnectionStates();
             DeleteNodeCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Refreshes the node Connection States.
+        /// </summary>
         private void RefreshNodeConnectionStates()
         {
             foreach (var node in Nodes)
@@ -666,6 +864,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Node Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedNodeChanged(NodeItemViewModel? value)
         {
             OnPropertyChanged(nameof(HasSelection));

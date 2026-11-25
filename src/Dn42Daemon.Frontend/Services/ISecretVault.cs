@@ -20,14 +20,38 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public interface ISecretVault : ISecureValueSource
     {
+        /// <summary>
+        /// Gets or sets the root Path.
+        /// </summary>
         string RootPath { get; }
 
+        /// <summary>
+        /// Performs list Ids.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>The collection of i Read Only List<string>.</returns>
         IReadOnlyList<string> ListIds(string nodeName);
 
+        /// <summary>
+        /// Sets the value.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <param name="value">The value to assign.</param>
         void SetValue(string nodeName, string secretId, string value);
 
+        /// <summary>
+        /// Removes the the value.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         bool Remove(string nodeName, string secretId);
 
+        /// <summary>
+        /// Removes the node.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
         void RemoveNode(string nodeName);
 
         /// <summary>

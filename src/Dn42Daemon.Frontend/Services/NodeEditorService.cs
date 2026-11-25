@@ -7,8 +7,17 @@ using System.Threading.Tasks;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Service that provides node Editor operations.
+    /// </summary>
     public sealed class NodeEditorService : INodeEditorService
     {
+        /// <summary>
+        /// Shows the async.
+        /// </summary>
+        /// <param name="viewModel">The view Model.</param>
+        /// <returns>The resulting task< Node Editor Result>, or `null` when unavailable.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task<NodeEditorResult?> ShowAsync(NodeEditorViewModel viewModel)
         {
             ArgumentNullException.ThrowIfNull(viewModel);

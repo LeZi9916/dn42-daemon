@@ -7,8 +7,20 @@ using Avalonia.Platform.Storage;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Service that provides dialog operations.
+    /// </summary>
     public sealed class DialogService : IDialogService
     {
+        /// <summary>
+        /// Performs pick Folder Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The optional initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public async Task<string?> PickFolderAsync(string title, string? initialPath)
         {
             var owner = GetOwner();
@@ -49,6 +61,15 @@ namespace Dn42Daemon.Frontend.Services
             return folder?.TryGetLocalPath();
         }
 
+        /// <summary>
+        /// Performs pick File Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The optional initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public async Task<string?> PickFileAsync(string title, string? initialPath)
         {
             var owner = GetOwner();
@@ -89,6 +110,13 @@ namespace Dn42Daemon.Frontend.Services
             return file?.TryGetLocalPath();
         }
 
+        /// <summary>
+        /// Attempts to get Parent Async.
+        /// </summary>
+        /// <param name="file">The file.</param>
+        /// <returns>The resulting task< I Storage Folder>, or `null` when unavailable.</returns>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         private static async Task<IStorageFolder?> TryGetParentAsync(IStorageFile file)
         {
             try
@@ -106,6 +134,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Shows the message Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="message">The message.</param>
+        /// <returns>The task.</returns>
         public async Task ShowMessageAsync(string title, string message)
         {
             var owner = GetOwner();
@@ -148,6 +182,14 @@ namespace Dn42Daemon.Frontend.Services
             await window.ShowDialog(owner);
         }
 
+        /// <summary>
+        /// Performs confirm Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="message">The message.</param>
+        /// <param name="confirmText">The confirm Text.</param>
+        /// <param name="cancelText">The cancel Text.</param>
+        /// <returns>The task<bool>.</returns>
         public async Task<bool> ConfirmAsync(
             string title,
             string message,
@@ -219,6 +261,10 @@ namespace Dn42Daemon.Frontend.Services
             return await completion.Task;
         }
 
+        /// <summary>
+        /// Gets the owner.
+        /// </summary>
+        /// <returns>The resulting window, or `null` when unavailable.</returns>
         private static Window? GetOwner()
         {
             return (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;

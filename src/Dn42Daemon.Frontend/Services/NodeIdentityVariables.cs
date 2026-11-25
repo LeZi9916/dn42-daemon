@@ -5,6 +5,9 @@ using System.Net.Sockets;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Defines the supported node Identity Variable Kind values.
+    /// </summary>
     public enum NodeIdentityVariableKind
     {
         /// <summary>Editable variable; the value is written back into the node identity.</summary>
@@ -14,16 +17,34 @@ namespace Dn42Daemon.Frontend.Services
         Derived
     }
 
+    /// <summary>
+    /// Represents node Identity Variable Definition.
+    /// </summary>
     public sealed class NodeIdentityVariableDefinition
     {
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public required string Name { get; init; }
 
+        /// <summary>
+        /// Gets or sets the label.
+        /// </summary>
         public required string Label { get; init; }
 
+        /// <summary>
+        /// Gets or sets the hint.
+        /// </summary>
         public required string Hint { get; init; }
 
+        /// <summary>
+        /// Gets or sets the kind.
+        /// </summary>
         public NodeIdentityVariableKind Kind { get; init; }
 
+        /// <summary>
+        /// Gets a value indicating whether read Only is active.
+        /// </summary>
         public bool IsReadOnly => Kind == NodeIdentityVariableKind.Derived;
     }
 
@@ -35,8 +56,14 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class NodeIdentityVariables
     {
+        /// <summary>
+        /// Defines the router Id Own Ip constant.
+        /// </summary>
         private const string RouterIdOwnIp = "OWNIP";
 
+        /// <summary>
+        /// Gets or sets the definitions.
+        /// </summary>
         public static IReadOnlyList<NodeIdentityVariableDefinition> Definitions { get; } =
         [
             new()
@@ -132,8 +159,16 @@ namespace Dn42Daemon.Frontend.Services
             }
         ];
 
+        /// <summary>
+        /// Gets or sets the names.
+        /// </summary>
         public static IReadOnlyList<string> Names { get; } = [.. Definitions.Select(static item => item.Name)];
 
+        /// <summary>
+        /// Determines whether identity Variable.
+        /// </summary>
+        /// <param name="name">The name to use.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         public static bool IsIdentityVariable(string? name)
         {
             return !string.IsNullOrEmpty(name) && Names.Contains(name, StringComparer.Ordinal);
@@ -293,11 +328,24 @@ namespace Dn42Daemon.Frontend.Services
             return problems.Count == 0;
         }
 
+        /// <summary>
+        /// Performs read.
+        /// </summary>
+        /// <param name="values">The values.</param>
+        /// <param name="name">The name to use.</param>
+        /// <returns>The string.</returns>
         private static string Read(IReadOnlyDictionary<string, string> values, string name)
         {
             return values.TryGetValue(name, out var value) ? value?.Trim() ?? string.Empty : string.Empty;
         }
 
+        /// <summary>
+        /// Performs read Bool.
+        /// </summary>
+        /// <param name="values">The values.</param>
+        /// <param name="name">The name to use.</param>
+        /// <param name="problems">The problems.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private static bool ReadBool(
             IReadOnlyDictionary<string, string> values,
             string name,
@@ -332,6 +380,13 @@ namespace Dn42Daemon.Frontend.Services
             return false;
         }
 
+        /// <summary>
+        /// Performs parse Non Negative Int.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The int.</returns>
         private static int ParseNonNegativeInt(string text, string label, List<string> problems)
         {
             if (text.Length == 0)
@@ -348,6 +403,14 @@ namespace Dn42Daemon.Frontend.Services
             return 0;
         }
 
+        /// <summary>
+        /// Performs normalize Community.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <param name="fallback">The fallback.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeCommunity(
             string value,
             string fallback,
@@ -373,23 +436,43 @@ namespace Dn42Daemon.Frontend.Services
             return value;
         }
 
+        /// <summary>
+        /// Determines whether ipv4.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private static bool IsIpv4(string value)
         {
             return IPAddress.TryParse(value, out var address) &&
                    address.AddressFamily == AddressFamily.InterNetwork;
         }
 
+        /// <summary>
+        /// Determines whether ipv6.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private static bool IsIpv6(string value)
         {
             return IPAddress.TryParse(value, out var address) &&
                    address.AddressFamily == AddressFamily.InterNetworkV6;
         }
 
+        /// <summary>
+        /// Performs format Number.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string FormatNumber(uint value)
         {
             return value == 0 ? string.Empty : value.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Performs format Number.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string FormatNumber(int value)
         {
             return value == 0 ? string.Empty : value.ToString(CultureInfo.InvariantCulture);

@@ -11,65 +11,152 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class NodeListColumnSetting
     {
+        /// <summary>
+        /// Defines the custom Id Prefix constant.
+        /// </summary>
         public const string CustomIdPrefix = "custom:";
 
+        /// <summary>
+        /// Defines the max Custom Columns constant.
+        /// </summary>
         public const int MaxCustomColumns = 8;
 
+        /// <summary>
+        /// Defines the max Header Length constant.
+        /// </summary>
         public const int MaxHeaderLength = 24;
 
+        /// <summary>
+        /// Defines the max Template Length constant.
+        /// </summary>
         public const int MaxTemplateLength = 200;
 
+        /// <summary>
+        /// Defines the min Width constant.
+        /// </summary>
         public const double MinWidth = 60;
 
+        /// <summary>
+        /// Defines the max Width constant.
+        /// </summary>
         public const double MaxWidth = 400;
 
+        /// <summary>
+        /// Defines the default Custom Width constant.
+        /// </summary>
         public const double DefaultCustomWidth = 160;
 
         /// <summary>Width of the always visible node name column.</summary>
         public const double DefaultNameColumnWidth = 220;
 
+        /// <summary>
+        /// Defines the min Name Column Width constant.
+        /// </summary>
         public const double MinNameColumnWidth = 140;
 
+        /// <summary>
+        /// Defines the max Name Column Width constant.
+        /// </summary>
         public const double MaxNameColumnWidth = 480;
 
+        /// <summary>
+        /// Gets or sets the id.
+        /// </summary>
         public string Id { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the header.
+        /// </summary>
         public string Header { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the width.
+        /// </summary>
         public double Width { get; set; }
 
+        /// <summary>
+        /// Gets a value indicating whether visible is active.
+        /// </summary>
         public bool IsVisible { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets the template.
+        /// </summary>
         public string Template { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Gets a value indicating whether custom is active.
+        /// </summary>
         public bool IsCustom => Id.StartsWith(CustomIdPrefix, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Represents app Settings.
+    /// </summary>
     public sealed class AppSettings
     {
+        /// <summary>
+        /// Defines the default Bird Root constant.
+        /// </summary>
         public const string DefaultBirdRoot = "/etc/bird";
 
+        /// <summary>
+        /// Defines the theme System constant.
+        /// </summary>
         public const string ThemeSystem = "System";
+        /// <summary>
+        /// Defines the theme Light constant.
+        /// </summary>
         public const string ThemeLight = "Light";
+        /// <summary>
+        /// Defines the theme Dark constant.
+        /// </summary>
         public const string ThemeDark = "Dark";
 
+        /// <summary>
+        /// Defines the app Directory Name constant.
+        /// </summary>
         private const string AppDirectoryName = "Dn42Daemon";
+        /// <summary>
+        /// Defines the settings File Name constant.
+        /// </summary>
         private const string SettingsFileName = "settings.json";
+        /// <summary>
+        /// Defines the default Project Name constant.
+        /// </summary>
         private const string DefaultProjectName = "dn42";
 
+        /// <summary>
+        /// Shared static state for json Options.
+        /// </summary>
         private static readonly JsonSerializerOptions s_jsonOptions = new()
         {
             WriteIndented = true
         };
 
+        /// <summary>
+        /// Gets or sets the project Root.
+        /// </summary>
         public string ProjectRoot { get; set; } = GetDefaultProjectRoot();
 
+        /// <summary>
+        /// Gets or sets the refs Root.
+        /// </summary>
         public string RefsRoot { get; set; } = FindDefaultRefsRoot();
 
+        /// <summary>
+        /// Gets or sets the bird Root.
+        /// </summary>
         public string BirdRoot { get; set; } = DefaultBirdRoot;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether auto Load.
+        /// </summary>
         public bool AutoLoad { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets the theme.
+        /// </summary>
         public string Theme { get; set; } = ThemeSystem;
 
         /// <summary>
@@ -107,13 +194,24 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         public List<NodeListColumnSetting> NodeListColumns { get; set; } = [];
 
+        /// <summary>
+        /// Gets or sets the settings Path.
+        /// </summary>
         public static string SettingsPath => Path.Combine(GetAppDataDirectory(), SettingsFileName);
 
+        /// <summary>
+        /// Gets the default Project Root.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         public static string GetDefaultProjectRoot()
         {
             return Path.Combine(GetAppDataDirectory(), "projects", DefaultProjectName);
         }
 
+        /// <summary>
+        /// Finds the default Refs Root.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         public static string FindDefaultRefsRoot()
         {
             var starts = new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() };
@@ -132,6 +230,13 @@ namespace Dn42Daemon.Frontend.Services
             return string.Empty;
         }
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <returns>The app Settings.</returns>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="JsonException">Thrown when JSON parsing or serialization fails.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public static AppSettings Load()
         {
             try
@@ -160,6 +265,9 @@ namespace Dn42Daemon.Frontend.Services
             return new AppSettings();
         }
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
         public void Save()
         {
             var directory = Path.GetDirectoryName(SettingsPath) ?? GetAppDataDirectory();
@@ -170,6 +278,9 @@ namespace Dn42Daemon.Frontend.Services
             File.Move(temporaryPath, SettingsPath, overwrite: true);
         }
 
+        /// <summary>
+        /// Performs normalize.
+        /// </summary>
         public void Normalize()
         {
             if (string.IsNullOrWhiteSpace(ProjectRoot))
@@ -201,6 +312,11 @@ namespace Dn42Daemon.Frontend.Services
             NodeListNameColumnWidth = NormalizeNameColumnWidth(NodeListNameColumnWidth);
         }
 
+        /// <summary>
+        /// Performs normalize Name Column Width.
+        /// </summary>
+        /// <param name="width">The width.</param>
+        /// <returns>The double.</returns>
         public static double NormalizeNameColumnWidth(double width)
         {
             if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0)
@@ -292,11 +408,20 @@ namespace Dn42Daemon.Frontend.Services
             return result;
         }
 
+        /// <summary>
+        /// Performs normalize Optional Text.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeOptionalText(string? value)
         {
             return value?.Trim() ?? string.Empty;
         }
 
+        /// <summary>
+        /// Gets the app Data Directory.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private static string GetAppDataDirectory()
         {
             return Path.Combine(

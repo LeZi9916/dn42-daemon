@@ -3,20 +3,44 @@ using Dn42Daemon.Core.Project;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Defines the contract for project Service operations.
+    /// </summary>
     public interface IProjectService
     {
+        /// <summary>
+        /// Gets or sets the snapshot.
+        /// </summary>
         ProjectSnapshot? Snapshot { get; }
 
+        /// <summary>
+        /// Gets or sets the project Root.
+        /// </summary>
         string? ProjectRoot { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether loaded is active.
+        /// </summary>
         bool IsLoaded { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether dirty is active.
+        /// </summary>
         bool IsDirty { get; }
 
+        /// <summary>
+        /// Gets or sets the import Warnings.
+        /// </summary>
         IReadOnlyList<string> ImportWarnings { get; }
 
+        /// <summary>
+        /// Gets or sets the status Message.
+        /// </summary>
         string StatusMessage { get; }
 
+        /// <summary>
+        /// Raised when dirty Changed occurs.
+        /// </summary>
         event EventHandler? DirtyChanged;
 
         /// <summary>
@@ -25,8 +49,18 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         event EventHandler? NodesChanged;
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="projectRoot">The project Root.</param>
         void Load(string projectRoot);
 
+        /// <summary>
+        /// Performs import.
+        /// </summary>
+        /// <param name="refsRoot">The refs Root.</param>
+        /// <param name="projectRoot">The project Root.</param>
+        /// <returns>The collection of i Read Only List<string>.</returns>
         IReadOnlyList<string> Import(string refsRoot, string projectRoot);
 
         /// <summary>
@@ -68,8 +102,14 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         void DeleteNode(string nodeName);
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
         void Save();
 
+        /// <summary>
+        /// Performs mark Dirty.
+        /// </summary>
         void MarkDirty();
     }
 }

@@ -13,62 +13,144 @@ using System.Text;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages bird Blocks state and user interactions.
+    /// </summary>
     public sealed partial class BirdBlocksViewModel : ObservableObject
     {
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the settings.
+        /// </summary>
         private readonly AppSettings _settings;
+        /// <summary>
+        /// Backing field that stores the editor.
+        /// </summary>
         private readonly BlockEditorViewModel _editor;
+        /// <summary>
+        /// Backing field that stores the templates.
+        /// </summary>
         private readonly IReadOnlyList<BlockTemplateOption> _templates = BlockTemplateOption.All;
+        /// <summary>
+        /// Backing field that stores the snapshot.
+        /// </summary>
         private ProjectSnapshot? _snapshot;
+        /// <summary>
+        /// Backing field that stores the is Loading Project.
+        /// </summary>
         private bool _isLoadingProject;
+        /// <summary>
+        /// Backing field that stores the is Adjusting Order.
+        /// </summary>
         private bool _isAdjustingOrder;
+        /// <summary>
+        /// Backing field that stores the syncing Global Override.
+        /// </summary>
         private bool _syncingGlobalOverride;
+        /// <summary>
+        /// Backing field that stores the scope Filters.
+        /// </summary>
         private readonly IReadOnlyList<ScopeFilterOption> _scopeFilters = ScopeFilterOption.Options;
 
+        /// <summary>
+        /// Backing field for the selected Scope Filter observable property.
+        /// </summary>
         [ObservableProperty]
         private ScopeFilterOption _selectedScopeFilter = ScopeFilterOption.Default;
 
+        /// <summary>
+        /// Backing field for the is Selected Global For Node Disabled observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isSelectedGlobalForNodeDisabled;
 
+        /// <summary>
+        /// Backing field for the can Override Selected Global observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _canOverrideSelectedGlobal;
 
+        /// <summary>
+        /// Backing field for the global Override Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _globalOverrideText = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the scope Filters.
+        /// </summary>
         public IReadOnlyList<ScopeFilterOption> ScopeFilters => _scopeFilters;
 
+        /// <summary>
+        /// Backing field for the selected Node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string? _selectedNodeName;
 
+        /// <summary>
+        /// Backing field for the selected Block observable property.
+        /// </summary>
         [ObservableProperty]
         private BlockRowViewModel? _selectedBlock;
 
+        /// <summary>
+        /// Backing field for the selected Template observable property.
+        /// </summary>
         [ObservableProperty]
         private BlockTemplateOption? _selectedTemplate;
 
+        /// <summary>
+        /// Backing field for the node Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nodeSummary = "尚未加载项目。";
 
+        /// <summary>
+        /// Backing field for the preview Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _previewText = "尚未生成预览。";
 
+        /// <summary>
+        /// Backing field for the preview Hash observable property.
+        /// </summary>
         [ObservableProperty]
         private string _previewHash = "—";
 
+        /// <summary>
+        /// Backing field for the preview Warnings observable property.
+        /// </summary>
         [ObservableProperty]
         private string _previewWarnings = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Preview Warnings observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPreviewWarnings;
 
+        /// <summary>
+        /// Backing field for the preview Status observable property.
+        /// </summary>
         [ObservableProperty]
         private string _previewStatus = "尚未生成预览";
 
+        /// <summary>
+        /// Backing field for the is Preview Stale observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isPreviewStale;
 
+        /// <summary>
+        /// Initializes a new instance of the BirdBlocksViewModel class.
+        /// </summary>
+        /// <param name="project">The project to use.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="editor">The editor.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public BirdBlocksViewModel(
             IProjectService project,
             AppSettings settings,
@@ -86,30 +168,70 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedTemplate = BlockTemplateOption.All[0];
         }
 
+        /// <summary>
+        /// Gets or sets the node Names.
+        /// </summary>
         public ObservableCollection<string> NodeNames { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the blocks.
+        /// </summary>
         public ObservableCollection<BlockRowViewModel> Blocks { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the visible Blocks.
+        /// </summary>
         public ObservableCollection<BlockRowViewModel> VisibleBlocks { get; } = [];
 
+        /// <summary>
+        /// Gets a value indicating whether visible Blocks is available.
+        /// </summary>
         public bool HasVisibleBlocks => VisibleBlocks.Count > 0;
 
+        /// <summary>
+        /// Gets or sets the templates.
+        /// </summary>
         public IReadOnlyList<BlockTemplateOption> Templates => _templates;
 
+        /// <summary>
+        /// Gets or sets the block Editor.
+        /// </summary>
         public BlockEditorViewModel BlockEditor => _editor;
 
+        /// <summary>
+        /// Gets or sets the preview.
+        /// </summary>
         public BirdPreviewViewModel Preview { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether node is available.
+        /// </summary>
         public bool HasNode => SelectedNodeName is not null && _snapshot is not null;
 
+        /// <summary>
+        /// Raised when project Saved occurs.
+        /// </summary>
         public event EventHandler? ProjectSaved;
 
+        /// <summary>
+        /// Raised when blocks Changed occurs.
+        /// </summary>
         public event EventHandler? BlocksChanged;
 
+        /// <summary>
+        /// Raised when block List Changed occurs.
+        /// </summary>
         public event EventHandler? BlockListChanged;
 
+        /// <summary>
+        /// Raised when block State Changed occurs.
+        /// </summary>
         public event EventHandler? BlockStateChanged;
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="snapshot">The optional snapshot.</param>
         public void Load(ProjectSnapshot? snapshot)
         {
             _isLoadingProject = true;
@@ -147,6 +269,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             LoadNodeBlocks();
         }
 
+        /// <summary>
+        /// Adds the block.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanAddBlock))]
         private void AddBlock()
         {
@@ -273,6 +398,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Performs cleanup Deleted Block References.
+        /// </summary>
+        /// <param name="deletedId">The deleted Id.</param>
         private void CleanupDeletedBlockReferences(string deletedId)
         {
             if (_snapshot is null)
@@ -306,6 +435,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs move Block Up.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanMoveUp))]
         private void MoveBlockUp()
         {
@@ -350,6 +482,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             BlockListChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Performs move Block Down.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanMoveDown))]
         private void MoveBlockDown()
         {
@@ -394,12 +529,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             BlockListChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Performs generate Preview.
+        /// </summary>
         [RelayCommand]
         private void GeneratePreview()
         {
             BuildPreview();
         }
 
+        /// <summary>
+        /// Handles the selected Node Name Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedNodeNameChanged(string? value)
         {
             OnPropertyChanged(nameof(HasNode));
@@ -411,6 +553,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Block Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedBlockChanged(BlockRowViewModel? value)
         {
             _editor.Load(value);
@@ -418,16 +564,27 @@ namespace Dn42Daemon.Frontend.ViewModels
             SyncGlobalOverrideState();
         }
 
+        /// <summary>
+        /// Handles the selected Scope Filter Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedScopeFilterChanged(ScopeFilterOption value)
         {
             RefreshVisibleBlocks();
         }
 
+        /// <summary>
+        /// Handles the selected Template Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedTemplateChanged(BlockTemplateOption? value)
         {
             AddBlockCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Loads the node Blocks.
+        /// </summary>
         private void LoadNodeBlocks()
         {
             SelectedBlock = null;
@@ -486,11 +643,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             BlockListChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Performs matches Scope.
+        /// </summary>
+        /// <param name="row">The row.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool MatchesScope(BlockRowViewModel row)
         {
             return SelectedScopeFilter.Matches(row.IsGlobal);
         }
 
+        /// <summary>
+        /// Refreshes the visible Blocks.
+        /// </summary>
         private void RefreshVisibleBlocks()
         {
             var previous = SelectedBlock;
@@ -518,6 +683,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             SyncGlobalOverrideState();
         }
 
+        /// <summary>
+        /// Performs sync Visible Blocks Order.
+        /// </summary>
         private void SyncVisibleBlocksOrder()
         {
             var ordered = Blocks.Where(MatchesScope).ToList();
@@ -579,6 +747,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Performs sync Global Override State.
+        /// </summary>
         private void SyncGlobalOverrideState()
         {
             var block = SelectedBlock;
@@ -616,6 +787,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the is Selected Global For Node Disabled Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsSelectedGlobalForNodeDisabledChanged(bool value)
         {
             if (_syncingGlobalOverride ||
@@ -627,6 +802,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             SetGlobalBlockDisabledForNode(block, value);
         }
 
+        /// <summary>
+        /// Gets the selected Node Set.
+        /// </summary>
+        /// <returns>The resulting bird Block Set, or `null` when unavailable.</returns>
         private BirdBlockSet? GetSelectedNodeSet()
         {
             if (_snapshot is null || SelectedNodeName is null)
@@ -637,6 +816,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return _snapshot.NodeBlocks.TryGetValue(SelectedNodeName, out var nodeSet) ? nodeSet : null;
         }
 
+        /// <summary>
+        /// Handles the row Edited event or notification.
+        /// </summary>
+        /// <param name="row">The row.</param>
         private void OnRowEdited(BlockRowViewModel row)
         {
             ApplyBlock(row);
@@ -654,6 +837,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             Preview.MarkStale("配置已修改，请刷新预览。");
         }
 
+        /// <summary>
+        /// Applies the block.
+        /// </summary>
+        /// <param name="row">The row.</param>
         private void ApplyBlock(BlockRowViewModel row)
         {
             if (_snapshot is null)
@@ -694,6 +881,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Refreshes the row States.
+        /// </summary>
         private void RefreshRowStates()
         {
             if (_snapshot is null || SelectedNodeName is null)
@@ -778,6 +968,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             BlockStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Performs sort Blocks.
+        /// </summary>
         private void SortBlocks()
         {
             var ordered = Blocks
@@ -798,17 +991,28 @@ namespace Dn42Daemon.Frontend.ViewModels
             SyncVisibleBlocksOrder();
         }
 
+        /// <summary>
+        /// Updates the move Commands.
+        /// </summary>
         private void UpdateMoveCommands()
         {
             MoveBlockUpCommand.NotifyCanExecuteChanged();
             MoveBlockDownCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Determines whether move Up.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanMoveUp()
         {
             return SelectedBlock is not null && Blocks.IndexOf(SelectedBlock) > 0;
         }
 
+        /// <summary>
+        /// Determines whether move Down.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanMoveDown()
         {
             if (SelectedBlock is null)
@@ -820,11 +1024,21 @@ namespace Dn42Daemon.Frontend.ViewModels
             return index >= 0 && index < Blocks.Count - 1;
         }
 
+        /// <summary>
+        /// Determines whether add Block.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanAddBlock()
         {
             return HasNode && SelectedTemplate is not null;
         }
 
+        /// <summary>
+        /// Performs compare Rows.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>The int.</returns>
         private static int CompareRows(BlockRowViewModel left, BlockRowViewModel right)
         {
             var byOrder = left.Order.CompareTo(right.Order);
@@ -842,6 +1056,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return string.CompareOrdinal(left.Id, right.Id);
         }
 
+        /// <summary>
+        /// Creates a block Id.
+        /// </summary>
+        /// <param name="kind">The kind.</param>
+        /// <param name="blockSet">The block Set.</param>
+        /// <returns>The resulting string.</returns>
         private static string CreateBlockId(BirdBlockKind kind, BirdBlockSet blockSet)
         {
             var prefix = kind switch
@@ -864,12 +1084,20 @@ namespace Dn42Daemon.Frontend.ViewModels
             return candidate;
         }
 
+        /// <summary>
+        /// Handles the editor Saved event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnEditorSaved(object? sender, EventArgs e)
         {
             BuildPreview();
             ProjectSaved?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Builds the preview.
+        /// </summary>
         private void BuildPreview()
         {
             Preview.Refresh();
@@ -945,12 +1173,20 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Sets the warnings.
+        /// </summary>
+        /// <param name="warnings">The warnings.</param>
         private void SetWarnings(List<string> warnings)
         {
             PreviewWarnings = warnings.Count == 0 ? string.Empty : string.Join(Environment.NewLine, warnings);
             HasPreviewWarnings = warnings.Count > 0;
         }
 
+        /// <summary>
+        /// Builds the preview Result.
+        /// </summary>
+        /// <returns>The resulting bird Preview Result.</returns>
         private BirdPreviewResult BuildPreviewResult()
         {
             if (_snapshot is null || SelectedNodeName is null)
@@ -974,6 +1210,15 @@ namespace Dn42Daemon.Frontend.ViewModels
             });
         }
 
+        /// <summary>
+        /// Adds the block Descriptors.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="descriptors">The descriptors.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="variables">The variables.</param>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         private static void AddBlockDescriptors(
             IEnumerable<BirdBlockDefinition> blocks,
             BirdBlockScope scope,

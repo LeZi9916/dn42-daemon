@@ -9,15 +9,27 @@ using System;
 
 namespace Dn42Daemon.Frontend
 {
+    /// <summary>
+    /// Represents app.
+    /// </summary>
     public partial class App : Application
     {
+        /// <summary>
+        /// Backing field that stores the service Provider.
+        /// </summary>
         private ServiceProvider? _serviceProvider;
 
+        /// <summary>
+        /// Initializes the application component.
+        /// </summary>
         public override void Initialize()
         {
             AvaloniaXamlLoader.Load(this);
         }
 
+        /// <summary>
+        /// Initializes the application component.
+        /// </summary>
         public override void OnFrameworkInitializationCompleted()
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

@@ -8,126 +8,270 @@ using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages push state and user interactions.
+    /// </summary>
     public sealed partial class PushViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IDaemonConnection _connection;
+        /// <summary>
+        /// Backing field that stores the multi Node.
+        /// </summary>
         private readonly IMultiNodeConnection? _multiNode;
+        /// <summary>
+        /// Backing field that stores the secret Vault.
+        /// </summary>
         private readonly ISecretVault _secretVault;
+        /// <summary>
+        /// Backing field that stores the increment Explanation.
+        /// </summary>
         private readonly string _incrementExplanation =
             "增量：只上传缺失/变化的 blob。远端已存在的 SHA-256 内容不会重复传输，descriptor 仍然完整下发以描述期望状态。";
+        /// <summary>
+        /// Backing field that stores the snapshot.
+        /// </summary>
         private ProjectSnapshot? _snapshot;
+        /// <summary>
+        /// Backing field that stores the remote State.
+        /// </summary>
         private StateSnapshot? _remoteState;
+        /// <summary>
+        /// Backing field that stores the pending Operation Id.
+        /// </summary>
         private string? _pendingOperationId;
+        /// <summary>
+        /// Backing field that stores the pending Deadline.
+        /// </summary>
         private DateTimeOffset _pendingDeadline;
+        /// <summary>
+        /// Backing field that stores the countdown.
+        /// </summary>
         private CancellationTokenSource? _countdown;
+        /// <summary>
+        /// Backing field that stores the is Loading Project.
+        /// </summary>
         private bool _isLoadingProject;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Backing field for the selected Node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string? _selectedNodeName;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the connection Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionSummary = "未连接 daemon";
 
+        /// <summary>
+        /// Backing field for the node Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nodeSummary = "尚未加载项目。";
 
+        /// <summary>
+        /// Backing field for the increment Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _incrementSummary = "尚未拉取远端状态：首次推送会上传全部 blob。";
 
+        /// <summary>
+        /// Backing field for the generation Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _generationText = "—";
 
+        /// <summary>
+        /// Backing field for the base Generation Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _baseGenerationText = "0";
 
+        /// <summary>
+        /// Backing field for the remote Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteSummary = "尚未拉取远端状态。";
 
+        /// <summary>
+        /// Backing field for the remote Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteDetail = "拉取状态后可看到当前代次、上次应用与漂移信息。";
 
+        /// <summary>
+        /// Backing field for the is Remote Loaded observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isRemoteLoaded;
 
+        /// <summary>
+        /// Backing field for the plan Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _planSummary = "尚未生成计划。";
 
+        /// <summary>
+        /// Backing field for the has Plan observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPlan;
 
+        /// <summary>
+        /// Backing field for the plan Changed observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _planChanged;
 
+        /// <summary>
+        /// Backing field for the plan Requires Confirmation observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _planRequiresConfirmation;
 
+        /// <summary>
+        /// Backing field for the plan Warnings observable property.
+        /// </summary>
         [ObservableProperty]
         private string _planWarnings = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Plan Warnings observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPlanWarnings;
 
+        /// <summary>
+        /// Backing field for the validation Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _validationSummary = "尚未校验。";
 
+        /// <summary>
+        /// Backing field for the has Validation observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasValidation;
 
+        /// <summary>
+        /// Backing field for the validation Valid observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _validationValid;
 
+        /// <summary>
+        /// Backing field for the operation Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _operationSummary = "尚未执行操作。";
 
+        /// <summary>
+        /// Backing field for the operation State Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _operationStateText = "—";
 
+        /// <summary>
+        /// Backing field for the operation Progress observable property.
+        /// </summary>
         [ObservableProperty]
         private int _operationProgress;
 
+        /// <summary>
+        /// Backing field for the operation Error observable property.
+        /// </summary>
         [ObservableProperty]
         private string _operationError = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Operation Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasOperationError;
 
+        /// <summary>
+        /// Backing field for the has Pending Confirmation observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPendingConfirmation;
 
+        /// <summary>
+        /// Backing field for the pending Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pendingSummary = string.Empty;
 
+        /// <summary>
+        /// Backing field for the countdown Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _countdownText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the remaining Seconds observable property.
+        /// </summary>
         [ObservableProperty]
         private int _remainingSeconds;
 
+        /// <summary>
+        /// Backing field for the is Countdown Expired observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isCountdownExpired;
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "先在“连接 daemon”页面建立连接，然后拉取状态。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the secret Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _secretSummary = "未引用密钥。";
 
+        /// <summary>
+        /// Backing field for the manifest Warnings observable property.
+        /// </summary>
         [ObservableProperty]
         private string _manifestWarnings = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Manifest Warnings observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasManifestWarnings;
 
@@ -145,6 +289,12 @@ namespace Dn42Daemon.Frontend.ViewModels
         [ObservableProperty]
         private bool _allowDangerous;
 
+        /// <summary>
+        /// Initializes a new instance of the PushViewModel class.
+        /// </summary>
+        /// <param name="connection">The connection.</param>
+        /// <param name="secretVault">The secret Vault.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public PushViewModel(IDaemonConnection connection, ISecretVault secretVault)
         {
             ArgumentNullException.ThrowIfNull(connection);
@@ -157,16 +307,35 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Gets or sets the node Names.
+        /// </summary>
         public ObservableCollection<string> NodeNames { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the plan Operations.
+        /// </summary>
         public ObservableCollection<PlanOperationItem> PlanOperations { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the validation Messages.
+        /// </summary>
         public ObservableCollection<ValidationItem> ValidationMessages { get; } = [];
 
+        /// <summary>
+        /// Gets a value indicating whether node is available.
+        /// </summary>
         public bool HasNode => _snapshot is not null && !string.IsNullOrWhiteSpace(SelectedNodeName);
 
+        /// <summary>
+        /// Gets or sets the increment Explanation.
+        /// </summary>
         public string IncrementExplanation => _incrementExplanation;
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="snapshot">The optional snapshot.</param>
         public void Load(ProjectSnapshot? snapshot)
         {
             _isLoadingProject = true;
@@ -205,6 +374,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(HasNode));
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -217,6 +389,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             StopCountdown();
         }
 
+        /// <summary>
+        /// Performs pull State Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanPull))]
         private async Task PullStateAsync()
         {
@@ -256,6 +432,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Validates the async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanPush))]
         private async Task ValidateAsync()
         {
@@ -297,6 +477,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs plan Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanPush))]
         private async Task PlanAsync()
         {
@@ -341,6 +525,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanApply))]
         private async Task ApplyAsync()
         {
@@ -390,6 +578,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs batch Push Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanBatchPush))]
         private async Task BatchPushAsync()
         {
@@ -472,6 +664,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs confirm Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanConfirmOrRollback))]
         private async Task ConfirmAsync()
         {
@@ -517,6 +713,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs rollback Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanConfirmOrRollback))]
         private async Task RollbackAsync()
         {
@@ -557,6 +757,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Node Name Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedNodeNameChanged(string? value)
         {
             OnPropertyChanged(nameof(HasNode));
@@ -569,16 +773,28 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Determines whether pull.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanPull()
         {
             return IsConnected && !IsBusy && HasNode;
         }
 
+        /// <summary>
+        /// Determines whether push.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanPush()
         {
             return IsConnected && !IsBusy && HasNode && !HasPendingConfirmation;
         }
 
+        /// <summary>
+        /// Determines whether batch Push.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanBatchPush()
         {
             return _multiNode is not null &&
@@ -587,16 +803,27 @@ namespace Dn42Daemon.Frontend.ViewModels
                    !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether apply.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanApply()
         {
             return IsConnected && !IsBusy && HasNode && !HasPendingConfirmation;
         }
 
+        /// <summary>
+        /// Determines whether confirm Or Rollback.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanConfirmOrRollback()
         {
             return IsConnected && !IsBusy && HasPendingConfirmation;
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             PullStateCommand.NotifyCanExecuteChanged();
@@ -608,11 +835,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             RollbackCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Updates the connection State.
+        /// </summary>
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
@@ -632,6 +867,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Resets the for Node.
+        /// </summary>
         private void ResetForNode()
         {
             _remoteState = null;
@@ -667,6 +905,9 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : "连接已断开，请先在“连接 daemon”页面连接。";
         }
 
+        /// <summary>
+        /// Updates the node Summary.
+        /// </summary>
         private void UpdateNodeSummary()
         {
             if (_snapshot is null)
@@ -708,6 +949,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Updates the remote State.
+        /// </summary>
         private void UpdateRemoteState()
         {
             if (_remoteState is null)
@@ -740,6 +984,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateNodeSummary();
         }
 
+        /// <summary>
+        /// Refreshes the state Async.
+        /// </summary>
+        /// <param name="action">The action.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshStateAsync(string action)
         {
             if (!TryGetNodeName(out var nodeName))
@@ -760,6 +1009,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Updates the operation.
+        /// </summary>
+        /// <param name="operation">The operation.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         private void UpdateOperation(OperationSnapshot operation)
         {
             ArgumentNullException.ThrowIfNull(operation);
@@ -770,6 +1024,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             HasOperationError = !string.IsNullOrWhiteSpace(OperationError);
         }
 
+        /// <summary>
+        /// Performs start Countdown.
+        /// </summary>
+        /// <param name="pending">The pending.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         private void StartCountdown(PendingConfirmation pending)
         {
             ArgumentNullException.ThrowIfNull(pending);
@@ -789,6 +1048,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Performs run Countdown Async.
+        /// </summary>
+        /// <param name="source">The source.</param>
+        /// <returns>The task.</returns>
+        /// <exception cref="OperationCanceledException">Thrown when the operation is canceled.</exception>
         private async Task RunCountdownAsync(CancellationTokenSource source)
         {
             try
@@ -821,6 +1086,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs stop Countdown.
+        /// </summary>
         private void StopCountdown()
         {
             var countdown = _countdown;
@@ -840,6 +1108,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Applies the countdown.
+        /// </summary>
         private void ApplyCountdown()
         {
             var remaining = _pendingDeadline - DateTimeOffset.UtcNow;
@@ -856,6 +1127,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             CountdownText = $"剩余 {RemainingSeconds.ToString(CultureInfo.InvariantCulture)} 秒 · 截止 {_pendingDeadline.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";
         }
 
+        /// <summary>
+        /// Attempts to get Node Name.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryGetNodeName(out string nodeName)
         {
             nodeName = SelectedNodeName ?? string.Empty;
@@ -874,6 +1150,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Attempts to build Manifest.
+        /// </summary>
+        /// <param name="build">The optional build.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryBuildManifest(out ManifestBuildResult? build)
         {
             build = null;
@@ -908,6 +1189,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Builds the options.
+        /// </summary>
+        /// <returns>The resulting manifest Options.</returns>
         private ManifestOptions BuildOptions()
         {
             var options = new ManifestOptions { AllowDangerous = AllowDangerous };
@@ -924,6 +1209,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return options;
         }
 
+        /// <summary>
+        /// Updates the manifest Annotations.
+        /// </summary>
+        /// <param name="build">The build.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         private void UpdateManifestAnnotations(ManifestBuildResult build)
         {
             ArgumentNullException.ThrowIfNull(build);
@@ -940,18 +1230,30 @@ namespace Dn42Daemon.Frontend.ViewModels
             HasManifestWarnings = build.Warnings.Count > 0;
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;
             HasError = false;
         }
 
+        /// <summary>
+        /// Performs state Label.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <returns>The string.</returns>
         private static string StateLabel(OperationState state)
         {
             return state switch
@@ -968,16 +1270,31 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Performs short Id.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <returns>The string.</returns>
         private static string ShortId(string id)
         {
             return string.IsNullOrWhiteSpace(id) ? "—" : id.Length <= 10 ? id : id[..10];
         }
 
+        /// <summary>
+        /// Performs short Hash.
+        /// </summary>
+        /// <param name="hash">The hash.</param>
+        /// <returns>The string.</returns>
         private static string ShortHash(string hash)
         {
             return string.IsNullOrWhiteSpace(hash) ? "—" : hash.Length <= 12 ? hash : hash[..12];
         }
 
+        /// <summary>
+        /// Performs format Bytes.
+        /// </summary>
+        /// <param name="bytes">The bytes.</param>
+        /// <returns>The string.</returns>
         private static string FormatBytes(long bytes)
         {
             if (bytes < 1024)

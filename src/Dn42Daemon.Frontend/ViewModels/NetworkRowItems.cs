@@ -12,6 +12,13 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class InterfaceRowViewModel : ObservableObject
     {
+        /// <summary>
+        /// Initializes a new instance of the InterfaceRowViewModel class.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="edit">The optional edit.</param>
+        /// <param name="delete">The optional delete.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public InterfaceRowViewModel(
             InterfaceDesired desired,
             Func<InterfaceRowViewModel, Task>? edit = null,
@@ -25,16 +32,34 @@ namespace Dn42Daemon.Frontend.ViewModels
             DeleteCommand = new AsyncRelayCommand(() => delete?.Invoke(this) ?? Task.CompletedTask);
         }
 
+        /// <summary>
+        /// Gets or sets the desired.
+        /// </summary>
         public InterfaceDesired Desired { get; }
 
+        /// <summary>
+        /// Gets or sets the edit Command.
+        /// </summary>
         public IAsyncRelayCommand EditCommand { get; }
 
+        /// <summary>
+        /// Gets or sets the delete Command.
+        /// </summary>
         public IAsyncRelayCommand DeleteCommand { get; }
 
+        /// <summary>
+        /// Gets or sets the id.
+        /// </summary>
         public string Id => Desired.Id;
 
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public string Name => Desired.Name;
 
+        /// <summary>
+        /// Gets or sets the kind Label.
+        /// </summary>
         public string KindLabel => Desired.Kind switch
         {
             InterfaceKind.Physical => "物理",
@@ -43,6 +68,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             _ => Desired.Kind.ToString()
         };
 
+        /// <summary>
+        /// Gets or sets the desired State Label.
+        /// </summary>
         public string DesiredStateLabel => Desired.DesiredState switch
         {
             DesiredPresence.Absent => "移除",
@@ -51,12 +79,21 @@ namespace Dn42Daemon.Frontend.ViewModels
             _ => Desired.DesiredState.ToString()
         };
 
+        /// <summary>
+        /// Gets or sets the mtu Label.
+        /// </summary>
         public string MtuLabel => Desired.Mtu is { } mtu
             ? mtu.ToString(CultureInfo.InvariantCulture)
             : "默认";
 
+        /// <summary>
+        /// Gets or sets the address Summary.
+        /// </summary>
         public string AddressSummary => ViewModelFormat.JoinOrDash(Desired.Addresses.Select(static address => address.Cidr));
 
+        /// <summary>
+        /// Gets or sets the flags Label.
+        /// </summary>
         public string FlagsLabel
         {
             get
@@ -76,12 +113,21 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Backing field for the live Status observable property.
+        /// </summary>
         [ObservableProperty]
         private string _liveStatus;
 
+        /// <summary>
+        /// Backing field for the live Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private string _liveDetail;
 
+        /// <summary>
+        /// Backing field for the has Issue observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasIssue;
 
@@ -133,6 +179,13 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// <summary>One desired tunnel compared against the node's live link.</summary>
     public sealed partial class TunnelRowViewModel : ObservableObject
     {
+        /// <summary>
+        /// Initializes a new instance of the TunnelRowViewModel class.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="edit">The optional edit.</param>
+        /// <param name="delete">The optional delete.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public TunnelRowViewModel(
             TunnelDesired desired,
             Func<TunnelRowViewModel, Task>? edit = null,
@@ -146,16 +199,34 @@ namespace Dn42Daemon.Frontend.ViewModels
             DeleteCommand = new AsyncRelayCommand(() => delete?.Invoke(this) ?? Task.CompletedTask);
         }
 
+        /// <summary>
+        /// Gets or sets the desired.
+        /// </summary>
         public TunnelDesired Desired { get; }
 
+        /// <summary>
+        /// Gets or sets the edit Command.
+        /// </summary>
         public IAsyncRelayCommand EditCommand { get; }
 
+        /// <summary>
+        /// Gets or sets the delete Command.
+        /// </summary>
         public IAsyncRelayCommand DeleteCommand { get; }
 
+        /// <summary>
+        /// Gets or sets the id.
+        /// </summary>
         public string Id => Desired.Id;
 
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public string Name => Desired.Name;
 
+        /// <summary>
+        /// Gets or sets the kind Label.
+        /// </summary>
         public string KindLabel => Desired.Kind switch
         {
             TunnelKind.WireGuard => "WireGuard",
@@ -164,6 +235,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             _ => Desired.Kind.ToString()
         };
 
+        /// <summary>
+        /// Gets or sets the desired State Label.
+        /// </summary>
         public string DesiredStateLabel => Desired.DesiredState switch
         {
             DesiredPresence.Absent => "移除",
@@ -172,12 +246,21 @@ namespace Dn42Daemon.Frontend.ViewModels
             _ => Desired.DesiredState.ToString()
         };
 
+        /// <summary>
+        /// Gets or sets the mtu Label.
+        /// </summary>
         public string MtuLabel => Desired.Mtu is { } mtu
             ? mtu.ToString(CultureInfo.InvariantCulture)
             : "默认";
 
+        /// <summary>
+        /// Gets or sets the address Summary.
+        /// </summary>
         public string AddressSummary => ViewModelFormat.JoinOrDash(Desired.Addresses);
 
+        /// <summary>
+        /// Gets or sets the endpoint Summary.
+        /// </summary>
         public string EndpointSummary
         {
             get
@@ -194,6 +277,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Gets or sets the secret Refs.
+        /// </summary>
         public string SecretRefs
         {
             get
@@ -204,6 +290,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Gets or sets the flags Label.
+        /// </summary>
         public string FlagsLabel
         {
             get
@@ -223,15 +312,28 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Backing field for the live Status observable property.
+        /// </summary>
         [ObservableProperty]
         private string _liveStatus;
 
+        /// <summary>
+        /// Backing field for the live Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private string _liveDetail;
 
+        /// <summary>
+        /// Backing field for the has Issue observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasIssue;
 
+        /// <summary>
+        /// Applies the live.
+        /// </summary>
+        /// <param name="live">The optional live.</param>
         public void ApplyLive(TunnelLiveState? live)
         {
             if (live is null || !live.Exists)
@@ -278,6 +380,13 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class SecretRowViewModel : ObservableObject
     {
+        /// <summary>
+        /// Initializes a new instance of the SecretRowViewModel class.
+        /// </summary>
+        /// <param name="secretId">The secret Id.</param>
+        /// <param name="localFingerprint">The optional local Fingerprint.</param>
+        /// <param name="remote">The optional remote.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public SecretRowViewModel(string secretId, string? localFingerprint, SecretDescriptor? remote)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(secretId);
@@ -317,28 +426,58 @@ namespace Dn42Daemon.Frontend.ViewModels
             RemoteFingerprintLabel = remote is null ? ViewModelFormat.Dash : ViewModelFormat.ShortHash(remote.Sha256, 8);
         }
 
+        /// <summary>
+        /// Gets or sets the secret Id.
+        /// </summary>
         public string SecretId { get; }
 
+        /// <summary>
+        /// Gets or sets the local Fingerprint.
+        /// </summary>
         public string? LocalFingerprint { get; }
 
+        /// <summary>
+        /// Backing field for the source Label observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sourceLabel;
 
+        /// <summary>
+        /// Backing field for the has Issue observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasIssue;
 
+        /// <summary>
+        /// Gets or sets the fingerprint Label.
+        /// </summary>
         public string FingerprintLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the remote Fingerprint Label.
+        /// </summary>
         public string RemoteFingerprintLabel { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether local Value is available.
+        /// </summary>
         public bool HasLocalValue => !string.IsNullOrWhiteSpace(LocalFingerprint);
 
+        /// <summary>
+        /// Gets or sets the local Value Label.
+        /// </summary>
         public string LocalValueLabel => HasLocalValue ? "已设置" : "未设置";
     }
 
     /// <summary>A live interface reported by the node, shown in the read-only live section.</summary>
     public sealed class LiveInterfaceRowViewModel
     {
+        /// <summary>
+        /// Initializes a new instance of the LiveInterfaceRowViewModel class.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <param name="isManaged">Whether is Managed should be applied.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public LiveInterfaceRowViewModel(NetworkInterfaceState state, bool isManaged)
         {
             ArgumentNullException.ThrowIfNull(state);
@@ -358,26 +497,56 @@ namespace Dn42Daemon.Frontend.ViewModels
             HasIssue = !isManaged || !state.Exists;
         }
 
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public string Name { get; }
 
+        /// <summary>
+        /// Gets or sets the kind Label.
+        /// </summary>
         public string KindLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the state Label.
+        /// </summary>
         public string StateLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the mtu Label.
+        /// </summary>
         public string MtuLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the address Summary.
+        /// </summary>
         public string AddressSummary { get; }
 
+        /// <summary>
+        /// Gets or sets the managed Address Summary.
+        /// </summary>
         public string ManagedAddressSummary { get; }
 
+        /// <summary>
+        /// Gets or sets the origin Label.
+        /// </summary>
         public string OriginLabel { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether issue is available.
+        /// </summary>
         public bool HasIssue { get; }
     }
 
     /// <summary>A live tunnel reported by the node, including WireGuard peer counters.</summary>
     public sealed class LiveTunnelRowViewModel
     {
+        /// <summary>
+        /// Initializes a new instance of the LiveTunnelRowViewModel class.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <param name="isManaged">Whether is Managed should be applied.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public LiveTunnelRowViewModel(TunnelLiveState state, bool isManaged)
         {
             ArgumentNullException.ThrowIfNull(state);
@@ -397,28 +566,60 @@ namespace Dn42Daemon.Frontend.ViewModels
             Peers = [.. state.Peers.Select(static peer => new WireGuardPeerRowViewModel(peer))];
         }
 
+        /// <summary>
+        /// Gets a value indicating whether peers is available.
+        /// </summary>
         public bool HasPeers => Peers.Count > 0;
 
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public string Name { get; }
 
+        /// <summary>
+        /// Gets or sets the kind Label.
+        /// </summary>
         public string KindLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the state Label.
+        /// </summary>
         public string StateLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the mtu Label.
+        /// </summary>
         public string MtuLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the address Summary.
+        /// </summary>
         public string AddressSummary { get; }
 
+        /// <summary>
+        /// Gets or sets the origin Label.
+        /// </summary>
         public string OriginLabel { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether issue is available.
+        /// </summary>
         public bool HasIssue { get; }
 
+        /// <summary>
+        /// Gets or sets the peers.
+        /// </summary>
         public IReadOnlyList<WireGuardPeerRowViewModel> Peers { get; }
     }
 
     /// <summary>One WireGuard peer as reported by <c>wg show</c>.</summary>
     public sealed class WireGuardPeerRowViewModel
     {
+        /// <summary>
+        /// Initializes a new instance of the WireGuardPeerRowViewModel class.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public WireGuardPeerRowViewModel(WireGuardPeerState peer)
         {
             ArgumentNullException.ThrowIfNull(peer);
@@ -430,22 +631,45 @@ namespace Dn42Daemon.Frontend.ViewModels
             AllowedIpsLabel = ViewModelFormat.JoinOrDash(peer.AllowedIps);
         }
 
+        /// <summary>
+        /// Gets or sets the public Key.
+        /// </summary>
         public string PublicKey { get; }
 
+        /// <summary>
+        /// Gets or sets the public Key Label.
+        /// </summary>
         public string PublicKeyLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the endpoint Label.
+        /// </summary>
         public string EndpointLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the handshake Label.
+        /// </summary>
         public string HandshakeLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the transfer Label.
+        /// </summary>
         public string TransferLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the allowed Ips Label.
+        /// </summary>
         public string AllowedIpsLabel { get; }
     }
 
     /// <summary>One drift item reported by <c>/v1/state</c>.</summary>
     public sealed class DriftRowViewModel
     {
+        /// <summary>
+        /// Initializes a new instance of the DriftRowViewModel class.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public DriftRowViewModel(DriftItem item)
         {
             ArgumentNullException.ThrowIfNull(item);
@@ -463,12 +687,24 @@ namespace Dn42Daemon.Frontend.ViewModels
             Detail = item.Detail;
         }
 
+        /// <summary>
+        /// Gets or sets the kind Label.
+        /// </summary>
         public string KindLabel { get; }
 
+        /// <summary>
+        /// Gets or sets the target.
+        /// </summary>
         public string Target { get; }
 
+        /// <summary>
+        /// Gets or sets the detail.
+        /// </summary>
         public string Detail { get; }
 
+        /// <summary>
+        /// Gets or sets the remedy.
+        /// </summary>
         public string Remedy => KindLabel switch
         {
             "文件缺失" or "文件被改动" => "重新 apply，或点击“立即对账”让 daemon 用当前代次重建受管文件。",

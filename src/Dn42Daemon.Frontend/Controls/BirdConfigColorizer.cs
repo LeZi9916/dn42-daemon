@@ -17,12 +17,32 @@ namespace Dn42Daemon.Frontend.Controls
     /// </summary>
     internal sealed class BirdConfigColorizer : DocumentColorizingTransformer
     {
+        /// <summary>
+        /// Backing field that stores the tokens By Line.
+        /// </summary>
         private readonly Dictionary<int, List<BirdSyntaxToken>> _tokensByLine = [];
+        /// <summary>
+        /// Backing field that stores the error Lines.
+        /// </summary>
         private readonly HashSet<int> _errorLines = [];
+        /// <summary>
+        /// Backing field that stores the brushes.
+        /// </summary>
         private Dictionary<BirdSyntaxTokenKind, IBrush> _brushes = [];
+        /// <summary>
+        /// Backing field that stores the default Foreground.
+        /// </summary>
         private IBrush _defaultForeground = Brushes.Gray;
+        /// <summary>
+        /// Backing field that stores the error Background.
+        /// </summary>
         private IBrush _errorBackground = Brushes.Transparent;
 
+        /// <summary>
+        /// Updates the analysis.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
         public void UpdateAnalysis(
             IReadOnlyList<BirdSyntaxToken> tokens,
             IReadOnlyList<BirdSyntaxDiagnostic> diagnostics)
@@ -54,6 +74,9 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
+        /// <summary>
+        /// Refreshes the brushes.
+        /// </summary>
         public void RefreshBrushes()
         {
             _brushes = new Dictionary<BirdSyntaxTokenKind, IBrush>
@@ -77,6 +100,10 @@ namespace Dn42Daemon.Frontend.Controls
             _errorBackground = Resolve("AppSyntaxErrorBackground", "#26F87171");
         }
 
+        /// <summary>
+        /// Performs colorize Line.
+        /// </summary>
+        /// <param name="line">The line.</param>
         protected override void ColorizeLine(DocumentLine line)
         {
             if (line.Length == 0)
@@ -126,6 +153,13 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
+        /// <summary>
+        /// Performs resolve.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="fallback">The fallback.</param>
+        /// <param name="darkFallback">The optional dark Fallback.</param>
+        /// <returns>The i Brush.</returns>
         private static IBrush Resolve(string key, string fallback, string? darkFallback = null)
         {
             if (Application.Current?.TryFindResource(key, out var value) == true && value is IBrush brush)

@@ -9,38 +9,77 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class ConnectionProfileDocument
     {
+        /// <summary>
+        /// Gets or sets the schema Version.
+        /// </summary>
         public int SchemaVersion { get; init; } = 1;
 
+        /// <summary>
+        /// Gets or sets the last Node Name.
+        /// </summary>
         public string? LastNodeName { get; init; }
 
+        /// <summary>
+        /// Gets or sets the profiles.
+        /// </summary>
         public List<ConnectionProfileModel> Profiles { get; init; } = [];
     }
 
+    /// <summary>
+    /// Stores and retrieves connection Profile data.
+    /// </summary>
     public sealed class ConnectionProfileStore
     {
+        /// <summary>
+        /// Defines the app Directory Name constant.
+        /// </summary>
         public const string AppDirectoryName = "Dn42Daemon";
+        /// <summary>
+        /// Defines the file Name constant.
+        /// </summary>
         public const string FileName = "connections.json";
 
+        /// <summary>
+        /// Shared static state for json Options.
+        /// </summary>
         private static readonly JsonSerializerOptions s_jsonOptions = new()
         {
             WriteIndented = true
         };
 
+        /// <summary>
+        /// Backing field that stores the store Path.
+        /// </summary>
         private readonly string _storePath;
 
+        /// <summary>
+        /// Initializes a new instance of the ConnectionProfileStore class.
+        /// </summary>
         public ConnectionProfileStore()
             : this(GetDefaultPath())
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance of the ConnectionProfileStore class.
+        /// </summary>
+        /// <param name="storePath">The store Path.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public ConnectionProfileStore(string storePath)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(storePath);
             _storePath = Path.GetFullPath(storePath);
         }
 
+        /// <summary>
+        /// Gets or sets the store Path.
+        /// </summary>
         public string StorePath => _storePath;
 
+        /// <summary>
+        /// Gets the default Path.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         public static string GetDefaultPath()
         {
             return Path.Combine(
@@ -49,6 +88,13 @@ namespace Dn42Daemon.Frontend.Services
                 FileName);
         }
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <returns>The connection Profile Document.</returns>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="JsonException">Thrown when JSON parsing or serialization fails.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public ConnectionProfileDocument Load()
         {
             try
@@ -88,6 +134,11 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public void Save(ConnectionProfileDocument document)
         {
             ArgumentNullException.ThrowIfNull(document);
@@ -103,6 +154,12 @@ namespace Dn42Daemon.Frontend.Services
             File.Move(temporaryPath, _storePath, overwrite: true);
         }
 
+        /// <summary>
+        /// Saves the profile.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public void SaveProfile(ConnectionProfileModel profile)
         {
             ArgumentNullException.ThrowIfNull(profile);
@@ -158,6 +215,11 @@ namespace Dn42Daemon.Frontend.Services
             return true;
         }
 
+        /// <summary>
+        /// Finds the the value.
+        /// </summary>
+        /// <param name="nodeName">The optional node Name.</param>
+        /// <returns>The resulting connection Profile Model, or `null` when unavailable.</returns>
         public ConnectionProfileModel? Find(string? nodeName)
         {
             if (string.IsNullOrWhiteSpace(nodeName))
@@ -201,6 +263,11 @@ namespace Dn42Daemon.Frontend.Services
             return result;
         }
 
+        /// <summary>
+        /// Performs normalize Profile.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <returns>The connection Profile Model.</returns>
         private static ConnectionProfileModel NormalizeProfile(ConnectionProfileModel profile)
         {
             return new ConnectionProfileModel

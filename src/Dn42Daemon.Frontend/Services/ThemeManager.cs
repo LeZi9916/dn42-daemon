@@ -8,8 +8,16 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class ThemeManager
     {
+        /// <summary>
+        /// Raised when theme Changed occurs.
+        /// </summary>
         public static event EventHandler? ThemeChanged;
 
+        /// <summary>
+        /// Performs resolve.
+        /// </summary>
+        /// <param name="theme">The theme.</param>
+        /// <returns>The theme Variant.</returns>
         public static ThemeVariant Resolve(string theme)
         {
             return theme switch
@@ -20,6 +28,11 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Determines whether dark.
+        /// </summary>
+        /// <param name="theme">The theme.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         public static bool IsDark(string theme)
         {
             var variant = Resolve(theme);
@@ -27,6 +40,10 @@ namespace Dn42Daemon.Frontend.Services
                 (variant == ThemeVariant.Default && Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
         }
 
+        /// <summary>
+        /// Applies the the value.
+        /// </summary>
+        /// <param name="theme">The theme.</param>
         public static void Apply(string theme)
         {
             if (Application.Current is { } application)

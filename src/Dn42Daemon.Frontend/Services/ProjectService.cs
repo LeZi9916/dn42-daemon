@@ -7,28 +7,66 @@ using System.Globalization;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Service that provides project operations.
+    /// </summary>
     public sealed class ProjectService : IProjectService
     {
+        /// <summary>
+        /// Defines the identity Block Id constant.
+        /// </summary>
         private const string IdentityBlockId = "node.id";
 
+        /// <summary>
+        /// Backing field that stores the deleted Node Names.
+        /// </summary>
         private readonly HashSet<string> _deletedNodeNames = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// Gets or sets the snapshot.
+        /// </summary>
         public ProjectSnapshot? Snapshot { get; private set; }
 
+        /// <summary>
+        /// Gets or sets the project Root.
+        /// </summary>
         public string? ProjectRoot { get; private set; }
 
+        /// <summary>
+        /// Gets a value indicating whether loaded is active.
+        /// </summary>
         public bool IsLoaded => Snapshot is not null && ProjectRoot is not null;
 
+        /// <summary>
+        /// Gets a value indicating whether dirty is active.
+        /// </summary>
         public bool IsDirty { get; private set; }
 
+        /// <summary>
+        /// Gets or sets the import Warnings.
+        /// </summary>
         public IReadOnlyList<string> ImportWarnings { get; private set; } = [];
 
+        /// <summary>
+        /// Gets or sets the status Message.
+        /// </summary>
         public string StatusMessage { get; private set; } = "尚未加载项目。";
 
+        /// <summary>
+        /// Raised when dirty Changed occurs.
+        /// </summary>
         public event EventHandler? DirtyChanged;
 
+        /// <summary>
+        /// Raised when nodes Changed occurs.
+        /// </summary>
         public event EventHandler? NodesChanged;
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="projectRoot">The project Root.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public void Load(string projectRoot)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(projectRoot);
@@ -43,6 +81,14 @@ namespace Dn42Daemon.Frontend.Services
             StatusMessage = $"已加载项目 {snapshot.Project.Name}：{snapshot.Nodes.Count} 个节点，{snapshot.GlobalBlocks.Blocks.Count} 个全局块。";
         }
 
+        /// <summary>
+        /// Performs import.
+        /// </summary>
+        /// <param name="refsRoot">The refs Root.</param>
+        /// <param name="projectRoot">The project Root.</param>
+        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public IReadOnlyList<string> Import(string refsRoot, string projectRoot)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(refsRoot);
@@ -71,6 +117,15 @@ namespace Dn42Daemon.Frontend.Services
             return ImportWarnings;
         }
 
+        /// <summary>
+        /// Adds the node.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <param name="blocks">The optional blocks.</param>
+        /// <returns>The node Configuration.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public NodeConfiguration AddNode(NodeConfiguration node, BirdBlockSet? blocks = null)
         {
             ArgumentNullException.ThrowIfNull(node);
@@ -107,6 +162,13 @@ namespace Dn42Daemon.Frontend.Services
             return configuration;
         }
 
+        /// <summary>
+        /// Updates the node.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public void UpdateNode(NodeConfiguration node)
         {
             ArgumentNullException.ThrowIfNull(node);
@@ -142,6 +204,15 @@ namespace Dn42Daemon.Frontend.Services
             NodesChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Updates the node Variables.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="variables">The variables.</param>
+        /// <param name="identity">The optional identity.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public void UpdateNodeVariables(
             string nodeName,
             IReadOnlyDictionary<string, string> variables,
@@ -201,6 +272,15 @@ namespace Dn42Daemon.Frontend.Services
             UpdateNode(updated);
         }
 
+        /// <summary>
+        /// Updates the node Resources.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="interfaces">The interfaces.</param>
+        /// <param name="tunnels">The tunnels.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public void UpdateNodeResources(
             string nodeName,
             IReadOnlyList<InterfaceDesired> interfaces,
@@ -244,6 +324,12 @@ namespace Dn42Daemon.Frontend.Services
             NodesChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Performs delete Node.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public void DeleteNode(string nodeName)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
@@ -270,6 +356,10 @@ namespace Dn42Daemon.Frontend.Services
             NodesChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public void Save()
         {
             if (Snapshot is null || ProjectRoot is null)
@@ -283,6 +373,9 @@ namespace Dn42Daemon.Frontend.Services
             StatusMessage = $"项目已保存：{ProjectRoot}";
         }
 
+        /// <summary>
+        /// Performs mark Dirty.
+        /// </summary>
         public void MarkDirty()
         {
             if (Snapshot is null || IsDirty)
@@ -294,6 +387,12 @@ namespace Dn42Daemon.Frontend.Services
             DirtyChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Performs normalize Configuration.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <param name="existing">The optional existing.</param>
+        /// <returns>The node Configuration.</returns>
         private static NodeConfiguration NormalizeConfiguration(NodeConfiguration node, NodeConfiguration? existing)
         {
             var identity = node.Identity ?? new NodeIdentity();
@@ -317,6 +416,12 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs to Form Identity.
+        /// </summary>
+        /// <param name="identity">The identity.</param>
+        /// <param name="extraDefines">The optional extra Defines.</param>
+        /// <returns>The node Identity.</returns>
         private static NodeIdentity ToFormIdentity(
             NodeIdentity identity,
             IReadOnlyDictionary<string, string>? extraDefines = null)
@@ -350,6 +455,12 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Creates a identity Block Set.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="identity">The identity.</param>
+        /// <returns>The resulting bird Block Set.</returns>
         private static BirdBlockSet CreateIdentityBlockSet(string nodeName, NodeIdentity identity)
         {
             return new BirdBlockSet
@@ -370,6 +481,13 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs normalize Block Set.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <returns>The bird Block Set.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         private static BirdBlockSet NormalizeBlockSet(BirdBlockSet blocks)
         {
             var sourceBlocks = blocks.Blocks ?? new List<BirdBlockDefinition>();
@@ -401,6 +519,13 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs sync Identity Block.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="previous">The previous.</param>
+        /// <param name="current">The current.</param>
+        /// <param name="blockSet">The block Set.</param>
         private static void SyncIdentityBlock(
             string nodeName,
             NodeIdentity previous,
@@ -448,6 +573,12 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Creates a unique Block Id.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="preferred">The preferred.</param>
+        /// <returns>The resulting string.</returns>
         private static string CreateUniqueBlockId(IReadOnlyList<BirdBlockDefinition> blocks, string preferred)
         {
             var ids = new HashSet<string>(blocks.Select(static block => block.Id), StringComparer.Ordinal);
@@ -466,6 +597,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs identity Equals.
+        /// </summary>
+        /// <param name="left">The optional left.</param>
+        /// <param name="right">The optional right.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private static bool IdentityEquals(NodeIdentity? left, NodeIdentity? right)
         {
             if (ReferenceEquals(left, right))
@@ -493,6 +630,12 @@ namespace Dn42Daemon.Frontend.Services
                    ExtraDefinesEqual(left.ExtraDefines, right.ExtraDefines);
         }
 
+        /// <summary>
+        /// Performs inet Equals.
+        /// </summary>
+        /// <param name="left">The optional left.</param>
+        /// <param name="right">The optional right.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private static bool InetEquals(InetIdentity? left, InetIdentity? right)
         {
             if (ReferenceEquals(left, right))
@@ -510,6 +653,12 @@ namespace Dn42Daemon.Frontend.Services
                    string.Equals(left.OwnIpv6, right.OwnIpv6, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs extra Defines Equal.
+        /// </summary>
+        /// <param name="left">The optional left.</param>
+        /// <param name="right">The optional right.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private static bool ExtraDefinesEqual(
             Dictionary<string, string>? left,
             Dictionary<string, string>? right)

@@ -17,6 +17,9 @@ namespace Dn42Daemon.Frontend.Controls
     /// </example>
     public partial class BirdConfigPreview : UserControl
     {
+        /// <summary>
+        /// Initializes a new instance of the BirdConfigPreview class.
+        /// </summary>
         public BirdConfigPreview()
         {
             InitializeComponent();

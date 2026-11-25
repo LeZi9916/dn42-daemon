@@ -7,8 +7,17 @@ using System.Threading.Tasks;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Service that provides peer Editor operations.
+    /// </summary>
     public sealed class PeerEditorService : IPeerEditorService
     {
+        /// <summary>
+        /// Shows the async.
+        /// </summary>
+        /// <param name="viewModel">The view Model.</param>
+        /// <returns>The task.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task ShowAsync(PeerEditorViewModel viewModel)
         {
             ArgumentNullException.ThrowIfNull(viewModel);

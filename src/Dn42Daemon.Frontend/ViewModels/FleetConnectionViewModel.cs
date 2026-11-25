@@ -16,12 +16,35 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class FleetConnectionViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the profiles.
+        /// </summary>
         private readonly ConnectionProfileStore _profiles;
+        /// <summary>
+        /// Backing field that stores the settings.
+        /// </summary>
         private readonly AppSettings _settings;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Initializes a new instance of the FleetConnectionViewModel class.
+        /// </summary>
+        /// <param name="project">The project to use.</param>
+        /// <param name="connection">The connection.</param>
+        /// <param name="profiles">The profiles.</param>
+        /// <param name="settings">The settings.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public FleetConnectionViewModel(
             IProjectService project,
             IConnectionService connection,
@@ -40,59 +63,117 @@ namespace Dn42Daemon.Frontend.ViewModels
             _connection.ConnectionChanged += OnConnectionChanged;
         }
 
+        /// <summary>
+        /// Backing field for the selected Node observable property.
+        /// </summary>
         [ObservableProperty]
         private NodeItemViewModel? _selectedNode;
 
+        /// <summary>
+        /// Backing field for the passphrase observable property.
+        /// </summary>
         [ObservableProperty]
         private string _passphrase = string.Empty;
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "选择一个节点查看连接配置。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the has Node observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasNode;
 
+        /// <summary>
+        /// Backing field for the is Pgp observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isPgp;
 
+        /// <summary>
+        /// Backing field for the can Connect observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _canConnect;
 
+        /// <summary>
+        /// Backing field for the connection State Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionStateText = "未连接";
 
+        /// <summary>
+        /// Backing field for the address Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _addressText = "—";
 
+        /// <summary>
+        /// Backing field for the fingerprint Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _fingerprintText = "—";
 
+        /// <summary>
+        /// Backing field for the key Source Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _keySourceText = "—";
 
+        /// <summary>
+        /// Backing field for the configuration Source Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _configurationSourceText = "—";
 
+        /// <summary>
+        /// Backing field that stores the resolution.
+        /// </summary>
         private NodeConnectionResolution? _resolution;
 
+        /// <summary>
+        /// Gets or sets the node Name.
+        /// </summary>
         public string NodeName => SelectedNode?.Name ?? "未选择节点";
 
+        /// <summary>
+        /// Gets or sets the authentication Text.
+        /// </summary>
         public string AuthenticationText => _resolution?.Profile.AuthenticationMethod == AuthenticationMethod.Ssh
             ? "SSH"
             : "OpenPGP";
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
         public void Load(NodeItemViewModel? node)
         {
             SelectedNode = node;
@@ -142,6 +223,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Performs connect Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanConnectCommand))]
         private async Task ConnectAsync()
         {
@@ -184,6 +269,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs test Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanTestCommand))]
         private async Task TestAsync()
         {
@@ -224,6 +313,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs disconnect Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanDisconnectCommand))]
         private async Task DisconnectAsync()
         {
@@ -254,21 +347,38 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Determines whether connect Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanConnectCommand()
         {
             return HasNode && CanConnect && !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether test Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanTestCommand()
         {
             return HasNode && !IsBusy && _resolution is { HasErrors: false };
         }
 
+        /// <summary>
+        /// Determines whether disconnect Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanDisconnectCommand()
         {
             return HasNode && IsConnected && !IsBusy;
         }
 
+        /// <summary>
+        /// Attempts to create Profile.
+        /// </summary>
+        /// <param name="profile">The optional profile.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryCreateProfile(out ConnectionProfileModel? profile)
         {
             profile = _resolution?.Profile;
@@ -288,6 +398,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Refreshes the connection State.
+        /// </summary>
         private void RefreshConnectionState()
         {
             if (SelectedNode is null)
@@ -305,32 +418,56 @@ namespace Dn42Daemon.Frontend.ViewModels
             NotifyDisplayProperties();
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             RefreshConnectionState();
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the selected Node Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedNodeChanged(NodeItemViewModel? value)
         {
             Load(value);
         }
 
+        /// <summary>
+        /// Handles the passphrase Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnPassphraseChanged(string value)
         {
             OnPropertyChanged(nameof(AuthenticationText));
         }
 
+        /// <summary>
+        /// Handles the is Busy Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsBusyChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Connected Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsConnectedChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Raises the display Properties notification.
+        /// </summary>
         private void NotifyDisplayProperties()
         {
             OnPropertyChanged(nameof(NodeName));
@@ -338,6 +475,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(IsPgp));
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             ConnectCommand.NotifyCanExecuteChanged();
@@ -345,6 +485,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             DisconnectCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Sets the resolution Issues.
+        /// </summary>
+        /// <param name="resolution">The resolution.</param>
         private void SetResolutionIssues(NodeConnectionResolution resolution)
         {
             var errors = resolution.Errors;
@@ -359,23 +503,40 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;
             HasError = false;
         }
 
+        /// <summary>
+        /// Performs describe Address.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <returns>The string.</returns>
         private static string DescribeAddress(ConnectionProfileModel profile)
         {
             return NodeEndpoint.Describe(profile);
         }
 
+        /// <summary>
+        /// Performs describe Key Source.
+        /// </summary>
+        /// <param name="resolution">The resolution.</param>
+        /// <returns>The string.</returns>
         private static string DescribeKeySource(NodeConnectionResolution resolution)
         {
             var pgp = resolution.IsInheritedFromSettings(ConnectionProfileFields.AdminSecretKeyPath)
@@ -387,6 +548,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return pgp + " · " + ssh;
         }
 
+        /// <summary>
+        /// Performs shorten.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string Shorten(string value)
         {
             var normalized = value.Replace(" ", string.Empty, StringComparison.Ordinal)
@@ -395,6 +561,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             return normalized.Length <= 16 ? normalized : normalized[..8] + "…" + normalized[^8..];
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)

@@ -8,12 +8,33 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class ConnectionErrors
     {
+        /// <summary>
+        /// Defines the fingerprint Mismatch constant.
+        /// </summary>
         public const string FingerprintMismatch =
             "节点指纹与固定指纹不一致。请核对节点地址与节点名称；如果节点密钥确实已轮换，请把新指纹更新到“固定 PGP 指纹”后重试。";
 
+        /// <summary>
+        /// Defines the trust Failure constant.
+        /// </summary>
         public const string TrustFailure =
             "节点身份校验失败，无法建立可信连接。请核对固定 PGP 公钥/指纹，并确认没有连到错误的节点或中间人代理。";
 
+        /// <summary>
+        /// Performs describe.
+        /// </summary>
+        /// <param name="exception">The exception.</param>
+        /// <returns>The string.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="DirectoryNotFoundException">Thrown when the directory cannot be found.</exception>
+        /// <exception cref="FileNotFoundException">Thrown when the file cannot be found.</exception>
+        /// <exception cref="CryptographicException">Thrown when a cryptographic operation fails.</exception>
+        /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
+        /// <exception cref="InvalidDataException">Thrown when the data is invalid.</exception>
+        /// <exception cref="UriFormatException">Thrown when the URI is malformed.</exception>
         public static string Describe(Exception exception)
         {
             ArgumentNullException.ThrowIfNull(exception);
@@ -35,6 +56,12 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs describe Daemon.
+        /// </summary>
+        /// <param name="exception">The exception.</param>
+        /// <returns>The string.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public static string DescribeDaemon(DaemonClientException exception)
         {
             ArgumentNullException.ThrowIfNull(exception);
@@ -90,6 +117,11 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs describe Unknown.
+        /// </summary>
+        /// <param name="exception">The exception.</param>
+        /// <returns>The string.</returns>
         private static string DescribeUnknown(Exception exception)
         {
             var typeName = exception.GetType().Name;
@@ -108,6 +140,11 @@ namespace Dn42Daemon.Frontend.Services
             return "连接失败：" + exception.Message;
         }
 
+        /// <summary>
+        /// Performs append Detail.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <returns>The string.</returns>
         private static string AppendDetail(string message)
         {
             return string.IsNullOrWhiteSpace(message) ? string.Empty : "（" + message + "）";

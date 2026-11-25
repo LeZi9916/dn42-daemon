@@ -4,8 +4,16 @@ using System;
 
 namespace Dn42Daemon.Frontend
 {
+    /// <summary>
+    /// Represents view Locator.
+    /// </summary>
     public sealed class ViewLocator : IDataTemplate
     {
+        /// <summary>
+        /// Builds the view that matches the supplied view model.
+        /// </summary>
+        /// <param name="param">The parameter supplied by the view.</param>
+        /// <returns>The resulting control, or `null` when unavailable.</returns>
         public Control? Build(object? param)
         {
             if (param is null)
@@ -32,6 +40,11 @@ namespace Dn42Daemon.Frontend
             return control;
         }
 
+        /// <summary>
+        /// Determines whether the supplied data is a supported view model.
+        /// </summary>
+        /// <param name="data">The data to process.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         public bool Match(object? data)
         {
             return data is not null &&

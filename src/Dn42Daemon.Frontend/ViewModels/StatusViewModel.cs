@@ -15,175 +15,353 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class StatusViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the settings.
+        /// </summary>
         private readonly AppSettings _settings;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the connection Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionSummary = "未连接 daemon";
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "连接 daemon 后可查看 BIRD 运行状态、协议、路由与历史。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the has Bird Status observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasBirdStatus;
 
+        /// <summary>
+        /// Backing field for the bird Version observable property.
+        /// </summary>
         [ObservableProperty]
         private string _birdVersion = "—";
 
+        /// <summary>
+        /// Backing field for the router Id observable property.
+        /// </summary>
         [ObservableProperty]
         private string _routerId = "—";
 
+        /// <summary>
+        /// Backing field for the server Time observable property.
+        /// </summary>
         [ObservableProperty]
         private string _serverTime = "—";
 
+        /// <summary>
+        /// Backing field for the last Reconfiguration observable property.
+        /// </summary>
         [ObservableProperty]
         private string _lastReconfiguration = "—";
 
+        /// <summary>
+        /// Backing field for the uptime observable property.
+        /// </summary>
         [ObservableProperty]
         private string _uptime = "—";
 
+        /// <summary>
+        /// Backing field for the bird Raw observable property.
+        /// </summary>
         [ObservableProperty]
         private string _birdRaw = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Bird Raw observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasBirdRaw;
 
+        /// <summary>
+        /// Backing field for the show Bird Raw observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _showBirdRaw;
 
+        /// <summary>
+        /// Backing field for the protocol Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolSummary = "尚未拉取协议。";
 
+        /// <summary>
+        /// Backing field for the history Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _historySummary = "尚未拉取历史。";
 
         // Applied state
+        /// <summary>
+        /// Backing field for the has State observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasState;
 
+        /// <summary>
+        /// Backing field for the generation Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _generationText = "—";
 
+        /// <summary>
+        /// Backing field for the generation Id Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _generationIdText = "—";
 
+        /// <summary>
+        /// Backing field for the state Bird Conf Hash observable property.
+        /// </summary>
         [ObservableProperty]
         private string _stateBirdConfHash = "—";
 
+        /// <summary>
+        /// Backing field for the last Bird Reload Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _lastBirdReloadText = "—";
 
+        /// <summary>
+        /// Backing field for the last Reconciled Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _lastReconciledText = "—";
 
+        /// <summary>
+        /// Backing field for the last Apply Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _lastApplyText = "—";
 
+        /// <summary>
+        /// Backing field for the pending Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pendingText = "无待确认操作";
 
+        /// <summary>
+        /// Backing field for the has Pending observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPending;
 
+        /// <summary>
+        /// Backing field for the drift Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _driftSummary = "尚未拉取漂移信息。";
 
+        /// <summary>
+        /// Backing field for the has Drift observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasDrift;
 
+        /// <summary>
+        /// Backing field for the state Error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _stateErrorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has State Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasStateError;
 
         // Routes
+        /// <summary>
+        /// Backing field for the route Table observable property.
+        /// </summary>
         [ObservableProperty]
         private string _routeTable = "master4";
 
+        /// <summary>
+        /// Backing field for the route Prefix observable property.
+        /// </summary>
         [ObservableProperty]
         private string _routePrefix = string.Empty;
 
+        /// <summary>
+        /// Backing field for the route Limit Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _routeLimitText = "200";
 
+        /// <summary>
+        /// Backing field for the route Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _routeSummary = "尚未查询路由。";
 
+        /// <summary>
+        /// Backing field for the has Routes observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasRoutes;
 
+        /// <summary>
+        /// Backing field for the route Truncated observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _routeTruncated;
 
+        /// <summary>
+        /// Backing field for the route Raw observable property.
+        /// </summary>
         [ObservableProperty]
         private string _routeRaw = string.Empty;
 
+        /// <summary>
+        /// Backing field for the show Route Raw observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _showRouteRaw;
 
         // Raw birdc
+        /// <summary>
+        /// Backing field for the selected Raw Command observable property.
+        /// </summary>
         [ObservableProperty]
         private RawCommandOption _selectedRawCommand = RawCommandOptions.Of(BirdCommandKind.Status);
 
+        /// <summary>
+        /// Backing field for the raw Argument observable property.
+        /// </summary>
         [ObservableProperty]
         private string _rawArgument = string.Empty;
 
+        /// <summary>
+        /// Backing field for the raw Output observable property.
+        /// </summary>
         [ObservableProperty]
         private string _rawOutput = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Raw Output observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasRawOutput;
 
+        /// <summary>
+        /// Backing field for the raw Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _rawSummary = "选择一个只读命令后执行。";
 
         // Generated config
+        /// <summary>
+        /// Backing field for the config Content observable property.
+        /// </summary>
         [ObservableProperty]
         private string _configContent = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Config observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasConfig;
 
+        /// <summary>
+        /// Backing field for the config Hash observable property.
+        /// </summary>
         [ObservableProperty]
         private string _configHash = "—";
 
+        /// <summary>
+        /// Backing field for the local Preview Hash observable property.
+        /// </summary>
         [ObservableProperty]
         private string _localPreviewHash = "—";
 
+        /// <summary>
+        /// Backing field for the config Compare Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _configCompareText = "尚未比较。";
 
+        /// <summary>
+        /// Backing field for the config Matches Local observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _configMatchesLocal;
 
+        /// <summary>
+        /// Backing field for the config Compare Known observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _configCompareKnown;
 
         // Operations
+        /// <summary>
+        /// Backing field for the operation Id Input observable property.
+        /// </summary>
         [ObservableProperty]
         private string _operationIdInput = string.Empty;
 
+        /// <summary>
+        /// Backing field for the operation Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private string _operationDetail = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Operation Detail observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasOperationDetail;
 
+        /// <summary>
+        /// Initializes a new instance of the StatusViewModel class.
+        /// </summary>
+        /// <param name="connection">The connection.</param>
+        /// <param name="project">The project to use.</param>
+        /// <param name="settings">The settings.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public StatusViewModel(
             IConnectionService connection,
             IProjectService project,
@@ -200,12 +378,24 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Gets or sets the protocols.
+        /// </summary>
         public ObservableCollection<ProtocolRowViewModel> Protocols { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the history.
+        /// </summary>
         public ObservableCollection<HistoryRowViewModel> History { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the routes.
+        /// </summary>
         public ObservableCollection<RouteRowViewModel> Routes { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the drift.
+        /// </summary>
         public ObservableCollection<DriftRowViewModel> Drift { get; } = [];
 
         /// <summary>
@@ -214,10 +404,19 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         public event EventHandler<long>? OpenGenerationRequested;
 
+        /// <summary>
+        /// Gets or sets the raw Commands.
+        /// </summary>
         public IReadOnlyList<RawCommandOption> RawCommands { get; } = RawCommandOptions.All;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether raw Argument Required.
+        /// </summary>
         public bool RawArgumentRequired => SelectedRawCommand?.RequiresArgument == true;
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -229,6 +428,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             _connection.ConnectionChanged -= OnConnectionChanged;
         }
 
+        /// <summary>
+        /// Refreshes the async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRefresh))]
         private async Task RefreshAsync()
         {
@@ -266,6 +469,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs query Routes Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRunQuery))]
         private async Task QueryRoutesAsync()
         {
@@ -328,6 +535,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs run Raw Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRunQuery))]
         private async Task RunRawAsync()
         {
@@ -370,6 +581,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Loads the config Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRunQuery))]
         private async Task LoadConfigAsync()
         {
@@ -397,6 +612,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs lookup Operation Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanLookupOperation))]
         private async Task LookupOperationAsync()
         {
@@ -430,41 +649,72 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the is Connected Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsConnectedChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Busy Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsBusyChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the selected Raw Command Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedRawCommandChanged(RawCommandOption value)
         {
             OnPropertyChanged(nameof(RawArgumentRequired));
         }
 
+        /// <summary>
+        /// Handles the operation Id Input Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnOperationIdInputChanged(string value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Determines whether refresh.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRefresh()
         {
             return IsConnected && !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether run Query.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRunQuery()
         {
             return IsConnected && !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether lookup Operation.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanLookupOperation()
         {
             return IsConnected && !IsBusy && !string.IsNullOrWhiteSpace(OperationIdInput);
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             RefreshCommand.NotifyCanExecuteChanged();
@@ -474,6 +724,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             LookupOperationCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Refreshes the state Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         private async Task RefreshStateAsync()
         {
             try
@@ -515,6 +769,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs compare With Local Preview.
+        /// </summary>
         private void CompareWithLocalPreview()
         {
             ConfigCompareKnown = false;
@@ -560,6 +817,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the bird Status Async.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshBirdStatusAsync(List<string> errors)
         {
             try
@@ -580,6 +842,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the protocols Async.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshProtocolsAsync(List<string> errors)
         {
             try
@@ -604,6 +871,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the history Async.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshHistoryAsync(List<string> errors)
         {
             try
@@ -625,6 +897,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the open Generation event or notification.
+        /// </summary>
+        /// <param name="generation">The generation.</param>
         private void OnOpenGeneration(long generation)
         {
             if (generation > 0)
@@ -633,11 +909,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Updates the connection State.
+        /// </summary>
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
@@ -653,6 +937,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Performs describe Operation.
+        /// </summary>
+        /// <param name="operation">The operation.</param>
+        /// <returns>The string.</returns>
         private static string DescribeOperation(OperationSnapshot operation)
         {
             var lines = new List<string>
@@ -687,6 +976,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return string.Join(Environment.NewLine, lines);
         }
 
+        /// <summary>
+        /// Performs state Label.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <returns>The string.</returns>
         private static string StateLabel(OperationState state)
         {
             return state switch
@@ -703,18 +997,30 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;
             HasError = false;
         }
 
+        /// <summary>
+        /// Performs value Or Dash.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string ValueOrDash(string? value)
         {
             return string.IsNullOrWhiteSpace(value) ? "—" : value;

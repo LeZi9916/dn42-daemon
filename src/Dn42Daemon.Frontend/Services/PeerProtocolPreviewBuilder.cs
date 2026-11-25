@@ -10,6 +10,9 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class PeerProtocolPreview
     {
+        /// <summary>
+        /// Gets or sets a value indicating whether success.
+        /// </summary>
         public bool Success { get; init; }
 
         /// <summary>Protocol text after node variable rendering; empty when the preview failed.</summary>
@@ -18,17 +21,32 @@ namespace Dn42Daemon.Frontend.Services
         /// <summary>Protocol text before node variable rendering (block source or generated draft).</summary>
         public string SourceText { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the status Text.
+        /// </summary>
         public string StatusText { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets a value indicating whether sues is active.
+        /// </summary>
         public IReadOnlyList<string> Issues { get; init; } = [];
 
+        /// <summary>
+        /// Gets a value indicating whether issues is available.
+        /// </summary>
         public bool HasIssues => Issues.Count > 0;
 
+        /// <summary>
+        /// Gets a value indicating whether sues Text is active.
+        /// </summary>
         public string IssuesText => string.Join(Environment.NewLine, Issues);
 
         /// <summary>True when the lightweight local syntax check found no errors.</summary>
         public bool SyntaxValid { get; init; }
 
+        /// <summary>
+        /// Gets or sets the syntax Text.
+        /// </summary>
         public string SyntaxText { get; init; } = string.Empty;
 
         /// <summary>True when the preview was built from the raw block because it cannot be parsed.</summary>
@@ -42,6 +60,13 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class PeerProtocolPreviewBuilder
     {
+        /// <summary>
+        /// Builds the the value.
+        /// </summary>
+        /// <param name="definition">The optional definition.</param>
+        /// <param name="rawContent">The optional raw Content.</param>
+        /// <param name="variables">The optional variables.</param>
+        /// <returns>The resulting peer Protocol Preview.</returns>
         public static PeerProtocolPreview Build(
             BirdPeerDefinition? definition,
             string? rawContent,
@@ -53,6 +78,12 @@ namespace Dn42Daemon.Frontend.Services
                 : BuildStructured(definition, values);
         }
 
+        /// <summary>
+        /// Builds the structured.
+        /// </summary>
+        /// <param name="definition">The definition.</param>
+        /// <param name="values">The values.</param>
+        /// <returns>The resulting peer Protocol Preview.</returns>
         private static PeerProtocolPreview BuildStructured(
             BirdPeerDefinition definition,
             IReadOnlyDictionary<string, string> values)
@@ -75,6 +106,12 @@ namespace Dn42Daemon.Frontend.Services
             return Render(source, values, isRaw: false, "由 Peer 字段生成");
         }
 
+        /// <summary>
+        /// Builds the raw.
+        /// </summary>
+        /// <param name="rawContent">The optional raw Content.</param>
+        /// <param name="values">The values.</param>
+        /// <returns>The resulting peer Protocol Preview.</returns>
         private static PeerProtocolPreview BuildRaw(
             string? rawContent,
             IReadOnlyDictionary<string, string> values)
@@ -88,6 +125,14 @@ namespace Dn42Daemon.Frontend.Services
             return Render(source, values, isRaw: true, "原始块内容（无法结构化解析）");
         }
 
+        /// <summary>
+        /// Performs render.
+        /// </summary>
+        /// <param name="source">The source.</param>
+        /// <param name="values">The values.</param>
+        /// <param name="isRaw">Whether is Raw should be applied.</param>
+        /// <param name="origin">The origin.</param>
+        /// <returns>The peer Protocol Preview.</returns>
         private static PeerProtocolPreview Render(
             string source,
             IReadOnlyDictionary<string, string> values,
@@ -131,6 +176,11 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Builds the syntax Text.
+        /// </summary>
+        /// <param name="syntax">The optional syntax.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildSyntaxText(BirdSyntaxResult? syntax)
         {
             if (syntax is null)
@@ -160,6 +210,11 @@ namespace Dn42Daemon.Frontend.Services
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Performs failure.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <returns>The peer Protocol Preview.</returns>
         private static PeerProtocolPreview Failure(string message)
         {
             return new PeerProtocolPreview

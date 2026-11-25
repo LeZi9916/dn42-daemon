@@ -13,10 +13,22 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class SecretVault : ISecretVault
     {
+        /// <summary>
+        /// Defines the app Directory Name constant.
+        /// </summary>
         private const string AppDirectoryName = "Dn42Daemon";
+        /// <summary>
+        /// Defines the vault Directory Name constant.
+        /// </summary>
         private const string VaultDirectoryName = "secrets";
+        /// <summary>
+        /// Backing field that stores the gate.
+        /// </summary>
         private readonly object _gate = new();
 
+        /// <summary>
+        /// Initializes a new instance of the SecretVault class.
+        /// </summary>
         public SecretVault()
             : this(GetDefaultRoot())
         {
@@ -29,8 +41,20 @@ namespace Dn42Daemon.Frontend.Services
             RootPath = Path.GetFullPath(rootPath);
         }
 
+        /// <summary>
+        /// Gets or sets the root Path.
+        /// </summary>
         public string RootPath { get; }
 
+        /// <summary>
+        /// Attempts to get.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public bool TryGet(string nodeName, string secretId, out string value)
         {
             value = string.Empty;
@@ -58,6 +82,13 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs list Ids.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>The collection of i Read Only List<string>.</returns>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public IReadOnlyList<string> ListIds(string nodeName)
         {
             if (string.IsNullOrWhiteSpace(nodeName) || !PathRules.IsValidNodeName(nodeName.Trim()))
@@ -93,6 +124,13 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Sets the value.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <param name="value">The value to assign.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public void SetValue(string nodeName, string secretId, string value)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(value);
@@ -110,6 +148,14 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Removes the the value.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public bool Remove(string nodeName, string secretId)
         {
             var path = TryResolve(nodeName, secretId);
@@ -136,6 +182,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Removes the node.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         public void RemoveNode(string nodeName)
         {
             if (string.IsNullOrWhiteSpace(nodeName) || !PathRules.IsValidNodeName(nodeName.Trim()))
@@ -164,6 +216,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Gets the path.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <returns>The resulting string.</returns>
         public string GetPath(string nodeName, string secretId)
         {
             return Resolve(nodeName, secretId);
@@ -179,6 +237,10 @@ namespace Dn42Daemon.Frontend.Services
             return ContentHash.Sha256Hex(value.Trim());
         }
 
+        /// <summary>
+        /// Gets the default Root.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         public static string GetDefaultRoot()
         {
             return Path.Combine(
@@ -187,6 +249,13 @@ namespace Dn42Daemon.Frontend.Services
                 VaultDirectoryName);
         }
 
+        /// <summary>
+        /// Performs resolve.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <returns>The string.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         private string Resolve(string nodeName, string secretId)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
@@ -207,6 +276,13 @@ namespace Dn42Daemon.Frontend.Services
             return Path.Combine(RootPath, node, id);
         }
 
+        /// <summary>
+        /// Attempts to resolve.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="secretId">The secret Id.</param>
+        /// <returns>The resulting string, or `null` when unavailable.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         private string? TryResolve(string nodeName, string secretId)
         {
             try
@@ -219,6 +295,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Sets the file Mode.
+        /// </summary>
+        /// <param name="path">The path to the resource.</param>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         private static void SetFileMode(string path)
         {
             if (OperatingSystem.IsWindows())
@@ -238,6 +320,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Sets the directory Mode.
+        /// </summary>
+        /// <param name="path">The path to the resource.</param>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         private static void SetDirectoryMode(string path)
         {
             if (OperatingSystem.IsWindows())

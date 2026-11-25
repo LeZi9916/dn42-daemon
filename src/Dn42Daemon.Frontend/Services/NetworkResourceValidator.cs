@@ -11,6 +11,11 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class NetworkResourceValidator
     {
+        /// <summary>
+        /// Validates the interfaces.
+        /// </summary>
+        /// <param name="interfaces">The optional interfaces.</param>
+        /// <returns>The collection of i Read Only List<string>.</returns>
         public static IReadOnlyList<string> ValidateInterfaces(IEnumerable<InterfaceDesired>? interfaces)
         {
             var problems = new List<string>();
@@ -58,6 +63,12 @@ namespace Dn42Daemon.Frontend.Services
             return problems;
         }
 
+        /// <summary>
+        /// Validates the tunnels.
+        /// </summary>
+        /// <param name="tunnels">The optional tunnels.</param>
+        /// <param name="interfaces">The optional interfaces.</param>
+        /// <returns>The collection of i Read Only List<string>.</returns>
         public static IReadOnlyList<string> ValidateTunnels(
             IEnumerable<TunnelDesired>? tunnels,
             IEnumerable<InterfaceDesired>? interfaces = null)
@@ -174,6 +185,11 @@ namespace Dn42Daemon.Frontend.Services
             return [.. ids];
         }
 
+        /// <summary>
+        /// Validates the wire Guard.
+        /// </summary>
+        /// <param name="tunnel">The tunnel.</param>
+        /// <param name="problems">The problems.</param>
         private static void ValidateWireGuard(TunnelDesired tunnel, List<string> problems)
         {
             var settings = tunnel.WireGuard;
@@ -236,6 +252,11 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Validates the gre.
+        /// </summary>
+        /// <param name="tunnel">The tunnel.</param>
+        /// <param name="problems">The problems.</param>
         private static void ValidateGre(TunnelDesired tunnel, List<string> problems)
         {
             var settings = tunnel.Gre;
@@ -261,6 +282,11 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Validates the ip Ip.
+        /// </summary>
+        /// <param name="tunnel">The tunnel.</param>
+        /// <param name="problems">The problems.</param>
         private static void ValidateIpIp(TunnelDesired tunnel, List<string> problems)
         {
             var settings = tunnel.IpIp;

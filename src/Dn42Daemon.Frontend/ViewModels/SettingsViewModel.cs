@@ -7,65 +7,142 @@ using System.Threading.Tasks;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// Represents a selectable theme option.
+    /// </summary>
     public sealed class ThemeOption
     {
+        /// <summary>
+        /// Initializes a new instance of the ThemeOption class.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <param name="label">The label.</param>
         public ThemeOption(string key, string label)
         {
             Key = key;
             Label = label;
         }
 
+        /// <summary>
+        /// Gets or sets the key.
+        /// </summary>
         public string Key { get; }
 
+        /// <summary>
+        /// Gets the display label for this option.
+        /// </summary>
         public string Label { get; }
     }
 
+    /// <summary>
+    /// View model that manages settings state and user interactions.
+    /// </summary>
     public sealed partial class SettingsViewModel : ObservableObject
     {
+        /// <summary>
+        /// Backing field that stores the settings.
+        /// </summary>
         private readonly AppSettings _settings;
+        /// <summary>
+        /// Backing field that stores the dialogs.
+        /// </summary>
         private readonly IDialogService _dialogs;
+        /// <summary>
+        /// Backing field that stores the default Project Root.
+        /// </summary>
         private readonly string _defaultProjectRoot = AppSettings.GetDefaultProjectRoot();
+        /// <summary>
+        /// Backing field that stores the settings File Path.
+        /// </summary>
         private readonly string _settingsFilePath = AppSettings.SettingsPath;
+        /// <summary>
+        /// Backing field that stores the theme Options.
+        /// </summary>
         private readonly IReadOnlyList<ThemeOption> _themeOptions =
         [
             new(AppSettings.ThemeSystem, "跟随系统"),
             new(AppSettings.ThemeLight, "浅色"),
             new(AppSettings.ThemeDark, "深色")
         ];
+        /// <summary>
+        /// Backing field that stores the auth Methods.
+        /// </summary>
         private readonly IReadOnlyList<AuthMethodOption> _authMethods = AuthMethodOption.All;
+        /// <summary>
+        /// Backing field that stores the syncing Theme.
+        /// </summary>
         private bool _syncingTheme;
+        /// <summary>
+        /// Backing field that stores the syncing Default Auth.
+        /// </summary>
         private bool _syncingDefaultAuth;
 
+        /// <summary>
+        /// Backing field for the project Root observable property.
+        /// </summary>
         [ObservableProperty]
         private string _projectRoot = string.Empty;
 
+        /// <summary>
+        /// Backing field for the refs Root observable property.
+        /// </summary>
         [ObservableProperty]
         private string _refsRoot = string.Empty;
 
+        /// <summary>
+        /// Backing field for the bird Root observable property.
+        /// </summary>
         [ObservableProperty]
         private string _birdRoot = string.Empty;
 
+        /// <summary>
+        /// Backing field for the auto Load observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _autoLoad = true;
 
+        /// <summary>
+        /// Backing field for the selected Theme observable property.
+        /// </summary>
         [ObservableProperty]
         private ThemeOption? _selectedTheme;
 
+        /// <summary>
+        /// Backing field for the selected Default Auth Method observable property.
+        /// </summary>
         [ObservableProperty]
         private AuthMethodOption? _selectedDefaultAuthMethod;
 
+        /// <summary>
+        /// Backing field for the default Pgp Secret Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _defaultPgpSecretKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the default Ssh Private Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _defaultSshPrivateKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the default Ssh Principal observable property.
+        /// </summary>
         [ObservableProperty]
         private string _defaultSshPrincipal = string.Empty;
 
+        /// <summary>
+        /// Backing field for the status Message observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusMessage = "设置只保存在本机。";
 
+        /// <summary>
+        /// Initializes a new instance of the SettingsViewModel class.
+        /// </summary>
+        /// <param name="settings">The settings.</param>
+        /// <param name="dialogs">The dialogs.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public SettingsViewModel(AppSettings settings, IDialogService dialogs)
         {
             ArgumentNullException.ThrowIfNull(settings);
@@ -76,14 +153,29 @@ namespace Dn42Daemon.Frontend.ViewModels
             SyncFromSettings();
         }
 
+        /// <summary>
+        /// Gets or sets the default Project Root.
+        /// </summary>
         public string DefaultProjectRoot => _defaultProjectRoot;
 
+        /// <summary>
+        /// Gets or sets the settings File Path.
+        /// </summary>
         public string SettingsFilePath => _settingsFilePath;
 
+        /// <summary>
+        /// Gets or sets the theme Options.
+        /// </summary>
         public IReadOnlyList<ThemeOption> ThemeOptions => _themeOptions;
 
+        /// <summary>
+        /// Gets or sets the auth Methods.
+        /// </summary>
         public IReadOnlyList<AuthMethodOption> AuthMethods => _authMethods;
 
+        /// <summary>
+        /// Performs sync From Settings.
+        /// </summary>
         public void SyncFromSettings()
         {
             ProjectRoot = _settings.ProjectRoot;
@@ -97,6 +189,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             DefaultSshPrincipal = _settings.DefaultSshPrincipal;
         }
 
+        /// <summary>
+        /// Performs sync Theme.
+        /// </summary>
         public void SyncTheme()
         {
             _syncingTheme = true;
@@ -105,6 +200,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             _syncingTheme = false;
         }
 
+        /// <summary>
+        /// Performs sync Default Authentication.
+        /// </summary>
         public void SyncDefaultAuthentication()
         {
             _syncingDefaultAuth = true;
@@ -112,6 +210,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             _syncingDefaultAuth = false;
         }
 
+        /// <summary>
+        /// Handles the selected Theme Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedThemeChanged(ThemeOption? value)
         {
             if (_syncingTheme || value is null)
@@ -124,6 +226,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "外观已切换，点击“保存设置”可保留该偏好。";
         }
 
+        /// <summary>
+        /// Handles the selected Default Auth Method Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedDefaultAuthMethodChanged(AuthMethodOption? value)
         {
             if (_syncingDefaultAuth || value is null)
@@ -134,6 +240,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "默认认证方式已更改，点击“保存设置”生效。";
         }
 
+        /// <summary>
+        /// Saves the settings.
+        /// </summary>
         [RelayCommand]
         private void SaveSettings()
         {
@@ -167,6 +276,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Project Root.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowseProjectRoot()
         {
@@ -178,6 +291,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Refs Root.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowseRefsRoot()
         {
@@ -189,6 +306,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Default Pgp Secret Key Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowseDefaultPgpSecretKeyAsync()
         {
@@ -200,6 +321,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Default Ssh Private Key Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowseDefaultSshPrivateKeyAsync()
         {
@@ -211,6 +336,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs use Default Project Root.
+        /// </summary>
         [RelayCommand]
         private void UseDefaultProjectRoot()
         {
@@ -218,6 +346,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "已恢复默认项目目录，点击“保存设置”生效。";
         }
 
+        /// <summary>
+        /// Performs reload Settings.
+        /// </summary>
         [RelayCommand]
         private void ReloadSettings()
         {
@@ -226,6 +357,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "已重新读取当前设置。";
         }
 
+        /// <summary>
+        /// Performs pick Folder Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
         private async Task<string?> PickFolderAsync(string title, string initialPath)
         {
             try
@@ -239,6 +376,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs pick File Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
         private async Task<string?> PickFileAsync(string title, string initialPath)
         {
             try

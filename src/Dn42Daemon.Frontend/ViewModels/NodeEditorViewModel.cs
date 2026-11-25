@@ -16,9 +16,18 @@ using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// Defines the supported node Editor Mode values.
+    /// </summary>
     public enum NodeEditorMode
     {
+        /// <summary>
+        /// Represents the create value.
+        /// </summary>
         Create,
+        /// <summary>
+        /// Represents the edit value.
+        /// </summary>
         Edit
     }
 
@@ -29,6 +38,9 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed class NodeEditorResult
     {
+        /// <summary>
+        /// Gets or sets the mode.
+        /// </summary>
         public required NodeEditorMode Mode { get; init; }
 
         /// <summary>
@@ -37,6 +49,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         public required string OriginalName { get; init; }
 
+        /// <summary>
+        /// Gets or sets the configuration.
+        /// </summary>
         public required NodeConfiguration Configuration { get; init; }
 
         /// <summary>
@@ -46,18 +61,32 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         public string? IdentityBlockContent { get; init; }
 
+        /// <summary>
+        /// Gets or sets the variables.
+        /// </summary>
         public IReadOnlyDictionary<string, string> Variables { get; init; } =
             new Dictionary<string, string>(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Represents node Editor Save Requested Event Args.
+    /// </summary>
     public sealed class NodeEditorSaveRequestedEventArgs : EventArgs
     {
+        /// <summary>
+        /// Initializes a new instance of the NodeEditorSaveRequestedEventArgs class.
+        /// </summary>
+        /// <param name="result">The result.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public NodeEditorSaveRequestedEventArgs(NodeEditorResult result)
         {
             ArgumentNullException.ThrowIfNull(result);
             Result = result;
         }
 
+        /// <summary>
+        /// Gets or sets the result.
+        /// </summary>
         public NodeEditorResult Result { get; }
     }
 
@@ -79,35 +108,83 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class NodeEditorViewModel : ObservableObject
     {
+        /// <summary>
+        /// Defines the max Variables constant.
+        /// </summary>
         public const int MaxVariables = 64;
 
+        /// <summary>
+        /// Defines the max Variable Name Length constant.
+        /// </summary>
         public const int MaxVariableNameLength = BirdVariableRenderer.MaxNameLength;
 
+        /// <summary>
+        /// Defines the max Variable Value Length constant.
+        /// </summary>
         public const int MaxVariableValueLength = BirdVariableRenderer.MaxValueLength;
 
+        /// <summary>
+        /// Defines the max Server Name Length constant.
+        /// </summary>
         private const int MaxServerNameLength = 253;
 
+        /// <summary>
+        /// Shared static state for built In Variable Names.
+        /// </summary>
         private static readonly string[] s_builtInVariableNames =
             [.. BirdVariableRenderer.BuiltInVariableNames];
 
+        /// <summary>
+        /// Backing field that stores the settings.
+        /// </summary>
         private AppSettings? _settings;
+        /// <summary>
+        /// Backing field that stores the existing Configuration.
+        /// </summary>
         private NodeConfiguration? _existingConfiguration;
+        /// <summary>
+        /// Backing field that stores the identity.
+        /// </summary>
         private NodeIdentity _identity = new() { Source = IdentitySource.Form };
+        /// <summary>
+        /// Backing field that stores the original Name.
+        /// </summary>
         private string _originalName = string.Empty;
+        /// <summary>
+        /// Backing field that stores the is Updating Preview.
+        /// </summary>
         private bool _isUpdatingPreview;
+        /// <summary>
+        /// Backing field that stores the preview Builder.
+        /// </summary>
         private Func<NodeEditorResult, NodeEditorPreviewContent>? _previewBuilder;
 
+        /// <summary>
+        /// Initializes a new instance of the NodeEditorViewModel class.
+        /// </summary>
         public NodeEditorViewModel()
         {
             Variables.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasVariables));
         }
 
+        /// <summary>
+        /// Gets or sets the variables.
+        /// </summary>
         public ObservableCollection<NodeVariableRowViewModel> Variables { get; } = [];
 
+        /// <summary>
+        /// Backing field that stores the authentication Methods.
+        /// </summary>
         private readonly IReadOnlyList<AuthMethodOption> _authenticationMethods = AuthMethodOption.All;
 
+        /// <summary>
+        /// Backing field that stores the connection Modes.
+        /// </summary>
         private readonly IReadOnlyList<ConnectionModeOption> _connectionModes = ConnectionModeOption.All;
 
+        /// <summary>
+        /// Gets or sets the authentication Methods.
+        /// </summary>
         public IReadOnlyList<AuthMethodOption> AuthenticationMethods => _authenticationMethods;
 
         /// <summary>
@@ -165,122 +242,246 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// </summary>
         public Func<string, bool>? IsNodeNameTaken { get; set; }
 
+        /// <summary>
+        /// Raised when save Requested occurs.
+        /// </summary>
         public event EventHandler<NodeEditorSaveRequestedEventArgs>? SaveRequested;
 
+        /// <summary>
+        /// Raised when close Requested occurs.
+        /// </summary>
         public event EventHandler? CloseRequested;
 
+        /// <summary>
+        /// Backing field for the mode observable property.
+        /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(Title))]
         [NotifyPropertyChangedFor(nameof(ModeLabel))]
         [NotifyPropertyChangedFor(nameof(IsNameEditable))]
         private NodeEditorMode _mode;
 
+        /// <summary>
+        /// Backing field for the node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nodeName = string.Empty;
 
+        /// <summary>
+        /// Backing field for the is Connection Imported observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnectionImported;
 
+        /// <summary>
+        /// Backing field for the base Url observable property.
+        /// </summary>
         [ObservableProperty]
         private string _baseUrl = ConnectionProfileModel.DefaultBaseUrl;
 
+        /// <summary>
+        /// Backing field for the use Ssh Tunnel observable property.
+        /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(SelectedConnectionMode))]
         private bool _useSshTunnel;
 
+        /// <summary>
+        /// Backing field for the ssh Host observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshHost = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh User observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshUser = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh Port Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshPortText = ConnectionProfileModel.DefaultSshPort.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Backing field for the remote Port Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remotePortText = ConnectionProfileModel.DefaultRemotePort.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Backing field for the selected Auth Method observable property.
+        /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(IsOpenPgp))]
         [NotifyPropertyChangedFor(nameof(IsSsh))]
         private AuthMethodOption? _selectedAuthMethod;
 
+        /// <summary>
+        /// Backing field for the pinned Pgp Fingerprint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pinnedPgpFingerprint = string.Empty;
 
+        /// <summary>
+        /// Backing field for the pinned Pgp Public Key Armored observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pinnedPgpPublicKeyArmored = string.Empty;
 
+        /// <summary>
+        /// Backing field for the client Pgp Secret Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _clientPgpSecretKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the client Ssh Principal observable property.
+        /// </summary>
         [ObservableProperty]
         private string _clientSshPrincipal = string.Empty;
 
+        /// <summary>
+        /// Backing field for the client Ssh Private Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _clientSshPrivateKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the pgp Secret Key Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pgpSecretKeyHint = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh Private Key Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshPrivateKeyHint = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh Principal Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshPrincipalHint = string.Empty;
 
+        /// <summary>
+        /// Backing field for the authentication Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _authenticationHint = string.Empty;
 
+        /// <summary>
+        /// Backing field for the status Message observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusMessage = "填写节点信息后点击“保存节点”。";
 
+        /// <summary>
+        /// Backing field for the errors observable property.
+        /// </summary>
         [ObservableProperty]
         private IReadOnlyList<string> _errors = [];
 
+        /// <summary>
+        /// Backing field for the has Errors observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasErrors;
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the peer Preview Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _peerPreviewText = "Peer 预览尚未生成。";
 
+        /// <summary>
+        /// Backing field for the blocks Preview Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _blocksPreviewText = "Bird 配置块预览尚未生成。";
 
+        /// <summary>
+        /// Backing field for the bird Conf Preview Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _birdConfPreviewText = "bird.conf 预览尚未生成。";
 
+        /// <summary>
+        /// Backing field for the preview Status observable property.
+        /// </summary>
         [ObservableProperty]
         private string _previewStatus = "尚未生成预览";
 
+        /// <summary>
+        /// Backing field for the is Preview Stale observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isPreviewStale;
 
+        /// <summary>
+        /// Gets a value indicating whether variables is available.
+        /// </summary>
         public bool HasVariables => Variables.Count > 0;
 
+        /// <summary>
+        /// Gets a value indicating whether open Pgp is active.
+        /// </summary>
         public bool IsOpenPgp => SelectedAuthMethod?.Method != AuthenticationMethod.Ssh;
 
+        /// <summary>
+        /// Gets a value indicating whether ssh is active.
+        /// </summary>
         public bool IsSsh => SelectedAuthMethod?.Method == AuthenticationMethod.Ssh;
 
+        /// <summary>
+        /// Gets a value indicating whether name Editable is active.
+        /// </summary>
         public bool IsNameEditable => Mode == NodeEditorMode.Create;
 
+        /// <summary>
+        /// Gets or sets the title.
+        /// </summary>
         public string Title => Mode == NodeEditorMode.Create
             ? "新建节点"
             : string.IsNullOrEmpty(_originalName)
                 ? "编辑节点"
                 : "编辑节点 · " + _originalName;
 
+        /// <summary>
+        /// Gets or sets the mode Label.
+        /// </summary>
         public string ModeLabel => Mode == NodeEditorMode.Create ? "新建节点" : "编辑节点";
 
+        /// <summary>
+        /// Backing field that stores the variables Hint.
+        /// </summary>
         private readonly string _variablesHint =
             $"变量名需匹配 BIRD define 语法（字母或下划线开头，最长 {MaxVariableNameLength} 个字符），" +
             $"最多 {MaxVariables} 项；节点身份（OWNIP、INTAS 等）在“节点变量”页维护。";
 
+        /// <summary>
+        /// Gets or sets the variables Hint.
+        /// </summary>
         public string VariablesHint => _variablesHint;
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="existing">The optional existing.</param>
+        /// <param name="identity">The optional identity.</param>
+        /// <param name="connection">The optional connection.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="snapshot">The optional snapshot.</param>
+        /// <param name="legacyConnection">The optional legacy Connection.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public void Load(
             NodeConfiguration? existing,
             NodeIdentity? identity,
@@ -313,6 +514,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshPreview();
         }
 
+        /// <summary>
+        /// Attempts to build.
+        /// </summary>
+        /// <param name="result">The optional result.</param>
+        /// <param name="errors">The errors.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         public bool TryBuild(
             [NotNullWhen(true)] out NodeEditorResult? result,
             out IReadOnlyList<string> errors)
@@ -394,6 +601,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
         [RelayCommand]
         private void Save()
         {
@@ -406,12 +616,18 @@ namespace Dn42Daemon.Frontend.ViewModels
             SaveRequested?.Invoke(this, new NodeEditorSaveRequestedEventArgs(result));
         }
 
+        /// <summary>
+        /// Determines whether cel.
+        /// </summary>
         [RelayCommand]
         private void Cancel()
         {
             CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Adds the variable.
+        /// </summary>
         [RelayCommand]
         private void AddVariable()
         {
@@ -427,6 +643,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             Variables.Add(row);
         }
 
+        /// <summary>
+        /// Refreshes the preview.
+        /// </summary>
         [RelayCommand]
         private void RefreshPreview()
         {
@@ -481,6 +700,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the preview.
+        /// </summary>
+        /// <param name="content">The content.</param>
         private void ApplyPreview(NodeEditorPreviewContent content)
         {
             PeerPreviewText = content.PeerText;
@@ -489,6 +712,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             PreviewStatus = content.Status;
         }
 
+        /// <summary>
+        /// Handles the property Changed event or notification.
+        /// </summary>
+        /// <param name="e">The event arguments.</param>
         protected override void OnPropertyChanged(PropertyChangedEventArgs e)
         {
             base.OnPropertyChanged(e);
@@ -512,6 +739,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Loads the connection.
+        /// </summary>
+        /// <param name="connection">The optional connection.</param>
+        /// <param name="legacyConnection">The optional legacy Connection.</param>
+        /// <param name="settings">The settings.</param>
         private void LoadConnection(
             NodeConnectionSettings? connection,
             ConnectionProfileModel? legacyConnection,
@@ -557,6 +790,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             ClientSshPrivateKeyPath = connection.ClientSshPrivateKeyPath ?? string.Empty;
         }
 
+        /// <summary>
+        /// Loads the legacy Connection.
+        /// </summary>
+        /// <param name="legacy">The legacy.</param>
         private void LoadLegacyConnection(ConnectionProfileModel legacy)
         {
             IsConnectionImported = true;
@@ -579,6 +816,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshHints();
         }
 
+        /// <summary>
+        /// Loads the variables.
+        /// </summary>
+        /// <param name="existingVariables">The optional existing Variables.</param>
+        /// <param name="identity">The identity.</param>
         private void LoadVariables(Dictionary<string, string>? existingVariables, NodeIdentity identity)
         {
             foreach (var row in Variables)
@@ -602,6 +844,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Adds the custom Variables.
+        /// </summary>
+        /// <param name="target">The target.</param>
+        /// <param name="source">The optional source.</param>
         private static void AddCustomVariables(
             Dictionary<string, string> target,
             Dictionary<string, string>? source)
@@ -623,6 +870,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the hints.
+        /// </summary>
         private void RefreshHints()
         {
             var settings = _settings;
@@ -640,11 +890,22 @@ namespace Dn42Daemon.Frontend.ViewModels
             AuthenticationHint = "新建节点的默认认证方式：" + defaultMethod.Name + "。";
         }
 
+        /// <summary>
+        /// Builds the path Hint.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <param name="emptyHint">The empty Hint.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildPathHint(string? value, string emptyHint)
         {
             return string.IsNullOrWhiteSpace(value) ? emptyHint : "留空则继承：" + value;
         }
 
+        /// <summary>
+        /// Builds the variables.
+        /// </summary>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The resulting dictionary<string, string>.</returns>
         private Dictionary<string, string> BuildVariables(List<string> problems)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -839,6 +1100,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Determines whether valid Server Name.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private static bool IsValidServerName(string value)
         {
             return value.Length <= MaxServerNameLength &&
@@ -847,6 +1113,13 @@ namespace Dn42Daemon.Frontend.ViewModels
                    !value.Contains('/');
         }
 
+        /// <summary>
+        /// Performs parse Port.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The int.</returns>
         private static int ParsePort(string text, string label, List<string> problems)
         {
             if (int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
@@ -859,6 +1132,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return 0;
         }
 
+        /// <summary>
+        /// Performs parse Port Or Default.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="fallback">The fallback.</param>
+        /// <returns>The int.</returns>
         private static int ParsePortOrDefault(string text, int fallback)
         {
             return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
@@ -867,6 +1146,12 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : fallback;
         }
 
+        /// <summary>
+        /// Validates the optional Path.
+        /// </summary>
+        /// <param name="path">The path to the resource.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="problems">The problems.</param>
         private static void ValidateOptionalPath(string path, string label, List<string> problems)
         {
             if (path.Length == 0)
@@ -892,6 +1177,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Determines whether valid Base Url.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private static bool IsValidBaseUrl(string value)
         {
             if (!Uri.TryCreate(value, UriKind.Absolute, out var address))
@@ -906,6 +1196,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                    string.IsNullOrEmpty(address.UserInfo);
         }
 
+        /// <summary>
+        /// Performs normalize Fingerprint.
+        /// </summary>
+        /// <param name="fingerprint">The fingerprint.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeFingerprint(string fingerprint)
         {
             return new string(
@@ -915,6 +1210,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                 .ToUpperInvariant();
         }
 
+        /// <summary>
+        /// Gets the existing Identity Block Content.
+        /// </summary>
+        /// <param name="name">The name to use.</param>
+        /// <returns>The resulting string, or `null` when unavailable.</returns>
         private string? GetExistingIdentityBlockContent(string name)
         {
             if (Snapshot is null || !Snapshot.NodeBlocks.TryGetValue(name, out var blocks))
@@ -926,6 +1226,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                 static block => string.Equals(block.Id, "node.id", StringComparison.Ordinal))?.Content;
         }
 
+        /// <summary>
+        /// Builds the fallback Preview.
+        /// </summary>
+        /// <param name="result">The result.</param>
+        /// <returns>The resulting node Editor Preview Content.</returns>
         private NodeEditorPreviewContent BuildFallbackPreview(NodeEditorResult result)
         {
             var snapshot = Snapshot;
@@ -996,6 +1301,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return new NodeEditorPreviewContent(peerText, blockText, preview.BirdConf, preview.Summary);
         }
 
+        /// <summary>
+        /// Handles the variable Remove Requested event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnVariableRemoveRequested(object? sender, EventArgs e)
         {
             if (sender is not NodeVariableRowViewModel row || !row.IsCustom)
@@ -1008,6 +1318,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             Variables.Remove(row);
         }
 
+        /// <summary>
+        /// Handles the variable Row Property Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnVariableRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (!_isUpdatingPreview &&
@@ -1017,6 +1332,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Sets the validation Errors.
+        /// </summary>
+        /// <param name="problems">The problems.</param>
         private void SetValidationErrors(List<string> problems)
         {
             Errors = problems;
@@ -1024,6 +1343,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             ErrorText = string.Join(Environment.NewLine, problems);
         }
 
+        /// <summary>
+        /// Clears the validation Errors.
+        /// </summary>
         private void ClearValidationErrors()
         {
             Errors = [];
@@ -1031,15 +1353,31 @@ namespace Dn42Daemon.Frontend.ViewModels
             ErrorText = string.Empty;
         }
 
+        /// <summary>
+        /// Performs variable Name Regex.
+        /// </summary>
+        /// <returns>The regex.</returns>
         [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]
         private static partial Regex VariableNameRegex();
 
+        /// <summary>
+        /// Performs fingerprint Regex.
+        /// </summary>
+        /// <returns>The regex.</returns>
         [GeneratedRegex("^(?:[0-9A-F]{40}|[0-9A-F]{64})$", RegexOptions.CultureInvariant)]
         private static partial Regex FingerprintRegex();
 
+        /// <summary>
+        /// Performs ssh User Regex.
+        /// </summary>
+        /// <returns>The regex.</returns>
         [GeneratedRegex("^[A-Za-z0-9._@+-]{1,64}$", RegexOptions.CultureInvariant)]
         private static partial Regex SshUserRegex();
 
+        /// <summary>
+        /// Performs ssh Principal Regex.
+        /// </summary>
+        /// <returns>The regex.</returns>
         [GeneratedRegex("^[A-Za-z0-9._@+-]{1,128}$", RegexOptions.CultureInvariant)]
         private static partial Regex SshPrincipalRegex();
     }

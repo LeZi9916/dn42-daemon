@@ -13,98 +13,197 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class PeerDetailsViewModel : ObservableObject
     {
+        /// <summary>
+        /// Defines the empty constant.
+        /// </summary>
         private const string Empty = "—";
 
+        /// <summary>
+        /// Backing field for the has Peer observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPeer;
 
+        /// <summary>
+        /// Backing field for the is Managed observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isManaged;
 
+        /// <summary>
+        /// Backing field for the is Raw observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isRaw;
 
+        /// <summary>
+        /// Backing field for the is Global observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isGlobal;
 
+        /// <summary>
+        /// Backing field for the name Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nameText = Empty;
 
+        /// <summary>
+        /// Backing field for the scope Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _scopeText = Empty;
 
+        /// <summary>
+        /// Backing field for the block Id Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _blockIdText = Empty;
 
+        /// <summary>
+        /// Backing field for the block Kind Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _blockKindText = Empty;
 
+        /// <summary>
+        /// Backing field for the enabled Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _enabledText = Empty;
 
+        /// <summary>
+        /// Backing field for the template Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _templateText = Empty;
 
+        /// <summary>
+        /// Backing field for the description Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _descriptionText = Empty;
 
+        /// <summary>
+        /// Backing field for the remote Address Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteAddressText = Empty;
 
+        /// <summary>
+        /// Backing field for the remote As Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteAsText = Empty;
 
+        /// <summary>
+        /// Backing field for the local As Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _localAsText = Empty;
 
+        /// <summary>
+        /// Backing field for the source Address Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sourceAddressText = Empty;
 
+        /// <summary>
+        /// Backing field for the session State Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sessionStateText = "未刷新";
 
+        /// <summary>
+        /// Backing field for the session Since Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sessionSinceText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the session Info Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sessionInfoText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv4 Channel Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv4ChannelText = Empty;
 
+        /// <summary>
+        /// Backing field for the ipv6 Channel Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv6ChannelText = Empty;
 
+        /// <summary>
+        /// Backing field for the flags Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _flagsText = Empty;
 
+        /// <summary>
+        /// Backing field for the parse Warning Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _parseWarningText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Parse Warning observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasParseWarning;
 
+        /// <summary>
+        /// Backing field for the raw Content Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _rawContentText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the protocol Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the protocol Status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolStatusText = "尚未生成 protocol 预览。";
 
+        /// <summary>
+        /// Backing field for the protocol Issues Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolIssuesText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Protocol Issues observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasProtocolIssues;
 
+        /// <summary>
+        /// Backing field for the has Protocol Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasProtocolError;
 
+        /// <summary>
+        /// Backing field for the syntax Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _syntaxText = string.Empty;
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
+        /// <param name="node">The node to process.</param>
+        /// <param name="variables">The optional variables.</param>
         public void Load(
             PeerRowViewModel? peer,
             NodeConfiguration? node,
@@ -166,6 +265,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             SyntaxText = preview.SyntaxText;
         }
 
+        /// <summary>
+        /// Resets the the value.
+        /// </summary>
         private void Reset()
         {
             HasPeer = false;
@@ -200,6 +302,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             SyntaxText = string.Empty;
         }
 
+        /// <summary>
+        /// Builds the values.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <returns>The resulting dictionary<string, string>.</returns>
         private static Dictionary<string, string> BuildValues(NodeConfiguration? node)
         {
             return node is null
@@ -207,6 +314,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : new Dictionary<string, string>(BirdVariableRenderer.BuildValues(node), StringComparer.Ordinal);
         }
 
+        /// <summary>
+        /// Performs describe Channel.
+        /// </summary>
+        /// <param name="channel">The channel.</param>
+        /// <returns>The string.</returns>
         private static string DescribeChannel(BirdPeerChannel channel)
         {
             if (!channel.Enabled)
@@ -238,6 +350,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return parts.Count == 0 ? "已启用（无字段覆盖）" : string.Join(" · ", parts);
         }
 
+        /// <summary>
+        /// Performs describe Flags.
+        /// </summary>
+        /// <param name="definition">The definition.</param>
+        /// <returns>The string.</returns>
         private static string DescribeFlags(BirdPeerDefinition definition)
         {
             var parts = new List<string>();
@@ -271,6 +388,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return parts.Count == 0 ? "使用全局/模板默认" : string.Join(" · ", parts);
         }
 
+        /// <summary>
+        /// Performs value Or Dash.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string ValueOrDash(string? value)
         {
             return string.IsNullOrWhiteSpace(value) || value == Empty ? Empty : value;

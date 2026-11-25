@@ -3,14 +3,29 @@ using System.Collections.Generic;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// Represents a selectable block Template option.
+    /// </summary>
     public sealed class BlockTemplateOption
     {
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public required string Name { get; init; }
 
+        /// <summary>
+        /// Gets or sets the kind.
+        /// </summary>
         public BirdBlockKind Kind { get; init; }
 
+        /// <summary>
+        /// Gets or sets the content.
+        /// </summary>
         public required string Content { get; init; }
 
+        /// <summary>
+        /// Gets all available options.
+        /// </summary>
         public static IReadOnlyList<BlockTemplateOption> All { get; } = new List<BlockTemplateOption>
         {
             new()

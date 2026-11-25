@@ -14,108 +14,231 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class TunnelEditorViewModel : ObservableObject
     {
+        /// <summary>
+        /// Backing field that stores the id Taken.
+        /// </summary>
         private Func<string, bool> _idTaken = static _ => false;
+        /// <summary>
+        /// Backing field that stores the original Id.
+        /// </summary>
         private string _originalId = string.Empty;
+        /// <summary>
+        /// Backing field that stores the vault.
+        /// </summary>
         private ISecretVault? _vault;
+        /// <summary>
+        /// Backing field that stores the node Name.
+        /// </summary>
         private string _nodeName = string.Empty;
 
+        /// <summary>
+        /// Initializes a new instance of the TunnelEditorViewModel class.
+        /// </summary>
         public TunnelEditorViewModel()
         {
             Peers.CollectionChanged += OnPeersChanged;
         }
 
+        /// <summary>
+        /// Backing field for the title observable property.
+        /// </summary>
         [ObservableProperty]
         private string _title = "新增隧道";
 
+        /// <summary>
+        /// Backing field for the tunnel Id observable property.
+        /// </summary>
         [ObservableProperty]
         private string _tunnelId = string.Empty;
 
+        /// <summary>
+        /// Backing field for the name observable property.
+        /// </summary>
         [ObservableProperty]
         private string _name = string.Empty;
 
+        /// <summary>
+        /// Backing field for the selected Kind observable property.
+        /// </summary>
         [ObservableProperty]
         private TunnelKindOption _selectedKind = NetworkOptions.TunnelKindOf(TunnelKind.WireGuard);
 
+        /// <summary>
+        /// Backing field for the selected State observable property.
+        /// </summary>
         [ObservableProperty]
         private DesiredStateOption _selectedState = NetworkOptions.DesiredStateOf(DesiredPresence.Up);
 
+        /// <summary>
+        /// Backing field for the mtu Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _mtuText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the underlay Interface observable property.
+        /// </summary>
         [ObservableProperty]
         private string _underlayInterface = string.Empty;
 
+        /// <summary>
+        /// Backing field for the addresses Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _addressesText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the auto Start observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _autoStart = true;
 
+        /// <summary>
+        /// Backing field for the adopt Existing observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _adoptExisting;
 
         // WireGuard
+        /// <summary>
+        /// Backing field for the listen Port Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _listenPortText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the private Key Ref observable property.
+        /// </summary>
         [ObservableProperty]
         private string _privateKeyRef = string.Empty;
 
+        /// <summary>
+        /// Backing field for the secret Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _secretHint = "私钥值只保存在本机密钥库，不会写入项目或日志。";
 
         // GRE / IPIP
+        /// <summary>
+        /// Backing field for the local Address observable property.
+        /// </summary>
         [ObservableProperty]
         private string _localAddress = string.Empty;
 
+        /// <summary>
+        /// Backing field for the remote Address observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteAddress = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ttl Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ttlText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the gre Key Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _greKeyText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the problem Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _problemText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Problems observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasProblems;
 
+        /// <summary>
+        /// Gets or sets the peers.
+        /// </summary>
         public ObservableCollection<WireGuardPeerEditorViewModel> Peers { get; } = [];
 
+        /// <summary>
+        /// Gets a value indicating whether peers is available.
+        /// </summary>
         public bool HasPeers => Peers.Count > 0;
 
+        /// <summary>
+        /// Gets or sets the kinds.
+        /// </summary>
         public IReadOnlyList<TunnelKindOption> Kinds { get; } = NetworkOptions.TunnelKinds;
 
+        /// <summary>
+        /// Gets or sets the states.
+        /// </summary>
         public IReadOnlyList<DesiredStateOption> States { get; } = NetworkOptions.DesiredStates;
 
+        /// <summary>
+        /// Gets a value indicating whether editing is active.
+        /// </summary>
         public bool IsEditing { get; private set; }
 
         /// <summary>Set by <see cref="SaveCommand"/>; the hosting window reads it as its dialog result.</summary>
         public TunnelDesired? BuiltResult { get; private set; }
 
+        /// <summary>
+        /// Raised when save Requested occurs.
+        /// </summary>
         public event EventHandler? SaveRequested;
 
+        /// <summary>
+        /// Raised when close Requested occurs.
+        /// </summary>
         public event EventHandler? CloseRequested;
 
+        /// <summary>
+        /// Handles the peers Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnPeersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
             OnPropertyChanged(nameof(HasPeers));
         }
 
+        /// <summary>
+        /// Gets a value indicating whether wire Guard is active.
+        /// </summary>
         public bool IsWireGuard => SelectedKind.Kind == TunnelKind.WireGuard;
 
+        /// <summary>
+        /// Gets a value indicating whether gre is active.
+        /// </summary>
         public bool IsGre => SelectedKind.Kind == TunnelKind.Gre;
 
+        /// <summary>
+        /// Gets a value indicating whether ip Ip is active.
+        /// </summary>
         public bool IsIpIp => SelectedKind.Kind == TunnelKind.IpIp;
 
+        /// <summary>
+        /// Gets a value indicating whether point To Point is active.
+        /// </summary>
         public bool IsPointToPoint => !IsWireGuard;
 
+        /// <summary>
+        /// Gets or sets the header Hint.
+        /// </summary>
         public string HeaderHint { get; } =
             "隧道由 daemon 用 ip/wg 创建；WireGuard 需要在本机密钥库提供私钥值，推送时上传。";
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="existing">The optional existing.</param>
+        /// <param name="idTaken">The id Taken.</param>
+        /// <param name="vault">The optional vault.</param>
+        /// <param name="nodeName">The optional node Name.</param>
+        /// <param name="suggestedId">The optional suggested Id.</param>
+        /// <param name="suggestedName">The optional suggested Name.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public void Load(
             TunnelDesired? existing,
             Func<string, bool> idTaken,
@@ -183,6 +306,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             NotifyKindFlags();
         }
 
+        /// <summary>
+        /// Attempts to build.
+        /// </summary>
+        /// <param name="ok">Whether ok should be applied.</param>
+        /// <returns>The resulting tunnel Desired, or `null` when unavailable.</returns>
         public TunnelDesired? TryBuild(out bool ok)
         {
             ok = false;
@@ -308,6 +436,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             SecretHint = "已生成密钥并写入本地密钥库：" + secretId + " · 公钥 " + publicKey;
         }
 
+        /// <summary>
+        /// Performs generate Preshared Key.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
         [RelayCommand]
         private void GeneratePresharedKey(WireGuardPeerEditorViewModel? peer)
         {
@@ -329,6 +461,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             SecretHint = "已生成预共享密钥并写入本地密钥库：" + secretId;
         }
 
+        /// <summary>
+        /// Adds the peer.
+        /// </summary>
         [RelayCommand]
         private void AddPeer()
         {
@@ -337,22 +472,38 @@ namespace Dn42Daemon.Frontend.ViewModels
             Peers.Add(row);
         }
 
+        /// <summary>
+        /// Performs attach Peer.
+        /// </summary>
+        /// <param name="row">The row.</param>
         private void AttachPeer(WireGuardPeerEditorViewModel row)
         {
             row.Removed += OnPeerRemoved;
             row.PresharedKeyRequested += OnPeerPresharedKeyRequested;
         }
 
+        /// <summary>
+        /// Handles the peer Removed event or notification.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
         private void OnPeerRemoved(WireGuardPeerEditorViewModel peer)
         {
             Peers.Remove(peer);
         }
 
+        /// <summary>
+        /// Handles the peer Preshared Key Requested event or notification.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
         private void OnPeerPresharedKeyRequested(WireGuardPeerEditorViewModel peer)
         {
             GeneratePresharedKey(peer);
         }
 
+        /// <summary>
+        /// Removes the peer.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
         [RelayCommand]
         private void RemovePeer(WireGuardPeerEditorViewModel? peer)
         {
@@ -362,6 +513,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
         [RelayCommand]
         private void Save()
         {
@@ -375,17 +529,27 @@ namespace Dn42Daemon.Frontend.ViewModels
             SaveRequested?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Determines whether cel.
+        /// </summary>
         [RelayCommand]
         private void Cancel()
         {
             CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Handles the selected Kind Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedKindChanged(TunnelKindOption value)
         {
             NotifyKindFlags();
         }
 
+        /// <summary>
+        /// Raises the kind Flags notification.
+        /// </summary>
         private void NotifyKindFlags()
         {
             OnPropertyChanged(nameof(IsWireGuard));
@@ -394,6 +558,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(IsPointToPoint));
         }
 
+        /// <summary>
+        /// Builds the wire Guard.
+        /// </summary>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The resulting wire Guard Settings.</returns>
         private WireGuardSettings BuildWireGuard(List<string> problems)
         {
             var listenPort = ParseOptionalInt(ListenPortText, "监听端口", problems);
@@ -405,6 +574,15 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Attempts to store Secret.
+        /// </summary>
+        /// <param name="secretId">The secret Id.</param>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         private bool TryStoreSecret(string secretId, string value)
         {
             if (_vault is null || string.IsNullOrWhiteSpace(_nodeName))
@@ -426,6 +604,13 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs parse Optional Int.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The resulting int, or `null` when unavailable.</returns>
         private static int? ParseOptionalInt(string text, string label, List<string> problems)
         {
             var trimmed = text.Trim();
@@ -443,6 +628,13 @@ namespace Dn42Daemon.Frontend.ViewModels
             return null;
         }
 
+        /// <summary>
+        /// Performs parse Optional U Int.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="problems">The problems.</param>
+        /// <returns>The resulting uint, or `null` when unavailable.</returns>
         private static uint? ParseOptionalUInt(string text, string label, List<string> problems)
         {
             var trimmed = text.Trim();
@@ -460,12 +652,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             return null;
         }
 
+        /// <summary>
+        /// Shows the problems.
+        /// </summary>
+        /// <param name="problems">The problems.</param>
         private void ShowProblems(List<string> problems)
         {
             ProblemText = string.Join(Environment.NewLine, problems);
             HasProblems = problems.Count > 0;
         }
 
+        /// <summary>
+        /// Clears the problems.
+        /// </summary>
         private void ClearProblems()
         {
             ProblemText = string.Empty;

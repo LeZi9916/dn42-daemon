@@ -6,9 +6,18 @@ using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// Defines the supported node List Column Kind values.
+    /// </summary>
     public enum NodeListColumnKind
     {
+        /// <summary>
+        /// Represents the built In value.
+        /// </summary>
         BuiltIn,
+        /// <summary>
+        /// Represents the custom value.
+        /// </summary>
         Custom
     }
 
@@ -19,23 +28,50 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class NodeListColumnViewModel : ObservableObject
     {
+        /// <summary>
+        /// Defines the asn Column Id constant.
+        /// </summary>
         public const string AsnColumnId = "asn";
+        /// <summary>
+        /// Defines the ipv4 Column Id constant.
+        /// </summary>
         public const string Ipv4ColumnId = "ipv4";
+        /// <summary>
+        /// Defines the ipv6 Column Id constant.
+        /// </summary>
         public const string Ipv6ColumnId = "ipv6";
+        /// <summary>
+        /// Defines the endpoint Column Id constant.
+        /// </summary>
         public const string EndpointColumnId = "endpoint";
+        /// <summary>
+        /// Defines the blocks Column Id constant.
+        /// </summary>
         public const string BlocksColumnId = "blocks";
+        /// <summary>
+        /// Defines the protocols Column Id constant.
+        /// </summary>
         public const string ProtocolsColumnId = "protocols";
 
         /// <summary>Width of the always visible node name column, before the user resizes it.</summary>
         public const double DefaultNameColumnWidth = NodeListColumnSetting.DefaultNameColumnWidth;
 
+        /// <summary>
+        /// Defines the min Name Column Width constant.
+        /// </summary>
         public const double MinNameColumnWidth = NodeListColumnSetting.MinNameColumnWidth;
 
+        /// <summary>
+        /// Defines the max Name Column Width constant.
+        /// </summary>
         public const double MaxNameColumnWidth = NodeListColumnSetting.MaxNameColumnWidth;
 
         /// <summary>Width of the fixed connect/disconnect action column.</summary>
         public const double ActionsColumnWidth = 100;
 
+        /// <summary>
+        /// Shared static state for built Ins.
+        /// </summary>
         private static readonly (string Id, string Header, string Hint, double Width, bool RightAligned, bool Visible)[] s_builtIns =
         [
             (AsnColumnId, "内部 ASN", "节点内部 ASN（INTAS）", 104, true, true),
@@ -46,10 +82,30 @@ namespace Dn42Daemon.Frontend.ViewModels
             (ProtocolsColumnId, "协议", "BGP 协议块数量", 52, true, true)
         ];
 
+        /// <summary>
+        /// Backing field that stores the header.
+        /// </summary>
         private string _header;
+        /// <summary>
+        /// Backing field that stores the template.
+        /// </summary>
         private string _template;
+        /// <summary>
+        /// Backing field that stores the width.
+        /// </summary>
         private double _width;
 
+        /// <summary>
+        /// Initializes a new instance of the NodeListColumnViewModel class.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="kind">The kind.</param>
+        /// <param name="header">The header.</param>
+        /// <param name="width">The width.</param>
+        /// <param name="isRightAligned">Whether is Right Aligned should be applied.</param>
+        /// <param name="isVisible">Whether is Visible should be applied.</param>
+        /// <param name="hint">The hint.</param>
+        /// <param name="template">The template.</param>
         public NodeListColumnViewModel(
             string id,
             NodeListColumnKind kind,
@@ -70,10 +126,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             _template = template;
         }
 
+        /// <summary>
+        /// Gets or sets the id.
+        /// </summary>
         public string Id { get; }
 
+        /// <summary>
+        /// Gets or sets the kind.
+        /// </summary>
         public NodeListColumnKind Kind { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether custom is active.
+        /// </summary>
         public bool IsCustom => Kind == NodeListColumnKind.Custom;
 
         /// <summary>
@@ -116,11 +181,20 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Sets the width.
+        /// </summary>
+        /// <param name="width">The width.</param>
         public void SetWidth(double width)
         {
             Width = width;
         }
 
+        /// <summary>
+        /// Performs clamp Width.
+        /// </summary>
+        /// <param name="width">The width.</param>
+        /// <returns>The double.</returns>
         public static double ClampWidth(double width)
         {
             if (double.IsNaN(width) || double.IsInfinity(width))
@@ -131,6 +205,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return Math.Clamp(width, NodeListColumnSetting.MinWidth, NodeListColumnSetting.MaxWidth);
         }
 
+        /// <summary>
+        /// Performs clamp Name Width.
+        /// </summary>
+        /// <param name="width">The width.</param>
+        /// <returns>The double.</returns>
         public static double ClampNameWidth(double width)
         {
             if (double.IsNaN(width) || double.IsInfinity(width))
@@ -141,10 +220,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             return Math.Clamp(width, MinNameColumnWidth, MaxNameColumnWidth);
         }
 
+        /// <summary>
+        /// Gets a value indicating whether right Aligned is active.
+        /// </summary>
         public bool IsRightAligned { get; }
 
+        /// <summary>
+        /// Gets or sets the hint.
+        /// </summary>
         public string Hint { get; }
 
+        /// <summary>
+        /// Gets or sets the header.
+        /// </summary>
         public string Header
         {
             get => _header;
@@ -165,10 +253,16 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Gets or sets the display Header.
+        /// </summary>
         public string DisplayHeader => _header.Length == 0
             ? (IsCustom ? "自定义列" : Id)
             : _header;
 
+        /// <summary>
+        /// Gets or sets the template.
+        /// </summary>
         public string Template
         {
             get => _template;
@@ -190,27 +284,47 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Backing field for the is Visible observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isVisible = true;
 
+        /// <summary>
+        /// Gets a value indicating whether template Error is available.
+        /// </summary>
         public bool HasTemplateError => !IsCustom ? false : ValidateTemplate(_template).Length > 0;
 
+        /// <summary>
+        /// Gets or sets the template Error Text.
+        /// </summary>
         public string TemplateErrorText => IsCustom ? ValidateTemplate(_template) : string.Empty;
 
         /// <summary>Raised when the settings flyout asks to delete this custom column.</summary>
         public event EventHandler? RemoveRequested;
 
+        /// <summary>
+        /// Removes the the value.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanRemove))]
         private void Remove()
         {
             RemoveRequested?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Determines whether remove.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRemove()
         {
             return IsCustom;
         }
 
+        /// <summary>
+        /// Performs to Setting.
+        /// </summary>
+        /// <returns>The node List Column Setting.</returns>
         public NodeListColumnSetting ToSetting()
         {
             return new NodeListColumnSetting
@@ -281,6 +395,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return columns;
         }
 
+        /// <summary>
+        /// Creates a custom.
+        /// </summary>
+        /// <param name="sequence">The sequence.</param>
+        /// <param name="template">The template.</param>
+        /// <returns>The resulting node List Column View Model.</returns>
         public static NodeListColumnViewModel CreateCustom(int sequence, string template = "{{OWNIP}}")
         {
             return new NodeListColumnViewModel(
@@ -345,6 +465,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return string.Empty;
         }
 
+        /// <summary>
+        /// Performs placeholder Name Regex.
+        /// </summary>
+        /// <returns>The regex.</returns>
         [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]
         private static partial Regex PlaceholderNameRegex();
     }
@@ -355,6 +479,13 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed class NodeListCellViewModel
     {
+        /// <summary>
+        /// Initializes a new instance of the NodeListCellViewModel class.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="column">The column.</param>
+        /// <param name="toolTip">The tool Tip.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public NodeListCellViewModel(string text, NodeListColumnViewModel column, string toolTip = "")
         {
             Text = text;
@@ -362,14 +493,29 @@ namespace Dn42Daemon.Frontend.ViewModels
             ToolTip = toolTip;
         }
 
+        /// <summary>
+        /// Gets or sets the column.
+        /// </summary>
         public NodeListColumnViewModel Column { get; }
 
+        /// <summary>
+        /// Gets or sets the text.
+        /// </summary>
         public string Text { get; }
 
+        /// <summary>
+        /// Gets or sets the width.
+        /// </summary>
         public double Width => Column.Width;
 
+        /// <summary>
+        /// Gets a value indicating whether right Aligned is active.
+        /// </summary>
         public bool IsRightAligned => Column.IsRightAligned;
 
+        /// <summary>
+        /// Gets or sets the tool Tip.
+        /// </summary>
         public string ToolTip { get; }
     }
 }

@@ -16,21 +16,48 @@ using System.Linq;
 
 namespace Dn42Daemon.Frontend.Controls
 {
+    /// <summary>
+    /// Represents bird Config Editor.
+    /// </summary>
     public partial class BirdConfigEditor : UserControl
     {
+        /// <summary>
+        /// Stores the text Property.
+        /// </summary>
         public static readonly StyledProperty<string> TextProperty =
             AvaloniaProperty.Register<BirdConfigEditor, string>(
                 nameof(Text),
                 string.Empty,
                 defaultBindingMode: BindingMode.TwoWay);
 
+        /// <summary>
+        /// Backing field that stores the colorizer.
+        /// </summary>
         private readonly BirdConfigColorizer _colorizer = new();
+        /// <summary>
+        /// Backing field that stores the analysis Timer.
+        /// </summary>
         private readonly DispatcherTimer _analysisTimer;
+        /// <summary>
+        /// Backing field that stores the analysis.
+        /// </summary>
         private BirdSyntaxResult _analysis = new();
+        /// <summary>
+        /// Backing field that stores the completion Window.
+        /// </summary>
         private CompletionWindow? _completionWindow;
+        /// <summary>
+        /// Backing field that stores the updating From Property.
+        /// </summary>
         private bool _updatingFromProperty;
+        /// <summary>
+        /// Backing field that stores the updating From Editor.
+        /// </summary>
         private bool _updatingFromEditor;
 
+        /// <summary>
+        /// Initializes a new instance of the BirdConfigEditor class.
+        /// </summary>
         public BirdConfigEditor()
         {
             InitializeComponent();
@@ -60,24 +87,40 @@ namespace Dn42Daemon.Frontend.Controls
             UpdateCaretLabel();
         }
 
+        /// <summary>
+        /// Gets or sets the text.
+        /// </summary>
         public string Text
         {
             get => GetValue(TextProperty);
             set => SetValue(TextProperty, value);
         }
 
+        /// <summary>
+        /// Gets a value indicating whether completion Open is active.
+        /// </summary>
         public bool IsCompletionOpen => _completionWindow is not null;
 
+        /// <summary>
+        /// Shows the keyword Completion.
+        /// </summary>
         public void ShowKeywordCompletion()
         {
             OpenCompletion(forceAll: true);
         }
 
+        /// <summary>
+        /// Closes the completion.
+        /// </summary>
         public void CloseCompletion()
         {
             _completionWindow?.Hide();
         }
 
+        /// <summary>
+        /// Handles the property Changed event or notification.
+        /// </summary>
+        /// <param name="change">The change.</param>
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);
@@ -87,6 +130,10 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
+        /// <summary>
+        /// Applies the text.
+        /// </summary>
+        /// <param name="text">The text.</param>
         private void ApplyText(string text)
         {
             if (string.Equals(Editor.Text, text, StringComparison.Ordinal))
@@ -109,6 +156,11 @@ namespace Dn42Daemon.Frontend.Controls
             ScheduleAnalysis(immediate: true);
         }
 
+        /// <summary>
+        /// Handles the editor Text Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnEditorTextChanged(object? sender, EventArgs e)
         {
             if (_updatingFromProperty)
@@ -130,6 +182,10 @@ namespace Dn42Daemon.Frontend.Controls
             UpdateCaretLabel();
         }
 
+        /// <summary>
+        /// Performs schedule Analysis.
+        /// </summary>
+        /// <param name="immediate">Whether immediate should be applied.</param>
         private void ScheduleAnalysis(bool immediate)
         {
             _analysisTimer.Stop();
@@ -143,12 +199,20 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
+        /// <summary>
+        /// Handles the analysis Timer Tick event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnAnalysisTimerTick(object? sender, EventArgs e)
         {
             _analysisTimer.Stop();
             RunAnalysis();
         }
 
+        /// <summary>
+        /// Performs run Analysis.
+        /// </summary>
         private void RunAnalysis()
         {
             _analysis = BirdConfigSyntaxChecker.Analyze(Editor.Text ?? string.Empty);
@@ -164,6 +228,9 @@ namespace Dn42Daemon.Frontend.Controls
             UpdateStatus();
         }
 
+        /// <summary>
+        /// Updates the status.
+        /// </summary>
         private void UpdateStatus()
         {
             var errors = _analysis.ErrorCount;
@@ -181,6 +248,12 @@ namespace Dn42Daemon.Frontend.Controls
                     : "语法通过";
         }
 
+        /// <summary>
+        /// Sets the class.
+        /// </summary>
+        /// <param name="control">The control.</param>
+        /// <param name="name">The name to use.</param>
+        /// <param name="enabled">Whether enabled should be applied.</param>
         private static void SetClass(Control control, string name, bool enabled)
         {
             if (enabled)
@@ -196,17 +269,30 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
+        /// <summary>
+        /// Updates the caret Label.
+        /// </summary>
         private void UpdateCaretLabel()
         {
             var caret = Editor.TextArea.Caret;
             LineColumnText.Text = $"行 {caret.Line}，列 {caret.Column}";
         }
 
+        /// <summary>
+        /// Handles the caret Position Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnCaretPositionChanged(object? sender, EventArgs e)
         {
             UpdateCaretLabel();
         }
 
+        /// <summary>
+        /// Handles the key Down event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnKeyDown(object? sender, KeyEventArgs e)
         {
             if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
@@ -216,6 +302,11 @@ namespace Dn42Daemon.Frontend.Controls
             }
         }
 
+        /// <summary>
+        /// Handles the text Entered event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnTextEntered(object? sender, TextInputEventArgs e)
         {
             if (_completionWindow is { IsVisible: true } || string.IsNullOrEmpty(e.Text))
@@ -237,27 +328,52 @@ namespace Dn42Daemon.Frontend.Controls
             OpenCompletion(forceAll: false);
         }
 
+        /// <summary>
+        /// Handles the keyword Click event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnKeywordClick(object? sender, RoutedEventArgs e)
         {
             ShowKeywordCompletion();
         }
 
+        /// <summary>
+        /// Handles the check Click event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnCheckClick(object? sender, RoutedEventArgs e)
         {
             RunAnalysis();
             DiagnosticsHost.IsVisible = _analysis.Diagnostics.Count > 0;
         }
 
+        /// <summary>
+        /// Handles the status Click event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnStatusClick(object? sender, RoutedEventArgs e)
         {
             DiagnosticsHost.IsVisible = !DiagnosticsHost.IsVisible && _analysis.Diagnostics.Count > 0;
         }
 
+        /// <summary>
+        /// Handles the close Diagnostics Click event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnCloseDiagnosticsClick(object? sender, RoutedEventArgs e)
         {
             DiagnosticsHost.IsVisible = false;
         }
 
+        /// <summary>
+        /// Handles the diagnostic Click event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnDiagnosticClick(object? sender, RoutedEventArgs e)
         {
             if (sender is not Button { DataContext: BirdSyntaxDiagnostic diagnostic } || Editor.Document is not { } document)
@@ -273,6 +389,10 @@ namespace Dn42Daemon.Frontend.Controls
             Editor.Focus();
         }
 
+        /// <summary>
+        /// Opens the completion.
+        /// </summary>
+        /// <param name="forceAll">Whether force All should be applied.</param>
         private void OpenCompletion(bool forceAll)
         {
             if (_completionWindow is { IsVisible: true })
@@ -358,6 +478,11 @@ namespace Dn42Daemon.Frontend.Controls
             window.Show();
         }
 
+        /// <summary>
+        /// Performs symbol Detail.
+        /// </summary>
+        /// <param name="kind">The kind.</param>
+        /// <returns>The string.</returns>
         private static string SymbolDetail(BirdSymbolKind kind)
         {
             return kind switch
@@ -374,6 +499,11 @@ namespace Dn42Daemon.Frontend.Controls
             };
         }
 
+        /// <summary>
+        /// Determines whether in Comment Or String.
+        /// </summary>
+        /// <param name="offset">The offset.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool IsInCommentOrString(int offset)
         {
             if (Editor.Document is not { } document || document.TextLength == 0)
@@ -420,6 +550,11 @@ namespace Dn42Daemon.Frontend.Controls
             return inString;
         }
 
+        /// <summary>
+        /// Handles the actual Theme Variant Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnActualThemeVariantChanged(object? sender, EventArgs e)
         {
             _colorizer.RefreshBrushes();

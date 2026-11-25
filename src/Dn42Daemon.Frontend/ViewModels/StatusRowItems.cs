@@ -2,39 +2,87 @@ using Dn42Daemon.Contracts.Models;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages protocol Row state and user interactions.
+    /// </summary>
     public sealed class ProtocolRowViewModel
     {
+        /// <summary>
+        /// Backing field that stores the row.
+        /// </summary>
         private readonly BirdProtocolRow _row;
 
+        /// <summary>
+        /// Initializes a new instance of the ProtocolRowViewModel class.
+        /// </summary>
+        /// <param name="row">The row.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public ProtocolRowViewModel(BirdProtocolRow row)
         {
             ArgumentNullException.ThrowIfNull(row);
             _row = row;
         }
 
+        /// <summary>
+        /// Gets or sets the name.
+        /// </summary>
         public string Name => _row.Name;
 
+        /// <summary>
+        /// Gets or sets the proto.
+        /// </summary>
         public string Proto => ValueOrDash(_row.Proto);
 
+        /// <summary>
+        /// Gets or sets the table.
+        /// </summary>
         public string Table => ValueOrDash(_row.Table);
 
+        /// <summary>
+        /// Gets or sets the state.
+        /// </summary>
         public string State => ValueOrDash(_row.State);
 
+        /// <summary>
+        /// Gets a value indicating whether up is active.
+        /// </summary>
         public bool IsUp => string.Equals(_row.State, "up", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Gets a value indicating whether pending is active.
+        /// </summary>
         public bool IsPending => !IsUp && IsTransitionalState(_row.State);
 
+        /// <summary>
+        /// Gets a value indicating whether down is active.
+        /// </summary>
         public bool IsDown => !IsUp && !IsPending;
 
+        /// <summary>
+        /// Gets or sets the since.
+        /// </summary>
         public string Since => ValueOrDash(_row.Since);
 
+        /// <summary>
+        /// Gets or sets the info.
+        /// </summary>
         public string Info => ValueOrDash(_row.Info);
 
+        /// <summary>
+        /// Performs value Or Dash.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string ValueOrDash(string? value)
         {
             return string.IsNullOrWhiteSpace(value) ? "—" : value;
         }
 
+        /// <summary>
+        /// Determines whether transitional State.
+        /// </summary>
+        /// <param name="state">The optional state.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private static bool IsTransitionalState(string? state)
         {
             return state is not null &&
@@ -45,10 +93,22 @@ namespace Dn42Daemon.Frontend.ViewModels
         }
     }
 
+    /// <summary>
+    /// View model that manages history Row state and user interactions.
+    /// </summary>
     public sealed class HistoryRowViewModel
     {
+        /// <summary>
+        /// Backing field that stores the open Generation.
+        /// </summary>
         private readonly Action<long>? _openGeneration;
 
+        /// <summary>
+        /// Initializes a new instance of the HistoryRowViewModel class.
+        /// </summary>
+        /// <param name="entry">The entry.</param>
+        /// <param name="openGeneration">The optional open Generation.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public HistoryRowViewModel(HistoryEntry entry, Action<long>? openGeneration = null)
         {
             ArgumentNullException.ThrowIfNull(entry);
@@ -67,64 +127,146 @@ namespace Dn42Daemon.Frontend.ViewModels
         /// <summary>Jumps to the audit page with this generation preselected.</summary>
         public CommunityToolkit.Mvvm.Input.IRelayCommand OpenGenerationCommand { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether open Generation is allowed.
+        /// </summary>
         public bool CanOpenGeneration => _openGeneration is not null && Generation > 0;
 
+        /// <summary>
+        /// Gets or sets the timestamp.
+        /// </summary>
         public DateTimeOffset Timestamp { get; }
 
+        /// <summary>
+        /// Gets or sets the time Label.
+        /// </summary>
         public string TimeLabel => Timestamp.ToString("MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Gets or sets the full Time Label.
+        /// </summary>
         public string FullTimeLabel => Timestamp.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Gets or sets the operation Id.
+        /// </summary>
         public string OperationId { get; }
 
+        /// <summary>
+        /// Gets or sets the actor.
+        /// </summary>
         public string Actor { get; }
 
+        /// <summary>
+        /// Gets or sets the action.
+        /// </summary>
         public string Action { get; }
 
+        /// <summary>
+        /// Gets or sets the result.
+        /// </summary>
         public string Result { get; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether succeeded.
+        /// </summary>
         public bool Succeeded => Result.Contains("succeeded", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Gets or sets a value indicating whether awaiting Confirmation.
+        /// </summary>
         public bool AwaitingConfirmation => Result.Contains("awaiting", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Gets or sets a value indicating whether failed.
+        /// </summary>
         public bool Failed => !Succeeded && !AwaitingConfirmation;
 
+        /// <summary>
+        /// Gets or sets the result Label.
+        /// </summary>
         public string ResultLabel => Succeeded ? "成功" : AwaitingConfirmation ? "待确认" : "失败";
 
+        /// <summary>
+        /// Gets or sets the generation.
+        /// </summary>
         public long Generation { get; }
 
+        /// <summary>
+        /// Gets or sets the summary.
+        /// </summary>
         public string Summary { get; }
 
+        /// <summary>
+        /// Gets or sets the generation Label.
+        /// </summary>
         public string GenerationLabel => Generation.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Gets or sets the summary Label.
+        /// </summary>
         public string SummaryLabel => string.IsNullOrWhiteSpace(Summary) ? "—" : Summary;
     }
 
     /// <summary>One route table row from <c>/v1/bird/routes</c>.</summary>
     public sealed class RouteRowViewModel
     {
+        /// <summary>
+        /// Backing field that stores the row.
+        /// </summary>
         private readonly BirdRouteRow _row;
 
+        /// <summary>
+        /// Initializes a new instance of the RouteRowViewModel class.
+        /// </summary>
+        /// <param name="row">The row.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public RouteRowViewModel(BirdRouteRow row)
         {
             ArgumentNullException.ThrowIfNull(row);
             _row = row;
         }
 
+        /// <summary>
+        /// Gets or sets the prefix.
+        /// </summary>
         public string Prefix => _row.Prefix;
 
+        /// <summary>
+        /// Gets or sets the type.
+        /// </summary>
         public string Type => ValueOrDash(_row.Type);
 
+        /// <summary>
+        /// Gets or sets the since.
+        /// </summary>
         public string Since => ValueOrDash(_row.Since);
 
+        /// <summary>
+        /// Gets or sets the metric.
+        /// </summary>
         public string Metric => ValueOrDash(_row.Metric);
 
+        /// <summary>
+        /// Gets or sets the next Hop.
+        /// </summary>
         public string NextHop => ValueOrDash(_row.NextHop);
 
+        /// <summary>
+        /// Gets or sets the as Path.
+        /// </summary>
         public string AsPath => ValueOrDash(_row.AsPath);
 
+        /// <summary>
+        /// Gets or sets the communities.
+        /// </summary>
         public string Communities => ValueOrDash(_row.Communities);
 
+        /// <summary>
+        /// Performs value Or Dash.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string ValueOrDash(string? value)
         {
             return string.IsNullOrWhiteSpace(value) ? "—" : value;
@@ -137,6 +279,12 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed class RawCommandOption
     {
+        /// <summary>
+        /// Initializes a new instance of the RawCommandOption class.
+        /// </summary>
+        /// <param name="kind">The kind.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="requiresArgument">Whether requires Argument should be applied.</param>
         public RawCommandOption(BirdCommandKind kind, string label, bool requiresArgument)
         {
             Kind = kind;
@@ -144,17 +292,36 @@ namespace Dn42Daemon.Frontend.ViewModels
             RequiresArgument = requiresArgument;
         }
 
+        /// <summary>
+        /// Gets or sets the kind.
+        /// </summary>
         public BirdCommandKind Kind { get; }
 
+        /// <summary>
+        /// Gets the display label for this option.
+        /// </summary>
         public string Label { get; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether requires Argument.
+        /// </summary>
         public bool RequiresArgument { get; }
 
+        /// <summary>
+        /// Returns a string representation of the current object.
+        /// </summary>
+        /// <returns>A string representation of the current object.</returns>
         public override string ToString() => Label;
     }
 
+    /// <summary>
+    /// Represents raw Command Options.
+    /// </summary>
     public static class RawCommandOptions
     {
+        /// <summary>
+        /// Gets all available options.
+        /// </summary>
         public static IReadOnlyList<RawCommandOption> All { get; } =
         [
             new RawCommandOption(BirdCommandKind.Status, "show status", false),
@@ -167,6 +334,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             new RawCommandOption(BirdCommandKind.Memory, "show memory", false)
         ];
 
+        /// <summary>
+        /// Performs of.
+        /// </summary>
+        /// <param name="kind">The kind.</param>
+        /// <returns>The raw Command Option.</returns>
         public static RawCommandOption Of(BirdCommandKind kind)
         {
             return All.First(option => option.Kind == kind);

@@ -18,18 +18,47 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class NodeVariablesViewModel : ObservableObject
     {
+        /// <summary>
+        /// Defines the max Custom Variables constant.
+        /// </summary>
         public const int MaxCustomVariables = 64;
 
+        /// <summary>
+        /// Represents variable Row Draft data.
+        /// </summary>
         private sealed record VariableRowDraft(string Name, string Value, NodeVariableKind Kind);
 
+        /// <summary>
+        /// Represents variable Draft data.
+        /// </summary>
         private sealed record VariableDraft(IReadOnlyList<VariableRowDraft> Rows);
 
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the drafts.
+        /// </summary>
         private readonly Dictionary<string, VariableDraft> _drafts = new(StringComparer.Ordinal);
+        /// <summary>
+        /// Backing field that stores the snapshot.
+        /// </summary>
         private ProjectSnapshot? _snapshot;
+        /// <summary>
+        /// Backing field that stores the loaded Node Name.
+        /// </summary>
         private string? _loadedNodeName;
+        /// <summary>
+        /// Backing field that stores the is Loading.
+        /// </summary>
         private bool _isLoading;
 
+        /// <summary>
+        /// Initializes a new instance of the NodeVariablesViewModel class.
+        /// </summary>
+        /// <param name="project">The project to use.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public NodeVariablesViewModel(IProjectService project)
         {
             ArgumentNullException.ThrowIfNull(project);
@@ -43,42 +72,88 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Gets or sets the node Names.
+        /// </summary>
         public ObservableCollection<string> NodeNames { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the variables.
+        /// </summary>
         public ObservableCollection<NodeVariableRowViewModel> Variables { get; } = [];
 
+        /// <summary>
+        /// Backing field for the selected Node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string? _selectedNodeName;
 
+        /// <summary>
+        /// Backing field for the node Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nodeSummary = "尚未加载项目。";
 
+        /// <summary>
+        /// Backing field for the status Message observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusMessage = "选择一个节点后编辑变量。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Errors observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasErrors;
 
+        /// <summary>
+        /// Backing field for the is Dirty observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isDirty;
 
+        /// <summary>
+        /// Gets a value indicating whether node is available.
+        /// </summary>
         public bool HasNode => SelectedNodeName is not null &&
                                _snapshot?.Nodes.ContainsKey(SelectedNodeName) == true;
 
+        /// <summary>
+        /// Gets a value indicating whether changes is available.
+        /// </summary>
         public bool HasChanges => IsDirty;
 
+        /// <summary>
+        /// Gets or sets the custom Variable Count.
+        /// </summary>
         public int CustomVariableCount => Variables.Count(static row => row.IsCustom);
 
+        /// <summary>
+        /// Gets or sets the identity Variable Count.
+        /// </summary>
         public int IdentityVariableCount => Variables.Count(static row => row.IsIdentity);
 
+        /// <summary>
+        /// Gets a value indicating whether add Variable is allowed.
+        /// </summary>
         public bool CanAddVariable => HasNode && CustomVariableCount < MaxCustomVariables;
 
+        /// <summary>
+        /// Gets or sets the variables Hint.
+        /// </summary>
         public string VariablesHint { get; } =
             "身份变量（OWNIP、INTAS 等）保存后写回节点身份并刷新 node.id；自定义变量可在 Peer、Bird Blocks 等配置中用 {{NAME}} 引用。";
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="snapshot">The optional snapshot.</param>
         public void Load(ProjectSnapshot? snapshot)
         {
             StashDraft();
@@ -116,6 +191,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Adds the variable.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanAddVariableCommand))]
         private void AddVariable()
         {
@@ -137,6 +215,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "已添加变量行，填写名称和值后保存。";
         }
 
+        /// <summary>
+        /// Saves the the value.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanSave))]
         private void Save()
         {
@@ -187,6 +268,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs discard.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanDiscard))]
         private void Discard()
         {
@@ -201,21 +285,37 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "已放弃未保存的变量修改。";
         }
 
+        /// <summary>
+        /// Determines whether add Variable Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanAddVariableCommand()
         {
             return CanAddVariable;
         }
 
+        /// <summary>
+        /// Determines whether save.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanSave()
         {
             return HasNode && IsDirty;
         }
 
+        /// <summary>
+        /// Determines whether discard.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanDiscard()
         {
             return HasNode && IsDirty;
         }
 
+        /// <summary>
+        /// Handles the selected Node Name Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedNodeNameChanged(string? value)
         {
             if (_isLoading)
@@ -227,6 +327,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             LoadNode(value);
         }
 
+        /// <summary>
+        /// Handles the is Dirty Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsDirtyChanged(bool value)
         {
             OnPropertyChanged(nameof(HasChanges));
@@ -235,6 +339,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateSummary();
         }
 
+        /// <summary>
+        /// Loads the node.
+        /// </summary>
+        /// <param name="nodeName">The optional node Name.</param>
         private void LoadNode(string? nodeName)
         {
             foreach (var row in Variables)
@@ -293,6 +401,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateSummary();
         }
 
+        /// <summary>
+        /// Adds the row.
+        /// </summary>
+        /// <param name="name">The name to use.</param>
+        /// <param name="value">The value to assign.</param>
+        /// <param name="kind">The kind.</param>
         private void AddRow(string name, string value, NodeVariableKind kind)
         {
             var definition = NodeIdentityVariables.Definitions.FirstOrDefault(
@@ -307,6 +421,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             Variables.Add(row);
         }
 
+        /// <summary>
+        /// Performs merge Custom Variables.
+        /// </summary>
+        /// <param name="configuration">The configuration.</param>
+        /// <returns>The dictionary<string, string>.</returns>
         private static Dictionary<string, string> MergeCustomVariables(NodeConfiguration configuration)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -329,6 +448,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return result;
         }
 
+        /// <summary>
+        /// Adds the custom.
+        /// </summary>
+        /// <param name="target">The target.</param>
+        /// <param name="name">The name to use.</param>
+        /// <param name="value">The value to assign.</param>
         private static void AddCustom(Dictionary<string, string> target, string? name, string? value)
         {
             if (string.IsNullOrWhiteSpace(name) ||
@@ -341,6 +466,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             target[name] = value ?? string.Empty;
         }
 
+        /// <summary>
+        /// Attempts to build Variables.
+        /// </summary>
+        /// <param name="variables">The variables.</param>
+        /// <param name="errors">The errors.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryBuildVariables(
             out Dictionary<string, string> variables,
             out List<string> errors)
@@ -398,6 +529,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return errors.Count == 0;
         }
 
+        /// <summary>
+        /// Builds the identity Values.
+        /// </summary>
+        /// <returns>The resulting dictionary<string, string>.</returns>
         private Dictionary<string, string> BuildIdentityValues()
         {
             var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -412,6 +547,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             return values;
         }
 
+        /// <summary>
+        /// Performs mark Dirty.
+        /// </summary>
         private void MarkDirty()
         {
             if (_isLoading)
@@ -424,6 +562,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateSummary();
         }
 
+        /// <summary>
+        /// Updates the summary.
+        /// </summary>
         private void UpdateSummary()
         {
             if (_snapshot is null)
@@ -443,18 +584,31 @@ namespace Dn42Daemon.Frontend.ViewModels
                 $"{SelectedNodeName} · 身份变量 {IdentityVariableCount} 项 · 自定义变量 {CustomVariableCount} 项{suffix}";
         }
 
+        /// <summary>
+        /// Performs wire Row.
+        /// </summary>
+        /// <param name="row">The row.</param>
         private void WireRow(NodeVariableRowViewModel row)
         {
             row.RemoveRequested += OnRowRemoveRequested;
             row.PropertyChanged += OnRowPropertyChanged;
         }
 
+        /// <summary>
+        /// Performs unwire Row.
+        /// </summary>
+        /// <param name="row">The row.</param>
         private void UnwireRow(NodeVariableRowViewModel row)
         {
             row.RemoveRequested -= OnRowRemoveRequested;
             row.PropertyChanged -= OnRowPropertyChanged;
         }
 
+        /// <summary>
+        /// Handles the row Remove Requested event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnRowRemoveRequested(object? sender, EventArgs e)
         {
             if (sender is not NodeVariableRowViewModel row || !row.IsCustom)
@@ -468,6 +622,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "已移除变量，保存后生效。";
         }
 
+        /// <summary>
+        /// Handles the row Property Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (_isLoading ||
@@ -481,6 +640,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             MarkDirty();
         }
 
+        /// <summary>
+        /// Performs stash Draft.
+        /// </summary>
         private void StashDraft()
         {
             if (_loadedNodeName is null || !IsDirty)
@@ -491,6 +653,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             _drafts[_loadedNodeName] = BuildDraft();
         }
 
+        /// <summary>
+        /// Builds the draft.
+        /// </summary>
+        /// <returns>The resulting variable Draft.</returns>
         private VariableDraft BuildDraft()
         {
             return new VariableDraft(
@@ -499,18 +665,29 @@ namespace Dn42Daemon.Frontend.ViewModels
                     .ToList());
         }
 
+        /// <summary>
+        /// Sets the errors.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
         private void SetErrors(List<string> errors)
         {
             ErrorText = string.Join(Environment.NewLine, errors);
             HasErrors = errors.Count > 0;
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasErrors = true;
         }
 
+        /// <summary>
+        /// Clears the errors.
+        /// </summary>
         private void ClearErrors()
         {
             ErrorText = string.Empty;

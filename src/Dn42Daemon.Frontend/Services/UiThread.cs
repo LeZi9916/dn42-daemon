@@ -9,6 +9,11 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class UiThread
     {
+        /// <summary>
+        /// Performs post.
+        /// </summary>
+        /// <param name="action">The action.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public static void Post(Action action)
         {
             ArgumentNullException.ThrowIfNull(action);

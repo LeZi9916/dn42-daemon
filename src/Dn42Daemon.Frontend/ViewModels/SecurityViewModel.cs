@@ -14,112 +14,226 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Defines the protocol Version Current constant.
+        /// </summary>
         private const int ProtocolVersionCurrent = ProtocolConstants.Version;
 
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the dialogs.
+        /// </summary>
         private readonly IDialogService _dialogs;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the connection Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionSummary = "未连接 daemon";
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "连接 daemon 后可查看身份、信任库与诊断。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
         // Identity
+        /// <summary>
+        /// Backing field for the has Identity observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasIdentity;
 
+        /// <summary>
+        /// Backing field for the node Name Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nodeNameText = "—";
 
+        /// <summary>
+        /// Backing field for the daemon Version Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _daemonVersionText = "—";
 
+        /// <summary>
+        /// Backing field for the api Version Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _apiVersionText = "—";
 
+        /// <summary>
+        /// Backing field for the protocol Version Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolVersionText = "—";
 
+        /// <summary>
+        /// Backing field for the auth Methods Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _authMethodsText = "—";
 
+        /// <summary>
+        /// Backing field for the pinned Fingerprint Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pinnedFingerprintText = "—";
 
+        /// <summary>
+        /// Backing field for the live Fingerprint Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _liveFingerprintText = "—";
 
+        /// <summary>
+        /// Backing field for the fingerprint Matches observable property.
+        /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(FingerprintStatusText))]
         private bool _fingerprintMatches;
 
+        /// <summary>
+        /// Backing field for the protocol Mismatch observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _protocolMismatch;
 
+        /// <summary>
+        /// Backing field for the compatibility Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _compatibilityText = string.Empty;
 
         // Trust
+        /// <summary>
+        /// Backing field for the trust Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _trustSummary = "尚未拉取信任条目。";
 
+        /// <summary>
+        /// Backing field for the trust Version Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _trustVersionText = "—";
 
+        /// <summary>
+        /// Backing field for the selected Trust Entry observable property.
+        /// </summary>
         [ObservableProperty]
         private TrustEntryRowViewModel? _selectedTrustEntry;
 
+        /// <summary>
+        /// Backing field for the selected Trust Method observable property.
+        /// </summary>
         [ObservableProperty]
         private TrustMethodOption _selectedTrustMethod = SecurityOptions.Methods[0];
 
+        /// <summary>
+        /// Backing field for the selected Trust Role observable property.
+        /// </summary>
         [ObservableProperty]
         private TrustRoleOption _selectedTrustRole = SecurityOptions.Roles[0];
 
+        /// <summary>
+        /// Backing field for the trust Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string _trustName = string.Empty;
 
+        /// <summary>
+        /// Backing field for the trust Key Content observable property.
+        /// </summary>
         [ObservableProperty]
         private string _trustKeyContent = string.Empty;
 
+        /// <summary>
+        /// Backing field for the trust Principal observable property.
+        /// </summary>
         [ObservableProperty]
         private string _trustPrincipal = string.Empty;
 
+        /// <summary>
+        /// Backing field for the trust Form Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _trustFormHint = "PGP：粘贴 armor 公钥（-----BEGIN PGP PUBLIC KEY BLOCK-----）。";
 
+        /// <summary>
+        /// Backing field for the has Trust Entries observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasTrustEntries;
 
         // Diagnostics
+        /// <summary>
+        /// Backing field for the diagnostics Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _diagnosticsSummary = "尚未运行诊断。";
 
+        /// <summary>
+        /// Backing field for the diagnostics Timestamp observable property.
+        /// </summary>
         [ObservableProperty]
         private string _diagnosticsTimestamp = "—";
 
+        /// <summary>
+        /// Backing field for the has Diagnostics observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasDiagnostics;
 
+        /// <summary>
+        /// Backing field for the daemon Config Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _daemonConfigText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Daemon Config observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasDaemonConfig;
 
+        /// <summary>
+        /// Initializes a new instance of the SecurityViewModel class.
+        /// </summary>
+        /// <param name="connection">The connection.</param>
+        /// <param name="dialogs">The dialogs.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public SecurityViewModel(IConnectionService connection, IDialogService dialogs)
         {
             ArgumentNullException.ThrowIfNull(connection);
@@ -131,18 +245,39 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Gets or sets the trust Entries.
+        /// </summary>
         public ObservableCollection<TrustEntryRowViewModel> TrustEntries { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the diagnostics.
+        /// </summary>
         public ObservableCollection<DiagnosticRowViewModel> Diagnostics { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the roles.
+        /// </summary>
         public IReadOnlyList<TrustRoleOption> Roles { get; } = SecurityOptions.Roles;
 
+        /// <summary>
+        /// Gets or sets the methods.
+        /// </summary>
         public IReadOnlyList<TrustMethodOption> Methods { get; } = SecurityOptions.Methods;
 
+        /// <summary>
+        /// Gets a value indicating whether ssh Method is active.
+        /// </summary>
         public bool IsSshMethod => SelectedTrustMethod?.Method == AuthenticationMethod.Ssh;
 
+        /// <summary>
+        /// Gets or sets the fingerprint Status Text.
+        /// </summary>
         public string FingerprintStatusText => FingerprintMatches ? "指纹一致" : "指纹不一致";
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -154,6 +289,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             _connection.ConnectionChanged -= OnConnectionChanged;
         }
 
+        /// <summary>
+        /// Refreshes the async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRun))]
         private async Task RefreshAsync()
         {
@@ -182,6 +321,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs run Diagnostics Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRun))]
         private async Task RunDiagnosticsAsync()
         {
@@ -222,6 +365,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Adds the trust Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanSubmitTrust))]
         private async Task AddTrustAsync()
         {
@@ -291,6 +438,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Removes the trust Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRemoveTrust))]
         private async Task RemoveTrustAsync()
         {
@@ -342,6 +493,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Trust Method Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedTrustMethodChanged(TrustMethodOption value)
         {
             OnPropertyChanged(nameof(IsSshMethod));
@@ -351,41 +506,73 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the selected Trust Entry Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedTrustEntryChanged(TrustEntryRowViewModel? value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the trust Name Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnTrustNameChanged(string value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the trust Key Content Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnTrustKeyContentChanged(string value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the trust Principal Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnTrustPrincipalChanged(string value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Connected Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsConnectedChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Busy Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsBusyChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Determines whether run.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRun()
         {
             return IsConnected && !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether submit Trust.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanSubmitTrust()
         {
             return IsConnected &&
@@ -394,11 +581,18 @@ namespace Dn42Daemon.Frontend.ViewModels
                    !string.IsNullOrWhiteSpace(TrustKeyContent);
         }
 
+        /// <summary>
+        /// Determines whether remove Trust.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRemoveTrust()
         {
             return IsConnected && !IsBusy && SelectedTrustEntry is not null;
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             RefreshCommand.NotifyCanExecuteChanged();
@@ -407,6 +601,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RemoveTrustCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Refreshes the identity.
+        /// </summary>
         private void RefreshIdentity()
         {
             var identity = _connection.ActiveIdentity;
@@ -458,6 +655,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Refreshes the trust Async.
+        /// </summary>
+        /// <param name="errors">The errors.</param>
+        /// <returns>The task.</returns>
         private async Task RefreshTrustAsync(List<string> errors)
         {
             try
@@ -485,11 +687,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Updates the connection State.
+        /// </summary>
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
@@ -511,6 +721,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Performs describe Trust Failure.
+        /// </summary>
+        /// <param name="failure">The optional failure.</param>
+        /// <returns>The string.</returns>
         private static string DescribeTrustFailure(string? failure)
         {
             return failure switch
@@ -533,6 +748,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Performs normalize Fingerprint.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeFingerprint(string? value)
         {
             return string.IsNullOrWhiteSpace(value)
@@ -542,17 +762,29 @@ namespace Dn42Daemon.Frontend.ViewModels
                     .ToUpperInvariant();
         }
 
+        /// <summary>
+        /// Performs shorten Fingerprint.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string ShortenFingerprint(string value)
         {
             return value.Length <= 16 ? value : value[..8] + "…" + value[^8..];
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;

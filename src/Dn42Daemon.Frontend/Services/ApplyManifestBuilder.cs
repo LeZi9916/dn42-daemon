@@ -6,22 +6,49 @@ using System.Text;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Represents manifest Build Result.
+    /// </summary>
     public sealed class ManifestBuildResult
     {
+        /// <summary>
+        /// Gets or sets the manifest.
+        /// </summary>
         public required ApplyManifest Manifest { get; init; }
 
+        /// <summary>
+        /// Gets or sets the block Count.
+        /// </summary>
         public int BlockCount { get; init; }
 
+        /// <summary>
+        /// Gets or sets the node Block Count.
+        /// </summary>
         public int NodeBlockCount { get; init; }
 
+        /// <summary>
+        /// Gets or sets the asset Count.
+        /// </summary>
         public int AssetCount { get; init; }
 
+        /// <summary>
+        /// Gets or sets the desired Blob Count.
+        /// </summary>
         public int DesiredBlobCount { get; init; }
 
+        /// <summary>
+        /// Gets or sets the uploaded Blob Count.
+        /// </summary>
         public int UploadedBlobCount { get; init; }
 
+        /// <summary>
+        /// Gets or sets the uploaded Bytes.
+        /// </summary>
         public long UploadedBytes { get; init; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether remote State Available.
+        /// </summary>
         public bool RemoteStateAvailable { get; init; }
 
         /// <summary>Number of secrets referenced by the node's tunnels (declared in the manifest).</summary>
@@ -47,6 +74,10 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class SecretValueMissingException : InvalidOperationException
     {
+        /// <summary>
+        /// Initializes a new instance of the SecretValueMissingException class.
+        /// </summary>
+        /// <param name="secretIds">The secret Ids.</param>
         public SecretValueMissingException(IReadOnlyList<string> secretIds)
             : base(
                 "以下密钥没有本地值，节点上也不存在：" +
@@ -56,6 +87,9 @@ namespace Dn42Daemon.Frontend.Services
             SecretIds = secretIds;
         }
 
+        /// <summary>
+        /// Gets or sets the secret Ids.
+        /// </summary>
         public IReadOnlyList<string> SecretIds { get; }
     }
 
@@ -73,6 +107,14 @@ namespace Dn42Daemon.Frontend.Services
     /// </remarks>
     public static class ApplyManifestBuilder
     {
+        /// <summary>
+        /// Builds the the value.
+        /// </summary>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="remoteState">The optional remote State.</param>
+        /// <param name="requestId">The optional request Id.</param>
+        /// <returns>The resulting manifest Build Result.</returns>
         public static ManifestBuildResult Build(
             ProjectSnapshot snapshot,
             string nodeName,
@@ -82,6 +124,19 @@ namespace Dn42Daemon.Frontend.Services
             return Build(snapshot, nodeName, remoteState, secrets: null, options: null, requestId);
         }
 
+        /// <summary>
+        /// Builds the the value.
+        /// </summary>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="remoteState">The optional remote State.</param>
+        /// <param name="secrets">The optional secrets.</param>
+        /// <param name="options">The configuration options.</param>
+        /// <param name="requestId">The optional request Id.</param>
+        /// <returns>The resulting manifest Build Result.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         public static ManifestBuildResult Build(
             ProjectSnapshot snapshot,
             string nodeName,
@@ -205,6 +260,14 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Builds the secrets.
+        /// </summary>
+        /// <param name="nodeConfiguration">The node Configuration.</param>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="remoteState">The optional remote State.</param>
+        /// <param name="secrets">The optional secrets.</param>
+        /// <returns>The resulting secret Build Result.</returns>
         private static SecretBuildResult BuildSecrets(
             NodeConfiguration nodeConfiguration,
             string nodeName,
@@ -284,6 +347,16 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Adds the block.
+        /// </summary>
+        /// <param name="block">The block.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="descriptors">The descriptors.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="blockIds">The block Ids.</param>
+        /// <param name="variables">The variables.</param>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         private static void AddBlock(
             BirdBlockDefinition block,
             BirdBlockScope scope,
@@ -321,8 +394,14 @@ namespace Dn42Daemon.Frontend.Services
             });
         }
 
+        /// <summary>
+        /// Represents secret Build Result.
+        /// </summary>
         private sealed class SecretBuildResult
         {
+            /// <summary>
+            /// Gets or sets the empty.
+            /// </summary>
             public static SecretBuildResult Empty { get; } = new()
             {
                 Descriptors = [],
@@ -331,12 +410,24 @@ namespace Dn42Daemon.Frontend.Services
                 Warnings = []
             };
 
+            /// <summary>
+            /// Gets or sets the descriptors.
+            /// </summary>
             public required List<SecretDescriptor> Descriptors { get; init; }
 
+            /// <summary>
+            /// Gets or sets the values.
+            /// </summary>
             public required Dictionary<string, string> Values { get; init; }
 
+            /// <summary>
+            /// Gets or sets the referenced Ids.
+            /// </summary>
             public required IReadOnlyList<string> ReferencedIds { get; init; }
 
+            /// <summary>
+            /// Gets or sets the warnings.
+            /// </summary>
             public required IReadOnlyList<string> Warnings { get; init; }
         }
     }

@@ -14,69 +14,156 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </summary>
     public sealed partial class NetworkViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the secret Vault.
+        /// </summary>
         private readonly ISecretVault _secretVault;
+        /// <summary>
+        /// Backing field that stores the editor.
+        /// </summary>
         private readonly IResourceEditorService _editor;
+        /// <summary>
+        /// Backing field that stores the dialogs.
+        /// </summary>
         private readonly IDialogService _dialogs;
+        /// <summary>
+        /// Backing field that stores the remote State.
+        /// </summary>
         private StateSnapshot? _remoteState;
+        /// <summary>
+        /// Backing field that stores the is Loading.
+        /// </summary>
         private bool _isLoading;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Backing field for the selected Node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string? _selectedNodeName;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the connection Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionSummary = "未连接 daemon";
 
+        /// <summary>
+        /// Backing field for the desired Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _desiredSummary = "尚未加载项目。";
 
+        /// <summary>
+        /// Backing field for the secret Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _secretSummary = "未引用密钥。";
 
+        /// <summary>
+        /// Backing field for the live Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _liveSummary = "尚未拉取节点实况。";
 
+        /// <summary>
+        /// Backing field for the drift Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _driftSummary = "尚未拉取漂移信息。";
 
+        /// <summary>
+        /// Backing field for the reconcile Summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _reconcileSummary = "对账由 daemon 后台按 network.reconcileSeconds 周期执行。";
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "选择节点后可编辑接口、隧道与密钥。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the is Live Loaded observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isLiveLoaded;
 
+        /// <summary>
+        /// Backing field for the has Drift observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasDrift;
 
+        /// <summary>
+        /// Backing field for the last Reconciled Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _lastReconciledText = ViewModelFormat.Dash;
 
+        /// <summary>
+        /// Backing field for the selected Secret observable property.
+        /// </summary>
         [ObservableProperty]
         private SecretRowViewModel? _selectedSecret;
 
+        /// <summary>
+        /// Backing field for the secret Value Draft observable property.
+        /// </summary>
         [ObservableProperty]
         private string _secretValueDraft = string.Empty;
 
+        /// <summary>
+        /// Backing field for the secret Draft Hint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _secretDraftHint = "密钥值只写入本机密钥库（%APPDATA%/Dn42Daemon/secrets），不会保存到项目文件。";
 
+        /// <summary>
+        /// Initializes a new instance of the NetworkViewModel class.
+        /// </summary>
+        /// <param name="project">The project to use.</param>
+        /// <param name="connection">The connection.</param>
+        /// <param name="secretVault">The secret Vault.</param>
+        /// <param name="editor">The editor.</param>
+        /// <param name="dialogs">The dialogs.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public NetworkViewModel(
             IProjectService project,
             IConnectionService connection,
@@ -101,22 +188,49 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Gets or sets the interfaces.
+        /// </summary>
         public ObservableCollection<InterfaceRowViewModel> Interfaces { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the tunnels.
+        /// </summary>
         public ObservableCollection<TunnelRowViewModel> Tunnels { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the secrets.
+        /// </summary>
         public ObservableCollection<SecretRowViewModel> Secrets { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the live Interfaces.
+        /// </summary>
         public ObservableCollection<LiveInterfaceRowViewModel> LiveInterfaces { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the live Tunnels.
+        /// </summary>
         public ObservableCollection<LiveTunnelRowViewModel> LiveTunnels { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the drift.
+        /// </summary>
         public ObservableCollection<DriftRowViewModel> Drift { get; } = [];
 
+        /// <summary>
+        /// Gets a value indicating whether node is available.
+        /// </summary>
         public bool HasNode => !string.IsNullOrWhiteSpace(SelectedNodeName);
 
+        /// <summary>
+        /// Gets a value indicating whether edit Resources is allowed.
+        /// </summary>
         public bool CanEditResources => _project.IsLoaded && HasNode;
 
+        /// <summary>
+        /// Gets or sets the reconcile Button Label.
+        /// </summary>
         public string ReconcileButtonLabel => _connection.IsSupported(DaemonEndpoints.Reconcile)
             ? "立即对账"
             : "对账需要升级 daemon";
@@ -147,6 +261,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -159,6 +276,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             _project.NodesChanged -= OnNodesChanged;
         }
 
+        /// <summary>
+        /// Refreshes the async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRefresh))]
         private async Task RefreshAsync()
         {
@@ -193,6 +314,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs reconcile Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanReconcile))]
         private async Task ReconcileAsync()
         {
@@ -227,6 +352,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Adds the interface Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditResourcesCommand))]
         private async Task AddInterfaceAsync()
         {
@@ -251,6 +380,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             ApplyResources(node, [.. node.Interfaces, result], [.. node.Tunnels]);
         }
 
+        /// <summary>
+        /// Performs edit Interface Async.
+        /// </summary>
+        /// <param name="row">The optional row.</param>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditResourcesCommand))]
         private async Task EditInterfaceAsync(InterfaceRowViewModel? row)
         {
@@ -277,6 +411,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             ApplyResources(node, interfaces, [.. node.Tunnels]);
         }
 
+        /// <summary>
+        /// Performs delete Interface Async.
+        /// </summary>
+        /// <param name="row">The optional row.</param>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanDeleteResourcesCommand))]
         private async Task DeleteInterfaceAsync(InterfaceRowViewModel? row)
         {
@@ -303,6 +442,10 @@ namespace Dn42Daemon.Frontend.ViewModels
                 [.. node.Tunnels]);
         }
 
+        /// <summary>
+        /// Adds the tunnel Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditResourcesCommand))]
         private async Task AddTunnelAsync()
         {
@@ -329,6 +472,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             ApplyResources(node, [.. node.Interfaces], [.. node.Tunnels, result]);
         }
 
+        /// <summary>
+        /// Performs edit Tunnel Async.
+        /// </summary>
+        /// <param name="row">The optional row.</param>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditResourcesCommand))]
         private async Task EditTunnelAsync(TunnelRowViewModel? row)
         {
@@ -357,6 +505,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             ApplyResources(node, [.. node.Interfaces], tunnels);
         }
 
+        /// <summary>
+        /// Performs delete Tunnel Async.
+        /// </summary>
+        /// <param name="row">The optional row.</param>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanDeleteResourcesCommand))]
         private async Task DeleteTunnelAsync(TunnelRowViewModel? row)
         {
@@ -383,6 +536,12 @@ namespace Dn42Daemon.Frontend.ViewModels
                 [.. node.Tunnels.Where(item => !string.Equals(item.Id, row.Desired.Id, StringComparison.Ordinal))]);
         }
 
+        /// <summary>
+        /// Saves the secret.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         [RelayCommand(CanExecute = nameof(CanSaveSecret))]
         private void SaveSecret()
         {
@@ -415,6 +574,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Clears the secret Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanClearSecret))]
         private async Task ClearSecretAsync()
         {
@@ -442,6 +605,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the selected Node Name Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedNodeNameChanged(string? value)
         {
             OnPropertyChanged(nameof(HasNode));
@@ -456,21 +623,36 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the selected Secret Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedSecretChanged(SecretRowViewModel? value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the secret Value Draft Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSecretValueDraftChanged(string value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Busy Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsBusyChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Performs rebuild Desired.
+        /// </summary>
         private void RebuildDesired()
         {
             Interfaces.Clear();
@@ -505,6 +687,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RebuildSecrets(node);
         }
 
+        /// <summary>
+        /// Performs rebuild Secrets.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
         private void RebuildSecrets(NodeConfiguration node)
         {
             Secrets.Clear();
@@ -532,6 +718,14 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(CanEditResources));
         }
 
+        /// <summary>
+        /// Applies the resources.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <param name="interfaces">The interfaces.</param>
+        /// <param name="tunnels">The tunnels.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         private void ApplyResources(
             NodeConfiguration node,
             IReadOnlyList<InterfaceDesired> interfaces,
@@ -553,6 +747,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Updates the remote State.
+        /// </summary>
+        /// <param name="state">The state.</param>
         private void UpdateRemoteState(StateSnapshot state)
         {
             Drift.Clear();
@@ -569,6 +767,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RebuildSecretsIfLoaded();
         }
 
+        /// <summary>
+        /// Performs rebuild Secrets If Loaded.
+        /// </summary>
         private void RebuildSecretsIfLoaded()
         {
             var node = GetSelectedNodeConfiguration();
@@ -578,6 +779,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the live State.
+        /// </summary>
+        /// <param name="live">The live.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         private void ApplyLiveState(NetworkStateResponse live)
         {
             ArgumentNullException.ThrowIfNull(live);
@@ -618,6 +824,9 @@ namespace Dn42Daemon.Frontend.ViewModels
                 (mismatch == 0 ? "期望与实况一致" : $"{mismatch} 项与期望不一致");
         }
 
+        /// <summary>
+        /// Resets the live State.
+        /// </summary>
         private void ResetLiveState()
         {
             LiveInterfaces.Clear();
@@ -632,6 +841,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             ReconcileSummary = "对账由 daemon 后台按 network.reconcileSeconds 周期执行。";
         }
 
+        /// <summary>
+        /// Gets the selected Node Configuration.
+        /// </summary>
+        /// <returns>The resulting node Configuration, or `null` when unavailable.</returns>
         private NodeConfiguration? GetSelectedNodeConfiguration()
         {
             var snapshot = _project.Snapshot;
@@ -643,6 +856,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return snapshot.Nodes.TryGetValue(SelectedNodeName, out var node) ? node : null;
         }
 
+        /// <summary>
+        /// Performs require Node Configuration.
+        /// </summary>
+        /// <returns>The resulting node Configuration, or `null` when unavailable.</returns>
         private NodeConfiguration? RequireNodeConfiguration()
         {
             var node = GetSelectedNodeConfiguration();
@@ -655,26 +872,46 @@ namespace Dn42Daemon.Frontend.ViewModels
             return node;
         }
 
+        /// <summary>
+        /// Determines whether refresh.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRefresh()
         {
             return IsConnected && !IsBusy && HasNode;
         }
 
+        /// <summary>
+        /// Determines whether reconcile.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanReconcile()
         {
             return CanRefresh() && _connection.IsSupported(DaemonEndpoints.Reconcile);
         }
 
+        /// <summary>
+        /// Determines whether edit Resources Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanEditResourcesCommand()
         {
             return CanEditResources && !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether delete Resources Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanDeleteResourcesCommand()
         {
             return CanEditResourcesCommand();
         }
 
+        /// <summary>
+        /// Determines whether save Secret.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanSaveSecret()
         {
             return CanEditResources &&
@@ -683,11 +920,18 @@ namespace Dn42Daemon.Frontend.ViewModels
                    !string.IsNullOrWhiteSpace(SecretValueDraft);
         }
 
+        /// <summary>
+        /// Determines whether clear Secret.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanClearSecret()
         {
             return CanEditResources && !IsBusy && SelectedSecret?.HasLocalValue == true;
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             RefreshCommand.NotifyCanExecuteChanged();
@@ -702,11 +946,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             ClearSecretCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Updates the connection State.
+        /// </summary>
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
@@ -722,24 +974,42 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the nodes Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnNodesChanged(object? sender, EventArgs e)
         {
             RebuildDesired();
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;
             HasError = false;
         }
 
+        /// <summary>
+        /// Performs next Id.
+        /// </summary>
+        /// <param name="prefix">The prefix.</param>
+        /// <param name="existing">The existing.</param>
+        /// <returns>The string.</returns>
         private static string NextId(string prefix, IEnumerable<string> existing)
         {
             var set = new HashSet<string>(existing, StringComparer.Ordinal);

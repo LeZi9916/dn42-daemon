@@ -10,8 +10,14 @@ using System.Linq;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages peer Editor state and user interactions.
+    /// </summary>
     public sealed partial class PeerEditorViewModel : ObservableObject
     {
+        /// <summary>
+        /// Shared static state for preview Fields.
+        /// </summary>
         private static readonly string[] s_previewFields =
         [
             nameof(Name),
@@ -40,11 +46,26 @@ namespace Dn42Daemon.Frontend.ViewModels
             nameof(ExtraConfig)
         ];
 
+        /// <summary>
+        /// Backing field that stores the peer.
+        /// </summary>
         private PeerRowViewModel? _peer;
+        /// <summary>
+        /// Backing field that stores the context.
+        /// </summary>
         private BirdPeerValidationContext _context = new();
+        /// <summary>
+        /// Backing field that stores the templates.
+        /// </summary>
         private IReadOnlyList<string> _templates = [];
+        /// <summary>
+        /// Backing field that stores the is Updating Preview.
+        /// </summary>
         private bool _isUpdatingPreview;
 
+        /// <summary>
+        /// Initializes a new instance of the PeerEditorViewModel class.
+        /// </summary>
         public PeerEditorViewModel()
         {
             _isUpdatingPreview = true;
@@ -58,145 +79,296 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Raised when saved occurs.
+        /// </summary>
         public event EventHandler? Saved;
 
+        /// <summary>
+        /// Raised when delete Requested occurs.
+        /// </summary>
         public event EventHandler? DeleteRequested;
 
+        /// <summary>
+        /// Raised when close Requested occurs.
+        /// </summary>
         public event EventHandler? CloseRequested;
 
+        /// <summary>
+        /// Backing field for the has Peer observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasPeer;
 
+        /// <summary>
+        /// Backing field for the is Managed observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isManaged;
 
+        /// <summary>
+        /// Backing field for the is Global observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isGlobal;
 
+        /// <summary>
+        /// Backing field for the scope Label observable property.
+        /// </summary>
         [ObservableProperty]
         private string _scopeLabel = string.Empty;
 
+        /// <summary>
+        /// Backing field for the name observable property.
+        /// </summary>
         [ObservableProperty]
         private string _name = string.Empty;
 
+        /// <summary>
+        /// Backing field for the template observable property.
+        /// </summary>
         [ObservableProperty]
         private string? _template;
 
+        /// <summary>
+        /// Backing field for the enabled observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _enabled;
 
+        /// <summary>
+        /// Backing field for the remote Address observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteAddress = string.Empty;
 
+        /// <summary>
+        /// Backing field for the remote As observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remoteAs = string.Empty;
 
+        /// <summary>
+        /// Backing field for the local As observable property.
+        /// </summary>
         [ObservableProperty]
         private string _localAs = string.Empty;
 
+        /// <summary>
+        /// Backing field for the source Address observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sourceAddress = string.Empty;
 
+        /// <summary>
+        /// Backing field for the description observable property.
+        /// </summary>
         [ObservableProperty]
         private string _description = string.Empty;
 
+        /// <summary>
+        /// Backing field for the passive observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _passive;
 
+        /// <summary>
+        /// Backing field for the multihop observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _multihop;
 
+        /// <summary>
+        /// Backing field for the multihop Hops observable property.
+        /// </summary>
         [ObservableProperty]
         private string _multihopHops = string.Empty;
 
+        /// <summary>
+        /// Backing field for the bfd observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _bfd;
 
+        /// <summary>
+        /// Backing field for the hold Time observable property.
+        /// </summary>
         [ObservableProperty]
         private string _holdTime = string.Empty;
 
+        /// <summary>
+        /// Backing field for the keepalive Time observable property.
+        /// </summary>
         [ObservableProperty]
         private string _keepaliveTime = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv4 Enabled observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _ipv4Enabled;
 
+        /// <summary>
+        /// Backing field for the ipv4 Table observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv4Table = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv4 Import observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv4Import = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv4 Export observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv4Export = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv4 Extra observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv4Extra = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv6 Enabled observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _ipv6Enabled;
 
+        /// <summary>
+        /// Backing field for the ipv6 Table observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv6Table = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv6 Import observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv6Import = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv6 Export observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv6Export = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ipv6 Extra observable property.
+        /// </summary>
         [ObservableProperty]
         private string _ipv6Extra = string.Empty;
 
+        /// <summary>
+        /// Backing field for the extra Config observable property.
+        /// </summary>
         [ObservableProperty]
         private string _extraConfig = string.Empty;
 
+        /// <summary>
+        /// Backing field for the parse Warning observable property.
+        /// </summary>
         [ObservableProperty]
         private string _parseWarning = string.Empty;
 
+        /// <summary>
+        /// Backing field for the status Message observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusMessage = "请选择一个 Peer。";
 
+        /// <summary>
+        /// Backing field for the issues observable property.
+        /// </summary>
         [ObservableProperty]
         private IReadOnlyList<BirdPeerValidationIssue> _issues = [];
 
+        /// <summary>
+        /// Backing field for the has Issues observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasIssues;
 
+        /// <summary>
+        /// Backing field for the has Errors observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasErrors;
 
+        /// <summary>
+        /// Backing field for the is Delete Confirm Visible observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isDeleteConfirmVisible;
 
+        /// <summary>
+        /// Backing field for the protocol Preview Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolPreviewText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the protocol Preview Status observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolPreviewStatus = "填写名称后生成 protocol 预览。";
 
+        /// <summary>
+        /// Backing field for the protocol Diagnostics Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _protocolDiagnosticsText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Protocol Preview Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasProtocolPreviewError;
 
+        /// <summary>
+        /// Gets or sets the templates.
+        /// </summary>
         public IReadOnlyList<string> Templates => _templates;
 
+        /// <summary>
+        /// Gets or sets the local As Hint.
+        /// </summary>
         public string LocalAsHint => _context.DefaultLocalAsn is uint value && value > 0
             ? $"留空则继承节点 AS{value}"
             : "留空则继承模板或节点身份";
 
+        /// <summary>
+        /// Gets or sets the source Address Hint.
+        /// </summary>
         public string SourceAddressHint => string.IsNullOrWhiteSpace(_context.DefaultSourceAddress4)
             ? "留空则不显式指定源地址"
             : $"留空则由 BIRD 选择；节点 IPv4 为 {_context.DefaultSourceAddress4}";
 
+        /// <summary>
+        /// Gets a value indicating whether apply is allowed.
+        /// </summary>
         public bool CanApply => HasPeer && IsManaged;
 
+        /// <summary>
+        /// Gets a value indicating whether raw is active.
+        /// </summary>
         public bool IsRaw => HasPeer && !IsManaged;
 
+        /// <summary>
+        /// Gets or sets the enabled Label.
+        /// </summary>
         public string EnabledLabel => IsGlobal ? "全局启用（所有节点）" : "启用此 Peer";
 
+        /// <summary>
+        /// Loads the the value.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="templates">The templates.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public void Load(
             PeerRowViewModel? peer,
             BirdPeerValidationContext context,
@@ -256,6 +428,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshProtocolPreview();
         }
 
+        /// <summary>
+        /// Builds the definition.
+        /// </summary>
+        /// <returns>The resulting bird Peer Definition.</returns>
         public BirdPeerDefinition BuildDefinition()
         {
             return new BirdPeerDefinition
@@ -293,6 +469,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Applies the the value.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanApplyCommand))]
         private void Apply()
         {
@@ -335,6 +514,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Resets the the value.
+        /// </summary>
         [RelayCommand]
         private void Reset()
         {
@@ -347,24 +529,36 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusMessage = "已还原为当前块内容。";
         }
 
+        /// <summary>
+        /// Clears the template.
+        /// </summary>
         [RelayCommand]
         private void ClearTemplate()
         {
             Template = null;
         }
 
+        /// <summary>
+        /// Performs request Delete.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanRequestDeleteCommand))]
         private void RequestDelete()
         {
             IsDeleteConfirmVisible = true;
         }
 
+        /// <summary>
+        /// Determines whether cel Delete.
+        /// </summary>
         [RelayCommand]
         private void CancelDelete()
         {
             IsDeleteConfirmVisible = false;
         }
 
+        /// <summary>
+        /// Performs confirm Delete.
+        /// </summary>
         [RelayCommand]
         private void ConfirmDelete()
         {
@@ -373,6 +567,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Closes the the value.
+        /// </summary>
         [RelayCommand]
         private void Close()
         {
@@ -410,6 +607,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             HasProtocolPreviewError = !preview.Success;
         }
 
+        /// <summary>
+        /// Handles the property Changed event or notification.
+        /// </summary>
+        /// <param name="e">The event arguments.</param>
         protected override void OnPropertyChanged(PropertyChangedEventArgs e)
         {
             base.OnPropertyChanged(e);
@@ -425,6 +626,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Loads the definition.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
         private void LoadDefinition(BirdPeerDefinition peer)
         {
             Name = peer.Name;
@@ -453,6 +658,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             ExtraConfig = peer.ExtraConfig;
         }
 
+        /// <summary>
+        /// Clears the draft.
+        /// </summary>
         private void ClearDraft()
         {
             Name = string.Empty;
@@ -481,6 +689,13 @@ namespace Dn42Daemon.Frontend.ViewModels
             ExtraConfig = string.Empty;
         }
 
+        /// <summary>
+        /// Attempts to parse Optional Number.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryParseOptionalNumber(string text, string label, out int? value)
         {
             value = ParseNullableInt(text);
@@ -504,6 +719,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Performs parse Nullable Int.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The resulting int, or `null` when unavailable.</returns>
         private static int? ParseNullableInt(string text)
         {
             return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
@@ -511,15 +731,32 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : null;
         }
 
+        /// <summary>
+        /// Performs format Nullable.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string FormatNullable(int? value)
         {
             return value is null ? string.Empty : value.Value.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Determines whether apply Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanApplyCommand() => CanApply;
 
+        /// <summary>
+        /// Determines whether request Delete Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRequestDeleteCommand() => HasPeer;
 
+        /// <summary>
+        /// Handles the has Peer Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnHasPeerChanged(bool value)
         {
             OnPropertyChanged(nameof(IsRaw));
@@ -527,6 +764,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RequestDeleteCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Handles the is Managed Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsManagedChanged(bool value)
         {
             OnPropertyChanged(nameof(IsRaw));
@@ -534,6 +775,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             ApplyCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Handles the is Global Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsGlobalChanged(bool value)
         {
             OnPropertyChanged(nameof(EnabledLabel));

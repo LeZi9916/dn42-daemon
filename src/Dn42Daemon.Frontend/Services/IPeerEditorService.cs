@@ -9,6 +9,11 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public interface IPeerEditorService
     {
+        /// <summary>
+        /// Shows the async.
+        /// </summary>
+        /// <param name="viewModel">The view Model.</param>
+        /// <returns>The task.</returns>
         Task ShowAsync(PeerEditorViewModel viewModel);
     }
 }

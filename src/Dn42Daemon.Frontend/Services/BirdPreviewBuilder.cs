@@ -14,16 +14,34 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class BirdPreviewBlock
     {
+        /// <summary>
+        /// Gets or sets the id.
+        /// </summary>
         public required string Id { get; init; }
 
+        /// <summary>
+        /// Gets or sets the scope.
+        /// </summary>
         public BirdBlockScope Scope { get; init; }
 
+        /// <summary>
+        /// Gets or sets the kind.
+        /// </summary>
         public BirdBlockKind Kind { get; init; }
 
+        /// <summary>
+        /// Gets or sets the order.
+        /// </summary>
         public int Order { get; init; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether enabled.
+        /// </summary>
         public bool Enabled { get; init; } = true;
 
+        /// <summary>
+        /// Gets or sets the replaces Global Block Id.
+        /// </summary>
         public string? ReplacesGlobalBlockId { get; init; }
 
         /// <summary>Project or draft source text; never rewritten by the preview builder.</summary>
@@ -32,6 +50,9 @@ namespace Dn42Daemon.Frontend.Services
         /// <summary>Text after node variable rendering; this is what gets hashed and included.</summary>
         public string RenderedContent { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets a value indicating whether draft is active.
+        /// </summary>
         public bool IsDraft { get; init; }
 
         /// <summary>Human readable origin: <c>全局</c>, <c>节点</c> or <c>草稿</c>.</summary>
@@ -40,8 +61,14 @@ namespace Dn42Daemon.Frontend.Services
         /// <summary>SHA-256 of <see cref="RenderedContent"/> (empty until the block is rendered).</summary>
         public string Sha256 { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the size.
+        /// </summary>
         public long Size { get; init; }
 
+        /// <summary>
+        /// Gets a value indicating whether variables is available.
+        /// </summary>
         public bool HasVariables => !string.Equals(Content, RenderedContent, StringComparison.Ordinal);
     }
 
@@ -52,8 +79,14 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class BirdPreviewRequest
     {
+        /// <summary>
+        /// Gets or sets the snapshot.
+        /// </summary>
         public required ProjectSnapshot Snapshot { get; init; }
 
+        /// <summary>
+        /// Gets or sets the node Name.
+        /// </summary>
         public required string NodeName { get; init; }
 
         /// <summary>Optional in-memory node configuration (variables, connection). Falls back to the snapshot.</summary>
@@ -62,10 +95,19 @@ namespace Dn42Daemon.Frontend.Services
         /// <summary>Optional unsaved blocks; matched to project blocks by scope and id.</summary>
         public IReadOnlyList<BirdPreviewBlock>? DraftBlocks { get; init; }
 
+        /// <summary>
+        /// Gets or sets the bird Root.
+        /// </summary>
         public required string BirdRoot { get; init; }
 
+        /// <summary>
+        /// Gets or sets the config File.
+        /// </summary>
         public string ConfigFile { get; init; } = BirdPreviewBuilder.DefaultConfigFile;
 
+        /// <summary>
+        /// Gets or sets a value indicating whether include Assets.
+        /// </summary>
         public bool IncludeAssets { get; init; } = true;
     }
 
@@ -76,23 +118,47 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class BirdPreviewResult
     {
+        /// <summary>
+        /// Gets or sets a value indicating whether success.
+        /// </summary>
         public bool Success { get; init; }
 
+        /// <summary>
+        /// Gets or sets the error Message.
+        /// </summary>
         public string ErrorMessage { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the bird Conf.
+        /// </summary>
         public string BirdConf { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the bird Conf Hash.
+        /// </summary>
         public string BirdConfHash { get; init; } = string.Empty;
 
         /// <summary>Hash over the sorted effective block hashes plus <see cref="BirdConfHash"/>.</summary>
         public string EffectiveHash { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or sets the blocks.
+        /// </summary>
         public IReadOnlyList<BirdPreviewBlock> Blocks { get; init; } = [];
 
+        /// <summary>
+        /// Gets or sets the peers.
+        /// </summary>
         public IReadOnlyList<BirdPeerDefinition> Peers { get; init; } = [];
 
+        /// <summary>
+        /// Gets or sets the warnings.
+        /// </summary>
         public IReadOnlyList<string> Warnings { get; init; } = [];
 
+        /// <summary>
+        /// Gets or sets the summary.
+        /// </summary>
         public string Summary { get; init; } = string.Empty;
 
         /// <summary>Number of blocks in the merged output (not the candidate count).</summary>
@@ -101,6 +167,9 @@ namespace Dn42Daemon.Frontend.Services
         /// <summary>Number of files the daemon would write (blocks, assets and bird.conf).</summary>
         public int FileCount { get; init; }
 
+        /// <summary>
+        /// Gets or sets the draft Count.
+        /// </summary>
         public int DraftCount { get; init; }
     }
 
@@ -113,6 +182,9 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class BirdPreviewBuilder
     {
+        /// <summary>
+        /// Defines the default Config File constant.
+        /// </summary>
         public const string DefaultConfigFile = "bird.conf";
 
         /// <summary>
@@ -157,6 +229,12 @@ namespace Dn42Daemon.Frontend.Services
             return ContentHash.Sha256Hex(builder.ToString());
         }
 
+        /// <summary>
+        /// Builds the core.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <returns>The resulting bird Preview Result.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         private static BirdPreviewResult BuildCore(BirdPreviewRequest request)
         {
             ArgumentNullException.ThrowIfNull(request.Snapshot);
@@ -310,6 +388,13 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Builds the candidate Blocks.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="nodeBlockSet">The optional node Block Set.</param>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>The collection of list< Bird Preview Block>.</returns>
         private static List<BirdPreviewBlock> BuildCandidateBlocks(
             BirdPreviewRequest request,
             BirdBlockSet? nodeBlockSet,
@@ -353,6 +438,14 @@ namespace Dn42Daemon.Frontend.Services
             return blocks;
         }
 
+        /// <summary>
+        /// Adds the scope Blocks.
+        /// </summary>
+        /// <param name="definitions">The definitions.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="drafts">The drafts.</param>
+        /// <param name="usedDrafts">The used Drafts.</param>
+        /// <param name="blocks">The blocks.</param>
         private static void AddScopeBlocks(
             IReadOnlyList<BirdBlockDefinition> definitions,
             BirdBlockScope scope,
@@ -386,6 +479,11 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs materialize Draft.
+        /// </summary>
+        /// <param name="draft">The draft.</param>
+        /// <returns>The bird Preview Block.</returns>
         private static BirdPreviewBlock MaterializeDraft(BirdPreviewBlock draft)
         {
             return new BirdPreviewBlock
@@ -403,6 +501,13 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs parse Peers.
+        /// </summary>
+        /// <param name="renderedBlocks">The rendered Blocks.</param>
+        /// <param name="merge">The merge.</param>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>The collection of list< Bird Peer Definition>.</returns>
         private static List<BirdPeerDefinition> ParsePeers(
             IReadOnlyList<BirdPreviewBlock> renderedBlocks,
             BirdMergeResult merge,
@@ -438,6 +543,13 @@ namespace Dn42Daemon.Frontend.Services
             return peers;
         }
 
+        /// <summary>
+        /// Performs describe Merge Failure.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="descriptors">The descriptors.</param>
+        /// <param name="exception">The exception.</param>
+        /// <returns>The string.</returns>
         private static string DescribeMergeFailure(
             string nodeName,
             IReadOnlyList<BirdBlockDescriptor> descriptors,
@@ -453,6 +565,16 @@ namespace Dn42Daemon.Frontend.Services
             return $"Bird 配置块无法合并：{exception.Message}";
         }
 
+        /// <summary>
+        /// Builds the summary.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="blockCount">The block Count.</param>
+        /// <param name="fileCount">The file Count.</param>
+        /// <param name="draftCount">The draft Count.</param>
+        /// <param name="peerCount">The peer Count.</param>
+        /// <param name="warningCount">The warning Count.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildSummary(
             string nodeName,
             int blockCount,
@@ -486,6 +608,11 @@ namespace Dn42Daemon.Frontend.Services
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Performs describe Variable Issues.
+        /// </summary>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The string.</returns>
         private static string DescribeVariableIssues(IReadOnlyList<BirdVariableIssue> issues)
         {
             if (issues is null || issues.Count == 0)
@@ -502,6 +629,11 @@ namespace Dn42Daemon.Frontend.Services
             return messages.Count == 0 ? "存在未定义的变量。" : string.Join("；", messages);
         }
 
+        /// <summary>
+        /// Performs failure.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <returns>The bird Preview Result.</returns>
         private static BirdPreviewResult Failure(string message)
         {
             return new BirdPreviewResult

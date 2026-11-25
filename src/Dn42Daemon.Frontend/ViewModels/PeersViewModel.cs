@@ -13,17 +13,52 @@ using System.Threading.Tasks;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages peers state and user interactions.
+    /// </summary>
     public sealed partial class PeersViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the blocks.
+        /// </summary>
         private readonly BirdBlocksViewModel _blocks;
+        /// <summary>
+        /// Backing field that stores the project.
+        /// </summary>
         private readonly IProjectService _project;
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IDaemonConnection _connection;
+        /// <summary>
+        /// Backing field that stores the peer Editor.
+        /// </summary>
         private readonly IPeerEditorService _peerEditor;
+        /// <summary>
+        /// Backing field that stores the scope Filters.
+        /// </summary>
         private readonly IReadOnlyList<ScopeFilterOption> _scopeFilters = ScopeFilterOption.Options;
+        /// <summary>
+        /// Backing field that stores the attached Peer.
+        /// </summary>
         private PeerRowViewModel? _attachedPeer;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
+        /// <summary>
+        /// Backing field that stores the syncing Global Override.
+        /// </summary>
         private bool _syncingGlobalOverride;
 
+        /// <summary>
+        /// Initializes a new instance of the PeersViewModel class.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="project">The project to use.</param>
+        /// <param name="connection">The connection.</param>
+        /// <param name="peerEditor">The peer Editor.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public PeersViewModel(
             BirdBlocksViewModel blocks,
             IProjectService project,
@@ -51,79 +86,163 @@ namespace Dn42Daemon.Frontend.ViewModels
             IsProjectLoaded = project.IsLoaded;
         }
 
+        /// <summary>
+        /// Gets or sets the peers.
+        /// </summary>
         public ObservableCollection<PeerRowViewModel> Peers { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the visible Peers.
+        /// </summary>
         public ObservableCollection<PeerRowViewModel> VisiblePeers { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the templates.
+        /// </summary>
         public ObservableCollection<string> Templates { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the scope Filters.
+        /// </summary>
         public IReadOnlyList<ScopeFilterOption> ScopeFilters => _scopeFilters;
 
+        /// <summary>
+        /// Gets or sets the editor.
+        /// </summary>
         public PeerEditorViewModel Editor { get; }
 
         /// <summary>Read-only information about the selected peer, shown in the page side panel.</summary>
         public PeerDetailsViewModel Details { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether project is available.
+        /// </summary>
         public bool HasProject => IsProjectLoaded;
 
+        /// <summary>
+        /// Gets a value indicating whether peers is available.
+        /// </summary>
         public bool HasPeers => Peers.Count > 0;
 
+        /// <summary>
+        /// Gets a value indicating whether visible Peers is available.
+        /// </summary>
         public bool HasVisiblePeers => VisiblePeers.Count > 0;
 
+        /// <summary>
+        /// Backing field for the selected Peer observable property.
+        /// </summary>
         [ObservableProperty]
         private PeerRowViewModel? _selectedPeer;
 
+        /// <summary>
+        /// Backing field for the selected Scope Filter observable property.
+        /// </summary>
         [ObservableProperty]
         private ScopeFilterOption _selectedScopeFilter = ScopeFilterOption.Default;
 
+        /// <summary>
+        /// Backing field for the selected Global Disabled For Node observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _selectedGlobalDisabledForNode;
 
+        /// <summary>
+        /// Backing field for the can Toggle Selected Global For Node observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _canToggleSelectedGlobalForNode;
 
+        /// <summary>
+        /// Backing field for the selected Global Override Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _selectedGlobalOverrideText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the search Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _searchText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the summary observable property.
+        /// </summary>
         [ObservableProperty]
         private string _summary = "尚未加载项目。";
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "选择节点后查看 BGP Peer。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the is Project Loaded observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isProjectLoaded;
 
+        /// <summary>
+        /// Backing field for the up Count observable property.
+        /// </summary>
         [ObservableProperty]
         private int _upCount;
 
+        /// <summary>
+        /// Backing field for the down Count observable property.
+        /// </summary>
         [ObservableProperty]
         private int _downCount;
 
+        /// <summary>
+        /// Backing field for the pending Count observable property.
+        /// </summary>
         [ObservableProperty]
         private int _pendingCount;
 
+        /// <summary>
+        /// Gets or sets the node Name.
+        /// </summary>
         public string NodeName => _blocks.SelectedNodeName ?? "未选择节点";
 
+        /// <summary>
+        /// Gets a value indicating whether add Peer is allowed.
+        /// </summary>
         public bool CanAddPeer => IsProjectLoaded && _blocks.SelectedNodeName is not null;
 
+        /// <summary>
+        /// Raised when open Block Requested occurs.
+        /// </summary>
         public event Action<BlockRowViewModel>? OpenBlockRequested;
 
+        /// <summary>
+        /// Performs activate.
+        /// </summary>
         public void Activate()
         {
             RebuildPeers();
@@ -142,6 +261,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs rebuild Peers.
+        /// </summary>
+        /// <param name="preferredKey">The optional preferred Key.</param>
         public void RebuildPeers(string? preferredKey = null)
         {
             var previousKey = preferredKey ?? SelectedPeer?.Key;
@@ -198,6 +321,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             NotifyPeerCollectionChanged();
         }
 
+        /// <summary>
+        /// Refreshes the the value.
+        /// </summary>
         [RelayCommand]
         private void Refresh()
         {
@@ -205,12 +331,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             RebuildPeers();
         }
 
+        /// <summary>
+        /// Refreshes the sessions.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanRefreshSessions))]
         private async Task RefreshSessions()
         {
             await RefreshSessionsAsync();
         }
 
+        /// <summary>
+        /// Adds the peer.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanAddPeerCommand))]
         private void AddPeer()
         {
@@ -258,6 +391,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusText = "已创建 Peer 占位配置，请修改远端地址和 ASN 后点击“应用 Peer”。";
         }
 
+        /// <summary>
+        /// Opens the in Blocks.
+        /// </summary>
         [RelayCommand(CanExecute = nameof(CanOpenInBlocks))]
         private void OpenInBlocks()
         {
@@ -267,6 +403,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs edit Peer Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanEditPeer))]
         private async Task EditPeerAsync()
         {
@@ -279,11 +419,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshDetails();
         }
 
+        /// <summary>
+        /// Determines whether edit Peer.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanEditPeer()
         {
             return SelectedPeer is not null;
         }
 
+        /// <summary>
+        /// Refreshes the sessions Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         private async Task RefreshSessionsAsync()
         {
             if (!_connection.IsConnected)
@@ -346,6 +494,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the peer States.
+        /// </summary>
         private void ApplyPeerStates()
         {
             foreach (var peer in Peers)
@@ -381,6 +532,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             PendingCount = Peers.Count(static peer => peer.IsPending);
         }
 
+        /// <summary>
+        /// Refreshes the global Override State.
+        /// </summary>
         private void RefreshGlobalOverrideState()
         {
             var peer = SelectedPeer;
@@ -420,6 +574,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the filter.
+        /// </summary>
         private void ApplyFilter()
         {
             VisiblePeers.Clear();
@@ -444,6 +601,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(HasVisiblePeers));
         }
 
+        /// <summary>
+        /// Updates the summary.
+        /// </summary>
         private void UpdateSummary()
         {
             if (!IsProjectLoaded)
@@ -457,6 +617,9 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : $"{NodeName} · {Peers.Count} 个 Peer · {UpCount} 个 Established · {PendingCount} 个连接中 · {DownCount} 个断开";
         }
 
+        /// <summary>
+        /// Performs ensure Selection Visible.
+        /// </summary>
         private void EnsureSelectionVisible()
         {
             if (SelectedPeer is not null && VisiblePeers.Contains(SelectedPeer))
@@ -467,6 +630,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedPeer = VisiblePeers.FirstOrDefault();
         }
 
+        /// <summary>
+        /// Builds the context.
+        /// </summary>
+        /// <param name="selected">The optional selected.</param>
+        /// <returns>The resulting bird Peer Validation Context.</returns>
         private BirdPeerValidationContext BuildContext(PeerRowViewModel? selected)
         {
             var nodeName = _blocks.SelectedNodeName;
@@ -513,6 +681,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
+        /// <summary>
+        /// Creates a peer Name.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private string CreatePeerName()
         {
             var existing = new HashSet<string>(Peers.Select(static peer => peer.Name), StringComparer.Ordinal);
@@ -525,6 +697,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return "peer_" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Handles the selected Peer Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedPeerChanged(PeerRowViewModel? value)
         {
             AttachSelectedPeer(value);
@@ -535,6 +711,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshDetails();
         }
 
+        /// <summary>
+        /// Performs attach Selected Peer.
+        /// </summary>
+        /// <param name="peer">The peer to process.</param>
         private void AttachSelectedPeer(PeerRowViewModel? peer)
         {
             if (_attachedPeer is not null)
@@ -549,6 +729,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Peer Property Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnSelectedPeerPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             // Session state, block content, enabled state and parse results all feed the details
@@ -575,6 +760,10 @@ namespace Dn42Daemon.Frontend.ViewModels
                 node is null ? null : BirdVariableRenderer.BuildValues(node));
         }
 
+        /// <summary>
+        /// Handles the selected Scope Filter Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedScopeFilterChanged(ScopeFilterOption value)
         {
             ApplyFilter();
@@ -582,6 +771,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(HasVisiblePeers));
         }
 
+        /// <summary>
+        /// Handles the selected Global Disabled For Node Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedGlobalDisabledForNodeChanged(bool value)
         {
             if (_syncingGlobalOverride || SelectedPeer is null)
@@ -599,38 +792,68 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshGlobalOverrideState();
         }
 
+        /// <summary>
+        /// Handles the search Text Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSearchTextChanged(string value)
         {
             ApplyFilter();
             EnsureSelectionVisible();
         }
 
+        /// <summary>
+        /// Handles the is Connected Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsConnectedChanged(bool value)
         {
             RefreshSessionsCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Determines whether refresh Sessions.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanRefreshSessions()
         {
             return IsConnected && !IsBusy && Peers.Count > 0;
         }
 
+        /// <summary>
+        /// Determines whether add Peer Command.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanAddPeerCommand()
         {
             return CanAddPeer;
         }
 
+        /// <summary>
+        /// Determines whether open In Blocks.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanOpenInBlocks()
         {
             return SelectedPeer is not null;
         }
 
+        /// <summary>
+        /// Handles the block List Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnBlockListChanged(object? sender, EventArgs e)
         {
             IsProjectLoaded = _project.IsLoaded;
             RebuildPeers();
         }
 
+        /// <summary>
+        /// Handles the block State Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnBlockStateChanged(object? sender, EventArgs e)
         {
             RefreshGlobalOverrideState();
@@ -638,6 +861,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateSummary();
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             IsConnected = _connection.IsConnected;
@@ -658,6 +886,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshSessionsCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Handles the editor Saved event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnEditorSaved(object? sender, EventArgs e)
         {
             UpdateSummary();
@@ -665,6 +898,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusText = "Peer 已应用，点击顶部“保存项目”写入磁盘。";
         }
 
+        /// <summary>
+        /// Handles the project Saved event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnProjectSaved(object? sender, EventArgs e)
         {
             if (Peers.Count > 0)
@@ -673,6 +911,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the editor Delete Requested event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnEditorDeleteRequested(object? sender, EventArgs e)
         {
             if (SelectedPeer is null)
@@ -692,6 +935,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Raises the peer Collection Changed notification.
+        /// </summary>
         private void NotifyPeerCollectionChanged()
         {
             OnPropertyChanged(nameof(HasProject));
@@ -704,6 +950,9 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshSessionsCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)

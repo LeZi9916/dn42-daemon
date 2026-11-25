@@ -9,90 +9,193 @@ using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
+    /// <summary>
+    /// View model that manages connection state and user interactions.
+    /// </summary>
     public sealed partial class ConnectionViewModel : ObservableObject, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the connection.
+        /// </summary>
         private readonly IConnectionService _connection;
+        /// <summary>
+        /// Backing field that stores the dialogs.
+        /// </summary>
         private readonly IDialogService _dialogs;
+        /// <summary>
+        /// Backing field that stores the store.
+        /// </summary>
         private readonly ConnectionProfileStore _store;
+        /// <summary>
+        /// Backing field that stores the auth Methods.
+        /// </summary>
         private readonly IReadOnlyList<AuthMethodOption> _authMethods = AuthMethodOption.All;
+        /// <summary>
+        /// Backing field that stores the suppress Profile Selection.
+        /// </summary>
         private bool _suppressProfileSelection;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Backing field for the node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string _nodeName = string.Empty;
 
+        /// <summary>
+        /// Backing field for the base Url observable property.
+        /// </summary>
         [ObservableProperty]
         private string _baseUrl = ConnectionProfileModel.DefaultBaseUrl;
 
+        /// <summary>
+        /// Backing field for the use Ssh Tunnel observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _useSshTunnel;
 
+        /// <summary>
+        /// Backing field for the ssh Host observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshHost = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh User observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshUser = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh Port Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshPortText = ConnectionProfileModel.DefaultSshPort.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Backing field for the remote Port Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _remotePortText = ConnectionProfileModel.DefaultRemotePort.ToString(CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// Backing field for the ssh Principal observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshPrincipal = string.Empty;
 
+        /// <summary>
+        /// Backing field for the ssh Private Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _sshPrivateKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the pinned Fingerprint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pinnedFingerprint = string.Empty;
 
+        /// <summary>
+        /// Backing field for the pinned Public Key observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pinnedPublicKey = string.Empty;
 
+        /// <summary>
+        /// Backing field for the pinned Public Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _pinnedPublicKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the admin Secret Key Path observable property.
+        /// </summary>
         [ObservableProperty]
         private string _adminSecretKeyPath = string.Empty;
 
+        /// <summary>
+        /// Backing field for the passphrase observable property.
+        /// </summary>
         [ObservableProperty]
         private string _passphrase = string.Empty;
 
+        /// <summary>
+        /// Backing field for the selected Auth Method observable property.
+        /// </summary>
         [ObservableProperty]
         private AuthMethodOption? _selectedAuthMethod;
 
+        /// <summary>
+        /// Backing field for the selected Saved Profile observable property.
+        /// </summary>
         [ObservableProperty]
         private string? _selectedSavedProfile;
 
+        /// <summary>
+        /// Backing field for the is Busy observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isBusy;
 
+        /// <summary>
+        /// Backing field for the is Connected observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _isConnected;
 
+        /// <summary>
+        /// Backing field for the connection State Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectionStateText = "未连接";
 
+        /// <summary>
+        /// Backing field for the connected Node Name observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectedNodeName = "—";
 
+        /// <summary>
+        /// Backing field for the connected Fingerprint observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectedFingerprint = "—";
 
+        /// <summary>
+        /// Backing field for the connected Nodes Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _connectedNodesText = "—";
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "尚未连接 daemon。连接成功后配置会保存在本机（不含口令与私钥内容）。";
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Initializes a new instance of the ConnectionViewModel class.
+        /// </summary>
+        /// <param name="connection">The connection.</param>
+        /// <param name="dialogs">The dialogs.</param>
+        /// <param name="store">The store.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public ConnectionViewModel(
             IConnectionService connection,
             IDialogService dialogs,
@@ -112,16 +215,34 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Gets or sets the saved Profiles.
+        /// </summary>
         public ObservableCollection<string> SavedProfiles { get; } = [];
 
+        /// <summary>
+        /// Gets or sets the auth Methods.
+        /// </summary>
         public IReadOnlyList<AuthMethodOption> AuthMethods => _authMethods;
 
+        /// <summary>
+        /// Gets or sets the store Path.
+        /// </summary>
         public string StorePath => _store.StorePath;
 
+        /// <summary>
+        /// Gets a value indicating whether open Pgp is active.
+        /// </summary>
         public bool IsOpenPgp => SelectedAuthMethod?.Method != AuthenticationMethod.Ssh;
 
+        /// <summary>
+        /// Gets a value indicating whether ssh is active.
+        /// </summary>
         public bool IsSsh => SelectedAuthMethod?.Method == AuthenticationMethod.Ssh;
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -218,6 +339,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             return true;
         }
 
+        /// <summary>
+        /// Performs connect Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanStartConnection))]
         private async Task ConnectAsync()
         {
@@ -256,6 +381,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs test Connection Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanStartConnection))]
         private async Task TestConnectionAsync()
         {
@@ -292,6 +421,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs disconnect Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand(CanExecute = nameof(CanDisconnect))]
         private async Task DisconnectAsync()
         {
@@ -317,6 +450,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Admin Secret Key Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowseAdminSecretKeyAsync()
         {
@@ -328,6 +465,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Ssh Private Key Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowseSshPrivateKeyAsync()
         {
@@ -339,6 +480,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Performs browse Pinned Public Key Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         [RelayCommand]
         private async Task BrowsePinnedPublicKeyAsync()
         {
@@ -377,12 +522,20 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the selected Auth Method Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedAuthMethodChanged(AuthMethodOption? value)
         {
             OnPropertyChanged(nameof(IsOpenPgp));
             OnPropertyChanged(nameof(IsSsh));
         }
 
+        /// <summary>
+        /// Handles the selected Saved Profile Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnSelectedSavedProfileChanged(string? value)
         {
             if (_suppressProfileSelection || string.IsNullOrWhiteSpace(value))
@@ -399,26 +552,45 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Handles the is Busy Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsBusyChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Handles the is Connected Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnIsConnectedChanged(bool value)
         {
             RefreshCommands();
         }
 
+        /// <summary>
+        /// Determines whether start Connection.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanStartConnection()
         {
             return !IsBusy;
         }
 
+        /// <summary>
+        /// Determines whether disconnect.
+        /// </summary>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private bool CanDisconnect()
         {
             return !IsBusy && IsConnected;
         }
 
+        /// <summary>
+        /// Refreshes the commands.
+        /// </summary>
         private void RefreshCommands()
         {
             ConnectCommand.NotifyCanExecuteChanged();
@@ -426,11 +598,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             DisconnectCommand.NotifyCanExecuteChanged();
         }
 
+        /// <summary>
+        /// Handles the connection Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnConnectionChanged(object? sender, EventArgs e)
         {
             UpdateConnectionState();
         }
 
+        /// <summary>
+        /// Updates the connection State.
+        /// </summary>
         private void UpdateConnectionState()
         {
             IsConnected = _connection.IsConnected;
@@ -444,6 +624,10 @@ namespace Dn42Daemon.Frontend.ViewModels
                 : "—";
         }
 
+        /// <summary>
+        /// Loads the saved Profiles.
+        /// </summary>
+        /// <param name="selectNodeName">The optional select Node Name.</param>
         private void LoadSavedProfiles(string? selectNodeName = null)
         {
             var document = _store.Load();
@@ -475,6 +659,10 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Applies the profile.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
         private void ApplyProfile(ConnectionProfileModel profile)
         {
             NodeName = profile.NodeName;
@@ -494,6 +682,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedAuthMethod = AuthMethodOption.Find(profile.AuthenticationMethod);
         }
 
+        /// <summary>
+        /// Performs pick File Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The optional initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
         private async Task<string?> PickFileAsync(string title, string? initialPath)
         {
             try
@@ -507,6 +701,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
+        /// <summary>
+        /// Attempts to create Identity.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <param name="identity">The optional identity.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryCreateIdentity(ConnectionProfileModel profile, out IClientIdentity? identity)
         {
             ClearError();
@@ -519,6 +719,13 @@ namespace Dn42Daemon.Frontend.ViewModels
             return false;
         }
 
+        /// <summary>
+        /// Attempts to parse Port.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="port">The port.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private bool TryParsePort(string text, string label, out int port)
         {
             if (int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out port) &&
@@ -532,23 +739,38 @@ namespace Dn42Daemon.Frontend.ViewModels
             return false;
         }
 
+        /// <summary>
+        /// Clears the passphrase.
+        /// </summary>
         private void ClearPassphrase()
         {
             Passphrase = string.Empty;
         }
 
+        /// <summary>
+        /// Sets the error.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void SetError(string message)
         {
             ErrorText = message;
             HasError = true;
         }
 
+        /// <summary>
+        /// Clears the error.
+        /// </summary>
         private void ClearError()
         {
             ErrorText = string.Empty;
             HasError = false;
         }
 
+        /// <summary>
+        /// Performs normalize Fingerprint.
+        /// </summary>
+        /// <param name="fingerprint">The fingerprint.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeFingerprint(string fingerprint)
         {
             return fingerprint
@@ -558,6 +780,11 @@ namespace Dn42Daemon.Frontend.ViewModels
                 .ToUpperInvariant();
         }
 
+        /// <summary>
+        /// Performs shorten Fingerprint.
+        /// </summary>
+        /// <param name="fingerprint">The fingerprint.</param>
+        /// <returns>The string.</returns>
         private static string ShortenFingerprint(string fingerprint)
         {
             var normalized = NormalizeFingerprint(fingerprint);

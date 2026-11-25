@@ -1,13 +1,42 @@
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Defines the contract for dialog Service operations.
+    /// </summary>
     public interface IDialogService
     {
+        /// <summary>
+        /// Performs pick Folder Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The optional initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
         Task<string?> PickFolderAsync(string title, string? initialPath);
 
+        /// <summary>
+        /// Performs pick File Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="initialPath">The optional initial Path.</param>
+        /// <returns>The resulting task<string>, or `null` when unavailable.</returns>
         Task<string?> PickFileAsync(string title, string? initialPath);
 
+        /// <summary>
+        /// Shows the message Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="message">The message.</param>
+        /// <returns>The task.</returns>
         Task ShowMessageAsync(string title, string message);
 
+        /// <summary>
+        /// Performs confirm Async.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <param name="message">The message.</param>
+        /// <param name="confirmText">The confirm Text.</param>
+        /// <param name="cancelText">The cancel Text.</param>
+        /// <returns>The task<bool>.</returns>
         Task<bool> ConfirmAsync(
             string title,
             string message,

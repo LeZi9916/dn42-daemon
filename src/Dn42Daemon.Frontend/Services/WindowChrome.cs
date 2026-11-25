@@ -10,12 +10,31 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     internal static class WindowChrome
     {
+        /// <summary>
+        /// Defines the immersive Dark Mode constant.
+        /// </summary>
         private const int ImmersiveDarkMode = 20;
+        /// <summary>
+        /// Defines the legacy Immersive Dark Mode constant.
+        /// </summary>
         private const int LegacyImmersiveDarkMode = 19;
+        /// <summary>
+        /// Defines the border Color constant.
+        /// </summary>
         private const int BorderColor = 34;
+        /// <summary>
+        /// Defines the caption Color constant.
+        /// </summary>
         private const int CaptionColor = 35;
+        /// <summary>
+        /// Defines the text Color constant.
+        /// </summary>
         private const int TextColor = 36;
 
+        /// <summary>
+        /// Applies the theme.
+        /// </summary>
+        /// <param name="window">The window.</param>
         public static void ApplyTheme(Window window)
         {
             if (!OperatingSystem.IsWindows())
@@ -42,6 +61,12 @@ namespace Dn42Daemon.Frontend.Services
             SetColor(handle.Value, BorderColor, isDark ? 0x223043u : 0xE3E8F1u);
         }
 
+        /// <summary>
+        /// Sets the color.
+        /// </summary>
+        /// <param name="window">The window.</param>
+        /// <param name="attribute">The attribute.</param>
+        /// <param name="rgb">The rgb.</param>
         private static void SetColor(IntPtr window, int attribute, uint rgb)
         {
             var colorRef = (int)(((rgb & 0x0000FFu) << 16) | (rgb & 0x00FF00u) | ((rgb & 0xFF0000u) >> 16));
@@ -49,6 +74,14 @@ namespace Dn42Daemon.Frontend.Services
         }
 
 #pragma warning disable SYSLIB1054 // The source-generated interop shape is unnecessary for one DWM call.
+        /// <summary>
+        /// Performs dwm Set Window Attribute.
+        /// </summary>
+        /// <param name="window">The window.</param>
+        /// <param name="attribute">The attribute.</param>
+        /// <param name="value">The value to assign.</param>
+        /// <param name="size">The size.</param>
+        /// <returns>The int.</returns>
         [DllImport("dwmapi.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);

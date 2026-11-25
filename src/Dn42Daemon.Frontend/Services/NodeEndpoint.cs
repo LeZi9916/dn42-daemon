@@ -9,6 +9,9 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class NodeEndpoint
     {
+        /// <summary>
+        /// Defines the not Configured constant.
+        /// </summary>
         public const string NotConfigured = "未配置连接";
 
         /// <summary>
@@ -39,12 +42,25 @@ namespace Dn42Daemon.Frontend.Services
                 : DescribeDirect(profile.BaseUrl);
         }
 
+        /// <summary>
+        /// Performs describe Direct.
+        /// </summary>
+        /// <param name="baseUrl">The optional base Url.</param>
+        /// <returns>The string.</returns>
         private static string DescribeDirect(string? baseUrl)
         {
             var value = baseUrl?.Trim() ?? string.Empty;
             return value.Length == 0 ? NotConfigured : value;
         }
 
+        /// <summary>
+        /// Performs describe Tunnel.
+        /// </summary>
+        /// <param name="user">The optional user.</param>
+        /// <param name="host">The optional host.</param>
+        /// <param name="sshPort">The ssh Port.</param>
+        /// <param name="remotePort">The remote Port.</param>
+        /// <returns>The string.</returns>
         private static string DescribeTunnel(string? user, string? host, int sshPort, int remotePort)
         {
             var hostName = host?.Trim() ?? string.Empty;

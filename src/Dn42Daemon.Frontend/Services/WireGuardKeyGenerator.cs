@@ -9,6 +9,10 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class WireGuardKeyGenerator
     {
+        /// <summary>
+        /// Performs generate.
+        /// </summary>
+        /// <returns>The (string Private Key, string Public Key).</returns>
         public static (string PrivateKey, string PublicKey) Generate()
         {
             var (privateKey, publicKey) = X25519.GenerateKeyPair();

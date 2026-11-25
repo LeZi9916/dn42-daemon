@@ -28,11 +28,25 @@ namespace Dn42Daemon.Frontend.ViewModels
     /// </example>
     public sealed partial class BirdPreviewViewModel : ObservableObject
     {
+        /// <summary>
+        /// Defines the empty Hash constant.
+        /// </summary>
         private const string EmptyHash = "—";
 
+        /// <summary>
+        /// Backing field that stores the builder.
+        /// </summary>
         private readonly Func<BirdPreviewResult> _builder;
+        /// <summary>
+        /// Backing field that stores the warnings.
+        /// </summary>
         private IReadOnlyList<string> _warnings = [];
 
+        /// <summary>
+        /// Initializes a new instance of the BirdPreviewViewModel class.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public BirdPreviewViewModel(Func<BirdPreviewResult> builder)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -58,12 +72,21 @@ namespace Dn42Daemon.Frontend.ViewModels
         [ObservableProperty]
         private string _effectiveHash = EmptyHash;
 
+        /// <summary>
+        /// Backing field for the status Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _statusText = "尚未生成预览。";
 
+        /// <summary>
+        /// Backing field for the has Error observable property.
+        /// </summary>
         [ObservableProperty]
         private bool _hasError;
 
+        /// <summary>
+        /// Backing field for the error Text observable property.
+        /// </summary>
         [ObservableProperty]
         private string _errorText = string.Empty;
 
@@ -83,17 +106,35 @@ namespace Dn42Daemon.Frontend.ViewModels
         [ObservableProperty]
         private int _fileCount;
 
+        /// <summary>
+        /// Backing field for the draft Count observable property.
+        /// </summary>
         [ObservableProperty]
         private int _draftCount;
 
+        /// <summary>
+        /// Gets or sets the warnings.
+        /// </summary>
         public IReadOnlyList<string> Warnings => _warnings;
 
+        /// <summary>
+        /// Gets a value indicating whether warnings is available.
+        /// </summary>
         public bool HasWarnings => _warnings.Count > 0;
 
+        /// <summary>
+        /// Gets or sets the warnings Text.
+        /// </summary>
         public string WarningsText => string.Join(Environment.NewLine, _warnings);
 
+        /// <summary>
+        /// Gets a value indicating whether preview is available.
+        /// </summary>
         public bool HasPreview => !string.IsNullOrEmpty(PreviewText);
 
+        /// <summary>
+        /// Gets a value indicating whether empty is active.
+        /// </summary>
         public bool IsEmpty => string.IsNullOrEmpty(PreviewText);
 
         /// <summary>Peers parsed from the rendered (managed) node blocks of the last preview.</summary>
@@ -179,18 +220,29 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusText = string.IsNullOrWhiteSpace(message) ? "尚未生成预览。" : message;
         }
 
+        /// <summary>
+        /// Refreshes the preview.
+        /// </summary>
         [RelayCommand]
         private void RefreshPreview()
         {
             Refresh();
         }
 
+        /// <summary>
+        /// Handles the preview Text Changed event or notification.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
         partial void OnPreviewTextChanged(string value)
         {
             OnPropertyChanged(nameof(HasPreview));
             OnPropertyChanged(nameof(IsEmpty));
         }
 
+        /// <summary>
+        /// Applies the failure.
+        /// </summary>
+        /// <param name="message">The message.</param>
         private void ApplyFailure(string message)
         {
             LastResult = null;
@@ -210,12 +262,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             StatusText = "预览生成失败";
         }
 
+        /// <summary>
+        /// Raises the preview Collections Changed notification.
+        /// </summary>
         private void NotifyPreviewCollectionsChanged()
         {
             OnPropertyChanged(nameof(Peers));
             OnPropertyChanged(nameof(LastResult));
         }
 
+        /// <summary>
+        /// Sets the warnings.
+        /// </summary>
+        /// <param name="warnings">The warnings.</param>
         private void SetWarnings(IReadOnlyList<string> warnings)
         {
             _warnings = warnings ?? [];
@@ -224,6 +283,11 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(WarningsText));
         }
 
+        /// <summary>
+        /// Performs format Hash.
+        /// </summary>
+        /// <param name="hash">The hash.</param>
+        /// <returns>The string.</returns>
         private static string FormatHash(string hash)
         {
             return string.IsNullOrWhiteSpace(hash) ? EmptyHash : hash;

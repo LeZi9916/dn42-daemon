@@ -13,15 +13,36 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public enum ConnectionFieldSource
     {
+        /// <summary>
+        /// Represents the built In value.
+        /// </summary>
         BuiltIn = 0,
+        /// <summary>
+        /// Represents the settings value.
+        /// </summary>
         Settings = 1,
+        /// <summary>
+        /// Represents the legacy Profile value.
+        /// </summary>
         LegacyProfile = 2,
+        /// <summary>
+        /// Represents the node Configuration value.
+        /// </summary>
         NodeConfiguration = 3
     }
 
+    /// <summary>
+    /// Defines the supported connection Issue Severity values.
+    /// </summary>
     public enum ConnectionIssueSeverity
     {
+        /// <summary>
+        /// Represents the warning value.
+        /// </summary>
         Warning,
+        /// <summary>
+        /// Represents the error value.
+        /// </summary>
         Error
     }
 
@@ -30,18 +51,57 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class ConnectionProfileFields
     {
+        /// <summary>
+        /// Defines the node Name constant.
+        /// </summary>
         public const string NodeName = nameof(ConnectionProfileModel.NodeName);
+        /// <summary>
+        /// Defines the base Url constant.
+        /// </summary>
         public const string BaseUrl = nameof(ConnectionProfileModel.BaseUrl);
+        /// <summary>
+        /// Defines the use Ssh Tunnel constant.
+        /// </summary>
         public const string UseSshTunnel = nameof(ConnectionProfileModel.UseSshTunnel);
+        /// <summary>
+        /// Defines the ssh Host constant.
+        /// </summary>
         public const string SshHost = nameof(ConnectionProfileModel.SshHost);
+        /// <summary>
+        /// Defines the ssh User constant.
+        /// </summary>
         public const string SshUser = nameof(ConnectionProfileModel.SshUser);
+        /// <summary>
+        /// Defines the ssh Port constant.
+        /// </summary>
         public const string SshPort = nameof(ConnectionProfileModel.SshPort);
+        /// <summary>
+        /// Defines the remote Port constant.
+        /// </summary>
         public const string RemotePort = nameof(ConnectionProfileModel.RemotePort);
+        /// <summary>
+        /// Defines the ssh Principal constant.
+        /// </summary>
         public const string SshPrincipal = nameof(ConnectionProfileModel.SshPrincipal);
+        /// <summary>
+        /// Defines the ssh Private Key Path constant.
+        /// </summary>
         public const string SshPrivateKeyPath = nameof(ConnectionProfileModel.SshPrivateKeyPath);
+        /// <summary>
+        /// Defines the authentication Method constant.
+        /// </summary>
         public const string AuthenticationMethod = nameof(ConnectionProfileModel.AuthenticationMethod);
+        /// <summary>
+        /// Defines the pinned Pgp Fingerprint constant.
+        /// </summary>
         public const string PinnedPgpFingerprint = nameof(ConnectionProfileModel.PinnedPgpFingerprint);
+        /// <summary>
+        /// Defines the pinned Pgp Public Key Armored constant.
+        /// </summary>
         public const string PinnedPgpPublicKeyArmored = nameof(ConnectionProfileModel.PinnedPgpPublicKeyArmored);
+        /// <summary>
+        /// Defines the admin Secret Key Path constant.
+        /// </summary>
         public const string AdminSecretKeyPath = nameof(ConnectionProfileModel.AdminSecretKeyPath);
     }
 
@@ -51,6 +111,13 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class ConnectionResolutionIssue
     {
+        /// <summary>
+        /// Initializes a new instance of the ConnectionResolutionIssue class.
+        /// </summary>
+        /// <param name="field">The field.</param>
+        /// <param name="severity">The severity.</param>
+        /// <param name="message">The message.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public ConnectionResolutionIssue(string field, ConnectionIssueSeverity severity, string message)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(field);
@@ -60,14 +127,30 @@ namespace Dn42Daemon.Frontend.Services
             Message = message.Trim();
         }
 
+        /// <summary>
+        /// Gets or sets the field.
+        /// </summary>
         public string Field { get; }
 
+        /// <summary>
+        /// Gets or sets the severity.
+        /// </summary>
         public ConnectionIssueSeverity Severity { get; }
 
+        /// <summary>
+        /// Gets or sets the message.
+        /// </summary>
         public string Message { get; }
 
+        /// <summary>
+        /// Gets a value indicating whether error is active.
+        /// </summary>
         public bool IsError => Severity == ConnectionIssueSeverity.Error;
 
+        /// <summary>
+        /// Returns a string representation of the current object.
+        /// </summary>
+        /// <returns>A string representation of the current object.</returns>
         public override string ToString()
         {
             return (IsError ? "错误：" : "提示：") + Message;
@@ -80,8 +163,18 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public sealed class NodeConnectionResolution
     {
+        /// <summary>
+        /// Backing field that stores the field Sources.
+        /// </summary>
         private readonly Dictionary<string, ConnectionFieldSource> _fieldSources;
 
+        /// <summary>
+        /// Initializes a new instance of the NodeConnectionResolution class.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <param name="fieldSources">The field Sources.</param>
+        /// <param name="issues">The issues.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public NodeConnectionResolution(
             ConnectionProfileModel profile,
             IReadOnlyDictionary<string, ConnectionFieldSource> fieldSources,
@@ -111,13 +204,22 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         public IReadOnlyDictionary<string, ConnectionFieldSource> FieldSources => _fieldSources;
 
+        /// <summary>
+        /// Gets a value indicating whether sues is active.
+        /// </summary>
         public IReadOnlyList<ConnectionResolutionIssue> Issues { get; }
 
+        /// <summary>
+        /// Gets or sets the errors.
+        /// </summary>
         public IReadOnlyList<ConnectionResolutionIssue> Errors =>
         [
             .. Issues.Where(static issue => issue.IsError)
         ];
 
+        /// <summary>
+        /// Gets a value indicating whether errors is available.
+        /// </summary>
         public bool HasErrors => Issues.Any(static issue => issue.IsError);
 
         /// <summary>
@@ -125,17 +227,32 @@ namespace Dn42Daemon.Frontend.Services
         /// </summary>
         public bool CanConnect => !HasErrors;
 
+        /// <summary>
+        /// Performs source Of.
+        /// </summary>
+        /// <param name="field">The field.</param>
+        /// <returns>The connection Field Source.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public ConnectionFieldSource SourceOf(string field)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(field);
             return _fieldSources.TryGetValue(field, out var source) ? source : ConnectionFieldSource.BuiltIn;
         }
 
+        /// <summary>
+        /// Determines whether inherited From Settings.
+        /// </summary>
+        /// <param name="field">The field.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         public bool IsInheritedFromSettings(string field)
         {
             return SourceOf(field) == ConnectionFieldSource.Settings;
         }
 
+        /// <summary>
+        /// Performs describe Sources.
+        /// </summary>
+        /// <returns>The string.</returns>
         public string DescribeSources()
         {
             return string.Join(
@@ -158,6 +275,14 @@ namespace Dn42Daemon.Frontend.Services
     /// </summary>
     public static class NodeConnectionResolver
     {
+        /// <summary>
+        /// Performs resolve.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <param name="legacyProfile">The optional legacy Profile.</param>
+        /// <param name="settings">The settings.</param>
+        /// <returns>The node Connection Resolution.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public static NodeConnectionResolution Resolve(
             NodeConfiguration node,
             ConnectionProfileModel? legacyProfile,
@@ -307,6 +432,12 @@ namespace Dn42Daemon.Frontend.Services
             return new NodeConnectionResolution(profile, sources, issues);
         }
 
+        /// <summary>
+        /// Performs resolve.
+        /// </summary>
+        /// <param name="node">The node to process.</param>
+        /// <param name="settings">The settings.</param>
+        /// <returns>The node Connection Resolution.</returns>
         public static NodeConnectionResolution Resolve(NodeConfiguration node, AppSettings settings)
         {
             return Resolve(node, null, settings);
@@ -340,6 +471,12 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Attempts to import Legacy Profile.
+        /// </summary>
+        /// <param name="legacy">The optional legacy.</param>
+        /// <param name="nodeConnectionSettings">The optional node Connection Settings.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         public static bool TryImportLegacyProfile(
             ConnectionProfileModel? legacy,
             out NodeConnectionSettings? nodeConnectionSettings)
@@ -412,6 +549,11 @@ namespace Dn42Daemon.Frontend.Services
             return FingerprintText.TryNormalizeOpenPgpFingerprint(builder.ToString(), out normalized);
         }
 
+        /// <summary>
+        /// Performs normalize Fingerprint Or Empty.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         public static string NormalizeFingerprintOrEmpty(string? value)
         {
             return TryNormalizeFingerprint(value, out var normalized)
@@ -419,6 +561,15 @@ namespace Dn42Daemon.Frontend.Services
                 : value?.Trim() ?? string.Empty;
         }
 
+        /// <summary>
+        /// Performs resolve Switch.
+        /// </summary>
+        /// <param name="nodeValue">Whether node Value should be applied.</param>
+        /// <param name="legacyValue">Whether legacy Value should be applied.</param>
+        /// <param name="builtIn">Whether built In should be applied.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="sources">The sources.</param>
+        /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
         private static bool ResolveSwitch(
             bool? nodeValue,
             bool? legacyValue,
@@ -442,6 +593,15 @@ namespace Dn42Daemon.Frontend.Services
             return builtIn;
         }
 
+        /// <summary>
+        /// Performs resolve Authentication Method.
+        /// </summary>
+        /// <param name="nodeValue">The optional node Value.</param>
+        /// <param name="legacyValue">The optional legacy Value.</param>
+        /// <param name="settingsValue">The settings Value.</param>
+        /// <param name="issues">The issues.</param>
+        /// <param name="sources">The sources.</param>
+        /// <returns>The authentication Method.</returns>
         private static AuthenticationMethod ResolveAuthenticationMethod(
             AuthenticationMethod? nodeValue,
             AuthenticationMethod? legacyValue,
@@ -485,6 +645,15 @@ namespace Dn42Daemon.Frontend.Services
             return AuthenticationMethod.OpenPgp;
         }
 
+        /// <summary>
+        /// Performs resolve Base Url.
+        /// </summary>
+        /// <param name="nodeValue">The optional node Value.</param>
+        /// <param name="legacyValue">The optional legacy Value.</param>
+        /// <param name="useSshTunnel">Whether use Ssh Tunnel should be applied.</param>
+        /// <param name="issues">The issues.</param>
+        /// <param name="sources">The sources.</param>
+        /// <returns>The string.</returns>
         private static string ResolveBaseUrl(
             string? nodeValue,
             string? legacyValue,
@@ -525,6 +694,16 @@ namespace Dn42Daemon.Frontend.Services
             return ConnectionProfileModel.DefaultBaseUrl;
         }
 
+        /// <summary>
+        /// Performs resolve Text.
+        /// </summary>
+        /// <param name="nodeValue">The optional node Value.</param>
+        /// <param name="legacyValue">The optional legacy Value.</param>
+        /// <param name="fallback">The optional fallback.</param>
+        /// <param name="builtIn">The built In.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="sources">The sources.</param>
+        /// <returns>The string.</returns>
         private static string ResolveText(
             string? nodeValue,
             string? legacyValue,
@@ -555,6 +734,17 @@ namespace Dn42Daemon.Frontend.Services
             return builtIn;
         }
 
+        /// <summary>
+        /// Performs resolve Port.
+        /// </summary>
+        /// <param name="nodeValue">The optional node Value.</param>
+        /// <param name="legacyValue">The optional legacy Value.</param>
+        /// <param name="builtIn">The built In.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="issues">The issues.</param>
+        /// <param name="sources">The sources.</param>
+        /// <returns>The int.</returns>
         private static int ResolvePort(
             int? nodeValue,
             int? legacyValue,
@@ -594,6 +784,14 @@ namespace Dn42Daemon.Frontend.Services
             return builtIn;
         }
 
+        /// <summary>
+        /// Performs resolve Fingerprint.
+        /// </summary>
+        /// <param name="nodeValue">The optional node Value.</param>
+        /// <param name="legacyValue">The optional legacy Value.</param>
+        /// <param name="issues">The issues.</param>
+        /// <param name="sources">The sources.</param>
+        /// <returns>The string.</returns>
         private static string ResolveFingerprint(
             string? nodeValue,
             string? legacyValue,
@@ -616,6 +814,12 @@ namespace Dn42Daemon.Frontend.Services
             return string.Empty;
         }
 
+        /// <summary>
+        /// Performs normalize Fingerprint Issue.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The string.</returns>
         private static string NormalizeFingerprintIssue(
             string value,
             List<ConnectionResolutionIssue> issues)
@@ -632,6 +836,13 @@ namespace Dn42Daemon.Frontend.Services
             return value.Trim();
         }
 
+        /// <summary>
+        /// Validates the pinned Public Key.
+        /// </summary>
+        /// <param name="armoredPublicKey">The armored Public Key.</param>
+        /// <param name="fingerprint">The fingerprint.</param>
+        /// <param name="issues">The issues.</param>
+        /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
         private static void ValidatePinnedPublicKey(
             string armoredPublicKey,
             string fingerprint,
@@ -683,6 +894,13 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Validates the ssh Tunnel.
+        /// </summary>
+        /// <param name="useSshTunnel">Whether use Ssh Tunnel should be applied.</param>
+        /// <param name="sshHost">The ssh Host.</param>
+        /// <param name="sshUser">The ssh User.</param>
+        /// <param name="issues">The issues.</param>
         private static void ValidateSshTunnel(
             bool useSshTunnel,
             string sshHost,
@@ -705,6 +923,14 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Validates the identity Paths.
+        /// </summary>
+        /// <param name="authenticationMethod">The authentication Method.</param>
+        /// <param name="adminSecretKeyPath">The admin Secret Key Path.</param>
+        /// <param name="sshPrincipal">The ssh Principal.</param>
+        /// <param name="sshPrivateKeyPath">The ssh Private Key Path.</param>
+        /// <param name="issues">The issues.</param>
         private static void ValidateIdentityPaths(
             AuthenticationMethod authenticationMethod,
             string adminSecretKeyPath,
@@ -756,6 +982,12 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Adds the error.
+        /// </summary>
+        /// <param name="issues">The issues.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="message">The message.</param>
         private static void AddError(
             List<ConnectionResolutionIssue> issues,
             string field,
@@ -764,6 +996,11 @@ namespace Dn42Daemon.Frontend.Services
             issues.Add(new ConnectionResolutionIssue(field, ConnectionIssueSeverity.Error, message));
         }
 
+        /// <summary>
+        /// Determines whether valid Http Url.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         private static bool IsValidHttpUrl(string value)
         {
             return Uri.TryCreate(value, UriKind.Absolute, out var address) &&
@@ -771,6 +1008,11 @@ namespace Dn42Daemon.Frontend.Services
                    !string.IsNullOrWhiteSpace(address.Host);
         }
 
+        /// <summary>
+        /// Performs expand Environment Variables.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The string.</returns>
         private static string ExpandEnvironmentVariables(string value)
         {
             var builder = new StringBuilder(value.Length);

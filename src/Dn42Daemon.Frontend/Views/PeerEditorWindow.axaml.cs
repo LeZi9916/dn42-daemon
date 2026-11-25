@@ -4,10 +4,19 @@ using Dn42Daemon.Frontend.ViewModels;
 
 namespace Dn42Daemon.Frontend.Views
 {
+    /// <summary>
+    /// Window that displays peer Editor.
+    /// </summary>
     public partial class PeerEditorWindow : Window
     {
+        /// <summary>
+        /// Backing field that stores the view Model.
+        /// </summary>
         private PeerEditorViewModel? _viewModel;
 
+        /// <summary>
+        /// Initializes a new instance of the PeerEditorWindow class.
+        /// </summary>
         public PeerEditorWindow()
         {
             InitializeComponent();
@@ -17,6 +26,9 @@ namespace Dn42Daemon.Frontend.Views
             Closed += (_, _) => DetachViewModel();
         }
 
+        /// <summary>
+        /// Performs detach View Model.
+        /// </summary>
         private void DetachViewModel()
         {
             if (_viewModel is not null)
@@ -26,6 +38,11 @@ namespace Dn42Daemon.Frontend.Views
             }
         }
 
+        /// <summary>
+        /// Handles the data Context Changed event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnDataContextChanged(object? sender, EventArgs e)
         {
             if (_viewModel is not null)
@@ -40,6 +57,11 @@ namespace Dn42Daemon.Frontend.Views
             }
         }
 
+        /// <summary>
+        /// Handles the close Requested event or notification.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The event arguments.</param>
         private void OnCloseRequested(object? sender, EventArgs e)
         {
             Close();

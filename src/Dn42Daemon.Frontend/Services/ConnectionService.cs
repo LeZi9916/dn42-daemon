@@ -4,42 +4,107 @@ using Dn42Daemon.Contracts.Protocol;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// Service that provides connection operations.
+    /// </summary>
     public sealed class ConnectionService : IConnectionService, IMultiNodeConnection, IDisposable
     {
+        /// <summary>
+        /// Backing field that stores the profiles.
+        /// </summary>
         private readonly ConnectionProfileStore _profiles;
+        /// <summary>
+        /// Backing field that stores the clients.
+        /// </summary>
         private readonly Dictionary<string, DaemonClient> _clients = new(StringComparer.Ordinal);
+        /// <summary>
+        /// Backing field that stores the node Profiles.
+        /// </summary>
         private readonly Dictionary<string, ConnectionProfileModel> _nodeProfiles = new(StringComparer.Ordinal);
+        /// <summary>
+        /// Backing field that stores the identities.
+        /// </summary>
         private readonly Dictionary<string, IdentityResponse> _identities = new(StringComparer.Ordinal);
+        /// <summary>
+        /// Backing field that stores the unsupported Endpoints.
+        /// </summary>
         private readonly Dictionary<string, HashSet<string>> _unsupportedEndpoints = new(StringComparer.Ordinal);
+        /// <summary>
+        /// Backing field that stores the client.
+        /// </summary>
         private DaemonClient? _client;
+        /// <summary>
+        /// Backing field that stores the disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Initializes a new instance of the ConnectionService class.
+        /// </summary>
+        /// <param name="profiles">The profiles.</param>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public ConnectionService(ConnectionProfileStore profiles)
         {
             ArgumentNullException.ThrowIfNull(profiles);
             _profiles = profiles;
         }
 
+        /// <summary>
+        /// Gets a value indicating whether connected is active.
+        /// </summary>
         public bool IsConnected => _client?.IsConnected == true;
 
+        /// <summary>
+        /// Gets or sets the node Name.
+        /// </summary>
         public string NodeName => _client?.NodeName ?? string.Empty;
 
+        /// <summary>
+        /// Gets or sets the fingerprint.
+        /// </summary>
         public string Fingerprint => _client?.NodeFingerprint ?? string.Empty;
 
+        /// <summary>
+        /// Gets or sets the active Identity.
+        /// </summary>
         public IdentityResponse? ActiveIdentity =>
             _client is null ? null : _identities.GetValueOrDefault(_client.NodeName);
 
+        /// <summary>
+        /// Gets or sets the active Profile.
+        /// </summary>
         public ConnectionProfileModel? ActiveProfile { get; private set; }
 
+        /// <summary>
+        /// Gets or sets the connected Node Names.
+        /// </summary>
         public IReadOnlyList<string> ConnectedNodeNames => [.. _clients.Keys];
 
+        /// <summary>
+        /// Raised when connection Changed occurs.
+        /// </summary>
         public event EventHandler? ConnectionChanged;
 
+        /// <summary>
+        /// Determines whether node Connected.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         public bool IsNodeConnected(string nodeName)
         {
             return !string.IsNullOrWhiteSpace(nodeName) && _clients.ContainsKey(nodeName.Trim());
         }
 
+        /// <summary>
+        /// Performs connect Async.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <param name="identity">The identity.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <param name="persistLegacyProfile">Whether persist Legacy Profile should be applied.</param>
+        /// <returns>The task< Identity Response>.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public async Task<IdentityResponse> ConnectAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
@@ -105,6 +170,15 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs test Async.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <param name="identity">The identity.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <param name="persistLegacyProfile">Whether persist Legacy Profile should be applied.</param>
+        /// <returns>The task< Identity Response>.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task<IdentityResponse> TestAsync(
             ConnectionProfileModel profile,
             IClientIdentity identity,
@@ -133,6 +207,10 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs disconnect Async.
+        /// </summary>
+        /// <returns>The task.</returns>
         public async Task DisconnectAsync()
         {
             var clients = _clients.Values.ToList();
@@ -151,6 +229,11 @@ namespace Dn42Daemon.Frontend.Services
             RaiseConnectionChanged();
         }
 
+        /// <summary>
+        /// Performs disconnect Async.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>The task.</returns>
         public async Task DisconnectAsync(string nodeName)
         {
             if (string.IsNullOrWhiteSpace(nodeName))
@@ -186,6 +269,11 @@ namespace Dn42Daemon.Frontend.Services
             RaiseConnectionChanged();
         }
 
+        /// <summary>
+        /// Sets the active Node.
+        /// </summary>
+        /// <param name="nodeName">The optional node Name.</param>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public void SetActiveNode(string? nodeName)
         {
             if (string.IsNullOrWhiteSpace(nodeName))
@@ -217,24 +305,48 @@ namespace Dn42Daemon.Frontend.Services
             RaiseConnectionChanged();
         }
 
+        /// <summary>
+        /// Gets the state Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< State Snapshot>.</returns>
         public async Task<StateSnapshot> GetStateAsync(CancellationToken cancellationToken)
         {
             var response = await RequireClient().GetStateAsync(cancellationToken).ConfigureAwait(false);
             return response.State;
         }
 
+        /// <summary>
+        /// Gets the state Async.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< State Snapshot>.</returns>
         public async Task<StateSnapshot> GetStateAsync(string nodeName, CancellationToken cancellationToken)
         {
             var response = await RequireClient(nodeName).GetStateAsync(cancellationToken).ConfigureAwait(false);
             return response.State;
         }
 
+        /// <summary>
+        /// Performs plan Async.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Plan Result>.</returns>
         public async Task<PlanResult> PlanAsync(ApplyManifest manifest, CancellationToken cancellationToken)
         {
             var response = await RequireClient().PlanAsync(manifest, cancellationToken).ConfigureAwait(false);
             return response.Plan;
         }
 
+        /// <summary>
+        /// Performs plan Async.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Plan Result>.</returns>
         public async Task<PlanResult> PlanAsync(
             string nodeName,
             ApplyManifest manifest,
@@ -244,11 +356,24 @@ namespace Dn42Daemon.Frontend.Services
             return response.Plan;
         }
 
+        /// <summary>
+        /// Validates the async.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Validate Response>.</returns>
         public Task<ValidateResponse> ValidateAsync(ApplyManifest manifest, CancellationToken cancellationToken)
         {
             return RequireClient().ValidateAsync(manifest, cancellationToken);
         }
 
+        /// <summary>
+        /// Validates the async.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Validate Response>.</returns>
         public Task<ValidateResponse> ValidateAsync(
             string nodeName,
             ApplyManifest manifest,
@@ -257,12 +382,25 @@ namespace Dn42Daemon.Frontend.Services
             return RequireClient(nodeName).ValidateAsync(manifest, cancellationToken);
         }
 
+        /// <summary>
+        /// Applies the async.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Operation Snapshot>.</returns>
         public async Task<OperationSnapshot> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
         {
             var response = await RequireClient().ApplyAsync(manifest, cancellationToken).ConfigureAwait(false);
             return response.Operation;
         }
 
+        /// <summary>
+        /// Applies the async.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Operation Snapshot>.</returns>
         public async Task<OperationSnapshot> ApplyAsync(
             string nodeName,
             ApplyManifest manifest,
@@ -272,24 +410,48 @@ namespace Dn42Daemon.Frontend.Services
             return response.Operation;
         }
 
+        /// <summary>
+        /// Performs confirm Async.
+        /// </summary>
+        /// <param name="operationId">The operation Id.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Operation Snapshot>.</returns>
         public async Task<OperationSnapshot> ConfirmAsync(string operationId, CancellationToken cancellationToken)
         {
             var response = await RequireClient().ConfirmAsync(operationId, cancellationToken).ConfigureAwait(false);
             return response.Operation;
         }
 
+        /// <summary>
+        /// Performs rollback Async.
+        /// </summary>
+        /// <param name="operationId">The operation Id.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Operation Snapshot>.</returns>
         public async Task<OperationSnapshot> RollbackAsync(string operationId, CancellationToken cancellationToken)
         {
             var response = await RequireClient().RollbackAsync(operationId, cancellationToken).ConfigureAwait(false);
             return response.Operation;
         }
 
+        /// <summary>
+        /// Gets the bird Status Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Bird Status Snapshot>.</returns>
         public async Task<BirdStatusSnapshot> GetBirdStatusAsync(CancellationToken cancellationToken)
         {
             var response = await RequireClient().GetBirdStatusAsync(cancellationToken).ConfigureAwait(false);
             return response.Status;
         }
 
+        /// <summary>
+        /// Gets the bird Protocols Async.
+        /// </summary>
+        /// <param name="includeAll">Whether include All should be applied.</param>
+        /// <param name="protocolName">The optional protocol Name.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< I Read Only List< Bird Protocol Row>>.</returns>
         public async Task<IReadOnlyList<BirdProtocolRow>> GetBirdProtocolsAsync(
             bool includeAll,
             string? protocolName,
@@ -301,17 +463,33 @@ namespace Dn42Daemon.Frontend.Services
             return response.Protocols;
         }
 
+        /// <summary>
+        /// Gets the history Async.
+        /// </summary>
+        /// <param name="limit">The limit.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< I Read Only List< History Entry>>.</returns>
         public async Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(int limit, CancellationToken cancellationToken)
         {
             var response = await RequireClient().GetHistoryAsync(limit, cancellationToken).ConfigureAwait(false);
             return response.Entries;
         }
 
+        /// <summary>
+        /// Gets the health Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Health Response>.</returns>
         public Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken)
         {
             return RequireClient().GetHealthAsync(cancellationToken);
         }
 
+        /// <summary>
+        /// Gets the network State Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Network State Response>.</returns>
         public Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken)
         {
             return TrackSupportAsync(
@@ -319,6 +497,13 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetNetworkStateAsync(cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the bird Routes Async.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Bird Routes Response>.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public Task<BirdRoutesResponse> GetBirdRoutesAsync(
             BirdRoutesRequest request,
             CancellationToken cancellationToken)
@@ -329,6 +514,13 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetBirdRoutesAsync(request, cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the bird Raw Async.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Bird Raw Response>.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public Task<BirdRawResponse> GetBirdRawAsync(BirdRawRequest request, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
@@ -337,6 +529,11 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetBirdRawAsync(request, cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the bird Config Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Generated Bird Conf Response>.</returns>
         public Task<GeneratedBirdConfResponse> GetBirdConfigAsync(CancellationToken cancellationToken)
         {
             return TrackSupportAsync(
@@ -344,6 +541,13 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetBirdConfigAsync(cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the audit Async.
+        /// </summary>
+        /// <param name="month">The optional month.</param>
+        /// <param name="limit">The limit.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Audit Response>.</returns>
         public Task<AuditResponse> GetAuditAsync(string? month, int limit, CancellationToken cancellationToken)
         {
             return TrackSupportAsync(
@@ -351,6 +555,12 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetAuditAsync(month, limit, cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the operation Async.
+        /// </summary>
+        /// <param name="operationId">The operation Id.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Operation Snapshot>.</returns>
         public async Task<OperationSnapshot> GetOperationAsync(
             string operationId,
             CancellationToken cancellationToken)
@@ -362,6 +572,12 @@ namespace Dn42Daemon.Frontend.Services
             return response.Operation;
         }
 
+        /// <summary>
+        /// Gets the generations Async.
+        /// </summary>
+        /// <param name="limit">The limit.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< I Read Only List< Generation Summary>>.</returns>
         public async Task<IReadOnlyList<GenerationSummary>> GetGenerationsAsync(
             int limit,
             CancellationToken cancellationToken)
@@ -373,6 +589,12 @@ namespace Dn42Daemon.Frontend.Services
             return response.Generations;
         }
 
+        /// <summary>
+        /// Gets the generation Async.
+        /// </summary>
+        /// <param name="generation">The generation.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Generation Record>.</returns>
         public Task<GenerationRecord> GetGenerationAsync(long generation, CancellationToken cancellationToken)
         {
             return TrackSupportAsync(
@@ -380,6 +602,13 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetGenerationAsync(generation, cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the files Async.
+        /// </summary>
+        /// <param name="hashes">The hashes.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< I Read Only Dictionary<string, byte[]>>.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public async Task<IReadOnlyDictionary<string, byte[]>> GetFilesAsync(
             IReadOnlyList<string> hashes,
             CancellationToken cancellationToken)
@@ -397,6 +626,11 @@ namespace Dn42Daemon.Frontend.Services
             return response.Blobs;
         }
 
+        /// <summary>
+        /// Determines whether supported.
+        /// </summary>
+        /// <param name="endpointKey">The endpoint Key.</param>
+        /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
         public bool IsSupported(string endpointKey)
         {
             if (string.IsNullOrWhiteSpace(endpointKey))
@@ -409,6 +643,11 @@ namespace Dn42Daemon.Frontend.Services
                    !unsupported.Contains(endpointKey);
         }
 
+        /// <summary>
+        /// Performs reconcile Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Reconcile Response>.</returns>
         public async Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
         {
             return await TrackSupportAsync(
@@ -417,6 +656,12 @@ namespace Dn42Daemon.Frontend.Services
                 .ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Performs rollback To Generation Async.
+        /// </summary>
+        /// <param name="generation">The generation.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Operation Snapshot>.</returns>
         public async Task<OperationSnapshot> RollbackToGenerationAsync(
             long generation,
             CancellationToken cancellationToken)
@@ -427,6 +672,11 @@ namespace Dn42Daemon.Frontend.Services
             return response.Operation;
         }
 
+        /// <summary>
+        /// Gets the diagnostics Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Diagnostics Response>.</returns>
         public Task<DiagnosticsResponse> GetDiagnosticsAsync(CancellationToken cancellationToken)
         {
             return TrackSupportAsync(
@@ -434,6 +684,11 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetDiagnosticsAsync(cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the daemon Config Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< Daemon Config View>.</returns>
         public Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken)
         {
             return TrackSupportAsync(
@@ -441,6 +696,11 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.GetDaemonConfigAsync(cancellationToken));
         }
 
+        /// <summary>
+        /// Gets the trust Entries Async.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The resulting task< I Read Only List< Trust Entry>>.</returns>
         public async Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken)
         {
             var response = await TrackSupportAsync(
@@ -450,6 +710,13 @@ namespace Dn42Daemon.Frontend.Services
             return response.Entries;
         }
 
+        /// <summary>
+        /// Adds the trust Entry Async.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Trust Mutation Response>.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
         public Task<TrustMutationResponse> AddTrustEntryAsync(
             TrustAddRequest request,
             CancellationToken cancellationToken)
@@ -460,6 +727,14 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.AddTrustEntryAsync(request, cancellationToken));
         }
 
+        /// <summary>
+        /// Removes the trust Entry Async.
+        /// </summary>
+        /// <param name="identity">The identity.</param>
+        /// <param name="method">The method.</param>
+        /// <param name="cancellationToken">The cancellation Token.</param>
+        /// <returns>The task< Trust Mutation Response>.</returns>
+        /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
         public Task<TrustMutationResponse> RemoveTrustEntryAsync(
             string identity,
             AuthenticationMethod method,
@@ -476,6 +751,9 @@ namespace Dn42Daemon.Frontend.Services
                 client => client.RemoveTrustEntryAsync(request, cancellationToken));
         }
 
+        /// <summary>
+        /// Releases the resources used by the object.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -527,6 +805,11 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Gets the unsupported Endpoints.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>The resulting hash Set<string>.</returns>
         private HashSet<string> GetUnsupportedEndpoints(string nodeName)
         {
             if (!_unsupportedEndpoints.TryGetValue(nodeName, out var set))
@@ -538,6 +821,13 @@ namespace Dn42Daemon.Frontend.Services
             return set;
         }
 
+        /// <summary>
+        /// Performs logout Quietly Async.
+        /// </summary>
+        /// <param name="client">The client.</param>
+        /// <returns>The task.</returns>
+        /// <exception cref="OperationCanceledException">Thrown when the operation is canceled.</exception>
+        /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
         private static async Task LogoutQuietlyAsync(DaemonClient client)
         {
             if (!client.IsConnected)
@@ -557,11 +847,20 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs require Client.
+        /// </summary>
+        /// <returns>The daemon Client.</returns>
         private DaemonClient RequireClient()
         {
             return _client ?? throw new DaemonClientException("not_connected", "The client is not connected.");
         }
 
+        /// <summary>
+        /// Performs require Client.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
+        /// <returns>The daemon Client.</returns>
         private DaemonClient RequireClient(string nodeName)
         {
             var key = nodeName?.Trim() ?? string.Empty;
@@ -570,6 +869,9 @@ namespace Dn42Daemon.Frontend.Services
                 : throw new DaemonClientException("not_connected", $"The node '{key}' is not connected.");
         }
 
+        /// <summary>
+        /// Performs rebind Active Node.
+        /// </summary>
         private void RebindActiveNode()
         {
             if (_clients.Count == 0)
@@ -582,17 +884,30 @@ namespace Dn42Daemon.Frontend.Services
             BindActiveNode(_clients.Keys.First());
         }
 
+        /// <summary>
+        /// Performs bind Active Node.
+        /// </summary>
+        /// <param name="nodeName">The node Name.</param>
         private void BindActiveNode(string nodeName)
         {
             _client = _clients.GetValueOrDefault(nodeName);
             ActiveProfile = _nodeProfiles.GetValueOrDefault(nodeName);
         }
 
+        /// <summary>
+        /// Raises the connection Changed event.
+        /// </summary>
         private void RaiseConnectionChanged()
         {
             ConnectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Attempts to save Profile.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
         private void TrySaveProfile(ConnectionProfileModel profile)
         {
             try
@@ -607,6 +922,11 @@ namespace Dn42Daemon.Frontend.Services
             }
         }
 
+        /// <summary>
+        /// Performs to Client Profile.
+        /// </summary>
+        /// <param name="profile">The profile.</param>
+        /// <returns>The client Connection Profile.</returns>
         private static ClientConnectionProfile ToClientProfile(ConnectionProfileModel profile)
         {
             var baseAddress = profile.UseSshTunnel
@@ -628,6 +948,12 @@ namespace Dn42Daemon.Frontend.Services
             };
         }
 
+        /// <summary>
+        /// Performs parse Base Address.
+        /// </summary>
+        /// <param name="baseUrl">The base Url.</param>
+        /// <returns>The uri.</returns>
+        /// <exception cref="UriFormatException">Thrown when the URI is malformed.</exception>
         private static Uri ParseBaseAddress(string baseUrl)
         {
             if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var address) ||
@@ -639,6 +965,11 @@ namespace Dn42Daemon.Frontend.Services
             return address;
         }
 
+        /// <summary>
+        /// Performs null If Blank.
+        /// </summary>
+        /// <param name="value">The value to assign.</param>
+        /// <returns>The resulting string, or `null` when unavailable.</returns>
         private static string? NullIfBlank(string? value)
         {
             return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
