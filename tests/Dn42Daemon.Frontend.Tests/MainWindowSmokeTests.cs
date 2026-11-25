@@ -146,6 +146,20 @@ namespace Dn42Daemon.Frontend.Tests
                 Assert.IsType<FleetViewModel>(content.Content);
                 window.UpdateLayout();
                 AssertViewPresent<FleetView>(content);
+
+                // Every visible node-list column has a drag handle for resizing, and the name column
+                // keeps its own width so narrow windows scroll instead of crushing it.
+                var resizeGrips = content.GetVisualDescendants()
+                    .OfType<Border>()
+                    .Count(border => string.Equals(
+                        Avalonia.Automation.AutomationProperties.GetName(border),
+                        "调整列宽",
+                        StringComparison.Ordinal));
+                Assert.True(
+                    resizeGrips >= main.Fleet.VisibleColumns.Count,
+                    $"expected at least {main.Fleet.VisibleColumns.Count} column resize grips, found {resizeGrips}");
+                Assert.True(main.Fleet.NameColumnWidth >= NodeListColumnViewModel.MinNameColumnWidth);
+                Assert.True(main.Fleet.TableContentWidth > main.Fleet.NameColumnWidth);
             }
             finally
             {

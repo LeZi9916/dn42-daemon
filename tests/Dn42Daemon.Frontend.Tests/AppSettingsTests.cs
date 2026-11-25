@@ -49,6 +49,82 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(string.Empty, settings.DefaultSshPrincipal);
             Assert.Equal(AppSettings.ThemeDark, settings.Theme);
             Assert.False(settings.AutoLoad);
+            Assert.Empty(settings.NodeListColumns);
+        }
+
+        [Fact]
+        public void NodeListColumnsAreNormalized()
+        {
+            var settings = new AppSettings
+            {
+                NodeListColumns =
+                [
+                    new NodeListColumnSetting { Id = "ipv6", Header = "IPv6", Width = 0, IsVisible = false },
+                    new NodeListColumnSetting { Id = "  ", Header = "bad" },
+                    new NodeListColumnSetting { Id = "ipv6", Header = "duplicate" },
+                    new NodeListColumnSetting
+                    {
+                        Id = "custom:abc12345",
+                        Header = "  节点地址  ",
+                        Width = 9999,
+                        Template = "  {{OWNIP}}  "
+                    },
+                    new NodeListColumnSetting
+                    {
+                        Id = "custom:def67890",
+                        Header = string.Empty,
+                        Width = double.NaN,
+                        Template = "{{NODE_ID}}"
+                    }
+                ]
+            };
+
+            settings.Normalize();
+
+            Assert.Equal(3, settings.NodeListColumns.Count);
+            var ipv6 = settings.NodeListColumns[0];
+            Assert.Equal("ipv6", ipv6.Id);
+            Assert.False(ipv6.IsVisible);
+            Assert.Equal(0, ipv6.Width);
+
+            var firstCustom = settings.NodeListColumns[1];
+            Assert.Equal("节点地址", firstCustom.Header);
+            Assert.Equal(NodeListColumnSetting.MaxWidth, firstCustom.Width);
+            Assert.Equal("{{OWNIP}}", firstCustom.Template);
+
+            var secondCustom = settings.NodeListColumns[2];
+            Assert.Equal("自定义 2", secondCustom.Header);
+            Assert.Equal(NodeListColumnSetting.DefaultCustomWidth, secondCustom.Width);
+        }
+
+        [Fact]
+        public void NodeListColumnsRoundTrip()
+        {
+            var settings = new AppSettings
+            {
+                NodeListColumns =
+                [
+                    new NodeListColumnSetting
+                    {
+                        Id = "custom:1234abcd",
+                        Header = "节点 IP",
+                        Width = 180,
+                        IsVisible = true,
+                        Template = "{{OWNIP}}"
+                    }
+                ]
+            };
+
+            var json = JsonSerializer.Serialize(settings);
+            var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+            Assert.NotNull(loaded);
+            loaded!.Normalize();
+
+            var column = Assert.Single(loaded.NodeListColumns);
+            Assert.Equal("custom:1234abcd", column.Id);
+            Assert.Equal("节点 IP", column.Header);
+            Assert.Equal(180, column.Width);
+            Assert.Equal("{{OWNIP}}", column.Template);
         }
 
         [Fact]
@@ -71,6 +147,31 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(@"C:\keys\admin.asc", loaded.DefaultPgpSecretKeyPath);
             Assert.Equal(@"C:\keys\id_ed25519", loaded.DefaultSshPrivateKeyPath);
             Assert.Equal("lezi@dn42", loaded.DefaultSshPrincipal);
+        }
+
+        [Fact]
+        public void NodeListNameColumnWidthIsNormalizedAndRoundTrips()
+        {
+            Assert.Equal(
+                NodeListColumnSetting.DefaultNameColumnWidth,
+                AppSettings.NormalizeNameColumnWidth(0));
+            Assert.Equal(
+                NodeListColumnSetting.DefaultNameColumnWidth,
+                AppSettings.NormalizeNameColumnWidth(double.NaN));
+            Assert.Equal(
+                NodeListColumnSetting.MinNameColumnWidth,
+                AppSettings.NormalizeNameColumnWidth(10));
+            Assert.Equal(
+                NodeListColumnSetting.MaxNameColumnWidth,
+                AppSettings.NormalizeNameColumnWidth(5000));
+
+            var settings = new AppSettings { NodeListNameColumnWidth = 260 };
+            var json = JsonSerializer.Serialize(settings);
+            var loaded = JsonSerializer.Deserialize<AppSettings>(json);
+            Assert.NotNull(loaded);
+            loaded!.Normalize();
+
+            Assert.Equal(260, loaded.NodeListNameColumnWidth);
         }
     }
 }

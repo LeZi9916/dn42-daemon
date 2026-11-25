@@ -9,13 +9,13 @@ namespace Dn42Daemon.Frontend.Tests
     public sealed class NodeEditorTests
     {
         [Fact]
-        public void CreateModeBuildsConfigurationAndIdentityBlock()
+        public void CreateModeBuildsConfigurationWithDefaultConnection()
         {
             using var project = new TemporaryProject();
             var settings = CreateSettings();
             var viewModel = new NodeEditorViewModel();
             viewModel.Load(existing: null, identity: null, connection: null, settings);
-            FillValidCreate(viewModel);
+            viewModel.NodeName = "zz9";
 
             var built = viewModel.TryBuild(out var result, out var errors);
 
@@ -25,10 +25,8 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Equal(string.Empty, result.OriginalName);
             Assert.Equal("zz9", result.Configuration.Name);
             Assert.Equal(IdentitySource.Form, result.Configuration.Identity.Source);
-            Assert.Equal(4233770123u, result.Configuration.Identity.InternalAsn);
-            Assert.Equal(12, result.Configuration.Identity.NodeId);
-            Assert.Equal("OWNIP", result.Configuration.Identity.RouterId);
-            Assert.Null(result.Configuration.Connection);
+            Assert.NotNull(result.Configuration.Connection);
+            Assert.Equal(ConnectionProfileModel.DefaultBaseUrl, result.Configuration.Connection!.BaseUrl);
             Assert.NotNull(result.IdentityBlockContent);
             Assert.False(string.IsNullOrWhiteSpace(result.IdentityBlockContent));
             Assert.False(viewModel.HasErrors);
@@ -41,7 +39,6 @@ namespace Dn42Daemon.Frontend.Tests
             var settings = CreateSettings();
             var viewModel = new NodeEditorViewModel();
             viewModel.Load(existing: null, identity: null, connection: null, settings);
-            FillValidCreate(viewModel);
             viewModel.NodeName = "CN1";
 
             Assert.False(viewModel.TryBuild(out _, out var nameErrors));
@@ -56,28 +53,59 @@ namespace Dn42Daemon.Frontend.Tests
         }
 
         [Fact]
-        public void ConnectionValidationChecksUrlPortsFingerprintAndKeyPaths()
+        public void DirectConnectionValidatesUrlFingerprintAndKeyPaths()
         {
             using var project = new TemporaryProject();
             var settings = CreateSettings();
             var viewModel = new NodeEditorViewModel();
             viewModel.Load(existing: null, identity: null, connection: null, settings);
-            FillValidCreate(viewModel);
-            viewModel.HasConnection = true;
+            viewModel.NodeName = "zz9";
             viewModel.BaseUrl = "ftp://example.com";
-            viewModel.SshPortText = "70000";
-            viewModel.RemotePortText = "0";
             viewModel.PinnedPgpFingerprint = "xyz";
             viewModel.ClientPgpSecretKeyPath = "relative/key.asc";
             viewModel.PinnedPgpPublicKeyArmored = "not a PGP key";
 
             Assert.False(viewModel.TryBuild(out _, out var errors));
             Assert.Contains(errors, error => error.Contains("节点地址", StringComparison.Ordinal));
-            Assert.Contains(errors, error => error.Contains("SSH 端口", StringComparison.Ordinal));
-            Assert.Contains(errors, error => error.Contains("远程 daemon 端口", StringComparison.Ordinal));
             Assert.Contains(errors, error => error.Contains("PGP 指纹", StringComparison.Ordinal));
             Assert.Contains(errors, error => error.Contains("PGP 公钥", StringComparison.Ordinal));
             Assert.Contains(errors, error => error.Contains("绝对路径", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void TunnelConnectionValidatesPortsHostAndUser()
+        {
+            using var project = new TemporaryProject();
+            var settings = CreateSettings();
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing: null, identity: null, connection: null, settings);
+            viewModel.NodeName = "zz9";
+            viewModel.UseSshTunnel = true;
+            viewModel.SshPortText = "70000";
+            viewModel.RemotePortText = "0";
+
+            Assert.False(viewModel.TryBuild(out _, out var errors));
+            Assert.Contains(errors, error => error.Contains("SSH 端口", StringComparison.Ordinal));
+            Assert.Contains(errors, error => error.Contains("远程 daemon 端口", StringComparison.Ordinal));
+            Assert.Contains(errors, error => error.Contains("SSH 主机", StringComparison.Ordinal));
+            Assert.Contains(errors, error => error.Contains("SSH 用户名", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void UnusedSshPortDoesNotBlockSavingWhenTunnelIsDisabled()
+        {
+            using var project = new TemporaryProject();
+            var settings = CreateSettings();
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing: null, identity: null, connection: null, settings);
+            viewModel.NodeName = "zz9";
+            viewModel.SshPortText = "not-a-port";
+            viewModel.RemotePortText = string.Empty;
+
+            Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
+            Assert.NotNull(result!.Configuration.Connection);
+            Assert.Equal(ConnectionProfileModel.DefaultSshPort, result.Configuration.Connection!.SshPort);
+            Assert.Equal(ConnectionProfileModel.DefaultRemotePort, result.Configuration.Connection.RemotePort);
         }
 
         [Fact]
@@ -88,8 +116,7 @@ namespace Dn42Daemon.Frontend.Tests
             var settings = CreateSettings(defaultKeyPath);
             var viewModel = new NodeEditorViewModel();
             viewModel.Load(existing: null, identity: null, connection: null, settings);
-            FillValidCreate(viewModel);
-            FillValidConnection(viewModel);
+            viewModel.NodeName = "zz9";
             viewModel.PinnedPgpFingerprint = "01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67";
 
             Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
@@ -102,33 +129,39 @@ namespace Dn42Daemon.Frontend.Tests
         }
 
         [Fact]
-        public void VariablesExposeReadOnlyBuiltInsAndValidateCustomRows()
+        public void ConnectionIsOptionalToConnectButAlwaysPersisted()
         {
             using var project = new TemporaryProject();
             var settings = CreateSettings();
             var viewModel = new NodeEditorViewModel();
             viewModel.Load(existing: null, identity: null, connection: null, settings);
-            FillValidCreate(viewModel);
-
-            var ownIpRow = viewModel.Variables.Single(row => string.Equals(row.Name, "OWNIP", StringComparison.Ordinal));
-            Assert.True(ownIpRow.IsBuiltIn);
-            Assert.False(ownIpRow.IsEditable);
-            Assert.Equal("172.22.137.209", ownIpRow.Value);
-
-            viewModel.OwnIpv4 = "172.22.137.210";
-            Assert.Equal("172.22.137.210", ownIpRow.Value);
-
-            viewModel.AddVariableCommand.Execute(null);
-            var custom = viewModel.Variables.Last();
-            Assert.False(custom.IsBuiltIn);
-            Assert.True(custom.IsEditable);
-            custom.Name = "CUSTOM_FLAG";
-            custom.Value = "true";
+            viewModel.NodeName = "zz9";
+            viewModel.SshPrincipalHint = string.Empty;
 
             Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-            Assert.Equal("true", result!.Configuration.Variables["CUSTOM_FLAG"]);
-            Assert.Equal("true", result.Configuration.Identity.ExtraDefines["CUSTOM_FLAG"]);
-            Assert.True(result.Variables.ContainsKey("CUSTOM_FLAG"));
+            Assert.NotNull(result!.Configuration.Connection);
+            Assert.Equal(string.Empty, result.Configuration.Connection!.PinnedPgpFingerprint);
+        }
+
+        [Fact]
+        public void EditorKeepsCustomVariablesAndValidatesThem()
+        {
+            using var project = new TemporaryProject();
+            var settings = CreateSettings();
+            var existing = new NodeConfiguration
+            {
+                Name = "zz9",
+                Variables = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["CUSTOM_FLAG"] = "true"
+                }
+            };
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing, existing.Identity, connection: null, settings);
+
+            Assert.Contains(
+                viewModel.Variables,
+                row => row.IsCustom && string.Equals(row.Name, "CUSTOM_FLAG", StringComparison.Ordinal));
 
             viewModel.AddVariableCommand.Execute(null);
             var duplicate = viewModel.Variables.Last();
@@ -177,7 +210,6 @@ namespace Dn42Daemon.Frontend.Tests
                 session.Service.Snapshot,
                 legacy);
 
-            Assert.True(viewModel.HasConnection);
             Assert.True(viewModel.IsConnectionImported);
             Assert.Equal("vps.example.com", viewModel.SshHost);
             Assert.Equal("2222", viewModel.SshPortText);
@@ -185,6 +217,28 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
             Assert.NotNull(result!.Configuration.Connection);
             Assert.Equal("admin@example", result.Configuration.Connection!.ClientSshPrincipal);
+        }
+
+        [Fact]
+        public void SavingNodePreservesTheLoadedIdentity()
+        {
+            using var project = new TemporaryProject();
+            var service = CreateLoadedService(project);
+            var existing = service.Snapshot!.Nodes["de1"];
+            var identityBlock = service.Snapshot.NodeBlocks["de1"].Blocks.Single(block =>
+                string.Equals(block.Id, "node.id", StringComparison.Ordinal));
+            var originalContent = identityBlock.Content;
+
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing, existing.Identity, existing.Connection, CreateSettings(), service.Snapshot);
+            viewModel.BaseUrl = "http://127.0.0.1:9999/";
+
+            Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
+            Assert.Equal(existing.Identity.OwnIpv4, result!.Configuration.Identity.OwnIpv4);
+            Assert.Equal(existing.Identity.InternalAsn, result.Configuration.Identity.InternalAsn);
+            Assert.Equal(existing.Identity.OwnIpv4, existing.Identity.OwnIpv4);
+            Assert.Equal(originalContent, result.IdentityBlockContent);
+            Assert.Equal("http://127.0.0.1:9999/", result.Configuration.Connection!.BaseUrl);
         }
 
         [Fact]
@@ -356,7 +410,7 @@ namespace Dn42Daemon.Frontend.Tests
                 connection: null,
                 CreateSettings(),
                 service.Snapshot);
-            FillValidCreate(viewModel);
+            viewModel.NodeName = "zz9";
 
             viewModel.RefreshPreviewCommand.Execute(null);
 
@@ -378,7 +432,7 @@ namespace Dn42Daemon.Frontend.Tests
                 connection: null,
                 CreateSettings(),
                 service.Snapshot);
-            FillValidCreate(viewModel);
+            viewModel.NodeName = "zz9";
 
             var calls = 0;
             viewModel.PreviewBuilder = result =>
@@ -408,13 +462,15 @@ namespace Dn42Daemon.Frontend.Tests
             var existing = service.Snapshot!.Nodes["de1"];
             var sourceBefore = existing.Identity.Source;
             var ownIpBefore = existing.Identity.OwnIpv4;
+            var baseUrlBefore = existing.Connection?.BaseUrl;
 
             var viewModel = new NodeEditorViewModel();
-            viewModel.Load(existing, null, null, CreateSettings());
-            viewModel.OwnIpv4 = "172.22.137.250";
+            viewModel.Load(existing, existing.Identity, existing.Connection, CreateSettings());
+            viewModel.BaseUrl = "http://127.0.0.1:9999/";
 
             Assert.Equal(sourceBefore, existing.Identity.Source);
             Assert.Equal(ownIpBefore, existing.Identity.OwnIpv4);
+            Assert.Equal(baseUrlBefore, existing.Connection?.BaseUrl);
             Assert.Equal(NodeEditorMode.Edit, viewModel.Mode);
         }
 
@@ -436,28 +492,6 @@ namespace Dn42Daemon.Frontend.Tests
             var service = new ProjectService();
             service.Import(TestPaths.RefsRoot, project.Root);
             return service;
-        }
-
-        private static void FillValidCreate(NodeEditorViewModel viewModel)
-        {
-            viewModel.NodeName = "zz9";
-            viewModel.OwnIpv4 = "172.22.137.209";
-            viewModel.OwnIpv6 = "fdb6:fc6a:e66c:7200::9";
-            viewModel.InternalAsn = "4233770123";
-            viewModel.NodeId = "12";
-            viewModel.Region = "42";
-            viewModel.Country = "1124";
-            viewModel.MinBandwidth = "25";
-        }
-
-        private static void FillValidConnection(NodeEditorViewModel viewModel)
-        {
-            viewModel.HasConnection = true;
-            viewModel.BaseUrl = "http://127.0.0.1:8787/";
-            viewModel.SshPortText = "22";
-            viewModel.RemotePortText = "8787";
-            viewModel.SelectedAuthMethod = AuthMethodOption.Find(AuthenticationMethod.OpenPgp);
-            viewModel.PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567";
         }
     }
 }

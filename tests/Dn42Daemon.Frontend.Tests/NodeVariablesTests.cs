@@ -7,14 +7,74 @@ namespace Dn42Daemon.Frontend.Tests
     public sealed class NodeVariablesTests
     {
         [Fact]
-        public void BuiltInsAreReadOnlyAndCustomVariablesRoundTripToNodeId()
+        public void IdentityVariablesAreEditableAndNodeNameIsDerived()
         {
             using var session = new FrontendTestSession();
             var viewModel = session.Variables;
             var nodeName = viewModel.SelectedNodeName!;
-            var builtIn = viewModel.Variables.First(static row => row.IsBuiltIn);
-            Assert.False(builtIn.IsEditable);
-            Assert.DoesNotContain(viewModel.Variables, static row => row.IsBuiltIn && row.IsEditable);
+
+            var ownIp = viewModel.Variables.Single(row =>
+                row.IsIdentity && string.Equals(row.Name, "OWNIP", StringComparison.Ordinal));
+            Assert.True(ownIp.IsEditable);
+            Assert.False(ownIp.IsNameEditable);
+            Assert.False(ownIp.IsCustom);
+
+            var nodeNameRow = viewModel.Variables.Single(row => row.IsDerived);
+            Assert.Equal("NODE_NAME", nodeNameRow.Name);
+            Assert.False(nodeNameRow.IsEditable);
+            Assert.Equal(nodeName, nodeNameRow.Value);
+            Assert.True(viewModel.IdentityVariableCount > 0);
+        }
+
+        [Fact]
+        public void EditingIdentityVariablesUpdatesIdentityAndNodeIdBlock()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var nodeName = viewModel.SelectedNodeName!;
+
+            var ownIp = viewModel.Variables.Single(row =>
+                row.IsIdentity && string.Equals(row.Name, "OWNIP", StringComparison.Ordinal));
+            ownIp.Value = "172.22.137.240";
+            Assert.True(viewModel.IsDirty);
+
+            viewModel.SaveCommand.Execute(null);
+
+            Assert.False(viewModel.HasErrors, viewModel.ErrorText);
+            Assert.False(viewModel.IsDirty);
+            var configuration = session.Service.Snapshot!.Nodes[nodeName];
+            Assert.Equal("172.22.137.240", configuration.Identity.OwnIpv4);
+            var identityBlock = session.Service.Snapshot.NodeBlocks[nodeName].Blocks
+                .Single(static block => block.Id == "node.id");
+            Assert.Contains("172.22.137.240", identityBlock.Content, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void InvalidIdentityValuesBlockSaveAndKeepTheSnapshotUnchanged()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var nodeName = viewModel.SelectedNodeName!;
+            var before = session.Service.Snapshot!.Nodes[nodeName].Identity.OwnIpv4;
+
+            var ownIp = viewModel.Variables.Single(row =>
+                row.IsIdentity && string.Equals(row.Name, "OWNIP", StringComparison.Ordinal));
+            ownIp.Value = "not-an-address";
+
+            viewModel.SaveCommand.Execute(null);
+
+            Assert.True(viewModel.HasErrors);
+            Assert.Contains("节点 IPv4", viewModel.ErrorText, StringComparison.Ordinal);
+            Assert.True(viewModel.IsDirty);
+            Assert.Equal(before, session.Service.Snapshot.Nodes[nodeName].Identity.OwnIpv4);
+        }
+
+        [Fact]
+        public void CustomVariablesRoundTripToNodeId()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var nodeName = viewModel.SelectedNodeName!;
 
             viewModel.AddVariableCommand.Execute(null);
             var custom = viewModel.Variables.Last();
@@ -64,7 +124,29 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.True(viewModel.IsDirty);
             Assert.Contains(
                 viewModel.Variables,
-                row => !row.IsBuiltIn && row.Name == "DRAFT_VALUE" && row.Value == "edge");
+                row => row.IsCustom && row.Name == "DRAFT_VALUE" && row.Value == "edge");
+        }
+
+        [Fact]
+        public void IdentityDraftIsPreservedWhenSwitchingNodes()
+        {
+            using var session = new FrontendTestSession();
+            var viewModel = session.Variables;
+            var first = viewModel.SelectedNodeName!;
+            var ownIp = viewModel.Variables.Single(row =>
+                row.IsIdentity && string.Equals(row.Name, "OWNIP", StringComparison.Ordinal));
+            ownIp.Value = "172.22.137.241";
+
+            var second = viewModel.NodeNames.First(name => !string.Equals(name, first, StringComparison.Ordinal));
+            viewModel.SelectedNodeName = second;
+            Assert.False(viewModel.IsDirty);
+
+            viewModel.SelectedNodeName = first;
+            Assert.True(viewModel.IsDirty);
+            Assert.Equal(
+                "172.22.137.241",
+                viewModel.Variables.Single(row =>
+                    row.IsIdentity && string.Equals(row.Name, "OWNIP", StringComparison.Ordinal)).Value);
         }
 
         [Fact]

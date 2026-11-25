@@ -1,6 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
+using Dn42Daemon.Frontend.Services;
+using System.Collections.ObjectModel;
 using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels
@@ -9,6 +12,7 @@ namespace Dn42Daemon.Frontend.ViewModels
     {
         private readonly Func<NodeItemViewModel, Task>? _connect;
         private readonly Func<NodeItemViewModel, Task>? _disconnect;
+        private readonly string? _endpoint;
 
         public NodeItemViewModel(
             string name,
@@ -19,7 +23,8 @@ namespace Dn42Daemon.Frontend.ViewModels
             int globalBlockCount,
             bool isConnected = false,
             Func<NodeItemViewModel, Task>? connect = null,
-            Func<NodeItemViewModel, Task>? disconnect = null)
+            Func<NodeItemViewModel, Task>? disconnect = null,
+            string? endpoint = null)
         {
             Name = name;
             Configuration = configuration;
@@ -30,6 +35,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             _isConnected = isConnected;
             _connect = connect;
             _disconnect = disconnect;
+            _endpoint = endpoint;
         }
 
         public string Name { get; }
@@ -86,6 +92,79 @@ namespace Dn42Daemon.Frontend.ViewModels
             : Identity.ExtraDefines.Count.ToString(CultureInfo.InvariantCulture) + " 项";
 
         public string BlockSummary => $"节点块 {NodeBlockCount} · 协议 {ProtocolCount} · 全局块 {GlobalBlockCount}";
+
+        /// <summary>Daemon endpoint as shown in the node list: direct URL or SSH tunnel target.</summary>
+        public string EndpointLabel => _endpoint ?? NodeEndpoint.Describe(Configuration.Connection);
+
+        /// <summary>
+        /// Cells for the configured columns, rendered from this node's identity, counters and
+        /// variables. The node name and the action buttons are rendered by the view template.
+        /// </summary>
+        public ObservableCollection<NodeListCellViewModel> Cells { get; } = [];
+
+        /// <summary>
+        /// Width of the name column for this row. Kept in sync by the fleet view model so the header
+        /// and every row use identical widths when the table scrolls horizontally.
+        /// </summary>
+        [ObservableProperty]
+        private double _nameColumnWidth = NodeListColumnViewModel.DefaultNameColumnWidth;
+
+        public void ApplyColumns(IReadOnlyList<NodeListColumnViewModel> columns)
+        {
+            ArgumentNullException.ThrowIfNull(columns);
+
+            Cells.Clear();
+            if (columns.Count == 0)
+            {
+                return;
+            }
+
+            var values = BirdVariableRenderer.BuildValues(Configuration);
+            foreach (var column in columns)
+            {
+                Cells.Add(column.IsCustom
+                    ? BuildCustomCell(column, values)
+                    : BuildBuiltInCell(column));
+            }
+        }
+
+        private NodeListCellViewModel BuildBuiltInCell(NodeListColumnViewModel column)
+        {
+            var text = column.Id switch
+            {
+                NodeListColumnViewModel.AsnColumnId => AsnLabel,
+                NodeListColumnViewModel.Ipv4ColumnId => Ipv4Label,
+                NodeListColumnViewModel.Ipv6ColumnId => Ipv6Label,
+                NodeListColumnViewModel.EndpointColumnId => EndpointLabel,
+                NodeListColumnViewModel.BlocksColumnId => NodeBlockCount.ToString(CultureInfo.InvariantCulture),
+                NodeListColumnViewModel.ProtocolsColumnId => ProtocolCount.ToString(CultureInfo.InvariantCulture),
+                _ => "—"
+            };
+            return new NodeListCellViewModel(text, column, text);
+        }
+
+        private static NodeListCellViewModel BuildCustomCell(
+            NodeListColumnViewModel column,
+            IReadOnlyDictionary<string, string> values)
+        {
+            var render = BirdVariableRenderer.Render(column.Template, values);
+            if (!render.Success)
+            {
+                var issue = render.Issues.Count > 0 ? render.Issues[0] : null;
+                return new NodeListCellViewModel(
+                    "—",
+                    column,
+                    issue?.Message ?? "自定义列模板中的变量无法解析。");
+            }
+
+            var text = render.Text.Trim();
+            if (text.Length == 0)
+            {
+                text = "—";
+            }
+
+            return new NodeListCellViewModel(text, column, text);
+        }
 
         [RelayCommand(CanExecute = nameof(CanConnectNode))]
         private Task ConnectAsync()

@@ -4,6 +4,47 @@ using System.Text.Json;
 
 namespace Dn42Daemon.Frontend.Services
 {
+    /// <summary>
+    /// One persisted column of the fleet node list. Built-in columns store their id, header and
+    /// visibility; custom columns additionally store a header and a template that may reference
+    /// node variables (<c>{{NAME}}</c>).
+    /// </summary>
+    public sealed class NodeListColumnSetting
+    {
+        public const string CustomIdPrefix = "custom:";
+
+        public const int MaxCustomColumns = 8;
+
+        public const int MaxHeaderLength = 24;
+
+        public const int MaxTemplateLength = 200;
+
+        public const double MinWidth = 60;
+
+        public const double MaxWidth = 400;
+
+        public const double DefaultCustomWidth = 160;
+
+        /// <summary>Width of the always visible node name column.</summary>
+        public const double DefaultNameColumnWidth = 220;
+
+        public const double MinNameColumnWidth = 140;
+
+        public const double MaxNameColumnWidth = 480;
+
+        public string Id { get; set; } = string.Empty;
+
+        public string Header { get; set; } = string.Empty;
+
+        public double Width { get; set; }
+
+        public bool IsVisible { get; set; } = true;
+
+        public string Template { get; set; } = string.Empty;
+
+        public bool IsCustom => Id.StartsWith(CustomIdPrefix, StringComparison.Ordinal);
+    }
+
     public sealed class AppSettings
     {
         public const string DefaultBirdRoot = "/etc/bird";
@@ -53,6 +94,18 @@ namespace Dn42Daemon.Frontend.Services
         /// Fallback SSH principal used by SSH client identities.
         /// </summary>
         public string DefaultSshPrincipal { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Persisted width of the node name column in the fleet list. The list is horizontally
+        /// scrollable, so this is what keeps names readable on narrow windows.
+        /// </summary>
+        public double NodeListNameColumnWidth { get; set; } = NodeListColumnSetting.DefaultNameColumnWidth;
+
+        /// <summary>
+        /// Fleet node list layout: built-in column visibility plus user defined columns whose
+        /// template may reference node variables. An empty list means "use the built-in defaults".
+        /// </summary>
+        public List<NodeListColumnSetting> NodeListColumns { get; set; } = [];
 
         public static string SettingsPath => Path.Combine(GetAppDataDirectory(), SettingsFileName);
 
@@ -144,6 +197,99 @@ namespace Dn42Daemon.Frontend.Services
             DefaultPgpSecretKeyPath = NormalizeOptionalText(DefaultPgpSecretKeyPath);
             DefaultSshPrivateKeyPath = NormalizeOptionalText(DefaultSshPrivateKeyPath);
             DefaultSshPrincipal = NormalizeOptionalText(DefaultSshPrincipal);
+            NodeListColumns = NormalizeColumns(NodeListColumns);
+            NodeListNameColumnWidth = NormalizeNameColumnWidth(NodeListNameColumnWidth);
+        }
+
+        public static double NormalizeNameColumnWidth(double width)
+        {
+            if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0)
+            {
+                return NodeListColumnSetting.DefaultNameColumnWidth;
+            }
+
+            return Math.Clamp(
+                width,
+                NodeListColumnSetting.MinNameColumnWidth,
+                NodeListColumnSetting.MaxNameColumnWidth);
+        }
+
+        /// <summary>
+        /// Drops malformed node list columns (blank or duplicate ids, more custom columns than the
+        /// UI allows) and clamps widths, headers and templates to what the fleet list can render.
+        /// </summary>
+        private static List<NodeListColumnSetting> NormalizeColumns(
+            IEnumerable<NodeListColumnSetting>? columns)
+        {
+            var result = new List<NodeListColumnSetting>();
+            if (columns is null)
+            {
+                return result;
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var customCount = 0;
+            foreach (var column in columns)
+            {
+                if (column is null)
+                {
+                    continue;
+                }
+
+                var id = column.Id?.Trim() ?? string.Empty;
+                if (id.Length == 0 || !seen.Add(id))
+                {
+                    continue;
+                }
+
+                var isCustom = id.StartsWith(NodeListColumnSetting.CustomIdPrefix, StringComparison.Ordinal);
+                if (isCustom)
+                {
+                    customCount++;
+                    if (customCount > NodeListColumnSetting.MaxCustomColumns)
+                    {
+                        continue;
+                    }
+                }
+
+                var header = (column.Header ?? string.Empty).Trim();
+                if (header.Length > NodeListColumnSetting.MaxHeaderLength)
+                {
+                    header = header[..NodeListColumnSetting.MaxHeaderLength];
+                }
+
+                if (header.Length == 0)
+                {
+                    header = isCustom ? "自定义 " + customCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : id;
+                }
+
+                var template = (column.Template ?? string.Empty).Trim();
+                if (template.Length > NodeListColumnSetting.MaxTemplateLength)
+                {
+                    template = template[..NodeListColumnSetting.MaxTemplateLength];
+                }
+
+                var width = column.Width;
+                if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0)
+                {
+                    width = isCustom ? NodeListColumnSetting.DefaultCustomWidth : 0;
+                }
+                else
+                {
+                    width = Math.Clamp(width, NodeListColumnSetting.MinWidth, NodeListColumnSetting.MaxWidth);
+                }
+
+                result.Add(new NodeListColumnSetting
+                {
+                    Id = id,
+                    Header = header,
+                    Width = width,
+                    IsVisible = column.IsVisible,
+                    Template = isCustom ? template : string.Empty
+                });
+            }
+
+            return result;
         }
 
         private static string NormalizeOptionalText(string? value)

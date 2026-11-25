@@ -373,9 +373,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private static string DescribeAddress(ConnectionProfileModel profile)
         {
-            return profile.UseSshTunnel
-                ? $"{profile.SshUser}@{profile.SshHost}:{profile.SshPort} → 127.0.0.1:{profile.RemotePort}"
-                : profile.BaseUrl;
+            return NodeEndpoint.Describe(profile);
         }
 
         private static string DescribeKeySource(NodeConnectionResolution resolution)

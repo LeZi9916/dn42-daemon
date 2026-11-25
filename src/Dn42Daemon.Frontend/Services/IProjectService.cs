@@ -43,9 +43,14 @@ namespace Dn42Daemon.Frontend.Services
 
         /// <summary>
         /// Replaces the custom node variables and mirrors them into the identity's extra defines
-        /// so the generated <c>node.id</c> block stays in sync.
+        /// so the generated <c>node.id</c> block stays in sync. When <paramref name="identity"/> is
+        /// supplied it replaces the node identity (the node variables page edits identity variables
+        /// such as OWNIP or INTAS); the generated <c>node.id</c> block is refreshed accordingly.
         /// </summary>
-        void UpdateNodeVariables(string nodeName, IReadOnlyDictionary<string, string> variables);
+        void UpdateNodeVariables(
+            string nodeName,
+            IReadOnlyDictionary<string, string> variables,
+            NodeIdentity? identity = null);
 
         /// <summary>
         /// Replaces the node's desired interfaces and tunnels. Identity, connection settings and

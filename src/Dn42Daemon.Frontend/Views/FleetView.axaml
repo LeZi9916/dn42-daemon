@@ -91,105 +91,313 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="4" ColumnDefinitions="1.4*,16,1*">
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
       <Border Classes="card flush">
         <Grid RowDefinitions="Auto,Auto,*">
           <Grid Margin="16,14" ColumnDefinitions="*,Auto">
             <StackPanel Spacing="2">
-              <TextBlock Text="节点清单" Classes="cardTitle" />
-              <TextBlock Text="选择一行查看节点身份与地址" Classes="helper" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="节点清单" Classes="cardTitle" />
+                <Border Classes="chip warning"
+                        IsVisible="{Binding IsTableOverflowing}"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="当前窗口较窄：表格可在下方横向滚动，或隐藏部分列">
+                  <TextBlock Text="可横向滚动" />
+                </Border>
+              </StackPanel>
+              <TextBlock Text="{Binding TableHintText}" Classes="helper" TextWrapping="Wrap" />
             </StackPanel>
-            <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
-              <TextBlock Text="项目节点" />
-            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Border Classes="chip" VerticalAlignment="Center">
+                <TextBlock Text="项目节点" />
+              </Border>
+              <Button Classes="secondary sm"
+                      Command="{Binding ToggleDetailsCommand}"
+                      ToolTip.Tip="{Binding DetailToggleHint}"
+                      AutomationProperties.Name="切换身份详情面板">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
+                  <TextBlock Text="{Binding DetailToggleText}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="secondary sm" AutomationProperties.Name="节点清单列设置">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="icon sm" Data="{StaticResource IconColumns}" />
+                  <TextBlock Text="列设置" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <ScrollViewer MaxHeight="460" MaxWidth="420">
+                      <StackPanel Spacing="10" Margin="2">
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="显示列" Classes="sectionTitle" />
+                          <TextBlock Text="节点名称与连接操作列始终显示；其余列可勾选。拖动表头分隔线可调整列宽，列过多或窗口较窄时表格会横向滚动（节点名称不会被压缩）。"
+                                     Classes="helper"
+                                     TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding Columns}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NodeListColumnViewModel">
+                              <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,1">
+                                <CheckBox IsChecked="{Binding IsVisible, Mode=TwoWay}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Spacing="1" Margin="2,0,8,0" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding DisplayHeader}" FontSize="12" />
+                                  <TextBlock Text="{Binding Hint}"
+                                             Classes="helper"
+                                             FontSize="10"
+                                             TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBox Grid.Column="2"
+                                         Width="64"
+                                         Margin="0,0,6,0"
+                                         Text="{Binding WidthText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         ToolTip.Tip="列宽（60-400 像素；回车或移开焦点后生效，也可直接拖动表头分隔线）"
+                                         AutomationProperties.Name="列宽" />
+                                <Border Grid.Column="3"
+                                        Classes="chip accent"
+                                        IsVisible="{Binding IsCustom}"
+                                        VerticalAlignment="Center">
+                                  <TextBlock Text="自定义" />
+                                </Border>
+                              </Grid>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Classes="divider" />
+
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Spacing="2">
+                            <TextBlock Text="自定义列" Classes="sectionTitle" />
+                            <TextBlock Text="列名自定义；模板可引用节点变量，例如 {{OWNIP}} 或 {{MY_VAR}}。"
+                                       Classes="helper"
+                                       TextWrapping="Wrap" />
+                          </StackPanel>
+                          <Button Grid.Column="1"
+                                  Classes="secondary sm"
+                                  Command="{Binding AddCustomColumnCommand}"
+                                  VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+                              <TextBlock Text="添加" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding CustomColumns}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NodeListColumnViewModel">
+                              <Border Classes="section" Padding="10,8" Margin="0,0,0,6">
+                                <StackPanel Spacing="6">
+                                  <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox Text="{Binding Header, Mode=TwoWay}" PlaceholderText="列名称" />
+                                    <Button Grid.Column="1"
+                                            Classes="ghost icon"
+                                            Width="30"
+                                            Height="30"
+                                            Margin="6,0,0,0"
+                                            Command="{Binding RemoveCommand}"
+                                            ToolTip.Tip="删除此自定义列"
+                                            AutomationProperties.Name="删除自定义列">
+                                      <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                                    </Button>
+                                  </Grid>
+                                  <TextBox Text="{Binding Template, Mode=TwoWay}"
+                                           Classes="mono"
+                                           PlaceholderText="{}{{OWNIP}}" />
+                                  <TextBlock Text="{Binding TemplateErrorText}"
+                                             IsVisible="{Binding HasTemplateError}"
+                                             Foreground="{DynamicResource AppWarning}"
+                                             FontSize="10"
+                                             TextWrapping="Wrap" />
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="还没有自定义列。"
+                                   IsVisible="{Binding !HasCustomColumns}"
+                                   Classes="helper" />
+
+                        <Grid ColumnDefinitions="Auto,Auto,*">
+                          <Button Classes="primary sm"
+                                  Command="{Binding SaveColumnLayoutCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Path Classes="icon sm" Data="{StaticResource IconSave}" />
+                              <TextBlock Text="保存列布局" />
+                            </StackPanel>
+                          </Button>
+                          <Button Grid.Column="1"
+                                  Classes="secondary sm"
+                                  Margin="6,0,0,0"
+                                  Command="{Binding ResetColumnsCommand}">
+                            <TextBlock Text="恢复默认" />
+                          </Button>
+                        </Grid>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </StackPanel>
           </Grid>
 
-          <Border Grid.Row="1" Classes="tableHeader">
-            <Grid ColumnDefinitions="1.2*,100,*,58,50,98">
-              <TextBlock Text="节点" Classes="th" />
-              <TextBlock Grid.Column="1" Text="内部 ASN" Classes="th" />
-              <TextBlock Grid.Column="2" Text="IPv4" Classes="th" />
-              <TextBlock Grid.Column="3" Text="节点块" Classes="th" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="4" Text="协议" Classes="th" HorizontalAlignment="Right" />
-              <TextBlock Grid.Column="5" Text="连接" Classes="th" HorizontalAlignment="Center" />
-            </Grid>
-          </Border>
+          <ScrollViewer x:Name="NodeTableHeaderScroll"
+                        Grid.Row="1"
+                        HorizontalScrollBarVisibility="Hidden"
+                        VerticalScrollBarVisibility="Disabled">
+            <Grid MinWidth="{Binding TableContentWidth}">
+              <Border Classes="tableHeader">
+                <Grid ColumnDefinitions="Auto,*,100">
+                  <Border Width="{Binding NameColumnWidth}"
+                          Padding="0,0,10,0"
+                          VerticalAlignment="Center">
+                    <Panel>
+                      <TextBlock Text="节点" Classes="th" VerticalAlignment="Center" />
+                      <Border Classes="resizeGrip"
+                              HorizontalAlignment="Right"
+                              Margin="0,0,3,0"
+                              PointerPressed="OnNameColumnResizePressed"
+                              PointerMoved="OnColumnResizeMoved"
+                              PointerReleased="OnColumnResizeReleased"
+                              AutomationProperties.Name="调整节点列宽" />
+                    </Panel>
+                  </Border>
 
-          <ListBox Grid.Row="2"
-                   Classes="table"
-                   ItemsSource="{Binding Nodes}"
-                   SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:NodeItemViewModel">
-                <Border Padding="16,9"
-                        BorderBrush="{DynamicResource AppDividerBrush}"
-                        BorderThickness="0,0,0,1">
-                  <Grid ColumnDefinitions="1.2*,100,*,58,50,98">
-                    <StackPanel Spacing="1" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}"
-                                 FontWeight="SemiBold"
-                                 TextTrimming="CharacterEllipsis"
-                                 Foreground="{DynamicResource AppTextPrimary}" />
-                      <StackPanel Orientation="Horizontal" Spacing="5">
-                        <Ellipse Classes="dot"
-                                 Width="6"
-                                 Height="6"
-                                 Classes.success="{Binding IsConnected}" />
-                        <TextBlock Text="{Binding ConnectionStateText}"
-                                   FontSize="10"
-                                   Classes="subtle" />
-                      </StackPanel>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding AsnLabel}"
-                               VerticalAlignment="Center"
-                               Classes="mono" />
-                    <TextBlock Grid.Column="2"
-                               Text="{Binding Ipv4Label}"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip.Tip="{Binding Ipv4Label}"
-                               Classes="mono" />
-                    <TextBlock Grid.Column="3"
-                               Text="{Binding NodeBlockCount}"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource AppTextSecondary}" />
-                    <TextBlock Grid.Column="4"
-                               Text="{Binding ProtocolCount}"
-                               HorizontalAlignment="Right"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource AppTextSecondary}" />
-                    <StackPanel Grid.Column="5"
-                                Orientation="Horizontal"
-                                Spacing="4"
-                                HorizontalAlignment="Right"
+                  <ItemsControl Grid.Column="1" ItemsSource="{Binding VisibleColumns}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:NodeListColumnViewModel">
+                        <Border Width="{Binding Width}" Padding="0,0,10,0" VerticalAlignment="Center">
+                          <Panel>
+                            <TextBlock Text="{Binding DisplayHeader}"
+                                       Classes="th"
+                                       Classes.right="{Binding IsRightAligned}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                            <Border Classes="resizeGrip"
+                                    HorizontalAlignment="Right"
+                                    Margin="0,0,3,0"
+                                    PointerPressed="OnColumnResizePressed"
+                                    PointerMoved="OnColumnResizeMoved"
+                                    PointerReleased="OnColumnResizeReleased"
+                                    AutomationProperties.Name="调整列宽" />
+                          </Panel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <TextBlock Grid.Column="2"
+                             Text="连接"
+                             Classes="th"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+
+          <ScrollViewer x:Name="NodeTableBodyScroll"
+                        Grid.Row="2"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto">
+            <Grid MinWidth="{Binding TableContentWidth}">
+              <ListBox x:Name="NodeTable"
+                       Classes="table"
+                       ItemsSource="{Binding Nodes}"
+                       SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeItemViewModel">
+                    <Border Padding="16,9"
+                            BorderBrush="{DynamicResource AppDividerBrush}"
+                            BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="Auto,*,100">
+                        <Border Width="{Binding NameColumnWidth}"
+                                Padding="0,0,10,0"
                                 VerticalAlignment="Center">
-                      <Button Classes="primary sm"
-                              Command="{Binding ConnectCommand}"
-                              IsVisible="{Binding CanConnect}"
-                              ToolTip.Tip="连接此节点"
-                              AutomationProperties.Name="连接此节点">
-                        <TextBlock Text="连接" />
-                      </Button>
-                      <Button Classes="danger sm"
-                              Command="{Binding DisconnectCommand}"
-                              IsVisible="{Binding IsConnected}"
-                              ToolTip.Tip="断开此节点"
-                              AutomationProperties.Name="断开此节点">
-                        <TextBlock Text="断开" />
-                      </Button>
-                    </StackPanel>
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+                          <StackPanel Spacing="1">
+                            <TextBlock Text="{Binding Name}"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding Name}"
+                                       Foreground="{DynamicResource AppTextPrimary}" />
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <Ellipse Classes="dot"
+                                       Width="6"
+                                       Height="6"
+                                       Classes.success="{Binding IsConnected}" />
+                              <TextBlock Text="{Binding ConnectionStateText}"
+                                         FontSize="10"
+                                         Classes="subtle" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Border>
+
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding Cells}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NodeListCellViewModel">
+                              <Border Width="{Binding Column.Width}"
+                                      Padding="0,0,10,0"
+                                      VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Text}"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip.Tip="{Binding ToolTip}"
+                                           Classes="mono"
+                                           Classes.right="{Binding IsRightAligned}" />
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    Spacing="4"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center">
+                          <Button Classes="primary sm"
+                                  Command="{Binding ConnectCommand}"
+                                  IsVisible="{Binding CanConnect}"
+                                  ToolTip.Tip="连接此节点"
+                                  AutomationProperties.Name="连接此节点">
+                            <TextBlock Text="连接" />
+                          </Button>
+                          <Button Classes="danger sm"
+                                  Command="{Binding DisconnectCommand}"
+                                  IsVisible="{Binding IsConnected}"
+                                  ToolTip.Tip="断开此节点"
+                                  AutomationProperties.Name="断开此节点">
+                            <TextBlock Text="断开" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </ScrollViewer>
         </Grid>
       </Border>
 
-      <Border Grid.Column="2" Classes="card">
+      <Border Grid.Column="1"
+              Classes="card"
+              Width="{Binding DetailPanelWidth}"
+              Margin="16,0,0,0"
+              IsVisible="{Binding IsDetailVisible}">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -198,7 +406,7 @@
               </Border>
               <StackPanel Spacing="1" VerticalAlignment="Center">
                 <TextBlock Text="节点身份" Classes="cardTitle" />
-                <TextBlock Text="来自节点 id.conf 的解析结果" Classes="helper" />
+                <TextBlock Text="由“节点变量”页的身份变量维护" Classes="helper" />
               </StackPanel>
             </StackPanel>
             <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">

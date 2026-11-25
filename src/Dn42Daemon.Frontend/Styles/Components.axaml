@@ -82,6 +82,11 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
+  <Style Selector="TextBlock.right">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="TextAlignment" Value="Right" />
+  </Style>
+
   <Style Selector="TextBlock.brandTitle">
     <Setter Property="FontSize" Value="{StaticResource FontSizeBodyLarge}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -261,6 +266,21 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorder}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="Padding" Value="16,9" />
+  </Style>
+
+  <!-- Drag handle between two node-list columns; the divider stays visible so it is discoverable. -->
+  <Style Selector="Border.resizeGrip">
+    <Setter Property="Width" Value="7" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDividerBrush}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="ToolTip.Tip" Value="拖动调整列宽" />
+  </Style>
+
+  <Style Selector="Border.resizeGrip:pointerover">
+    <Setter Property="Background" Value="{DynamicResource AppCardBorderStrong}" />
   </Style>
 
   <Style Selector="Border.divider">

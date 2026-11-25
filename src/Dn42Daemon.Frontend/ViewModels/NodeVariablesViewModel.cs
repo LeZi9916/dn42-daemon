@@ -11,18 +11,21 @@ using System.Linq;
 namespace Dn42Daemon.Frontend.ViewModels
 {
     /// <summary>
-    /// Sidebar page for editing the node-scoped variables that are substituted into Bird
-    /// fragments and peer fields before preview or push. Custom values are also mirrored into
-    /// the node identity's extra defines so the generated <c>node.id</c> block stays consistent.
+    /// Sidebar page for editing the node-scoped variables. Identity defining variables (OWNIP,
+    /// INTAS, NODE_ID, ...) are edited here and written back into the node identity, which also
+    /// refreshes the generated <c>node.id</c> block. Custom variables are substituted into Bird
+    /// fragments and peer fields and are mirrored into the identity's extra defines.
     /// </summary>
     public sealed partial class NodeVariablesViewModel : ObservableObject
     {
         public const int MaxCustomVariables = 64;
 
-        private sealed record VariableDraft(string Name, string Value);
+        private sealed record VariableRowDraft(string Name, string Value, NodeVariableKind Kind);
+
+        private sealed record VariableDraft(IReadOnlyList<VariableRowDraft> Rows);
 
         private readonly IProjectService _project;
-        private readonly Dictionary<string, List<VariableDraft>> _drafts = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, VariableDraft> _drafts = new(StringComparer.Ordinal);
         private ProjectSnapshot? _snapshot;
         private string? _loadedNodeName;
         private bool _isLoading;
@@ -67,12 +70,14 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public bool HasChanges => IsDirty;
 
-        public int CustomVariableCount => Variables.Count(static row => !row.IsBuiltIn);
+        public int CustomVariableCount => Variables.Count(static row => row.IsCustom);
+
+        public int IdentityVariableCount => Variables.Count(static row => row.IsIdentity);
 
         public bool CanAddVariable => HasNode && CustomVariableCount < MaxCustomVariables;
 
         public string VariablesHint { get; } =
-            "在 Peer、Bird Blocks 等配置中使用 {{NAME}}；预览和推送前由前端替换，未定义变量会阻止生成。";
+            "身份变量（OWNIP、INTAS 等）保存后写回节点身份并刷新 node.id；自定义变量可在 Peer、Bird Blocks 等配置中用 {{NAME}} 引用。";
 
         public void Load(ProjectSnapshot? snapshot)
         {
@@ -125,7 +130,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 return;
             }
 
-            var row = new NodeVariableRowViewModel(string.Empty, string.Empty, isBuiltIn: false);
+            var row = new NodeVariableRowViewModel(string.Empty, string.Empty, NodeVariableKind.Custom);
             WireRow(row);
             Variables.Add(row);
             MarkDirty();
@@ -137,13 +142,25 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             if (SelectedNodeName is not { } nodeName ||
                 _snapshot is null ||
-                !_snapshot.Nodes.TryGetValue(nodeName, out _))
+                !_snapshot.Nodes.ContainsKey(nodeName))
             {
                 SetError("没有可保存的节点。");
                 return;
             }
 
-            if (!TryBuildVariables(out var variables, out var errors))
+            var errors = new List<string>();
+            if (!TryBuildVariables(out var variables, out var variableErrors))
+            {
+                errors.AddRange(variableErrors);
+            }
+
+            var identityValues = BuildIdentityValues();
+            if (!NodeIdentityVariables.TryBuild(nodeName, identityValues, variables, out var identity, out var identityErrors))
+            {
+                errors.AddRange(identityErrors);
+            }
+
+            if (errors.Count > 0)
             {
                 SetErrors(errors);
                 StatusMessage = "变量校验失败，修正后才能保存。";
@@ -156,9 +173,10 @@ namespace Dn42Daemon.Frontend.ViewModels
                 // reload this page synchronously from that event.
                 IsDirty = false;
                 _drafts.Remove(nodeName);
-                _project.UpdateNodeVariables(nodeName, variables);
+                _project.UpdateNodeVariables(nodeName, variables, identity);
                 ClearErrors();
-                StatusMessage = $"已保存节点 {nodeName} 的 {variables.Count} 个自定义变量。";
+                StatusMessage =
+                    $"已保存节点 {nodeName} 的身份变量与 {variables.Count} 个自定义变量。";
             }
             catch (Exception exception)
             {
@@ -239,29 +257,32 @@ namespace Dn42Daemon.Frontend.ViewModels
                 return;
             }
 
-            var builtInValues = BirdVariableRenderer.BuildValues(configuration);
-            foreach (var name in BirdVariableRenderer.BuiltInVariableNames)
-            {
-                Variables.Add(new NodeVariableRowViewModel(
-                    name,
-                    builtInValues.TryGetValue(name, out var value) ? value : string.Empty,
-                    isBuiltIn: true));
-            }
-
             if (_drafts.TryGetValue(nodeName, out var draft))
             {
-                foreach (var item in draft)
+                foreach (var item in draft.Rows)
                 {
-                    AddEditableRow(item.Name, item.Value);
+                    AddRow(item.Name, item.Value, item.Kind);
                 }
 
                 IsDirty = true;
             }
             else
             {
+                var identity = configuration.Identity ?? new NodeIdentity();
+                var identityValues = NodeIdentityVariables.CreateValues(identity, nodeName);
+                foreach (var definition in NodeIdentityVariables.Definitions)
+                {
+                    AddRow(
+                        definition.Name,
+                        identityValues.TryGetValue(definition.Name, out var value) ? value : string.Empty,
+                        definition.Kind == NodeIdentityVariableKind.Derived
+                            ? NodeVariableKind.Derived
+                            : NodeVariableKind.Identity);
+                }
+
                 foreach (var pair in MergeCustomVariables(configuration))
                 {
-                    AddEditableRow(pair.Key, pair.Value);
+                    AddRow(pair.Key, pair.Value, NodeVariableKind.Custom);
                 }
 
                 IsDirty = false;
@@ -272,9 +293,16 @@ namespace Dn42Daemon.Frontend.ViewModels
             UpdateSummary();
         }
 
-        private void AddEditableRow(string name, string value)
+        private void AddRow(string name, string value, NodeVariableKind kind)
         {
-            var row = new NodeVariableRowViewModel(name, value, isBuiltIn: false);
+            var definition = NodeIdentityVariables.Definitions.FirstOrDefault(
+                item => string.Equals(item.Name, name, StringComparison.Ordinal));
+            var row = new NodeVariableRowViewModel(
+                name,
+                value,
+                kind,
+                definition?.Label ?? string.Empty,
+                definition?.Hint ?? string.Empty);
             WireRow(row);
             Variables.Add(row);
         }
@@ -322,7 +350,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             foreach (var row in Variables)
             {
-                if (row.IsBuiltIn)
+                if (!row.IsCustom)
                 {
                     continue;
                 }
@@ -370,6 +398,20 @@ namespace Dn42Daemon.Frontend.ViewModels
             return errors.Count == 0;
         }
 
+        private Dictionary<string, string> BuildIdentityValues()
+        {
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var row in Variables)
+            {
+                if (row.IsIdentity)
+                {
+                    values[row.Name] = row.Value;
+                }
+            }
+
+            return values;
+        }
+
         private void MarkDirty()
         {
             if (_isLoading)
@@ -396,9 +438,9 @@ namespace Dn42Daemon.Frontend.ViewModels
                 return;
             }
 
-            var builtInCount = Variables.Count(static row => row.IsBuiltIn);
             var suffix = IsDirty ? " · 未保存" : string.Empty;
-            NodeSummary = $"{SelectedNodeName} · {builtInCount} 个内置变量 · {CustomVariableCount} 个自定义变量{suffix}";
+            NodeSummary =
+                $"{SelectedNodeName} · 身份变量 {IdentityVariableCount} 项 · 自定义变量 {CustomVariableCount} 项{suffix}";
         }
 
         private void WireRow(NodeVariableRowViewModel row)
@@ -415,7 +457,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private void OnRowRemoveRequested(object? sender, EventArgs e)
         {
-            if (sender is not NodeVariableRowViewModel row || row.IsBuiltIn)
+            if (sender is not NodeVariableRowViewModel row || !row.IsCustom)
             {
                 return;
             }
@@ -430,7 +472,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             if (_isLoading ||
                 sender is not NodeVariableRowViewModel row ||
-                row.IsBuiltIn ||
+                !row.IsEditable ||
                 e.PropertyName is not (nameof(NodeVariableRowViewModel.Name) or nameof(NodeVariableRowViewModel.Value)))
             {
                 return;
@@ -449,12 +491,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             _drafts[_loadedNodeName] = BuildDraft();
         }
 
-        private List<VariableDraft> BuildDraft()
+        private VariableDraft BuildDraft()
         {
-            return Variables
-                .Where(static row => !row.IsBuiltIn)
-                .Select(static row => new VariableDraft(row.Name, row.Value))
-                .ToList();
+            return new VariableDraft(
+                Variables
+                    .Select(static row => new VariableRowDraft(row.Name, row.Value, row.Kind))
+                    .ToList());
         }
 
         private void SetErrors(List<string> errors)

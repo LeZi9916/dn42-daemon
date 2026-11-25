@@ -351,20 +351,24 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 
 ### 3.2 节点变量与连接
 
-`variables` 是节点级变量，可在 Peer 字段和 Bird Blocks 中以 `{{NAME}}` 引用。内置变量（如 `NODE_ID`、`OWNIP`、`INTAS`、`ROUTER_ID`、`NODE_NAME`、`IS_INET_MEMBER`、`ROUTE_ORIGIN_LARGE_COMM`）由身份自动生成，自定义变量会同步写入节点 `node.id` 的 `define`。
+`variables` 是节点级变量，可在 Peer 字段和 Bird Blocks 中以 `{{NAME}}` 引用。身份类内置变量（如 `OWNIP`、`OWNIPv6`、`INTAS`、`NODE_ID`、`ROUTER_ID`、`NODE_NAME`、`IS_INET_MEMBER`、`ROUTE_ORIGIN_LARGE_COMM`）不再通过独立的身份表单维护：桌面端「节点变量」页把它们作为**身份变量**直接编辑，保存后写回 `identity` 并刷新节点 `node.id` 定义块。`NODE_NAME` 由节点名派生，只读。自定义变量会同步写入节点 `node.id` 的 `define`。
 
 | 字段 | 说明 |
 | --- | --- |
 | `variables` | 自定义变量名值对；名称匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`，值不能包含换行、引号、反斜杠、分号、`#` 或花括号 |
 | `connection.baseUrl` | daemon 的 HTTP 根地址 |
-| `connection.useSshTunnel` / `sshHost` / `sshUser` / `sshPort` / `remotePort` | 可选的 SSH 隧道参数；SSH 主机密钥使用系统 `known_hosts` |
+| `connection.useSshTunnel` / `sshHost` / `sshUser` / `sshPort` / `remotePort` | 可选的 SSH 隧道参数；SSH 主机密钥使用系统 `known_hosts`。端口与主机/用户名只在启用隧道时校验 |
 | `connection.authenticationMethod` | `OpenPgp` 或 `Ssh` |
-| `connection.pinnedPgpFingerprint` | 节点固定的 daemon PGP 指纹；不会从全局设置继承 |
+| `connection.pinnedPgpFingerprint` | 节点固定的 daemon PGP 指纹；不会从全局设置继承。桌面端允许留空保存，连接解析时会提示缺失 |
 | `connection.pinnedPgpPublicKeyArmored` | 可选的 daemon PGP 公钥，必须与指纹一致 |
 | `connection.clientPgpSecretKeyPath` / `clientSshPrivateKeyPath` | 客户端私钥**路径引用**；留空时继承桌面端设置，不保存私钥内容或口令 |
 | `connection.clientSshPrincipal` | SSH 认证 principal；留空时继承桌面端设置 |
 
-桌面端「节点集群」可逐节点连接、测试和断开；「节点变量」页面集中编辑上述变量。编辑尚未配置节点连接的节点时，会从旧的 `connections.json` 预填并在保存后迁移到 `node.json`。保存项目时，从项目移除的节点目录也会被删除。
+桌面端「编辑节点」只维护节点名与 `connection`，连接参数随节点一起保存（没有“是否保存连接参数”的开关）；SSH 端口、SSH principal 与 SSH 私钥路径与隧道开关无关，始终可填写。编辑尚未配置节点连接的节点时，会从旧的 `connections.json` 预填并在保存后迁移到 `node.json`。
+
+「节点集群」的节点清单可显示节点 endpoint（直连地址或 `user@host:port → 127.0.0.1:remotePort`），并支持列设置与自定义列：自定义列有独立列名，模板可引用节点变量（例如 `{{OWNIP}}`），按节点渲染。列布局保存在桌面端 `settings.json` 的 `NodeListColumns` 中。
+
+「Peer 管理」右侧只读展示所选 Peer 的会话、路由字段与生成的 `protocol bgp` 片段（按当前节点变量渲染）；编辑与 protocol 预览在独立窗口中完成，保存前不会改写配置块。保存项目时，从项目移除的节点目录也会被删除。
 
 ### 3.3 接口（`InterfaceDesired`）
 

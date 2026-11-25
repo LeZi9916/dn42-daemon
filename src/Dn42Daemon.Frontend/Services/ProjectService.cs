@@ -142,7 +142,10 @@ namespace Dn42Daemon.Frontend.Services
             NodesChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        public void UpdateNodeVariables(string nodeName, IReadOnlyDictionary<string, string> variables)
+        public void UpdateNodeVariables(
+            string nodeName,
+            IReadOnlyDictionary<string, string> variables,
+            NodeIdentity? identity = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
             ArgumentNullException.ThrowIfNull(variables);
@@ -186,7 +189,9 @@ namespace Dn42Daemon.Frontend.Services
             {
                 SchemaVersion = SchemaVersions.Node,
                 Name = existing.Name,
-                Identity = ToFormIdentity(existing.Identity, normalized),
+                Identity = identity is null
+                    ? ToFormIdentity(existing.Identity, normalized)
+                    : ToFormIdentity(identity, normalized),
                 Connection = existing.Connection,
                 Variables = normalized,
                 Interfaces = new List<InterfaceDesired>(existing.Interfaces ?? []),

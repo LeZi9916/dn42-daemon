@@ -2,7 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              xmlns:bird="using:Dn42Daemon.Core.Bird"
-             xmlns:controls="using:Dn42Daemon.Frontend.Controls"
              x:Class="Dn42Daemon.Frontend.Views.PeersView"
              x:DataType="vm:PeersViewModel">
   <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,12,*,Auto">
@@ -180,372 +179,224 @@
                 <Path Classes="icon" Data="{StaticResource IconPeers}" />
               </Border>
               <StackPanel Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="Peer 详情" Classes="cardTitle" />
-                <TextBlock Text="{Binding Editor.ScopeLabel}" Classes="helper" />
+                <TextBlock Text="Peer 信息" Classes="cardTitle" />
+                <TextBlock Text="{Binding Details.ScopeText}" Classes="helper" />
               </StackPanel>
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Border Classes="badge warning" IsVisible="{Binding Editor.IsRaw}">
+              <Border Classes="badge warning" IsVisible="{Binding Details.IsRaw}">
                 <TextBlock Text="原始块" FontSize="10" />
               </Border>
-              <Border Classes="badge accent" IsVisible="{Binding Editor.IsGlobal}">
+              <Border Classes="badge accent" IsVisible="{Binding Details.IsGlobal}">
                 <TextBlock Text="影响所有节点" FontSize="10" />
               </Border>
             </StackPanel>
           </Grid>
 
-          <TabControl Grid.Row="1" Margin="16,10,16,16">
-            <TabItem Header="编辑">
-              <ScrollViewer x:Name="PeerEditorScroll" VerticalScrollBarVisibility="Auto">
+          <ScrollViewer Grid.Row="1" Margin="16,10,16,16">
             <StackPanel Spacing="12">
-              <StackPanel IsVisible="{Binding !Editor.HasPeer}" Spacing="10" Margin="0,18,0,0">
+              <StackPanel IsVisible="{Binding !Details.HasPeer}" Spacing="10" Margin="0,18,0,0">
                 <Border Classes="iconChip lg" HorizontalAlignment="Center">
                   <Path Classes="icon" Data="{StaticResource IconPeers}" />
                 </Border>
                 <TextBlock Text="选择一个 Peer" Classes="cardTitle" HorizontalAlignment="Center" />
-                <TextBlock Text="从左侧列表选择 Peer 后，可在此查看会话并编辑结构化字段。"
+                <TextBlock Text="从左侧列表选择 Peer 后，这里显示会话状态、路由字段与生成的 protocol。编辑在新窗口中完成。"
                            Classes="helper"
                            TextAlignment="Center"
                            TextWrapping="Wrap" />
               </StackPanel>
 
-              <StackPanel IsVisible="{Binding Editor.HasPeer}" Spacing="12">
-                <Border Classes="notice warning" IsVisible="{Binding Editor.IsRaw}">
-                  <StackPanel Spacing="7">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Path Classes="icon sm" Data="{StaticResource IconAlert}" Stroke="{DynamicResource AppWarning}" />
-                      <TextBlock Text="无法结构化编辑" Classes="noticeTitle" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding Editor.ParseWarning}" Classes="noticeBody" TextWrapping="Wrap" />
-                    <TextBlock Text="该块包含多个协议、复杂表达式或非标准结构。请到“配置块”页面编辑原始 Bird 内容，或在此删除该块。"
-                               Classes="helper"
-                               TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Button Classes="secondary"
-                              Command="{Binding OpenInBlocksCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                          <Path Classes="icon sm" Data="{StaticResource IconBlocks}" />
-                          <TextBlock Text="在配置块页编辑" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                      <Button Classes="danger"
-                              Command="{Binding Editor.RequestDeleteCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                          <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                          <TextBlock Text="删除此块" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                    </StackPanel>
-
-                    <Border Classes="notice danger" IsVisible="{Binding Editor.IsDeleteConfirmVisible}">
-                      <StackPanel Spacing="8">
-                        <TextBlock Text="确认删除此 Peer？" Classes="noticeTitle" />
-                        <TextBlock Text="删除会移除当前配置块；保存项目后才会写入磁盘。"
-                                   Classes="noticeBody"
-                                   TextWrapping="Wrap" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <Button Classes="danger" Command="{Binding Editor.ConfirmDeleteCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="7">
-                              <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                              <TextBlock Text="确认删除" VerticalAlignment="Center" />
-                            </StackPanel>
-                          </Button>
-                          <Button Classes="secondary" Command="{Binding Editor.CancelDeleteCommand}">
-                            <TextBlock Text="取消" />
-                          </Button>
-                        </StackPanel>
+              <StackPanel IsVisible="{Binding Details.HasPeer}" Spacing="12">
+                <Border Classes="section">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Details.NameText}" Classes="sectionTitle" />
+                        <TextBlock Text="{Binding Details.TemplateText}" Classes="helper" />
                       </StackPanel>
-                    </Border>
+                      <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Details.EnabledText}" />
+                      </Border>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto">
+                      <TextBlock Text="块 ID" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Column="1" Text="{Binding Details.BlockIdText}" Margin="0,3" Classes="mono" />
+
+                      <TextBlock Grid.Row="1" Text="块类型" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Details.BlockKindText}" Margin="0,3" Classes="helper" />
+
+                      <TextBlock Grid.Row="2" Text="描述" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="2"
+                                 Grid.Column="1"
+                                 Text="{Binding Details.DescriptionText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="helper" />
+                    </Grid>
                   </StackPanel>
                 </Border>
 
-                <StackPanel IsVisible="{Binding Editor.IsManaged}" Spacing="12">
-                  <Border Classes="notice warning" IsVisible="{Binding Editor.IsGlobal}">
-                    <StackPanel Spacing="8">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Path Classes="icon sm" Data="{StaticResource IconGlobe}" Stroke="{DynamicResource AppWarning}" />
-                        <TextBlock Text="这是全局 Peer，修改会影响所有节点。"
-                                   Classes="noticeBody"
-                                   VerticalAlignment="Center" />
-                      </StackPanel>
-                      <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding SelectedGlobalOverrideText}"
-                                   Classes="helper"
-                                   VerticalAlignment="Center"
-                                   TextWrapping="Wrap" />
-                        <CheckBox Grid.Column="1"
-                                  Content="在当前节点停用"
-                                  IsChecked="{Binding SelectedGlobalDisabledForNode, Mode=TwoWay}"
-                                  IsEnabled="{Binding CanToggleSelectedGlobalForNode}"
-                                  Margin="10,0,0,0" />
-                      </Grid>
-                    </StackPanel>
-                  </Border>
-
-                  <Border Classes="section">
-                    <StackPanel Spacing="9">
-                      <TextBlock Text="基本" Classes="sectionTitle" />
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="名称" Classes="label" />
-                        <TextBox Text="{Binding Editor.Name, Mode=TwoWay}"
-                                 PlaceholderText="peer_cn1_jp1" />
-                        <TextBlock Text="BIRD protocol 实例名；重命名可能影响引用该名称的 filter。"
-                                   Classes="helper" />
-                      </StackPanel>
-
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="模板" Classes="label" />
-                        <Grid ColumnDefinitions="*,Auto">
-                          <ComboBox ItemsSource="{Binding Editor.Templates}"
-                                    SelectedItem="{Binding Editor.Template, Mode=TwoWay}"
-                                    PlaceholderText="不使用模板" />
-                          <Button Grid.Column="1"
-                                  Classes="secondary"
-                                  Width="34"
-                                  Height="34"
-                                  Margin="8,0,0,0"
-                                  Command="{Binding Editor.ClearTemplateCommand}"
-                                  ToolTip.Tip="清除模板">
-                            <Path Classes="icon sm" Data="{StaticResource IconClose}" />
-                          </Button>
-                        </Grid>
-                      </StackPanel>
-
-                      <CheckBox Content="{Binding Editor.EnabledLabel}"
-                                IsChecked="{Binding Editor.Enabled, Mode=TwoWay}" />
-                      <TextBlock Text="取消勾选并点击“应用 Peer”后，所有节点都会停用。"
-                                 Classes="helper"
-                                 IsVisible="{Binding Editor.IsGlobal}"
-                                 TextWrapping="Wrap" />
-                    </StackPanel>
-                  </Border>
-
-                  <Border Classes="section">
-                    <StackPanel Spacing="9">
-                      <TextBlock Text="会话" Classes="sectionTitle" />
-                      <Grid ColumnDefinitions="*,10,*">
-                        <StackPanel Spacing="4">
-                          <TextBlock Text="远端地址" Classes="label" />
-                          <TextBox Text="{Binding Editor.RemoteAddress, Mode=TwoWay}"
-                                   PlaceholderText="172.20.0.2" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="4">
-                          <TextBlock Text="远端 AS" Classes="label" />
-                          <TextBox Text="{Binding Editor.RemoteAs, Mode=TwoWay}"
-                                   PlaceholderText="4242420002" />
-                        </StackPanel>
-                      </Grid>
-
-                      <Grid ColumnDefinitions="*,10,*">
-                        <StackPanel Spacing="4">
-                          <TextBlock Text="本地 AS" Classes="label" />
-                          <TextBox Text="{Binding Editor.LocalAs, Mode=TwoWay}"
-                                   PlaceholderText="{Binding Editor.LocalAsHint}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="4">
-                          <TextBlock Text="源地址" Classes="label" />
-                          <TextBox Text="{Binding Editor.SourceAddress, Mode=TwoWay}"
-                                   PlaceholderText="{Binding Editor.SourceAddressHint}" />
-                        </StackPanel>
-                      </Grid>
-
-                      <StackPanel Orientation="Horizontal" Spacing="16">
-                        <CheckBox Content="被动模式" IsChecked="{Binding Editor.Passive, Mode=TwoWay}" />
-                        <CheckBox Content="多跳" IsChecked="{Binding Editor.Multihop, Mode=TwoWay}" />
-                        <CheckBox Content="BFD" IsChecked="{Binding Editor.Bfd, Mode=TwoWay}" />
-                      </StackPanel>
-
-                      <Grid ColumnDefinitions="*,10,*,10,*">
-                        <StackPanel Spacing="4">
-                          <TextBlock Text="多跳跳数" Classes="label" />
-                          <TextBox Text="{Binding Editor.MultihopHops, Mode=TwoWay}" PlaceholderText="可选" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="4">
-                          <TextBlock Text="Hold time" Classes="label" />
-                          <TextBox Text="{Binding Editor.HoldTime, Mode=TwoWay}" PlaceholderText="秒，可选" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="4" Spacing="4">
-                          <TextBlock Text="Keepalive" Classes="label" />
-                          <TextBox Text="{Binding Editor.KeepaliveTime, Mode=TwoWay}" PlaceholderText="秒，可选" />
-                        </StackPanel>
-                      </Grid>
-                    </StackPanel>
-                  </Border>
-
-                  <Border Classes="section">
-                    <StackPanel Spacing="8">
-                      <Grid ColumnDefinitions="Auto,*">
-                        <CheckBox Content="IPv4" IsChecked="{Binding Editor.Ipv4Enabled, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="1"
-                                   Margin="8,0,0,0"
-                                   Text="通道覆盖；留空字段不写入。"
-                                   Classes="helper"
-                                   VerticalAlignment="Center" />
-                      </Grid>
-                      <Grid ColumnDefinitions="*,10,*">
-                        <StackPanel Spacing="4">
-                          <TextBlock Text="Table" Classes="label" />
-                          <TextBox Text="{Binding Editor.Ipv4Table, Mode=TwoWay}" PlaceholderText="可选" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="4">
-                          <TextBlock Text="Import" Classes="label" />
-                          <TextBox Text="{Binding Editor.Ipv4Import, Mode=TwoWay}" PlaceholderText="none / filter name" />
-                        </StackPanel>
-                      </Grid>
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="Export" Classes="label" />
-                        <TextBox Text="{Binding Editor.Ipv4Export, Mode=TwoWay}" PlaceholderText="none / filter name" />
-                      </StackPanel>
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="额外通道语句" Classes="label" />
-                        <TextBox Text="{Binding Editor.Ipv4Extra, Mode=TwoWay}"
-                                 Height="52"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 FontFamily="{StaticResource AppFontMono}"
-                                 PlaceholderText="例如 add paths tx;" />
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
-
-                  <Border Classes="section">
-                    <StackPanel Spacing="8">
-                      <Grid ColumnDefinitions="Auto,*">
-                        <CheckBox Content="IPv6" IsChecked="{Binding Editor.Ipv6Enabled, Mode=TwoWay}" />
-                        <TextBlock Grid.Column="1"
-                                   Margin="8,0,0,0"
-                                   Text="通道覆盖；留空字段不写入。"
-                                   Classes="helper"
-                                   VerticalAlignment="Center" />
-                      </Grid>
-                      <Grid ColumnDefinitions="*,10,*">
-                        <StackPanel Spacing="4">
-                          <TextBlock Text="Table" Classes="label" />
-                          <TextBox Text="{Binding Editor.Ipv6Table, Mode=TwoWay}" PlaceholderText="可选" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="4">
-                          <TextBlock Text="Import" Classes="label" />
-                          <TextBox Text="{Binding Editor.Ipv6Import, Mode=TwoWay}" PlaceholderText="none / filter name" />
-                        </StackPanel>
-                      </Grid>
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="Export" Classes="label" />
-                        <TextBox Text="{Binding Editor.Ipv6Export, Mode=TwoWay}" PlaceholderText="none / filter name" />
-                      </StackPanel>
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="额外通道语句" Classes="label" />
-                        <TextBox Text="{Binding Editor.Ipv6Extra, Mode=TwoWay}"
-                                 Height="52"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 FontFamily="{StaticResource AppFontMono}"
-                                 PlaceholderText="例如 add paths tx;" />
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
-
-                  <Border Classes="section">
-                    <StackPanel Spacing="8">
-                      <TextBlock Text="描述与额外配置" Classes="sectionTitle" />
-                      <TextBlock Text="字段支持节点变量，例如 {{NODE_ID}}；未定义变量会阻止保存和推送。"
-                                 Classes="helper"
-                                 TextWrapping="Wrap" />
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="描述" Classes="label" />
-                        <TextBox Text="{Binding Editor.Description, Mode=TwoWay}"
-                                 PlaceholderText="对端位置或备注" />
-                      </StackPanel>
-                      <StackPanel Spacing="4">
-                        <TextBlock Text="额外配置" Classes="label" />
-                        <TextBox Text="{Binding Editor.ExtraConfig, Mode=TwoWay}"
-                                 Height="88"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 FontFamily="{StaticResource AppFontMono}"
-                                 PlaceholderText="保留的 BIRD 语句，每行一条，例如 interpret communities off;" />
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
-
-                  <ItemsControl ItemsSource="{Binding Editor.Issues}" IsVisible="{Binding Editor.HasIssues}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="bird:BirdPeerValidationIssue">
-                        <Border Classes="notice"
-                                Classes.danger="{Binding IsError}"
-                                Classes.warning="{Binding IsWarning}"
-                                Margin="0,0,0,6">
-                          <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Path Classes="icon sm"
-                                  Data="{StaticResource IconAlert}"
-                                  Stroke="{DynamicResource AppDanger}"
-                                  IsVisible="{Binding IsError}" />
-                            <Path Classes="icon sm"
-                                  Data="{StaticResource IconInfo}"
-                                  Stroke="{DynamicResource AppWarning}"
-                                  IsVisible="{Binding IsWarning}" />
-                            <TextBlock Text="{Binding Message}"
-                                       Classes="noticeBody"
-                                       TextWrapping="Wrap"
-                                       VerticalAlignment="Center" />
-                          </StackPanel>
+                <Border Classes="section">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="会话" Classes="sectionTitle" />
+                    <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto">
+                      <TextBlock Text="状态" Classes="label" Margin="0,3" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,3">
+                        <Border Classes="chip" Classes.success="{Binding SelectedPeer.IsEstablished}">
+                          <TextBlock Text="{Binding Details.SessionStateText}" />
                         </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                        <TextBlock Text="{Binding Details.SessionSinceText}"
+                                   VerticalAlignment="Center"
+                                   Classes="mono"
+                                   FontSize="11" />
+                      </StackPanel>
 
-                  <Border Classes="notice danger" IsVisible="{Binding Editor.IsDeleteConfirmVisible}">
-                    <StackPanel Spacing="8">
-                      <TextBlock Text="确认删除此 Peer？" Classes="noticeTitle" />
-                      <TextBlock Text="删除会移除当前配置块；保存项目后才会写入磁盘。"
-                                 Classes="noticeBody"
-                                 TextWrapping="Wrap" />
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Classes="danger" Command="{Binding Editor.ConfirmDeleteCommand}">
-                          <StackPanel Orientation="Horizontal" Spacing="7">
-                            <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                            <TextBlock Text="确认删除" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Button>
-                        <Button Classes="secondary" Command="{Binding Editor.CancelDeleteCommand}">
-                          <TextBlock Text="取消" />
-                        </Button>
-                      </StackPanel>
-                    </StackPanel>
-                  </Border>
+                      <TextBlock Grid.Row="1" Text="会话信息" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="1"
+                                 Grid.Column="1"
+                                 Text="{Binding Details.SessionInfoText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="helper" />
 
-                  <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                    <Button Classes="primary" Command="{Binding Editor.ApplyCommand}">
-                      <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Path Classes="icon sm" Data="{StaticResource IconCheck}" />
-                        <TextBlock Text="应用 Peer" VerticalAlignment="Center" />
+                      <TextBlock Grid.Row="2" Text="覆盖" Classes="label" Margin="0,3" />
+                      <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4" Margin="0,3">
+                        <TextBlock Text="{Binding SelectedGlobalOverrideText}" Classes="helper" TextWrapping="Wrap" />
+                        <CheckBox Content="在当前节点停用此全局 Peer"
+                                  IsChecked="{Binding SelectedGlobalDisabledForNode, Mode=TwoWay}"
+                                  IsEnabled="{Binding CanToggleSelectedGlobalForNode}" />
                       </StackPanel>
-                    </Button>
-                    <Button Grid.Column="1"
-                            Classes="secondary"
-                            Margin="8,0,0,0"
-                            Command="{Binding Editor.ResetCommand}">
-                      <TextBlock Text="还原" />
-                    </Button>
-                    <Button Grid.Column="3"
-                            Classes="danger"
-                            Command="{Binding Editor.RequestDeleteCommand}">
-                      <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                        <TextBlock Text="删除" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="section">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="路由" Classes="sectionTitle" />
+                    <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                      <TextBlock Text="远端地址" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Column="1" Text="{Binding Details.RemoteAddressText}" Margin="0,3" Classes="mono" />
+
+                      <TextBlock Grid.Row="1" Text="远端 AS" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Details.RemoteAsText}" Margin="0,3" Classes="mono" />
+
+                      <TextBlock Grid.Row="2" Text="本地 AS" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Details.LocalAsText}" Margin="0,3" Classes="mono" />
+
+                      <TextBlock Grid.Row="3" Text="源地址" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Details.SourceAddressText}" Margin="0,3" Classes="mono" />
+
+                      <TextBlock Grid.Row="4" Text="选项" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="4"
+                                 Grid.Column="1"
+                                 Text="{Binding Details.FlagsText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="helper" />
+                    </Grid>
+
+                    <Border Classes="divider" />
+
+                    <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto">
+                      <TextBlock Text="IPv4" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Details.Ipv4ChannelText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="helper" />
+
+                      <TextBlock Grid.Row="1" Text="IPv6" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="1"
+                                 Grid.Column="1"
+                                 Text="{Binding Details.Ipv6ChannelText}"
+                                 Margin="0,3"
+                                 TextWrapping="Wrap"
+                                 Classes="helper" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="生成的 protocol" Classes="label" />
+                    <TextBlock Grid.Column="1" Text="{Binding Details.SyntaxText}" Classes="helper" />
                   </Grid>
-
-                  <TextBlock Text="{Binding Editor.StatusMessage}" Classes="helper" TextWrapping="Wrap" />
+                  <Border Classes="card flush"
+                          Background="{DynamicResource AppCodeBackground}"
+                          MinHeight="180">
+                    <TextBox Text="{Binding Details.ProtocolText, Mode=OneWay}"
+                             IsReadOnly="True"
+                             AcceptsReturn="True"
+                             TextWrapping="NoWrap"
+                             Classes="mono"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Padding="12"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="Peer protocol 预览" />
+                  </Border>
+                  <TextBlock Text="{Binding Details.ProtocolStatusText}" Classes="helper" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Details.ProtocolIssuesText}"
+                             IsVisible="{Binding Details.HasProtocolIssues}"
+                             Foreground="{DynamicResource AppWarning}"
+                             FontSize="11"
+                             TextWrapping="Wrap" />
                 </StackPanel>
+
+                <Border Classes="notice warning" IsVisible="{Binding Details.HasParseWarning}">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="解析警告" Classes="noticeTitle" />
+                    <TextBlock Text="{Binding Details.ParseWarningText}" Classes="noticeBody" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                  <Button Classes="primary" Command="{Binding EditPeerCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
+                      <TextBlock Text="编辑 Peer" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Grid.Column="1"
+                          Classes="secondary"
+                          Margin="8,0,0,0"
+                          Command="{Binding OpenInBlocksCommand}">
+                    <TextBlock Text="配置块页编辑" />
+                  </Button>
+                  <Button Grid.Column="3"
+                          Classes="danger"
+                          Command="{Binding Editor.RequestDeleteCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                      <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                      <TextBlock Text="删除" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+
+                <Border Classes="notice danger" IsVisible="{Binding Editor.IsDeleteConfirmVisible}">
+                  <StackPanel Spacing="8">
+                    <TextBlock Text="确认删除此 Peer？" Classes="noticeTitle" />
+                    <TextBlock Text="删除会移除当前配置块；保存项目后才会写入磁盘。"
+                               Classes="noticeBody"
+                               TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Classes="danger" Command="{Binding Editor.ConfirmDeleteCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                          <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                          <TextBlock Text="确认删除" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="secondary" Command="{Binding Editor.CancelDeleteCommand}">
+                        <TextBlock Text="取消" />
+                      </Button>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </StackPanel>
           </ScrollViewer>
-            </TabItem>
-            <TabItem Header="预览">
-              <controls:BirdConfigPreview DataContext="{Binding Preview}" Margin="2" />
-            </TabItem>
-          </TabControl>
         </Grid>
       </Border>
     </Grid>

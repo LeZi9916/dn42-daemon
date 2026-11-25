@@ -54,11 +54,12 @@
           </Grid>
 
           <Border Grid.Row="1" Classes="tableHeader">
-            <Grid ColumnDefinitions="1.2*,10,1.7*,82,34">
+            <Grid ColumnDefinitions="1.05*,10,1.5*,148,70,34">
               <TextBlock Text="变量名" Classes="th" />
               <TextBlock Grid.Column="2" Text="变量值" Classes="th" />
-              <TextBlock Grid.Column="3" Text="来源" Classes="th" />
-              <TextBlock Grid.Column="4" Text="" Classes="th" />
+              <TextBlock Grid.Column="3" Text="说明" Classes="th" />
+              <TextBlock Grid.Column="4" Text="来源" Classes="th" />
+              <TextBlock Grid.Column="5" Text="" Classes="th" />
             </Grid>
           </Border>
 
@@ -72,36 +73,35 @@
                   <Border Padding="16,7"
                           BorderBrush="{DynamicResource AppDividerBrush}"
                           BorderThickness="0,0,0,1">
-                    <Grid ColumnDefinitions="1.2*,10,1.7*,82,34">
+                    <Grid ColumnDefinitions="1.05*,10,1.5*,148,70,34">
                       <TextBox Text="{Binding Name, Mode=TwoWay}"
-                               IsReadOnly="{Binding IsBuiltIn}"
+                               IsReadOnly="{Binding !IsNameEditable}"
                                Classes="mono"
                                PlaceholderText="变量名" />
                       <TextBox Grid.Column="2"
                                Text="{Binding Value, Mode=TwoWay}"
-                               IsReadOnly="{Binding IsBuiltIn}"
+                               IsReadOnly="{Binding !IsEditable}"
                                Classes="mono"
                                PlaceholderText="变量值" />
-                      <Border Grid.Column="3"
+                      <TextBlock Grid.Column="3"
+                                 Text="{Binding Label}"
+                                 ToolTip.Tip="{Binding Hint}"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis"
+                                 Classes="helper" />
+                      <Border Grid.Column="4"
                               Classes="chip"
+                              Classes.accent="{Binding IsIdentity}"
                               HorizontalAlignment="Left"
-                              VerticalAlignment="Center"
-                              IsVisible="{Binding IsBuiltIn}">
-                        <TextBlock Text="内置" />
+                              VerticalAlignment="Center">
+                        <TextBlock Text="{Binding KindLabel}" />
                       </Border>
-                      <Border Grid.Column="3"
-                              Classes="chip accent"
-                              HorizontalAlignment="Left"
-                              VerticalAlignment="Center"
-                              IsVisible="{Binding IsEditable}">
-                        <TextBlock Text="自定义" />
-                      </Border>
-                      <Button Grid.Column="4"
+                      <Button Grid.Column="5"
                               Classes="ghost icon"
                               Width="30"
                               Height="30"
                               Command="{Binding RemoveCommand}"
-                              IsVisible="{Binding IsEditable}"
+                              IsVisible="{Binding IsCustom}"
                               ToolTip.Tip="删除变量"
                               AutomationProperties.Name="删除变量">
                         <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
@@ -123,7 +123,7 @@
               <Path Classes="icon" Data="{StaticResource IconTerminal}" />
             </Border>
             <TextBlock Text="选择一个节点" Classes="cardTitle" HorizontalAlignment="Center" />
-            <TextBlock Text="从上方下拉框选择节点后，可以查看内置变量并编辑自定义变量。"
+            <TextBlock Text="从上方下拉框选择节点后，可以编辑身份变量（OWNIP、INTAS 等）与自定义变量。"
                        Classes="helper"
                        TextAlignment="Center"
                        TextWrapping="Wrap"
@@ -216,7 +216,10 @@
               <TextBlock Text="• 变量值不能包含换行、引号、反斜杠、分号、井号或花括号；不支持递归展开。"
                          Classes="helper"
                          TextWrapping="Wrap" />
-              <TextBlock Text="• 内置变量由节点身份生成，只读；自定义变量同步写入 node.id define。"
+              <TextBlock Text="• 身份变量保存后写回节点身份，并刷新 node.id 定义块。"
+                         Classes="helper"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="• 节点名称只读；OWNIP、INTAS 等必填项由身份校验保证。"
                          Classes="helper"
                          TextWrapping="Wrap" />
               <TextBlock Text="• 删除自定义变量并保存后，对应 define 也会从 node.id 中移除。"

@@ -1,8 +1,10 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Core.Bird;
+using Dn42Daemon.Frontend.Services;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 
@@ -10,18 +12,57 @@ namespace Dn42Daemon.Frontend.ViewModels
 {
     public sealed partial class PeerEditorViewModel : ObservableObject
     {
+        private static readonly string[] s_previewFields =
+        [
+            nameof(Name),
+            nameof(Template),
+            nameof(RemoteAddress),
+            nameof(RemoteAs),
+            nameof(LocalAs),
+            nameof(SourceAddress),
+            nameof(Description),
+            nameof(Passive),
+            nameof(Multihop),
+            nameof(MultihopHops),
+            nameof(Bfd),
+            nameof(HoldTime),
+            nameof(KeepaliveTime),
+            nameof(Ipv4Enabled),
+            nameof(Ipv4Table),
+            nameof(Ipv4Import),
+            nameof(Ipv4Export),
+            nameof(Ipv4Extra),
+            nameof(Ipv6Enabled),
+            nameof(Ipv6Table),
+            nameof(Ipv6Import),
+            nameof(Ipv6Export),
+            nameof(Ipv6Extra),
+            nameof(ExtraConfig)
+        ];
+
         private PeerRowViewModel? _peer;
         private BirdPeerValidationContext _context = new();
         private IReadOnlyList<string> _templates = [];
+        private bool _isUpdatingPreview;
 
         public PeerEditorViewModel()
         {
-            ClearDraft();
+            _isUpdatingPreview = true;
+            try
+            {
+                ClearDraft();
+            }
+            finally
+            {
+                _isUpdatingPreview = false;
+            }
         }
 
         public event EventHandler? Saved;
 
         public event EventHandler? DeleteRequested;
+
+        public event EventHandler? CloseRequested;
 
         [ObservableProperty]
         private bool _hasPeer;
@@ -128,6 +169,18 @@ namespace Dn42Daemon.Frontend.ViewModels
         [ObservableProperty]
         private bool _isDeleteConfirmVisible;
 
+        [ObservableProperty]
+        private string _protocolPreviewText = string.Empty;
+
+        [ObservableProperty]
+        private string _protocolPreviewStatus = "填写名称后生成 protocol 预览。";
+
+        [ObservableProperty]
+        private string _protocolDiagnosticsText = string.Empty;
+
+        [ObservableProperty]
+        private bool _hasProtocolPreviewError;
+
         public IReadOnlyList<string> Templates => _templates;
 
         public string LocalAsHint => _context.DefaultLocalAsn is uint value && value > 0
@@ -152,45 +205,55 @@ namespace Dn42Daemon.Frontend.ViewModels
             ArgumentNullException.ThrowIfNull(context);
             ArgumentNullException.ThrowIfNull(templates);
 
-            _peer = peer;
-            _context = context;
-            _templates = templates;
-            OnPropertyChanged(nameof(Templates));
-            OnPropertyChanged(nameof(LocalAsHint));
-            OnPropertyChanged(nameof(SourceAddressHint));
-
-            Issues = [];
-            HasIssues = false;
-            HasErrors = false;
-            IsDeleteConfirmVisible = false;
-
-            HasPeer = peer is not null;
-            IsManaged = peer?.IsManaged == true;
-            IsGlobal = peer?.IsGlobal == true;
-            ScopeLabel = peer?.ScopeLabel ?? string.Empty;
-            ParseWarning = peer?.ParseWarning ?? string.Empty;
-            Enabled = peer?.Block.Enabled ?? false;
-
-            if (peer is null)
+            _isUpdatingPreview = true;
+            try
             {
-                ClearDraft();
-                StatusMessage = "请选择一个 Peer。";
+                _peer = peer;
+                _context = context;
+                _templates = templates;
+                OnPropertyChanged(nameof(Templates));
+                OnPropertyChanged(nameof(LocalAsHint));
+                OnPropertyChanged(nameof(SourceAddressHint));
+
+                Issues = [];
+                HasIssues = false;
+                HasErrors = false;
+                IsDeleteConfirmVisible = false;
+
+                HasPeer = peer is not null;
+                IsManaged = peer?.IsManaged == true;
+                IsGlobal = peer?.IsGlobal == true;
+                ScopeLabel = peer?.ScopeLabel ?? string.Empty;
+                ParseWarning = peer?.ParseWarning ?? string.Empty;
+                Enabled = peer?.Block.Enabled ?? false;
+
+                if (peer is null)
+                {
+                    ClearDraft();
+                    StatusMessage = "请选择一个 Peer。";
+                    ApplyCommand.NotifyCanExecuteChanged();
+                    return;
+                }
+
+                if (!IsManaged)
+                {
+                    ClearDraft();
+                    Name = peer.Name;
+                    StatusMessage = "该块无法结构化解析，请到 Bird 配置块页面编辑原始内容。";
+                    ApplyCommand.NotifyCanExecuteChanged();
+                    return;
+                }
+
+                LoadDefinition(peer.GetDefinition()!);
+                StatusMessage = "修改字段后点击“应用 Peer”。";
                 ApplyCommand.NotifyCanExecuteChanged();
-                return;
+            }
+            finally
+            {
+                _isUpdatingPreview = false;
             }
 
-            if (!IsManaged)
-            {
-                ClearDraft();
-                Name = peer.Name;
-                StatusMessage = "该块无法结构化解析，请到 Bird 配置块页面编辑原始内容。";
-                ApplyCommand.NotifyCanExecuteChanged();
-                return;
-            }
-
-            LoadDefinition(peer.GetDefinition()!);
-            StatusMessage = "修改字段后点击“应用 Peer”。";
-            ApplyCommand.NotifyCanExecuteChanged();
+            RefreshProtocolPreview();
         }
 
         public BirdPeerDefinition BuildDefinition()
@@ -307,6 +370,59 @@ namespace Dn42Daemon.Frontend.ViewModels
         {
             IsDeleteConfirmVisible = false;
             DeleteRequested?.Invoke(this, EventArgs.Empty);
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        [RelayCommand]
+        private void Close()
+        {
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Regenerates the protocol preview from the current draft. The preview is peer scoped and
+        /// rendered with the selected node's variables, so it always matches what applying the form
+        /// would write into the block.
+        /// </summary>
+        private void RefreshProtocolPreview()
+        {
+            if (_isUpdatingPreview)
+            {
+                return;
+            }
+
+            if (!HasPeer || _peer is null)
+            {
+                ProtocolPreviewText = string.Empty;
+                ProtocolPreviewStatus = "选择一个 Peer 后生成 protocol 预览。";
+                ProtocolDiagnosticsText = string.Empty;
+                HasProtocolPreviewError = false;
+                return;
+            }
+
+            var definition = IsManaged ? BuildDefinition() : null;
+            var preview = PeerProtocolPreviewBuilder.Build(definition, _peer.Block.Content, _context.Variables);
+            ProtocolPreviewText = preview.Success ? preview.ProtocolText : string.Empty;
+            ProtocolPreviewStatus = preview.StatusText;
+            ProtocolDiagnosticsText = string.IsNullOrWhiteSpace(preview.IssuesText)
+                ? preview.SyntaxText
+                : preview.IssuesText + Environment.NewLine + preview.SyntaxText;
+            HasProtocolPreviewError = !preview.Success;
+        }
+
+        protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+        {
+            base.OnPropertyChanged(e);
+
+            if (_isUpdatingPreview || e.PropertyName is null)
+            {
+                return;
+            }
+
+            if (Array.IndexOf(s_previewFields, e.PropertyName) >= 0)
+            {
+                RefreshProtocolPreview();
+            }
         }
 
         private void LoadDefinition(BirdPeerDefinition peer)

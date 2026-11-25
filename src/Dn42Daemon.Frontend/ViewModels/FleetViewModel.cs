@@ -5,12 +5,18 @@ using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 
 namespace Dn42Daemon.Frontend.ViewModels
 {
     public sealed partial class FleetViewModel : ObservableObject, IDisposable
     {
+        private const double DetailPanelGap = 16;
+
+        /// <summary>Horizontal padding of one row (Border Padding="16,9" on both sides).</summary>
+        private const double RowHorizontalPadding = 32;
+
         private readonly IProjectService _project;
         private readonly IConnectionService _connection;
         private readonly IDialogService _dialogs;
@@ -18,12 +24,30 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly AppSettings _settings;
         private readonly INodeEditorService _nodeEditor;
         private bool _disposed;
+        private bool _syncingColumns;
+        private bool _isCompact;
+        private double _viewportWidth = double.NaN;
 
         [ObservableProperty]
         private NodeItemViewModel? _selectedNode;
 
         [ObservableProperty]
         private string _summary = "尚未加载项目。";
+
+        /// <summary>
+        /// Width of the node name column. Resizable by dragging the divider after the "节点" header and
+        /// persisted in the application settings.
+        /// </summary>
+        [ObservableProperty]
+        private double _nameColumnWidth = NodeListColumnViewModel.DefaultNameColumnWidth;
+
+        /// <summary>True while the identity panel on the right is shown.</summary>
+        [ObservableProperty]
+        private bool _isDetailVisible = true;
+
+        /// <summary>True when the table needs more width than the viewport currently offers.</summary>
+        [ObservableProperty]
+        private bool _isTableOverflowing;
 
         public FleetViewModel(
             IProjectService project,
@@ -49,9 +73,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             Connection = new FleetConnectionViewModel(project, connection, profiles, settings);
             _project.NodesChanged += OnNodesChanged;
             _connection.ConnectionChanged += OnConnectionChanged;
+            LoadColumnLayout();
         }
 
         public FleetConnectionViewModel Connection { get; }
+
+        /// <summary>Configurable columns of the node list, including hidden ones.</summary>
+        public ObservableCollection<NodeListColumnViewModel> Columns { get; } = [];
+
+        /// <summary>Visible columns in table order; the node name and action columns are not part of it.</summary>
+        public ObservableCollection<NodeListColumnViewModel> VisibleColumns { get; } = [];
+
+        /// <summary>Only the custom columns, used by the column settings flyout.</summary>
+        public ObservableCollection<NodeListColumnViewModel> CustomColumns { get; } = [];
 
         public void Dispose()
         {
@@ -69,6 +103,158 @@ namespace Dn42Daemon.Frontend.ViewModels
         public ObservableCollection<NodeItemViewModel> Nodes { get; } = [];
 
         public bool HasSelection => SelectedNode is not null;
+
+        public bool HasCustomColumns => Columns.Any(static column => column.IsCustom);
+
+        public bool CanAddCustomColumn =>
+            Columns.Count(static column => column.IsCustom) < NodeListColumnSetting.MaxCustomColumns;
+
+        public string ColumnsSummary =>
+            $"{VisibleColumns.Count} 列可见 · {Columns.Count(static column => column.IsCustom)} 个自定义列";
+
+        /// <summary>
+        /// Width the table (name + visible columns + actions + padding) needs. The table is placed in a
+        /// horizontal ScrollViewer with this minimum width so narrow windows scroll instead of
+        /// crushing the node name or clipping columns.
+        /// </summary>
+        public double TableContentWidth => Math.Ceiling(
+            NameColumnWidth
+            + VisibleColumns.Sum(static column => column.Width)
+            + NodeListColumnViewModel.ActionsColumnWidth
+            + RowHorizontalPadding);
+
+        public string TableHintText
+        {
+            get
+            {
+                var hint = ColumnsSummary + " · 拖动表头分隔线调整列宽";
+                if (IsTableOverflowing)
+                {
+                    hint += " · 表格可横向滚动";
+                }
+
+                if (!IsDetailVisible)
+                {
+                    hint += " · 身份详情已收起";
+                }
+
+                return hint;
+            }
+        }
+
+        public string DetailToggleText => IsDetailVisible ? "收起详情" : "身份详情";
+
+        public string DetailToggleHint => IsDetailVisible
+            ? "收起右侧的身份与连接详情，给节点清单更多宽度"
+            : "展开右侧的身份与连接详情";
+
+        /// <summary>Width reserved by the identity panel; bound by the view so both stay in sync.</summary>
+        public double DetailPanelWidth { get; } = 380;
+
+        /// <summary>Viewport width needed to show the table and the identity panel side by side.</summary>
+        public double RequiredTwoColumnWidth => TableContentWidth + DetailPanelGap + DetailPanelWidth + 8;
+
+        /// <summary>Width left for the table after the identity panel (when shown) takes its share.</summary>
+        private double TableViewportWidth => double.IsNaN(_viewportWidth)
+            ? double.NaN
+            : _viewportWidth - (IsDetailVisible ? DetailPanelWidth + DetailPanelGap : 0);
+
+        /// <summary>
+        /// Called by the view on every size change. Collapses the identity panel when the table plus the
+        /// panel no longer fit (and restores it when the window grows again), then refreshes the
+        /// overflow hint.
+        /// </summary>
+        public void UpdateViewport(double width)
+        {
+            if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0)
+            {
+                return;
+            }
+
+            _viewportWidth = width;
+            var compact = width < RequiredTwoColumnWidth;
+            if (compact != _isCompact)
+            {
+                _isCompact = compact;
+                IsDetailVisible = !compact;
+            }
+
+            UpdateOverflowState();
+        }
+
+        /// <summary>Persists the current column widths and the name column width (called after a drag).</summary>
+        public void PersistColumnLayout()
+        {
+            SyncColumnSettings();
+            try
+            {
+                _settings.Save();
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        /// <summary>Clamps and applies a new node name column width (used by the drag handle).</summary>
+        public void SetNameColumnWidth(double width)
+        {
+            NameColumnWidth = NodeListColumnViewModel.ClampNameWidth(width);
+        }
+
+        [RelayCommand]
+        private void ToggleDetails()
+        {
+            IsDetailVisible = !IsDetailVisible;
+        }
+
+        partial void OnNameColumnWidthChanged(double value)
+        {
+            var clamped = NodeListColumnViewModel.ClampNameWidth(value);
+            if (Math.Abs(clamped - value) > 0.01)
+            {
+                // Re-enter with the clamped value; the second pass takes the normal branch.
+                NameColumnWidth = clamped;
+                return;
+            }
+
+            foreach (var node in Nodes)
+            {
+                node.NameColumnWidth = clamped;
+            }
+
+            SyncColumnSettings();
+            OnPropertyChanged(nameof(TableContentWidth));
+            OnPropertyChanged(nameof(TableHintText));
+            UpdateOverflowState();
+        }
+
+        partial void OnIsDetailVisibleChanged(bool value)
+        {
+            OnPropertyChanged(nameof(DetailToggleText));
+            OnPropertyChanged(nameof(DetailToggleHint));
+            OnPropertyChanged(nameof(TableHintText));
+            UpdateOverflowState();
+        }
+
+        private void UpdateOverflowState()
+        {
+            var viewport = TableViewportWidth;
+            if (double.IsNaN(viewport) || viewport <= 0)
+            {
+                return;
+            }
+
+            var overflowing = TableContentWidth > viewport - 8;
+            if (overflowing != IsTableOverflowing)
+            {
+                IsTableOverflowing = overflowing;
+            }
+
+            OnPropertyChanged(nameof(TableHintText));
+        }
 
         public void Load(ProjectSnapshot? snapshot)
         {
@@ -110,11 +296,13 @@ namespace Dn42Daemon.Frontend.ViewModels
                     snapshot.GlobalBlocks.Blocks.Count,
                     _connection.IsNodeConnected(nodeName),
                     ConnectNodeAsync,
-                    DisconnectNodeAsync));
+                    DisconnectNodeAsync,
+                    DescribeEndpoint(nodeName, configuration)));
             }
 
             SelectedNode = Nodes.FirstOrDefault(node => string.Equals(node.Name, previousName, StringComparison.Ordinal)) ?? Nodes.FirstOrDefault();
             Connection.Load(SelectedNode);
+            ApplyColumnsToNodes();
             RefreshNodeConnectionStates();
             Summary = $"{Nodes.Count} 个节点 · {snapshot.GlobalBlocks.Blocks.Count} 个全局块 · {snapshot.Assets.Count} 个资产";
             AddNodeCommand.NotifyCanExecuteChanged();
@@ -126,6 +314,193 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void Refresh()
         {
             Load(_project.Snapshot);
+        }
+
+        /// <summary>
+        /// Endpoint shown in the node list. The node's own connection settings win; a legacy
+        /// <c>connections.json</c> profile is used while the project has not migrated to node.json.
+        /// </summary>
+        private string DescribeEndpoint(string nodeName, NodeConfiguration configuration)
+        {
+            if (configuration.Connection is not null)
+            {
+                return NodeEndpoint.Describe(configuration.Connection);
+            }
+
+            var legacy = _profiles.Find(nodeName);
+            return legacy is null ? NodeEndpoint.NotConfigured : NodeEndpoint.Describe(legacy);
+        }
+
+        [RelayCommand(CanExecute = nameof(CanAddCustomColumnCommand))]
+        private void AddCustomColumn()
+        {
+            if (!CanAddCustomColumn)
+            {
+                Summary = $"自定义列不能超过 {NodeListColumnSetting.MaxCustomColumns} 个。";
+                return;
+            }
+
+            var sequence = Columns.Count(static column => column.IsCustom) + 1;
+            var column = NodeListColumnViewModel.CreateCustom(sequence);
+            WireColumn(column);
+            Columns.Add(column);
+            RefreshColumnLayout();
+            Summary = "已添加自定义列；设置列名与模板后即可显示节点数据。";
+        }
+
+        [RelayCommand]
+        private void RemoveCustomColumn(NodeListColumnViewModel? column)
+        {
+            if (column is null || !column.IsCustom)
+            {
+                return;
+            }
+
+            UnwireColumn(column);
+            Columns.Remove(column);
+            RefreshColumnLayout();
+        }
+
+        [RelayCommand]
+        private void ResetColumns()
+        {
+            NameColumnWidth = NodeListColumnViewModel.DefaultNameColumnWidth;
+            LoadColumnLayoutCore(NodeListColumnViewModel.CreateLayout(null));
+            Summary = "已恢复默认列布局。";
+        }
+
+        [RelayCommand]
+        private void SaveColumnLayout()
+        {
+            SyncColumnSettings();
+            try
+            {
+                _settings.Save();
+                Summary = ColumnsSummary + " · 列布局已保存到设置。";
+            }
+            catch (Exception exception)
+            {
+                Summary = "保存列布局失败：" + exception.Message;
+            }
+        }
+
+        private void LoadColumnLayout()
+        {
+            NameColumnWidth = NodeListColumnViewModel.ClampNameWidth(_settings.NodeListNameColumnWidth);
+            LoadColumnLayoutCore(NodeListColumnViewModel.CreateLayout(_settings.NodeListColumns));
+        }
+
+        private void LoadColumnLayoutCore(IReadOnlyList<NodeListColumnViewModel> columns)
+        {
+            ArgumentNullException.ThrowIfNull(columns);
+            foreach (var column in Columns)
+            {
+                UnwireColumn(column);
+            }
+
+            Columns.Clear();
+            foreach (var column in columns)
+            {
+                WireColumn(column);
+                Columns.Add(column);
+            }
+
+            RefreshColumnLayout();
+        }
+
+        private void WireColumn(NodeListColumnViewModel column)
+        {
+            column.PropertyChanged += OnColumnPropertyChanged;
+            column.RemoveRequested += OnColumnRemoveRequested;
+        }
+
+        private void UnwireColumn(NodeListColumnViewModel column)
+        {
+            column.PropertyChanged -= OnColumnPropertyChanged;
+            column.RemoveRequested -= OnColumnRemoveRequested;
+        }
+
+        private void OnColumnRemoveRequested(object? sender, EventArgs e)
+        {
+            if (sender is NodeListColumnViewModel column)
+            {
+                RemoveCustomColumn(column);
+            }
+        }
+
+        private void OnColumnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (_syncingColumns)
+            {
+                return;
+            }
+
+            if (e.PropertyName is nameof(NodeListColumnViewModel.Width))
+            {
+                // Width changes come from a drag or the settings box: rows bind the column object
+                // directly, so only persistence and the overflow hint need updating.
+                SyncColumnSettings();
+                OnPropertyChanged(nameof(TableContentWidth));
+                UpdateOverflowState();
+                return;
+            }
+
+            if (e.PropertyName is nameof(NodeListColumnViewModel.IsVisible)
+                or nameof(NodeListColumnViewModel.Header)
+                or nameof(NodeListColumnViewModel.Template))
+            {
+                RefreshColumnLayout();
+            }
+        }
+
+        private void RefreshColumnLayout()
+        {
+            _syncingColumns = true;
+            try
+            {
+                VisibleColumns.Clear();
+                foreach (var column in Columns.Where(static column => column.IsVisible))
+                {
+                    VisibleColumns.Add(column);
+                }
+
+                CustomColumns.Clear();
+                foreach (var column in Columns.Where(static column => column.IsCustom))
+                {
+                    CustomColumns.Add(column);
+                }
+
+                ApplyColumnsToNodes();
+                SyncColumnSettings();
+                OnPropertyChanged(nameof(HasCustomColumns));
+                OnPropertyChanged(nameof(CanAddCustomColumn));
+                OnPropertyChanged(nameof(ColumnsSummary));
+                OnPropertyChanged(nameof(TableContentWidth));
+                OnPropertyChanged(nameof(TableHintText));
+                OnPropertyChanged(nameof(RequiredTwoColumnWidth));
+                UpdateViewport(_viewportWidth);
+                AddCustomColumnCommand.NotifyCanExecuteChanged();
+            }
+            finally
+            {
+                _syncingColumns = false;
+            }
+        }
+
+        private void ApplyColumnsToNodes()
+        {
+            var visible = VisibleColumns.ToList();
+            foreach (var node in Nodes)
+            {
+                node.ApplyColumns(visible);
+                node.NameColumnWidth = NameColumnWidth;
+            }
+        }
+
+        private void SyncColumnSettings()
+        {
+            _settings.NodeListColumns = Columns.Select(static column => column.ToSetting()).ToList();
+            _settings.NodeListNameColumnWidth = NameColumnWidth;
         }
 
         [RelayCommand(CanExecute = nameof(CanEditNode))]
@@ -148,7 +523,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 Load(_project.Snapshot);
                 SelectedNode = Nodes.FirstOrDefault(candidate =>
                     string.Equals(candidate.Name, node.Name, StringComparison.Ordinal));
-                Summary = $"{Nodes.Count} 个节点 · 已新增 {node.Name}";
+                Summary = $"{Nodes.Count} 个节点 · 已新增 {node.Name}；请在“节点变量”页补全身份变量（OWNIP、INTAS 等）。";
             }
             catch (Exception ex)
             {
@@ -237,6 +612,11 @@ namespace Dn42Daemon.Frontend.ViewModels
         private bool CanEditNode()
         {
             return _project.IsLoaded;
+        }
+
+        private bool CanAddCustomColumnCommand()
+        {
+            return CanAddCustomColumn;
         }
 
         private bool CanDeleteNode()

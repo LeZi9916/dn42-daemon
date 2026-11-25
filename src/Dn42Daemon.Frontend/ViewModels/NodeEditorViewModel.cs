@@ -12,8 +12,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Frontend.ViewModels
@@ -74,36 +72,11 @@ namespace Dn42Daemon.Frontend.ViewModels
         string BirdConfText,
         string Status);
 
-    public sealed partial class NodeVariableRowViewModel : ObservableObject
-    {
-        public NodeVariableRowViewModel(string name, string value, bool isBuiltIn)
-        {
-            _name = name;
-            _value = value;
-            IsBuiltIn = isBuiltIn;
-        }
-
-        [ObservableProperty]
-        private string _name;
-
-        [ObservableProperty]
-        private string _value;
-
-        public bool IsBuiltIn { get; }
-
-        public bool IsEditable => !IsBuiltIn;
-
-        public event EventHandler? RemoveRequested;
-
-        [RelayCommand(CanExecute = nameof(CanRemove))]
-        private void Remove()
-        {
-            RemoveRequested?.Invoke(this, EventArgs.Empty);
-        }
-
-        private bool CanRemove() => !IsBuiltIn;
-    }
-
+    /// <summary>
+    /// Node editor form. It owns the node name, the daemon connection settings and the custom node
+    /// variables; the node identity (OWNIP, INTAS, ...) is edited on the node variables page and is
+    /// only carried through unchanged so saving the form never rewrites the identity.
+    /// </summary>
     public sealed partial class NodeEditorViewModel : ObservableObject
     {
         public const int MaxVariables = 64;
@@ -114,16 +87,14 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private const int MaxServerNameLength = 253;
 
-        private const string RouterIdOwnIp = "OWNIP";
-
         private static readonly string[] s_builtInVariableNames =
             [.. BirdVariableRenderer.BuiltInVariableNames];
 
         private AppSettings? _settings;
         private NodeConfiguration? _existingConfiguration;
+        private NodeIdentity _identity = new() { Source = IdentitySource.Form };
         private string _originalName = string.Empty;
         private bool _isUpdatingPreview;
-        private bool _isRefreshingBuiltIns;
         private Func<NodeEditorResult, NodeEditorPreviewContent>? _previewBuilder;
 
         public NodeEditorViewModel()
@@ -182,54 +153,6 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         [ObservableProperty]
         private string _nodeName = string.Empty;
-
-        [ObservableProperty]
-        private string _identitySourceLabel = "表单";
-
-        [ObservableProperty]
-        private string _ownIpv4 = string.Empty;
-
-        [ObservableProperty]
-        private string _ownIpv6 = string.Empty;
-
-        [ObservableProperty]
-        private bool _inetMember;
-
-        [ObservableProperty]
-        private string _inetOwnIpv4 = string.Empty;
-
-        [ObservableProperty]
-        private string _inetOwnIpv6 = string.Empty;
-
-        [ObservableProperty]
-        private string _internalAsn = string.Empty;
-
-        [ObservableProperty]
-        private string _nodeId = string.Empty;
-
-        [ObservableProperty]
-        private string _region = string.Empty;
-
-        [ObservableProperty]
-        private string _country = string.Empty;
-
-        [ObservableProperty]
-        private string _minBandwidth = string.Empty;
-
-        [ObservableProperty]
-        private string _routerId = RouterIdOwnIp;
-
-        [ObservableProperty]
-        private string _routeOriginLargeCommunity = "(4242423377, 1, NODE_ID)";
-
-        [ObservableProperty]
-        private string _routeRegionLargeCommunity = "(4242423377, 644, 145)";
-
-        [ObservableProperty]
-        private string _nodeOwnIpLargeCommunity = "(4242423377, 2, 1)";
-
-        [ObservableProperty]
-        private bool _hasConnection;
 
         [ObservableProperty]
         private bool _isConnectionImported;
@@ -329,7 +252,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private readonly string _variablesHint =
             $"变量名需匹配 BIRD define 语法（字母或下划线开头，最长 {MaxVariableNameLength} 个字符），" +
-            $"最多 {MaxVariables} 项；内置变量由身份字段自动生成且只读。";
+            $"最多 {MaxVariables} 项；节点身份（OWNIP、INTAS 等）在“节点变量”页维护。";
 
         public string VariablesHint => _variablesHint;
 
@@ -349,18 +272,18 @@ namespace Dn42Daemon.Frontend.ViewModels
             NodeName = existing?.Name ?? string.Empty;
             Snapshot = snapshot ?? Snapshot;
             Mode = existing is null ? NodeEditorMode.Create : NodeEditorMode.Edit;
+            _identity = identity
+                ?? existing?.Identity
+                ?? new NodeIdentity { Source = IdentitySource.Form };
 
-            var resolvedIdentity = identity ?? existing?.Identity ?? new NodeIdentity();
-            LoadIdentity(resolvedIdentity);
             LoadConnection(connection ?? existing?.Connection, legacyConnection, settings);
-            LoadVariables(existing, resolvedIdentity);
-            RefreshBuiltInVariables();
+            LoadVariables(existing?.Variables, _identity);
             RefreshHints();
 
             ClearValidationErrors();
             IsPreviewStale = false;
             StatusMessage = Mode == NodeEditorMode.Create
-                ? "填写节点信息后点击“保存节点”。"
+                ? "填写节点信息后点击“保存节点”；节点身份随后在“节点变量”页维护。"
                 : "修改后点击“保存节点”；接口与隧道配置保持不变。";
             RefreshPreview();
         }
@@ -390,8 +313,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
 
             var variables = BuildVariables(problems);
-            var identity = BuildIdentity(problems, variables);
-            var connection = HasConnection ? BuildConnection(problems) : null;
+            var connection = BuildConnection(problems);
 
             if (problems.Count > 0)
             {
@@ -413,7 +335,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 SchemaVersion = SchemaVersions.Node,
                 Name = name,
-                Identity = identity,
+                Identity = _identity,
                 Connection = connection,
                 Variables = new Dictionary<string, string>(variables, StringComparer.Ordinal),
                 Interfaces = interfaces,
@@ -425,8 +347,8 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 var existingIdentityContent = GetExistingIdentityBlockContent(name);
                 identityBlockContent = existingIdentityContent is null
-                    ? IdConfWriter.Create(identity, name)
-                    : IdConfWriter.Update(existingIdentityContent, identity, name);
+                    ? IdConfWriter.Create(_identity, name)
+                    : IdConfWriter.Update(existingIdentityContent, _identity, name);
             }
             catch (Exception)
             {
@@ -468,13 +390,13 @@ namespace Dn42Daemon.Frontend.ViewModels
         [RelayCommand]
         private void AddVariable()
         {
-            if (Variables.Count(static row => !row.IsBuiltIn) >= MaxVariables)
+            if (Variables.Count >= MaxVariables)
             {
                 StatusMessage = $"自定义变量不能超过 {MaxVariables} 项。";
                 return;
             }
 
-            var row = new NodeVariableRowViewModel(string.Empty, string.Empty, isBuiltIn: false);
+            var row = new NodeVariableRowViewModel(string.Empty, string.Empty, NodeVariableKind.Custom);
             row.RemoveRequested += OnVariableRemoveRequested;
             row.PropertyChanged += OnVariableRowPropertyChanged;
             Variables.Add(row);
@@ -559,61 +481,10 @@ namespace Dn42Daemon.Frontend.ViewModels
                 return;
             }
 
-            if (IsIdentityProperty(e.PropertyName))
-            {
-                RefreshBuiltInVariables();
-            }
-
             if (!_isUpdatingPreview)
             {
                 IsPreviewStale = true;
             }
-        }
-
-        private static bool IsIdentityProperty(string? propertyName)
-        {
-            return propertyName is nameof(OwnIpv4)
-                or nameof(OwnIpv6)
-                or nameof(InetMember)
-                or nameof(InetOwnIpv4)
-                or nameof(InetOwnIpv6)
-                or nameof(InternalAsn)
-                or nameof(NodeId)
-                or nameof(Region)
-                or nameof(Country)
-                or nameof(MinBandwidth)
-                or nameof(RouterId)
-                or nameof(RouteOriginLargeCommunity)
-                or nameof(RouteRegionLargeCommunity)
-                or nameof(NodeOwnIpLargeCommunity);
-        }
-
-        private void LoadIdentity(NodeIdentity identity)
-        {
-            var defaults = new NodeIdentity();
-            OwnIpv4 = identity.OwnIpv4 ?? string.Empty;
-            OwnIpv6 = identity.OwnIpv6 ?? string.Empty;
-            InetMember = identity.Inet?.Member ?? false;
-            InetOwnIpv4 = identity.Inet?.OwnIpv4 ?? string.Empty;
-            InetOwnIpv6 = identity.Inet?.OwnIpv6 ?? string.Empty;
-            InternalAsn = FormatNumber(identity.InternalAsn);
-            NodeId = FormatNumber(identity.NodeId);
-            Region = FormatNumber(identity.Region);
-            Country = FormatNumber(identity.Country);
-            MinBandwidth = FormatNumber(identity.MinBandwidth);
-            RouterId = string.IsNullOrWhiteSpace(identity.RouterId) ? defaults.RouterId : identity.RouterId;
-            RouteOriginLargeCommunity = string.IsNullOrWhiteSpace(identity.RouteOriginLargeCommunity)
-                ? defaults.RouteOriginLargeCommunity
-                : identity.RouteOriginLargeCommunity;
-            RouteRegionLargeCommunity = string.IsNullOrWhiteSpace(identity.RouteRegionLargeCommunity)
-                ? defaults.RouteRegionLargeCommunity
-                : identity.RouteRegionLargeCommunity;
-            NodeOwnIpLargeCommunity = string.IsNullOrWhiteSpace(identity.NodeOwnIpLargeCommunity)
-                ? defaults.NodeOwnIpLargeCommunity
-                : identity.NodeOwnIpLargeCommunity;
-            IdentitySourceLabel = identity.Source == IdentitySource.File
-                ? "id.conf（保存后转为表单）"
-                : "表单";
         }
 
         private void LoadConnection(
@@ -622,7 +493,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             AppSettings settings)
         {
             IsConnectionImported = false;
-            HasConnection = connection is not null;
             if (connection is null && legacyConnection is not null)
             {
                 LoadLegacyConnection(legacyConnection);
@@ -664,7 +534,6 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private void LoadLegacyConnection(ConnectionProfileModel legacy)
         {
-            HasConnection = true;
             IsConnectionImported = true;
             BaseUrl = string.IsNullOrWhiteSpace(legacy.BaseUrl)
                 ? ConnectionProfileModel.DefaultBaseUrl
@@ -685,7 +554,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             RefreshHints();
         }
 
-        private void LoadVariables(NodeConfiguration? existing, NodeIdentity identity)
+        private void LoadVariables(Dictionary<string, string>? existingVariables, NodeIdentity identity)
         {
             foreach (var row in Variables)
             {
@@ -694,18 +563,14 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
 
             Variables.Clear();
-            foreach (var name in s_builtInVariableNames)
-            {
-                Variables.Add(new NodeVariableRowViewModel(name, string.Empty, isBuiltIn: true));
-            }
 
             var custom = new Dictionary<string, string>(StringComparer.Ordinal);
-            AddCustomVariables(custom, existing?.Variables);
+            AddCustomVariables(custom, existingVariables);
             AddCustomVariables(custom, identity.ExtraDefines);
 
             foreach (var pair in custom)
             {
-                var row = new NodeVariableRowViewModel(pair.Key, pair.Value, isBuiltIn: false);
+                var row = new NodeVariableRowViewModel(pair.Key, pair.Value, NodeVariableKind.Custom);
                 row.RemoveRequested += OnVariableRemoveRequested;
                 row.PropertyChanged += OnVariableRowPropertyChanged;
                 Variables.Add(row);
@@ -731,53 +596,6 @@ namespace Dn42Daemon.Frontend.ViewModels
 
                 target[pair.Key] = pair.Value;
             }
-        }
-
-        private void RefreshBuiltInVariables()
-        {
-            if (_isRefreshingBuiltIns)
-            {
-                return;
-            }
-
-            _isRefreshingBuiltIns = true;
-            try
-            {
-                foreach (var row in Variables)
-                {
-                    if (row.IsBuiltIn)
-                    {
-                        row.Value = GetBuiltInValue(row.Name);
-                    }
-                }
-            }
-            finally
-            {
-                _isRefreshingBuiltIns = false;
-            }
-        }
-
-        private string GetBuiltInValue(string name)
-        {
-            return name switch
-            {
-                "OWNIP" => OwnIpv4.Trim(),
-                "OWNIPv6" => OwnIpv6.Trim(),
-                "INTAS" => InternalAsn.Trim(),
-                "INET_OWNIP" => InetOwnIpv4.Trim(),
-                "INET_OWNIPv6" => InetOwnIpv6.Trim(),
-                "IS_INET_MEMBER" => InetMember ? "true" : "false",
-                "NODE_NAME" => NodeName.Trim(),
-                "ROUTER_ID" => RouterId.Trim(),
-                "NODE_ID" => NodeId.Trim(),
-                "NODE_REGION" => Region.Trim(),
-                "NODE_COUNTRY" => Country.Trim(),
-                "NODE_MIN_BANDWIDTH" => MinBandwidth.Trim(),
-                "ROUTE_ORIGIN_LARGE_COMM" => RouteOriginLargeCommunity.Trim(),
-                "ROUTE_REGION_LARGE_COMM" => RouteRegionLargeCommunity.Trim(),
-                "NODE_OWN_IP_LARGE_COMM" => NodeOwnIpLargeCommunity.Trim(),
-                _ => string.Empty
-            };
         }
 
         private void RefreshHints()
@@ -808,11 +626,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             var customCount = 0;
             foreach (var row in Variables)
             {
-                if (row.IsBuiltIn)
-                {
-                    continue;
-                }
-
                 customCount++;
                 if (customCount > MaxVariables)
                 {
@@ -840,7 +653,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
                 if (s_builtInVariableNames.Contains(name, StringComparer.Ordinal))
                 {
-                    problems.Add($"变量“{name}”与内置变量重名，内置变量由身份字段自动生成。");
+                    problems.Add($"变量“{name}”与内置变量重名，内置变量由节点身份自动生成。");
                     continue;
                 }
 
@@ -873,110 +686,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             return result;
         }
 
-        private NodeIdentity BuildIdentity(
-            List<string> problems,
-            IReadOnlyDictionary<string, string> extraDefines)
-        {
-            var defaults = new NodeIdentity();
-
-            var ownIpv4 = OwnIpv4.Trim();
-            if (ownIpv4.Length == 0)
-            {
-                problems.Add("节点 IPv4（OWNIP）不能为空。");
-            }
-            else if (!IsIpv4(ownIpv4))
-            {
-                problems.Add("节点 IPv4（OWNIP）不是有效的 IPv4 地址。");
-            }
-
-            var ownIpv6 = OwnIpv6.Trim();
-            if (ownIpv6.Length > 0 && !IsIpv6(ownIpv6))
-            {
-                problems.Add("节点 IPv6（OWNIPv6）不是有效的 IPv6 地址。");
-            }
-
-            var inetOwnIpv4 = InetOwnIpv4.Trim();
-            if (inetOwnIpv4.Length > 0 && !IsIpv4(inetOwnIpv4))
-            {
-                problems.Add("INET IPv4 不是有效的 IPv4 地址。");
-            }
-
-            var inetOwnIpv6 = InetOwnIpv6.Trim();
-            if (inetOwnIpv6.Length > 0 && !IsIpv6(inetOwnIpv6))
-            {
-                problems.Add("INET IPv6 不是有效的 IPv6 地址。");
-            }
-
-            var internalAsn = 0u;
-            var asnText = InternalAsn.Trim();
-            if (asnText.Length == 0)
-            {
-                problems.Add("内部 ASN（INTAS）不能为空。");
-            }
-            else if (!uint.TryParse(asnText, NumberStyles.Integer, CultureInfo.InvariantCulture, out internalAsn))
-            {
-                problems.Add("内部 ASN（INTAS）必须是 0-4294967295 之间的整数。");
-            }
-            else if (internalAsn == 0)
-            {
-                problems.Add("内部 ASN（INTAS）必须大于 0。");
-            }
-
-            var nodeId = ParseNonNegativeInt(NodeId, "节点 ID（NODE_ID）", problems);
-            var region = ParseNonNegativeInt(Region, "节点区域（NODE_REGION）", problems);
-            var country = ParseNonNegativeInt(Country, "节点国家（NODE_COUNTRY）", problems);
-            var minBandwidth = ParseNonNegativeInt(MinBandwidth, "最小带宽（NODE_MIN_BANDWIDTH）", problems);
-
-            var routerId = RouterId.Trim();
-            if (routerId.Length == 0)
-            {
-                routerId = RouterIdOwnIp;
-            }
-            else if (!string.Equals(routerId, RouterIdOwnIp, StringComparison.Ordinal) && !IsIpv4(routerId))
-            {
-                problems.Add("Router ID 必须是 OWNIP 或点分 IPv4 地址。");
-            }
-
-            var routeOrigin = NormalizeCommunity(
-                RouteOriginLargeCommunity,
-                defaults.RouteOriginLargeCommunity,
-                "路由起源 Large Community",
-                problems);
-            var routeRegion = NormalizeCommunity(
-                RouteRegionLargeCommunity,
-                defaults.RouteRegionLargeCommunity,
-                "路由区域 Large Community",
-                problems);
-            var nodeOwnIp = NormalizeCommunity(
-                NodeOwnIpLargeCommunity,
-                defaults.NodeOwnIpLargeCommunity,
-                "节点自身 IP Large Community",
-                problems);
-
-            return new NodeIdentity
-            {
-                Source = IdentitySource.Form,
-                OwnIpv4 = ownIpv4,
-                OwnIpv6 = ownIpv6,
-                InternalAsn = internalAsn,
-                Inet = new InetIdentity
-                {
-                    Member = InetMember,
-                    OwnIpv4 = inetOwnIpv4,
-                    OwnIpv6 = inetOwnIpv6
-                },
-                NodeId = nodeId,
-                Region = region,
-                Country = country,
-                MinBandwidth = minBandwidth,
-                RouteOriginLargeCommunity = routeOrigin,
-                RouteRegionLargeCommunity = routeRegion,
-                NodeOwnIpLargeCommunity = nodeOwnIp,
-                ExtraDefines = new Dictionary<string, string>(extraDefines, StringComparer.Ordinal),
-                RouterId = routerId
-            };
-        }
-
+        /// <summary>
+        /// Builds the daemon connection settings. The connection is always persisted with the node;
+        /// the SSH tunnel fields are only required (and only validated) when the tunnel is enabled,
+        /// while client key paths and the pinned fingerprint may stay empty and are resolved or
+        /// reported by <see cref="NodeConnectionResolver"/> when connecting.
+        /// </summary>
         private NodeConnectionSettings BuildConnection(List<string> problems)
         {
             var baseUrl = BaseUrl.Trim();
@@ -993,8 +708,12 @@ namespace Dn42Daemon.Frontend.ViewModels
                 problems.Add("节点地址格式无效：请输入类似 http://127.0.0.1:8787/ 的 http/https 绝对地址。");
             }
 
-            var sshPort = ParsePort(SshPortText, "SSH 端口", problems);
-            var remotePort = ParsePort(RemotePortText, "远程 daemon 端口", problems);
+            var sshPort = UseSshTunnel
+                ? ParsePort(SshPortText, "SSH 端口", problems)
+                : ParsePortOrDefault(SshPortText, ConnectionProfileModel.DefaultSshPort);
+            var remotePort = UseSshTunnel
+                ? ParsePort(RemotePortText, "远程 daemon 端口", problems)
+                : ParsePortOrDefault(RemotePortText, ConnectionProfileModel.DefaultRemotePort);
 
             var sshHost = SshHost.Trim();
             var sshUser = SshUser.Trim();
@@ -1004,10 +723,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 {
                     problems.Add("使用 SSH 隧道时必须填写 SSH 主机。");
                 }
-                else if (sshHost.Length > MaxServerNameLength ||
-                         sshHost.Any(char.IsWhiteSpace) ||
-                         sshHost.Contains(';') ||
-                         sshHost.Contains('/'))
+                else if (!IsValidServerName(sshHost))
                 {
                     problems.Add("SSH 主机格式无效。");
                 }
@@ -1021,13 +737,21 @@ namespace Dn42Daemon.Frontend.ViewModels
                     problems.Add("SSH 用户名格式无效：只允许字母、数字、_ . @ + -，最长 64 个字符。");
                 }
             }
+            else
+            {
+                if (sshHost.Length > 0 && !IsValidServerName(sshHost))
+                {
+                    problems.Add("SSH 主机格式无效。");
+                }
+
+                if (sshUser.Length > 0 && !SshUserRegex().IsMatch(sshUser))
+                {
+                    problems.Add("SSH 用户名格式无效：只允许字母、数字、_ . @ + -，最长 64 个字符。");
+                }
+            }
 
             var fingerprint = NormalizeFingerprint(PinnedPgpFingerprint);
-            if (fingerprint.Length == 0)
-            {
-                problems.Add("固定 PGP 指纹不能为空：保存节点连接前必须固定 daemon 指纹。");
-            }
-            else if (!FingerprintRegex().IsMatch(fingerprint))
+            if (fingerprint.Length > 0 && !FingerprintRegex().IsMatch(fingerprint))
             {
                 problems.Add("固定 PGP 指纹必须是 40 或 64 位十六进制字符（可含空格或冒号分隔）。");
             }
@@ -1061,18 +785,6 @@ namespace Dn42Daemon.Frontend.ViewModels
                 problems.Add("SSH principal 格式无效：只允许字母、数字、_ . @ + -，最长 128 个字符。");
             }
 
-            var authMethod = SelectedAuthMethod?.Method ?? AuthenticationMethod.OpenPgp;
-            if (authMethod == AuthenticationMethod.Ssh)
-            {
-                var resolvedPrincipal = principal.Length > 0
-                    ? principal
-                    : _settings?.DefaultSshPrincipal?.Trim() ?? string.Empty;
-                if (resolvedPrincipal.Length == 0)
-                {
-                    problems.Add("SSH 认证需要 principal：节点字段与全局默认值均为空。");
-                }
-            }
-
             return new NodeConnectionSettings
             {
                 BaseUrl = baseUrl,
@@ -1081,7 +793,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 SshUser = sshUser,
                 SshPort = sshPort,
                 RemotePort = remotePort,
-                AuthenticationMethod = authMethod,
+                AuthenticationMethod = SelectedAuthMethod?.Method ?? AuthenticationMethod.OpenPgp,
                 PinnedPgpFingerprint = fingerprint,
                 PinnedPgpPublicKeyArmored = publicKey,
                 ClientPgpSecretKeyPath = pgpSecretKeyPath,
@@ -1090,21 +802,12 @@ namespace Dn42Daemon.Frontend.ViewModels
             };
         }
 
-        private static int ParseNonNegativeInt(string text, string label, List<string> problems)
+        private static bool IsValidServerName(string value)
         {
-            var trimmed = text.Trim();
-            if (trimmed.Length == 0)
-            {
-                return 0;
-            }
-
-            if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= 0)
-            {
-                return value;
-            }
-
-            problems.Add(label + "必须是非负整数。");
-            return 0;
+            return value.Length <= MaxServerNameLength &&
+                   !value.Any(char.IsWhiteSpace) &&
+                   !value.Contains(';') &&
+                   !value.Contains('/');
         }
 
         private static int ParsePort(string text, string label, List<string> problems)
@@ -1117,6 +820,14 @@ namespace Dn42Daemon.Frontend.ViewModels
 
             problems.Add(label + "必须是 1-65535 之间的整数。");
             return 0;
+        }
+
+        private static int ParsePortOrDefault(string text, int fallback)
+        {
+            return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
+                   port is > 0 and <= 65535
+                ? port
+                : fallback;
         }
 
         private static void ValidateOptionalPath(string path, string label, List<string> problems)
@@ -1144,32 +855,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
         }
 
-        private static string NormalizeCommunity(
-            string value,
-            string fallback,
-            string label,
-            List<string> problems)
-        {
-            var trimmed = value.Trim();
-            if (trimmed.Length == 0)
-            {
-                return fallback;
-            }
-
-            if (trimmed.Length > 128 ||
-                trimmed.Contains(';') ||
-                trimmed.Contains('#') ||
-                trimmed.Contains('\\') ||
-                trimmed.Contains('\n') ||
-                trimmed.Contains('\r') ||
-                trimmed.Contains('\0'))
-            {
-                problems.Add(label + "包含无效字符或过长。");
-            }
-
-            return trimmed;
-        }
-
         private static bool IsValidBaseUrl(string value)
         {
             if (!Uri.TryCreate(value, UriKind.Absolute, out var address))
@@ -1182,18 +867,6 @@ namespace Dn42Daemon.Frontend.ViewModels
                    string.IsNullOrEmpty(address.Query) &&
                    string.IsNullOrEmpty(address.Fragment) &&
                    string.IsNullOrEmpty(address.UserInfo);
-        }
-
-        private static bool IsIpv4(string value)
-        {
-            return IPAddress.TryParse(value, out var address) &&
-                   address.AddressFamily == AddressFamily.InterNetwork;
-        }
-
-        private static bool IsIpv6(string value)
-        {
-            return IPAddress.TryParse(value, out var address) &&
-                   address.AddressFamily == AddressFamily.InterNetworkV6;
         }
 
         private static string NormalizeFingerprint(string fingerprint)
@@ -1288,7 +961,7 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private void OnVariableRemoveRequested(object? sender, EventArgs e)
         {
-            if (sender is not NodeVariableRowViewModel row || row.IsBuiltIn)
+            if (sender is not NodeVariableRowViewModel row || !row.IsCustom)
             {
                 return;
             }
@@ -1319,16 +992,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             Errors = [];
             HasErrors = false;
             ErrorText = string.Empty;
-        }
-
-        private static string FormatNumber(uint value)
-        {
-            return value == 0 ? string.Empty : value.ToString(CultureInfo.InvariantCulture);
-        }
-
-        private static string FormatNumber(int value)
-        {
-            return value == 0 ? string.Empty : value.ToString(CultureInfo.InvariantCulture);
         }
 
         [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]

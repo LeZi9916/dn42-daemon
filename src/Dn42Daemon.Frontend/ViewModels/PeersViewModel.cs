@@ -6,6 +6,7 @@ using Dn42Daemon.Frontend.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,8 +18,9 @@ namespace Dn42Daemon.Frontend.ViewModels
         private readonly BirdBlocksViewModel _blocks;
         private readonly IProjectService _project;
         private readonly IDaemonConnection _connection;
-        private readonly AppSettings _settings;
+        private readonly IPeerEditorService _peerEditor;
         private readonly IReadOnlyList<ScopeFilterOption> _scopeFilters = ScopeFilterOption.Options;
+        private PeerRowViewModel? _attachedPeer;
         private bool _disposed;
         private bool _syncingGlobalOverride;
 
@@ -26,19 +28,19 @@ namespace Dn42Daemon.Frontend.ViewModels
             BirdBlocksViewModel blocks,
             IProjectService project,
             IDaemonConnection connection,
-            AppSettings settings)
+            IPeerEditorService peerEditor)
         {
             ArgumentNullException.ThrowIfNull(blocks);
             ArgumentNullException.ThrowIfNull(project);
             ArgumentNullException.ThrowIfNull(connection);
-            ArgumentNullException.ThrowIfNull(settings);
+            ArgumentNullException.ThrowIfNull(peerEditor);
 
             _blocks = blocks;
             _project = project;
             _connection = connection;
-            _settings = settings;
+            _peerEditor = peerEditor;
             Editor = new PeerEditorViewModel();
-            Preview = new BirdPreviewViewModel(BuildPreviewResult);
+            Details = new PeerDetailsViewModel();
             Editor.Saved += OnEditorSaved;
             Editor.DeleteRequested += OnEditorDeleteRequested;
             _blocks.BlockListChanged += OnBlockListChanged;
@@ -59,7 +61,8 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         public PeerEditorViewModel Editor { get; }
 
-        public BirdPreviewViewModel Preview { get; }
+        /// <summary>Read-only information about the selected peer, shown in the page side panel.</summary>
+        public PeerDetailsViewModel Details { get; }
 
         public bool HasProject => IsProjectLoaded;
 
@@ -157,7 +160,7 @@ namespace Dn42Daemon.Frontend.ViewModels
                 UpCount = 0;
                 DownCount = 0;
                 PendingCount = 0;
-                Preview.Clear("尚未加载项目或当前节点没有配置块。");
+                RefreshDetails();
                 Summary = IsProjectLoaded ? $"{NodeName} · 尚未加载配置块" : "尚未加载项目。";
                 StatusText = IsProjectLoaded ? "请选择一个节点。" : "打开项目后可管理 Peer。";
                 NotifyPeerCollectionChanged();
@@ -188,7 +191,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedPeer = VisiblePeers.FirstOrDefault(peer =>
                     string.Equals(peer.Key, previousKey, StringComparison.Ordinal))
                 ?? VisiblePeers.FirstOrDefault();
-            Preview.Refresh();
+            RefreshDetails();
             StatusText = Peers.Count == 0
                 ? "当前节点没有 BGP Peer；点击“新增 Peer”开始配置。"
                 : $"已加载 {Peers.Count} 个 Peer。";
@@ -262,6 +265,23 @@ namespace Dn42Daemon.Frontend.ViewModels
             {
                 OpenBlockRequested?.Invoke(SelectedPeer.Block);
             }
+        }
+
+        [RelayCommand(CanExecute = nameof(CanEditPeer))]
+        private async Task EditPeerAsync()
+        {
+            if (SelectedPeer is null)
+            {
+                return;
+            }
+
+            await _peerEditor.ShowAsync(Editor);
+            RefreshDetails();
+        }
+
+        private bool CanEditPeer()
+        {
+            return SelectedPeer is not null;
         }
 
         private async Task RefreshSessionsAsync()
@@ -447,30 +467,6 @@ namespace Dn42Daemon.Frontend.ViewModels
             SelectedPeer = VisiblePeers.FirstOrDefault();
         }
 
-        private BirdPreviewResult BuildPreviewResult()
-        {
-            if (_project.Snapshot is null || _blocks.SelectedNodeName is null)
-            {
-                return new BirdPreviewResult
-                {
-                    Success = false,
-                    ErrorMessage = "尚未加载项目或未选择节点。"
-                };
-            }
-
-            var nodeName = _blocks.SelectedNodeName;
-            _project.Snapshot.Nodes.TryGetValue(nodeName, out var node);
-            return BirdPreviewBuilder.Build(new BirdPreviewRequest
-            {
-                Snapshot = _project.Snapshot,
-                NodeName = nodeName,
-                Node = node,
-                BirdRoot = string.IsNullOrWhiteSpace(_settings.BirdRoot)
-                    ? AppSettings.DefaultBirdRoot
-                    : _settings.BirdRoot
-            });
-        }
-
         private BirdPeerValidationContext BuildContext(PeerRowViewModel? selected)
         {
             var nodeName = _blocks.SelectedNodeName;
@@ -531,10 +527,52 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         partial void OnSelectedPeerChanged(PeerRowViewModel? value)
         {
+            AttachSelectedPeer(value);
             Editor.Load(value, BuildContext(value), Templates);
             OpenInBlocksCommand.NotifyCanExecuteChanged();
+            EditPeerCommand.NotifyCanExecuteChanged();
             RefreshGlobalOverrideState();
-            Preview.MarkStale("已切换 Peer，预览可能已过期。");
+            RefreshDetails();
+        }
+
+        private void AttachSelectedPeer(PeerRowViewModel? peer)
+        {
+            if (_attachedPeer is not null)
+            {
+                _attachedPeer.PropertyChanged -= OnSelectedPeerPropertyChanged;
+            }
+
+            _attachedPeer = peer;
+            if (_attachedPeer is not null)
+            {
+                _attachedPeer.PropertyChanged += OnSelectedPeerPropertyChanged;
+            }
+        }
+
+        private void OnSelectedPeerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            // Session state, block content, enabled state and parse results all feed the details
+            // panel, so any change of the selected row rebuilds it (including the preview).
+            RefreshDetails();
+        }
+
+        /// <summary>
+        /// Rebuilds the side panel for the selected peer using the selected node's variables. This
+        /// replaces the previous whole-node bird.conf preview, which showed an unrelated config.
+        /// </summary>
+        private void RefreshDetails()
+        {
+            NodeConfiguration? node = null;
+            var nodeName = _blocks.SelectedNodeName;
+            if (nodeName is not null && _project.Snapshot is not null)
+            {
+                _project.Snapshot.Nodes.TryGetValue(nodeName, out node);
+            }
+
+            Details.Load(
+                SelectedPeer,
+                node,
+                node is null ? null : BirdVariableRenderer.BuildValues(node));
         }
 
         partial void OnSelectedScopeFilterChanged(ScopeFilterOption value)
@@ -623,7 +661,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private void OnEditorSaved(object? sender, EventArgs e)
         {
             UpdateSummary();
-            Preview.MarkStale("Peer 已应用，请刷新预览。");
+            RefreshDetails();
             StatusText = "Peer 已应用，点击顶部“保存项目”写入磁盘。";
         }
 
@@ -662,6 +700,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             OnPropertyChanged(nameof(NodeName));
             AddPeerCommand.NotifyCanExecuteChanged();
             OpenInBlocksCommand.NotifyCanExecuteChanged();
+            EditPeerCommand.NotifyCanExecuteChanged();
             RefreshSessionsCommand.NotifyCanExecuteChanged();
         }
 
@@ -673,6 +712,7 @@ namespace Dn42Daemon.Frontend.ViewModels
             }
 
             _disposed = true;
+            AttachSelectedPeer(null);
             Editor.Saved -= OnEditorSaved;
             Editor.DeleteRequested -= OnEditorDeleteRequested;
             _blocks.BlockListChanged -= OnBlockListChanged;

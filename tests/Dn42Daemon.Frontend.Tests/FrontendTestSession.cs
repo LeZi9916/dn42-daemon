@@ -22,6 +22,7 @@ namespace Dn42Daemon.Frontend.Tests
             Dialogs = new NullDialogService();
             ProfileStore = new ConnectionProfileStore(Path.Combine(_project.Root, "connections.json"));
             NodeEditorService = new NullNodeEditorService();
+            PeerEditorService = new NullPeerEditorService();
             ResourceEditor = new NullResourceEditorService();
             SecretVault = new SecretVault(Path.Combine(_project.Root, "secrets-vault"));
             Connection = new FakeDaemonConnection();
@@ -41,7 +42,7 @@ namespace Dn42Daemon.Frontend.Tests
             Variables.Load(Service.Snapshot);
             Push.Load(Service.Snapshot);
             Network.Load(Service.Snapshot);
-            Peers = new PeersViewModel(Blocks, Service, Connection, Settings);
+            Peers = new PeersViewModel(Blocks, Service, Connection, PeerEditorService);
             Peers.RebuildPeers();
         }
 
@@ -60,6 +61,8 @@ namespace Dn42Daemon.Frontend.Tests
         public ConnectionViewModel ConnectionViewModel { get; }
 
         public NullNodeEditorService NodeEditorService { get; }
+
+        public NullPeerEditorService PeerEditorService { get; }
 
         public NullResourceEditorService ResourceEditor { get; }
 
