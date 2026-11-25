@@ -6,15 +6,48 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Daemon.LocalControl
 {
+    /// <summary>
+    /// Hosts the local control Unix domain socket on Linux.
+    /// </summary>
     public sealed partial class ControlSocketServer : IAsyncDisposable
     {
+        /// <summary>
+        /// The path of the Unix domain socket.
+        /// </summary>
         private readonly string _socketPath;
+
+        /// <summary>
+        /// The handler invoked for incoming requests.
+        /// </summary>
         private readonly ILocalControlHandler _handler;
+
+        /// <summary>
+        /// The logger used to report control socket failures.
+        /// </summary>
         private readonly ILogger<ControlSocketServer> _logger;
+
+        /// <summary>
+        /// The source used to signal server shutdown.
+        /// </summary>
         private readonly CancellationTokenSource _shutdown = new();
+
+        /// <summary>
+        /// The listening socket, or null when the server has not started.
+        /// </summary>
         private Socket? _listener;
+
+        /// <summary>
+        /// The accept loop task, or null when the server has not started.
+        /// </summary>
         private Task? _acceptTask;
 
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ControlSocketServer"/> class.
+        /// </summary>
+        /// <param name="socketPath">The path of the Unix domain socket.</param>
+        /// <param name="handler">The handler invoked for incoming requests.</param>
+        /// <param name="logger">The logger used to report failures.</param>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="socketPath"/> is empty or whitespace.</exception>
         public ControlSocketServer(
             string socketPath,
             ILocalControlHandler handler,
@@ -26,6 +59,11 @@ namespace Dn42Daemon.Daemon.LocalControl
             _logger = logger;
         }
 
+        /// <summary>
+        /// Starts listening for local control connections on Linux.
+        /// </summary>
+        /// <param name="cancellationToken">Token used to cancel the startup.</param>
+        /// <returns>A task that completes once the listener has started.</returns>
         public Task StartAsync(CancellationToken cancellationToken)
         {
             if (!OperatingSystem.IsLinux())
@@ -58,6 +96,10 @@ namespace Dn42Daemon.Daemon.LocalControl
             return Task.CompletedTask;
         }
 
+        /// <summary>
+        /// Stops the listener, drains the accept loop and removes the socket file.
+        /// </summary>
+        /// <returns>A task that completes when the server has been disposed.</returns>
         public async ValueTask DisposeAsync()
         {
             _shutdown.Cancel();
@@ -94,6 +136,11 @@ namespace Dn42Daemon.Daemon.LocalControl
             _shutdown.Dispose();
         }
 
+        /// <summary>
+        /// Accepts client connections until shutdown is requested.
+        /// </summary>
+        /// <param name="cancellationToken">Token used to stop the accept loop.</param>
+        /// <returns>A task that completes when the accept loop ends.</returns>
         private async Task AcceptLoopAsync(CancellationToken cancellationToken)
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -121,6 +168,12 @@ namespace Dn42Daemon.Daemon.LocalControl
             }
         }
 
+        /// <summary>
+        /// Reads a single request from a client, dispatches it and writes the response.
+        /// </summary>
+        /// <param name="client">The connected client socket.</param>
+        /// <param name="cancellationToken">Token used to cancel request handling.</param>
+        /// <returns>A task that completes when the client connection has been handled.</returns>
         private async Task HandleClientAsync(Socket client, CancellationToken cancellationToken)
         {
             await using var stream = new NetworkStream(client, ownsSocket: true);
@@ -171,6 +224,14 @@ namespace Dn42Daemon.Daemon.LocalControl
             }
         }
 
+        /// <summary>
+        /// Serializes and writes a local control response to the client stream.
+        /// </summary>
+        /// <param name="writer">The stream writer connected to the client.</param>
+        /// <param name="response">The response to write.</param>
+        /// <param name="cancellationToken">Token used to cancel the write.</param>
+        /// <returns>A task that completes when the response has been written.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the response JSON type information is missing.</exception>
         private static async Task WriteResponseAsync(
             StreamWriter writer,
             LocalControlResponse response,
@@ -182,18 +243,32 @@ namespace Dn42Daemon.Daemon.LocalControl
             await writer.WriteLineAsync(line.AsMemory(), cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Logs that the local control socket is unavailable on the current platform.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
         [LoggerMessage(
             EventId = 1,
             Level = LogLevel.Warning,
             Message = "Local control socket is only available on Linux.")]
         private static partial void LogNonLinux(ILogger logger);
 
+        /// <summary>
+        /// Logs a failure while accepting a local control connection.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
+        /// <param name="exception">The exception that caused the failure.</param>
         [LoggerMessage(
             EventId = 2,
             Level = LogLevel.Warning,
             Message = "Control socket accept failed.")]
         private static partial void LogAcceptFailed(ILogger logger, Exception exception);
 
+        /// <summary>
+        /// Logs a failure while handling a local control request.
+        /// </summary>
+        /// <param name="logger">The logger used to write the entry.</param>
+        /// <param name="exception">The exception that caused the failure.</param>
         [LoggerMessage(
             EventId = 3,
             Level = LogLevel.Warning,
