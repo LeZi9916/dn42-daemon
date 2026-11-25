@@ -106,7 +106,31 @@ namespace Dn42Daemon.Frontend.ViewModels
 
         private readonly IReadOnlyList<AuthMethodOption> _authenticationMethods = AuthMethodOption.All;
 
+        private readonly IReadOnlyList<ConnectionModeOption> _connectionModes = ConnectionModeOption.All;
+
         public IReadOnlyList<AuthMethodOption> AuthenticationMethods => _authenticationMethods;
+
+        /// <summary>
+        /// Gets the transports offered by the "连接方式" selector.
+        /// </summary>
+        public IReadOnlyList<ConnectionModeOption> ConnectionModes => _connectionModes;
+
+        /// <summary>
+        /// Selected transport. Kept in sync with <see cref="UseSshTunnel"/>, which stays the field
+        /// that is persisted, so both the selector and the tunnel-only blocks follow one source of
+        /// truth.
+        /// </summary>
+        public ConnectionModeOption SelectedConnectionMode
+        {
+            get => ConnectionModeOption.Find(UseSshTunnel);
+            set
+            {
+                if (value is not null)
+                {
+                    UseSshTunnel = value.UseSshTunnel;
+                }
+            }
+        }
 
         /// <summary>
         /// Read-only project state used by the built-in <see cref="BirdPreviewBuilder"/> fallback.
@@ -161,6 +185,7 @@ namespace Dn42Daemon.Frontend.ViewModels
         private string _baseUrl = ConnectionProfileModel.DefaultBaseUrl;
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(SelectedConnectionMode))]
         private bool _useSshTunnel;
 
         [ObservableProperty]

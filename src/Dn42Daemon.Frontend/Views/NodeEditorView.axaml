@@ -74,15 +74,30 @@
               </Border>
 
               <StackPanel Spacing="4">
-                <TextBlock Text="节点地址（BaseUrl）" Classes="label" />
-                <TextBox Text="{Binding BaseUrl, Mode=TwoWay}"
-                         Classes="mono"
-                         PlaceholderText="http://127.0.0.1:8787/" />
-                <TextBlock Text="使用 SSH 隧道时可留空，默认使用 http://127.0.0.1:8787/。"
-                           Classes="helper" />
+                <TextBlock Text="连接方式" Classes="label" />
+                <ComboBox ItemsSource="{Binding ConnectionModes}"
+                          SelectedItem="{Binding SelectedConnectionMode, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="连接方式">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ConnectionModeOption">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="{Binding SelectedConnectionMode.Hint}" Classes="helper" />
               </StackPanel>
 
-              <CheckBox Content="通过 SSH 隧道连接" IsChecked="{Binding UseSshTunnel, Mode=TwoWay}" />
+              <StackPanel Spacing="4" IsVisible="{Binding !UseSshTunnel}">
+                <TextBlock Text="节点地址（BaseUrl）" Classes="label" />
+                <TextBox Text="{Binding BaseUrl, Mode=TwoWay}"
+                         x:Name="BaseUrlBox"
+                         Classes="mono"
+                         PlaceholderText="http://127.0.0.1:8787/"
+                         AutomationProperties.Name="节点地址" />
+                <TextBlock Text="包含协议的完整地址，默认使用 http://127.0.0.1:8787/。"
+                           Classes="helper" />
+              </StackPanel>
 
               <Grid ColumnDefinitions="*,10,*" IsVisible="{Binding UseSshTunnel}">
                 <StackPanel Spacing="4">

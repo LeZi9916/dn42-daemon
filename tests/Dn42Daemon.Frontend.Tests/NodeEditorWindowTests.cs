@@ -140,6 +140,64 @@ namespace Dn42Daemon.Frontend.Tests
             }
         }
 
+        [AvaloniaFact]
+        public void ConnectionModeSelectsHttpOrTunnelFields()
+        {
+            using var session = new FrontendTestSession();
+            var configuration = session.Service.Snapshot!.Nodes.Values.First();
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(configuration, configuration.Identity, configuration.Connection, session.Settings, session.Service.Snapshot);
+            viewModel.UseSshTunnel = false;
+
+            var window = new NodeEditorWindow
+            {
+                DataContext = viewModel
+            };
+
+            window.Show();
+            try
+            {
+                UpdateLayout(window);
+
+                var view = window.GetVisualDescendants().OfType<NodeEditorView>().Single();
+                var baseUrl = view.FindControl<TextBox>("BaseUrlBox");
+                var sshPort = view.FindControl<TextBox>("SshPortBox");
+                Assert.NotNull(baseUrl);
+                Assert.NotNull(sshPort);
+
+                var selector = window.GetVisualDescendants()
+                    .OfType<ComboBox>()
+                    .Single(combo => AutomationProperties.GetName(combo) == "连接方式");
+                Assert.Equal(ConnectionModeOption.All.Count, selector.ItemCount);
+                Assert.Same(viewModel.SelectedConnectionMode, selector.SelectedItem);
+
+                // HTTP direct: only the daemon address is relevant.
+                Assert.True(baseUrl!.IsEffectivelyVisible);
+                Assert.False(sshPort!.IsEffectivelyVisible);
+
+                // Selecting through the combo box drives the persisted tunnel flag.
+                selector.SelectedItem = ConnectionModeOption.Find(useSshTunnel: true);
+                UpdateLayout(window);
+
+                Assert.True(viewModel.UseSshTunnel);
+                Assert.False(baseUrl.IsEffectivelyVisible);
+                Assert.True(sshPort.IsEffectivelyVisible);
+
+                // Changing the persisted flag through the view model updates the selector again.
+                viewModel.SelectedConnectionMode = ConnectionModeOption.Find(useSshTunnel: false);
+                UpdateLayout(window);
+
+                Assert.False(viewModel.UseSshTunnel);
+                Assert.Same(viewModel.SelectedConnectionMode, selector.SelectedItem);
+                Assert.True(baseUrl.IsEffectivelyVisible);
+                Assert.False(sshPort.IsEffectivelyVisible);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
         private static void UpdateLayout(Window window)
         {
             Dispatcher.UIThread.RunJobs();

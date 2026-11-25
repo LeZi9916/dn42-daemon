@@ -364,7 +364,7 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 | `connection.clientPgpSecretKeyPath` / `clientSshPrivateKeyPath` | 客户端私钥**路径引用**；留空时继承桌面端设置，不保存私钥内容或口令 |
 | `connection.clientSshPrincipal` | SSH 认证 principal；留空时继承桌面端设置 |
 
-桌面端「编辑节点」只维护节点名与 `connection`，连接参数随节点一起保存（没有“是否保存连接参数”的开关）；SSH 主机、SSH 用户名、SSH 端口与远程 daemon 端口只在勾选「通过 SSH 隧道连接」时显示（未勾选时保留已填写的值，但不参与校验）；客户端身份字段随「认证方式」切换：选「PGP 密钥」时显示固定 PGP 公钥与节点 PGP 私钥路径，选「SSH 密钥」时显示 SSH principal 与节点 SSH 私钥路径（切换后隐藏的字段仍保留已填写的值，但不参与保存校验）；固定 PGP 指纹属于 daemon 身份，两种认证方式下都显示，并在每次连接时校验。编辑尚未配置节点连接的节点时，会从旧的 `connections.json` 预填并在保存后迁移到 `node.json`。
+桌面端「编辑节点」只维护节点名与 `connection`，连接参数随节点一起保存（没有“是否保存连接参数”的开关）；「连接方式」可选「HTTP 直连」或「SSH 隧道」：HTTP 直连显示节点地址，SSH 隧道显示 SSH 主机、SSH 用户名、SSH 端口与远程 daemon 端口（未选中的字段保留已填写的值，但不参与校验）；客户端身份字段随「认证方式」切换：选「PGP 密钥」时显示固定 PGP 公钥与节点 PGP 私钥路径，选「SSH 密钥」时显示 SSH principal 与节点 SSH 私钥路径（切换后隐藏的字段仍保留已填写的值，但不参与保存校验）；固定 PGP 指纹属于 daemon 身份，两种认证方式下都显示，并在每次连接时校验。编辑尚未配置节点连接的节点时，会从旧的 `connections.json` 预填并在保存后迁移到 `node.json`。
 
 「节点集群」的节点清单可显示节点 endpoint（直连地址或 `user@host:port → 127.0.0.1:remotePort`），并支持列设置与自定义列：自定义列有独立列名，模板可引用节点变量（例如 `{{OWNIP}}`），按节点渲染。列布局保存在桌面端 `settings.json` 的 `NodeListColumns` 中。
 

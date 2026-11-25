@@ -523,6 +523,45 @@ namespace Dn42Daemon.Frontend.Tests
             Assert.Contains(pathErrors, error => error.Contains("节点 PGP 私钥路径", StringComparison.Ordinal));
         }
 
+        [Fact]
+        public void ConnectionModeSelectsHttpOrSshTunnel()
+        {
+            using var project = new TemporaryProject();
+            var viewModel = new NodeEditorViewModel();
+            viewModel.Load(existing: null, identity: null, connection: null, CreateSettings());
+            viewModel.NodeName = "zz9";
+
+            Assert.False(viewModel.UseSshTunnel);
+            Assert.Equal("HTTP 直连", viewModel.SelectedConnectionMode.Name);
+
+            viewModel.SelectedConnectionMode = ConnectionModeOption.Find(useSshTunnel: true);
+            Assert.True(viewModel.UseSshTunnel);
+            viewModel.SshHost = "vps.example.com";
+            viewModel.SshUser = "dn42";
+
+            Assert.True(viewModel.TryBuild(out var tunnelResult, out var tunnelErrors), string.Join(Environment.NewLine, tunnelErrors));
+            var tunnelConnection = tunnelResult!.Configuration.Connection!;
+            Assert.True(tunnelConnection.UseSshTunnel);
+            Assert.Equal("vps.example.com", tunnelConnection.SshHost);
+            Assert.Equal(ConnectionProfileModel.DefaultBaseUrl, tunnelConnection.BaseUrl);
+
+            // Loading a tunnel node selects the matching connection mode.
+            var reloaded = new NodeEditorViewModel();
+            reloaded.Load(tunnelResult.Configuration, tunnelResult.Configuration.Identity, tunnelConnection, CreateSettings());
+            Assert.True(reloaded.UseSshTunnel);
+            Assert.Equal("SSH 隧道", reloaded.SelectedConnectionMode.Name);
+            Assert.Same(ConnectionModeOption.All[1], reloaded.SelectedConnectionMode);
+
+            // Switching back through the persisted flag keeps the selector in sync.
+            viewModel.UseSshTunnel = false;
+            Assert.Equal("HTTP 直连", viewModel.SelectedConnectionMode.Name);
+            viewModel.BaseUrl = "https://daemon.example.net/";
+
+            Assert.True(viewModel.TryBuild(out var httpResult, out var httpErrors), string.Join(Environment.NewLine, httpErrors));
+            Assert.False(httpResult!.Configuration.Connection!.UseSshTunnel);
+            Assert.Equal("https://daemon.example.net/", httpResult.Configuration.Connection!.BaseUrl);
+        }
+
         private static AppSettings CreateSettings(string? pgpSecretKeyPath = null)
         {
             return new AppSettings
