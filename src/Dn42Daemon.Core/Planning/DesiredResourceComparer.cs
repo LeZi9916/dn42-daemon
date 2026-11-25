@@ -8,6 +8,12 @@ namespace Dn42Daemon.Core.Planning
     /// </summary>
     public static class DesiredResourceComparer
     {
+        /// <summary>
+        /// Performs the are interfaces equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool AreInterfacesEquivalent(InterfaceDesired? left, InterfaceDesired? right)
         {
             if (left is null || right is null)
@@ -18,6 +24,13 @@ namespace Dn42Daemon.Core.Planning
             return DescribeInterfaceChanges(left, right).Count == 0;
         }
 
+        /// <summary>
+        /// Performs the describe interface changes operation.
+        /// </summary>
+        /// <param name="current">The current.</param>
+        /// <param name="desired">The desired.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static IReadOnlyList<string> DescribeInterfaceChanges(InterfaceDesired? current, InterfaceDesired desired)
         {
             ArgumentNullException.ThrowIfNull(desired);
@@ -91,6 +104,12 @@ namespace Dn42Daemon.Core.Planning
                    !AddressesEquivalent(current.Addresses, desired.Addresses);
         }
 
+        /// <summary>
+        /// Performs the are tunnels equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool AreTunnelsEquivalent(TunnelDesired? left, TunnelDesired? right)
         {
             if (left is null || right is null)
@@ -101,6 +120,13 @@ namespace Dn42Daemon.Core.Planning
             return DescribeTunnelChanges(left, right).Count == 0;
         }
 
+        /// <summary>
+        /// Performs the describe tunnel changes operation.
+        /// </summary>
+        /// <param name="current">The current.</param>
+        /// <param name="desired">The desired.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static IReadOnlyList<string> DescribeTunnelChanges(TunnelDesired? current, TunnelDesired desired)
         {
             ArgumentNullException.ThrowIfNull(desired);
@@ -170,6 +196,12 @@ namespace Dn42Daemon.Core.Planning
             return changes;
         }
 
+        /// <summary>
+        /// Performs the are secrets equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool AreSecretsEquivalent(SecretDescriptor? left, SecretDescriptor? right)
         {
             if (left is null || right is null)
@@ -182,6 +214,12 @@ namespace Dn42Daemon.Core.Planning
                    string.Equals(left.Sha256, right.Sha256, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Adds the resses equivalent.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool AddressesEquivalent(
             IReadOnlyList<InterfaceAddress>? left,
             IReadOnlyList<InterfaceAddress>? right)
@@ -198,6 +236,12 @@ namespace Dn42Daemon.Core.Planning
             return leftKeys.SequenceEqual(rightKeys, StringComparer.Ordinal);
         }
 
+        /// <summary>
+        /// Performs the string sets equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool StringSetsEquivalent(IReadOnlyList<string>? left, IReadOnlyList<string>? right)
         {
             var leftValues = left ?? [];
@@ -212,6 +256,11 @@ namespace Dn42Daemon.Core.Planning
             return leftKeys.SequenceEqual(rightKeys, StringComparer.Ordinal);
         }
 
+        /// <summary>
+        /// Adds the ress key.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        /// <returns>The resulting string.</returns>
         private static string AddressKey(InterfaceAddress address)
         {
             return string.Concat(
@@ -224,6 +273,12 @@ namespace Dn42Daemon.Core.Planning
                 address.Label ?? string.Empty);
         }
 
+        /// <summary>
+        /// Performs the wire guard settings equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool WireGuardSettingsEquivalent(WireGuardSettings? left, WireGuardSettings? right)
         {
             var leftSettings = left ?? new WireGuardSettings();
@@ -255,6 +310,12 @@ namespace Dn42Daemon.Core.Planning
             return true;
         }
 
+        /// <summary>
+        /// Performs the wire guard peer equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool WireGuardPeerEquivalent(WireGuardPeer left, WireGuardPeer right)
         {
             return string.Equals(left.PublicKey, right.PublicKey, StringComparison.Ordinal) &&
@@ -264,6 +325,12 @@ namespace Dn42Daemon.Core.Planning
                    StringSetsEquivalent(left.AllowedIps, right.AllowedIps);
         }
 
+        /// <summary>
+        /// Performs the gre settings equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool GreSettingsEquivalent(GreSettings? left, GreSettings? right)
         {
             if (left is null || right is null)
@@ -277,6 +344,12 @@ namespace Dn42Daemon.Core.Planning
                    left.Key == right.Key;
         }
 
+        /// <summary>
+        /// Performs the ip ip settings equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IpIpSettingsEquivalent(IpIpSettings? left, IpIpSettings? right)
         {
             if (left is null || right is null)

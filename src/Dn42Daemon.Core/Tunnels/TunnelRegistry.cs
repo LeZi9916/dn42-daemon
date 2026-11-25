@@ -6,7 +6,13 @@ namespace Dn42Daemon.Core.Tunnels
     /// <summary>Maps <see cref="TunnelKind"/> to its provider implementation.</summary>
     public sealed class TunnelRegistry
     {
+        /// <summary>
+        /// Stores the itunnel provider.
+        /// </summary>
         private readonly Dictionary<TunnelKind, ITunnelProvider> _providers;
+        /// <summary>
+        /// Stores the  kinds.
+        /// </summary>
         private readonly TunnelKind[] _kinds;
 
         /// <summary>Creates a registry with the built-in providers.</summary>
@@ -15,6 +21,12 @@ namespace Dn42Daemon.Core.Tunnels
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance of the TunnelRegistry class.
+        /// </summary>
+        /// <param name="providers">The providers.</param>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public TunnelRegistry(IEnumerable<ITunnelProvider> providers)
         {
             ArgumentNullException.ThrowIfNull(providers);
@@ -50,8 +62,17 @@ namespace Dn42Daemon.Core.Tunnels
             _kinds = [.. _providers.Keys.OrderBy(static kind => (int)kind)];
         }
 
+        /// <summary>
+        /// Gets the kinds.
+        /// </summary>
         public IReadOnlyList<TunnelKind> Kinds => _kinds;
 
+        /// <summary>
+        /// Gets the tunnel registry.
+        /// </summary>
+        /// <param name="kind">The kind.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public ITunnelProvider Get(TunnelKind kind)
         {
             if (_providers.TryGetValue(kind, out var provider))
@@ -62,11 +83,23 @@ namespace Dn42Daemon.Core.Tunnels
             throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported tunnel kind.");
         }
 
+        /// <summary>
+        /// Attempts to get.
+        /// </summary>
+        /// <param name="kind">The kind.</param>
+        /// <param name="provider">When this method returns, contains the provider for the requested kind, or <see langword="null"/> when no provider is registered.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public bool TryGet(TunnelKind kind, [NotNullWhen(true)] out ITunnelProvider? provider)
         {
             return _providers.TryGetValue(kind, out provider);
         }
 
+        /// <summary>
+        /// Creates the default providers.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static ITunnelProvider[] CreateDefaultProviders(TunnelContext context)
         {
             ArgumentNullException.ThrowIfNull(context);

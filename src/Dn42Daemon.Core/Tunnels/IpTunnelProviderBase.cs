@@ -9,11 +9,23 @@ namespace Dn42Daemon.Core.Tunnels
      /// </summary>
     public abstract class IpTunnelProviderBase : TunnelProviderBase
     {
+        /// <summary>
+        /// Initializes a new instance of the IpTunnelProviderBase class.
+        /// </summary>
+        /// <param name="context">The context.</param>
         protected IpTunnelProviderBase(TunnelContext context)
             : base(context)
         {
         }
 
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="TunnelConflictException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public override async Task<TunnelApplyResult> ApplyAsync(
             TunnelDesired desired,
             CancellationToken cancellationToken = default)
@@ -76,11 +88,23 @@ namespace Dn42Daemon.Core.Tunnels
             return CreateResult(desired, outcome);
         }
 
+        /// <summary>
+        /// Gets the delete arguments.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The resulting collection.</returns>
         protected override IReadOnlyList<string> GetDeleteArguments(string name)
         {
             return ["tunnel", "del", name];
         }
 
+        /// <summary>
+        /// Validates the endpoint address.
+        /// </summary>
+        /// <param name="tunnelName">The tunnel name.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="role">The role.</param>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         protected static void ValidateEndpointAddress(string tunnelName, string value, string role)
         {
             if (!NetworkRules.TryParseAddress(value, out _))

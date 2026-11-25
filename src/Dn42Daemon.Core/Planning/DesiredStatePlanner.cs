@@ -13,10 +13,26 @@ namespace Dn42Daemon.Core.Planning
     /// </summary>
     public static class DesiredStatePlanner
     {
+        /// <summary>
+        /// Defines the default bird root constant.
+        /// </summary>
         public const string DefaultBirdRoot = "/etc/bird";
 
+        /// <summary>
+        /// Defines the default bird config file constant.
+        /// </summary>
         public const string DefaultBirdConfigFile = "bird.conf";
 
+        /// <summary>
+        /// Performs the plan operation.
+        /// </summary>
+        /// <param name="current">The current.</param>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="blobResolver">The blob resolver.</param>
+        /// <param name="birdRoot">The bird root.</param>
+        /// <param name="birdConfigFile">The bird config file.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static PlanResult Plan(
             StateSnapshot? current,
             ApplyManifest manifest,
@@ -38,6 +54,12 @@ namespace Dn42Daemon.Core.Planning
             return Plan(context);
         }
 
+        /// <summary>
+        /// Performs the plan operation.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static PlanResult Plan(PlannerContext context)
         {
             ArgumentNullException.ThrowIfNull(context);
@@ -65,6 +87,13 @@ namespace Dn42Daemon.Core.Planning
             };
         }
 
+        /// <summary>
+        /// Performs the plan bird operation.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <param name="desired">The desired.</param>
+        /// <param name="current">The current.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void PlanBird(
             PlannerContext context,
             BirdDesiredState desired,
@@ -167,6 +196,15 @@ namespace Dn42Daemon.Core.Planning
             PlanBirdConfiguration(context, desired, desiredBlocks, desiredAssets, current, accumulator);
         }
 
+        /// <summary>
+        /// Performs the plan bird configuration operation.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <param name="desired">The desired.</param>
+        /// <param name="desiredBlocks">The desired blocks.</param>
+        /// <param name="desiredAssets">The desired assets.</param>
+        /// <param name="current">The current.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void PlanBirdConfiguration(
             PlannerContext context,
             BirdDesiredState desired,
@@ -278,6 +316,12 @@ namespace Dn42Daemon.Core.Planning
             }
         }
 
+        /// <summary>
+        /// Performs the plan resources operation.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="current">The current.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void PlanResources(ApplyManifest manifest, StateSnapshot? current, PlanAccumulator accumulator)
         {
             var desired = manifest.Resources ?? new DesiredResources();
@@ -288,6 +332,12 @@ namespace Dn42Daemon.Core.Planning
             PlanSecrets(desired.Secrets, applied.Secrets, manifest, accumulator);
         }
 
+        /// <summary>
+        /// Performs the plan interfaces operation.
+        /// </summary>
+        /// <param name="desiredInterfaces">The desired interfaces.</param>
+        /// <param name="currentInterfaces">The current interfaces.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void PlanInterfaces(
             IReadOnlyList<InterfaceDesired>? desiredInterfaces,
             IReadOnlyList<InterfaceDesired>? currentInterfaces,
@@ -364,6 +414,12 @@ namespace Dn42Daemon.Core.Planning
             }
         }
 
+        /// <summary>
+        /// Performs the plan tunnels operation.
+        /// </summary>
+        /// <param name="desiredTunnels">The desired tunnels.</param>
+        /// <param name="currentTunnels">The current tunnels.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void PlanTunnels(
             IReadOnlyList<TunnelDesired>? desiredTunnels,
             IReadOnlyList<TunnelDesired>? currentTunnels,
@@ -418,6 +474,13 @@ namespace Dn42Daemon.Core.Planning
             }
         }
 
+        /// <summary>
+        /// Performs the plan secrets operation.
+        /// </summary>
+        /// <param name="desiredSecrets">The desired secrets.</param>
+        /// <param name="currentSecrets">The current secrets.</param>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void PlanSecrets(
             IReadOnlyList<SecretDescriptor>? desiredSecrets,
             IReadOnlyList<SecretDescriptor>? currentSecrets,
@@ -535,6 +598,13 @@ namespace Dn42Daemon.Core.Planning
             return ids;
         }
 
+        /// <summary>
+        /// Filters the absent.
+        /// </summary>
+        /// <param name="interfaces">The interfaces.</param>
+        /// <param name="accumulator">The accumulator.</param>
+        /// <param name="label">The label.</param>
+        /// <returns>The resulting collection.</returns>
         private static IEnumerable<InterfaceDesired> FilterAbsent(
             IReadOnlyList<InterfaceDesired>? interfaces,
             PlanAccumulator accumulator,
@@ -552,6 +622,13 @@ namespace Dn42Daemon.Core.Planning
             }
         }
 
+        /// <summary>
+        /// Filters the absent.
+        /// </summary>
+        /// <param name="tunnels">The tunnels.</param>
+        /// <param name="accumulator">The accumulator.</param>
+        /// <param name="label">The label.</param>
+        /// <returns>The resulting collection.</returns>
         private static IEnumerable<TunnelDesired> FilterAbsent(
             IReadOnlyList<TunnelDesired>? tunnels,
             PlanAccumulator accumulator,
@@ -569,6 +646,13 @@ namespace Dn42Daemon.Core.Planning
             }
         }
 
+        /// <summary>
+        /// Performs the index by id operation.
+        /// </summary>
+        /// <param name="items">The items.</param>
+        /// <param name="idSelector">The id selector.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static Dictionary<string, T> IndexById<T>(
             IEnumerable<T>? items,
             Func<T, string> idSelector,
@@ -588,6 +672,12 @@ namespace Dn42Daemon.Core.Planning
             return result;
         }
 
+        /// <summary>
+        /// Performs the blocks equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool BlocksEquivalent(BirdBlockDescriptor left, BirdBlockDescriptor right)
         {
             return string.Equals(left.Id, right.Id, StringComparison.Ordinal) &&
@@ -600,6 +690,12 @@ namespace Dn42Daemon.Core.Planning
                    left.Size == right.Size;
         }
 
+        /// <summary>
+        /// Performs the describe block changes operation.
+        /// </summary>
+        /// <param name="current">The current.</param>
+        /// <param name="desired">The desired.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> DescribeBlockChanges(BirdBlockDescriptor current, BirdBlockDescriptor desired)
         {
             var changes = new List<string>();
@@ -637,6 +733,12 @@ namespace Dn42Daemon.Core.Planning
             return changes;
         }
 
+        /// <summary>
+        /// Performs the assets equivalent operation.
+        /// </summary>
+        /// <param name="left">The left.</param>
+        /// <param name="right">The right.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool AssetsEquivalent(BirdAssetDescriptor left, BirdAssetDescriptor right)
         {
             return string.Equals(left.Id, right.Id, StringComparison.Ordinal) &&
@@ -645,6 +747,16 @@ namespace Dn42Daemon.Core.Planning
                    left.Size == right.Size;
         }
 
+        /// <summary>
+        /// Attempts to resolve blob.
+        /// </summary>
+        /// <param name="sha256">The sha256.</param>
+        /// <param name="expectedSize">The expected size.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="cache">The cache.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="problem">The problem.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool TryResolveBlob(
             string sha256,
             long expectedSize,
@@ -707,6 +819,11 @@ namespace Dn42Daemon.Core.Planning
             return true;
         }
 
+        /// <summary>
+        /// Performs the short hash operation.
+        /// </summary>
+        /// <param name="sha256">The sha256.</param>
+        /// <returns>The resulting string.</returns>
         private static string ShortHash(string sha256)
         {
             if (string.IsNullOrEmpty(sha256))
@@ -717,11 +834,21 @@ namespace Dn42Daemon.Core.Planning
             return sha256.Length <= 12 ? sha256 : sha256[..12];
         }
 
+        /// <summary>
+        /// Performs the scope label operation.
+        /// </summary>
+        /// <param name="scope">The scope.</param>
+        /// <returns>The resulting string.</returns>
         private static string ScopeLabel(BirdBlockScope scope)
         {
             return scope == BirdBlockScope.Global ? "global" : "node";
         }
 
+        /// <summary>
+        /// Adds the destructive warnings.
+        /// </summary>
+        /// <param name="manifest">The manifest.</param>
+        /// <param name="accumulator">The accumulator.</param>
         private static void AddDestructiveWarnings(ApplyManifest manifest, PlanAccumulator accumulator)
         {
             var destructive = accumulator.Operations
@@ -745,22 +872,49 @@ namespace Dn42Daemon.Core.Planning
             }
         }
 
+        /// <summary>
+        /// Represents the Plan accumulator.
+        /// </summary>
         private sealed class PlanAccumulator
         {
+            /// <summary>
+            /// Stores the set of already recorded warning messages.
+            /// </summary>
             private readonly HashSet<string> _warningSet = new(StringComparer.Ordinal);
 
+            /// <summary>
+            /// Gets the planned operations.
+            /// </summary>
             public List<PlanOperation> Operations { get; } = [];
 
+            /// <summary>
+            /// Gets the accumulated warnings.
+            /// </summary>
             public List<string> Warnings { get; } = [];
 
+            /// <summary>
+            /// Gets or sets a value indicating whether operator confirmation is required.
+            /// </summary>
             public bool RequiresConfirmation { get; set; }
 
+            /// <summary>
+            /// Gets or sets the estimated number of bytes to write.
+            /// </summary>
             public long EstimatedBytes { get; set; }
 
+            /// <summary>
+            /// Gets or sets the number of changed Bird blocks.
+            /// </summary>
             public int BlocksChanged { get; set; }
 
+            /// <summary>
+            /// Gets or sets a value indicating whether bird.conf changed.
+            /// </summary>
             public bool BirdConfChanged { get; set; }
 
+            /// <summary>
+            /// Gets or sets the generated bird.conf hash.
+            /// </summary>
             public string GeneratedBirdConfHash { get; set; } = string.Empty;
 
             public void AddWarning(string warning)

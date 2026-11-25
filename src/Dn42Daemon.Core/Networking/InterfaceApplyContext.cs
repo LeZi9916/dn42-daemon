@@ -5,6 +5,9 @@ namespace Dn42Daemon.Core.Networking
     /// </summary>
     public sealed class InterfaceApplyContext
     {
+        /// <summary>
+        /// Gets the default.
+        /// </summary>
         public static InterfaceApplyContext Default { get; } = new();
 
         /// <summary>
@@ -12,8 +15,14 @@ namespace Dn42Daemon.Core.Networking
         /// </summary>
         public bool DryRun { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the command timeout.
+        /// </summary>
         public TimeSpan CommandTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
+        /// <summary>
+        /// Gets or initializes the ip executable path.
+        /// </summary>
         public string IpExecutablePath { get; init; } = "ip";
 
         /// <summary>
@@ -22,6 +31,9 @@ namespace Dn42Daemon.Core.Networking
         /// </summary>
         public IReadOnlyList<string> PreviouslyManagedAddresses { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the actor.
+        /// </summary>
         public string? Actor { get; init; }
     }
 }

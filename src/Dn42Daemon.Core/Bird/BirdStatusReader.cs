@@ -4,21 +4,50 @@ using Dn42Daemon.Core.Process;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Bird command exception.
+    /// </summary>
     public sealed class BirdCommandException : Exception
     {
+        /// <summary>
+        /// Initializes a new instance of the BirdCommandException class.
+        /// </summary>
+        /// <param name="message">The message.</param>
         public BirdCommandException(string message)
             : base(message)
         {
         }
     }
 
+    /// <summary>
+    /// Represents the Bird status reader.
+    /// </summary>
     public sealed class BirdStatusReader
     {
+        /// <summary>
+        /// Stores the  process runner.
+        /// </summary>
         private readonly IProcessRunner _processRunner;
+        /// <summary>
+        /// Stores the  bird ctl binary.
+        /// </summary>
         private readonly string _birdCtlBinary;
+        /// <summary>
+        /// Stores the  socket path.
+        /// </summary>
         private readonly string? _socketPath;
+        /// <summary>
+        /// Stores the  timeout.
+        /// </summary>
         private readonly TimeSpan _timeout;
 
+        /// <summary>
+        /// Initializes a new instance of the BirdStatusReader class.
+        /// </summary>
+        /// <param name="processRunner">The process runner.</param>
+        /// <param name="birdCtlBinary">The bird ctl binary.</param>
+        /// <param name="socketPath">The socket path.</param>
+        /// <param name="timeout">The timeout.</param>
         public BirdStatusReader(
             IProcessRunner processRunner,
             string birdCtlBinary,
@@ -31,6 +60,11 @@ namespace Dn42Daemon.Core.Bird
             _timeout = timeout;
         }
 
+        /// <summary>
+        /// Reads the status.
+        /// </summary>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         public async Task<BirdStatusResponse> ReadStatusAsync(CancellationToken cancellationToken)
         {
             var raw = await RunAsync(["show", "status"], cancellationToken).ConfigureAwait(false);
@@ -55,6 +89,14 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Reads the protocols.
+        /// </summary>
+        /// <param name="includeAll">The include all.</param>
+        /// <param name="protocolName">The protocol name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<BirdProtocolsResponse> ReadProtocolsAsync(
             bool includeAll,
             string? protocolName,
@@ -84,6 +126,14 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Reads the routes.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<BirdRoutesResponse> ReadRoutesAsync(
             BirdRoutesRequest request,
             CancellationToken cancellationToken)
@@ -117,6 +167,14 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Reads the raw.
+        /// </summary>
+        /// <param name="request">The request.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<BirdRawResponse> ReadRawAsync(
             BirdRawRequest request,
             CancellationToken cancellationToken)
@@ -144,6 +202,13 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Runs the bird status reader.
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private async Task<string> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             var effectiveArguments = new List<string>();
@@ -175,6 +240,12 @@ namespace Dn42Daemon.Core.Bird
             return result.StandardOutput;
         }
 
+        /// <summary>
+        /// Builds the protocol detail.
+        /// </summary>
+        /// <param name="protocolName">The protocol name.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static List<string> BuildProtocolDetail(string? protocolName)
         {
             if (string.IsNullOrWhiteSpace(protocolName) ||
@@ -186,6 +257,12 @@ namespace Dn42Daemon.Core.Bird
             return ["show", "protocols", "all", protocolName];
         }
 
+        /// <summary>
+        /// Builds the table command.
+        /// </summary>
+        /// <param name="table">The table.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static List<string> BuildTableCommand(string? table)
         {
             if (string.IsNullOrWhiteSpace(table) || !PathRules.IsValidBlockId(table))
@@ -196,6 +273,12 @@ namespace Dn42Daemon.Core.Bird
             return ["show", "route", "table", table];
         }
 
+        /// <summary>
+        /// Builds the route for command.
+        /// </summary>
+        /// <param name="prefix">The prefix.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="BirdCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static List<string> BuildRouteForCommand(string? prefix)
         {
             if (string.IsNullOrWhiteSpace(prefix) || !NetworkRules.TryParseCidr(prefix, out _))
@@ -206,11 +289,22 @@ namespace Dn42Daemon.Core.Bird
             return ["show", "route", "for", prefix];
         }
 
+        /// <summary>
+        /// Splits the lines.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The result of the operation.</returns>
         private static string[] SplitLines(string text)
         {
             return text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         }
 
+        /// <summary>
+        /// Finds the value.
+        /// </summary>
+        /// <param name="lines">The lines.</param>
+        /// <param name="prefix">The prefix.</param>
+        /// <returns>The resulting string.</returns>
         private static string FindValue(IEnumerable<string> lines, string prefix)
         {
             var line = lines.FirstOrDefault(candidate => candidate.TrimStart().StartsWith(prefix, StringComparison.Ordinal));
@@ -222,6 +316,11 @@ namespace Dn42Daemon.Core.Bird
             return line.TrimStart()[prefix.Length..].Trim();
         }
 
+        /// <summary>
+        /// Parses the protocols.
+        /// </summary>
+        /// <param name="raw">The raw.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<BirdProtocolRow> ParseProtocols(string raw)
         {
             var rows = new List<BirdProtocolRow>();
@@ -270,6 +369,13 @@ namespace Dn42Daemon.Core.Bird
             return rows;
         }
 
+        /// <summary>
+        /// Parses the routes.
+        /// </summary>
+        /// <param name="raw">The raw.</param>
+        /// <param name="limit">The limit.</param>
+        /// <param name="truncated">The truncated.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<BirdRouteRow> ParseRoutes(string raw, int limit, out bool truncated)
         {
             var rows = new List<BirdRouteRow>();

@@ -3,25 +3,61 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Bird validation result.
+    /// </summary>
     public sealed class BirdValidationResult
     {
+        /// <summary>
+        /// Gets or initializes the success.
+        /// </summary>
         public bool Success { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the exit code.
+        /// </summary>
         public int ExitCode { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the standard output.
+        /// </summary>
         public string StandardOutput { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the standard error.
+        /// </summary>
         public string StandardError { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the timed out.
+        /// </summary>
         public bool TimedOut { get; init; }
     }
 
+    /// <summary>
+    /// Represents the Bird config validator.
+    /// </summary>
     public sealed class BirdConfigValidator
     {
+        /// <summary>
+        /// Stores the  process runner.
+        /// </summary>
         private readonly IProcessRunner _processRunner;
+        /// <summary>
+        /// Stores the  bird binary.
+        /// </summary>
         private readonly string _birdBinary;
+        /// <summary>
+        /// Stores the  timeout.
+        /// </summary>
         private readonly TimeSpan _timeout;
 
+        /// <summary>
+        /// Initializes a new instance of the BirdConfigValidator class.
+        /// </summary>
+        /// <param name="processRunner">The process runner.</param>
+        /// <param name="birdBinary">The bird binary.</param>
+        /// <param name="timeout">The timeout.</param>
         public BirdConfigValidator(IProcessRunner processRunner, string birdBinary, TimeSpan timeout)
         {
             _processRunner = processRunner;
@@ -29,6 +65,13 @@ namespace Dn42Daemon.Core.Bird
             _timeout = timeout;
         }
 
+        /// <summary>
+        /// Validates the bird config validator.
+        /// </summary>
+        /// <param name="generate">The generate.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<BirdValidationResult> ValidateAsync(
             Func<string, BirdGeneratedConfig> generate,
             CancellationToken cancellationToken)
@@ -80,6 +123,12 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Performs the rewrite root operation.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <param name="root">The root.</param>
+        /// <returns>The result of the operation.</returns>
         private static byte[] RewriteRoot(byte[] content, string root)
         {
             try

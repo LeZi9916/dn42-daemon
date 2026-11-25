@@ -4,15 +4,33 @@ using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Id conf parse result.
+    /// </summary>
     public sealed class IdConfParseResult
     {
+        /// <summary>
+        /// Gets or initializes the identity.
+        /// </summary>
         public NodeIdentity Identity { get; init; } = new();
 
+        /// <summary>
+        /// Gets or initializes the warnings.
+        /// </summary>
         public List<string> Warnings { get; init; } = [];
     }
 
+    /// <summary>
+    /// Provides helper methods for id conf parser.
+    /// </summary>
     public static partial class IdConfParser
     {
+        /// <summary>
+        /// Parses the id conf parser.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static IdConfParseResult Parse(string content)
         {
             ArgumentNullException.ThrowIfNull(content);
@@ -127,6 +145,9 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Contains the shared s known defines value.
+        /// </summary>
         private static readonly HashSet<string> s_knownDefines = new(StringComparer.Ordinal)
         {
             "OWNIP",
@@ -144,11 +165,19 @@ namespace Dn42Daemon.Core.Bird
             "NODE_OWN_IP_LARGE_COMM"
         };
 
+        /// <summary>
+        /// Gets the generated regular expression that matches define statements.
+        /// </summary>
+        /// <returns>The compiled regular expression.</returns>
         [GeneratedRegex(
             "^\\s*define\\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*(?<value>.*?);\\s*$",
             RegexOptions.Multiline | RegexOptions.CultureInvariant)]
         private static partial Regex DefineRegex();
 
+        /// <summary>
+        /// Gets the generated regular expression that matches router id statements.
+        /// </summary>
+        /// <returns>The compiled regular expression.</returns>
         [GeneratedRegex(
             "^\\s*router\\s+id\\s+(?<value>[^;]+);\\s*$",
             RegexOptions.Multiline | RegexOptions.CultureInvariant)]

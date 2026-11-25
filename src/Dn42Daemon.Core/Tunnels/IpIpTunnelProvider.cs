@@ -7,13 +7,26 @@ namespace Dn42Daemon.Core.Tunnels
     /// <summary>IPIP tunnel provider backed by <c>ip tunnel</c>.</summary>
     public sealed class IpIpTunnelProvider : IpTunnelProviderBase
     {
+        /// <summary>
+        /// Initializes a new instance of the IpIpTunnelProvider class.
+        /// </summary>
+        /// <param name="context">The context.</param>
         public IpIpTunnelProvider(TunnelContext context)
             : base(context)
         {
         }
 
+        /// <summary>
+        /// Gets the kind.
+        /// </summary>
         public override TunnelKind Kind => TunnelKind.IpIp;
 
+        /// <summary>
+        /// Builds the tunnel options.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         protected override IReadOnlyList<string> BuildTunnelOptions(TunnelDesired desired)
         {
             var settings = desired.IpIp ??

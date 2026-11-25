@@ -12,6 +12,12 @@ namespace Dn42Daemon.Core.Bird
     /// </summary>
     public static class BirdPeerConfigParser
     {
+        /// <summary>
+        /// Parses the bird peer config parser.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdPeerParseResult Parse(string content)
         {
             ArgumentNullException.ThrowIfNull(content);
@@ -120,11 +126,22 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Determines whether bgpp peer block.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool IsBgppPeerBlock(string content)
         {
             return Parse(content).IsSupported;
         }
 
+        /// <summary>
+        /// Performs the looks like bgpp peer operation.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static bool LooksLikeBgppPeer(string content)
         {
             ArgumentNullException.ThrowIfNull(content);
@@ -156,6 +173,13 @@ namespace Dn42Daemon.Core.Bird
             return false;
         }
 
+        /// <summary>
+        /// Attempts to get template name.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <param name="templateName">The template name.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static bool TryGetTemplateName(string content, out string templateName)
         {
             templateName = string.Empty;
@@ -177,6 +201,15 @@ namespace Dn42Daemon.Core.Bird
             return true;
         }
 
+        /// <summary>
+        /// Parses the body.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="text">The text.</param>
+        /// <param name="builder">The builder.</param>
+        /// <param name="warnings">The warnings.</param>
         private static void ParseBody(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -253,6 +286,15 @@ namespace Dn42Daemon.Core.Bird
             builder.CaptureComments(text, tokens, start, end);
         }
 
+        /// <summary>
+        /// Parses the channel.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="text">The text.</param>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdPeerChannel ParseChannel(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -339,6 +381,15 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Parses the statement.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="text">The text.</param>
+        /// <param name="builder">The builder.</param>
+        /// <param name="warnings">The warnings.</param>
         private static void ParseStatement(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -418,6 +469,14 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Parses the optional boolean.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="defaultValue">The default value.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool ParseOptionalBoolean(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -437,6 +496,14 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Attempts to parse int.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool TryParseInt(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -448,6 +515,13 @@ namespace Dn42Daemon.Core.Bird
                 int.TryParse(tokens[start].Text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
         }
 
+        /// <summary>
+        /// Finds the statement end.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int FindStatementEnd(List<BirdSyntaxToken> tokens, int start, int end)
         {
             var depth = 0;
@@ -476,6 +550,12 @@ namespace Dn42Daemon.Core.Bird
             return end;
         }
 
+        /// <summary>
+        /// Finds the matching close.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="openIndex">The open index.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int FindMatchingClose(List<BirdSyntaxToken> tokens, int openIndex)
         {
             var depth = 0;
@@ -498,6 +578,14 @@ namespace Dn42Daemon.Core.Bird
             return -1;
         }
 
+        /// <summary>
+        /// Finds the token.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int FindToken(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -515,6 +603,14 @@ namespace Dn42Daemon.Core.Bird
             return -1;
         }
 
+        /// <summary>
+        /// Determines whether token is included.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool ContainsToken(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -524,6 +620,14 @@ namespace Dn42Daemon.Core.Bird
             return FindToken(tokens, start, end, value) >= 0;
         }
 
+        /// <summary>
+        /// Performs the slice operation.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <returns>The resulting string.</returns>
         private static string Slice(
             string text,
             List<BirdSyntaxToken> tokens,
@@ -540,6 +644,14 @@ namespace Dn42Daemon.Core.Bird
             return text.Substring(startOffset, endOffset - startOffset).Trim();
         }
 
+        /// <summary>
+        /// Performs the slice statement operation.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <returns>The resulting string.</returns>
         private static string SliceStatement(
             string text,
             List<BirdSyntaxToken> tokens,
@@ -550,6 +662,11 @@ namespace Dn42Daemon.Core.Bird
             return value.EndsWith(';') ? value : value + ";";
         }
 
+        /// <summary>
+        /// Performs the unquote operation.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string Unquote(string value)
         {
             if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
@@ -562,6 +679,11 @@ namespace Dn42Daemon.Core.Bird
             return value;
         }
 
+        /// <summary>
+        /// Determines whether name token.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsNameToken(BirdSyntaxToken token)
         {
             return token.Kind is BirdSyntaxTokenKind.Identifier or
@@ -570,6 +692,12 @@ namespace Dn42Daemon.Core.Bird
                 BirdSyntaxTokenKind.Type;
         }
 
+        /// <summary>
+        /// Performs the unsupported operation.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdPeerParseResult Unsupported(string message, IReadOnlyList<string>? warnings = null)
         {
             return new BirdPeerParseResult
@@ -579,42 +707,99 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Represents the Peer builder.
+        /// </summary>
         private sealed class PeerBuilder
         {
+            /// <summary>
+            /// Stores the captured comments.
+            /// </summary>
             private readonly List<string> _comments = [];
 
+            /// <summary>
+            /// Gets or initializes the peer name.
+            /// </summary>
             public string Name { get; init; } = string.Empty;
 
+            /// <summary>
+            /// Gets or initializes the peer template.
+            /// </summary>
             public string Template { get; init; } = string.Empty;
 
+            /// <summary>
+            /// Gets or sets the remote address.
+            /// </summary>
             public string RemoteAddress { get; set; } = string.Empty;
 
+            /// <summary>
+            /// Gets or sets the remote ASN.
+            /// </summary>
             public string RemoteAs { get; set; } = string.Empty;
 
+            /// <summary>
+            /// Gets or sets the local ASN.
+            /// </summary>
             public string LocalAs { get; set; } = string.Empty;
 
+            /// <summary>
+            /// Gets or sets the source address.
+            /// </summary>
             public string SourceAddress { get; set; } = string.Empty;
 
+            /// <summary>
+            /// Gets or sets the peer description.
+            /// </summary>
             public string Description { get; set; } = string.Empty;
 
+            /// <summary>
+            /// Gets or sets a value indicating whether the peer is passive.
+            /// </summary>
             public bool Passive { get; set; }
 
+            /// <summary>
+            /// Gets or sets a value indicating whether multihop is enabled.
+            /// </summary>
             public bool Multihop { get; set; }
 
+            /// <summary>
+            /// Gets or sets the multihop hop count.
+            /// </summary>
             public int? MultihopHops { get; set; }
 
+            /// <summary>
+            /// Gets or sets a value indicating whether BFD is enabled.
+            /// </summary>
             public bool Bfd { get; set; }
 
+            /// <summary>
+            /// Gets or sets the BGP hold time.
+            /// </summary>
             public int? HoldTime { get; set; }
 
+            /// <summary>
+            /// Gets or sets the BGP keepalive time.
+            /// </summary>
             public int? KeepaliveTime { get; set; }
 
+            /// <summary>
+            /// Gets or sets the IPv4 channel settings.
+            /// </summary>
             public BirdPeerChannel Ipv4 { get; set; } = new();
 
+            /// <summary>
+            /// Gets or sets the IPv6 channel settings.
+            /// </summary>
             public BirdPeerChannel Ipv6 { get; set; } = new();
 
+            /// <summary>
+            /// Gets the extra configuration lines.
+            /// </summary>
             public List<string> ExtraConfig { get; } = [];
 
+            /// <summary>
+            /// Gets or sets the reason why the peer is unsupported.
+            /// </summary>
             public string? UnsupportedReason { get; set; }
 
             public void CaptureComments(

@@ -8,8 +8,19 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Core.Project
 {
+    /// <summary>
+    /// Provides helper methods for project store.
+    /// </summary>
     public static class ProjectStore
     {
+        /// <summary>
+        /// Loads the project store.
+        /// </summary>
+        /// <param name="projectRoot">The project root.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="FileNotFoundException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static ProjectSnapshot Load(string projectRoot)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(projectRoot);
@@ -82,6 +93,15 @@ namespace Dn42Daemon.Core.Project
             };
         }
 
+        /// <summary>
+        /// Saves the project store.
+        /// </summary>
+        /// <param name="projectRoot">The project root.</param>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="deletedNodeNames">The deleted node names.</param>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static void Save(
             string projectRoot,
             ProjectSnapshot snapshot,
@@ -160,6 +180,12 @@ namespace Dn42Daemon.Core.Project
             }
         }
 
+        /// <summary>
+        /// Imports the project store.
+        /// </summary>
+        /// <param name="refsRoot">The refs root.</param>
+        /// <param name="projectRoot">The project root.</param>
+        /// <returns>The result of the operation.</returns>
         public static ImportedProject Import(string refsRoot, string projectRoot)
         {
             var imported = new LegacyBirdImporter(refsRoot).Import();
@@ -177,6 +203,12 @@ namespace Dn42Daemon.Core.Project
             return imported;
         }
 
+        /// <summary>
+        /// Reads the bird document.
+        /// </summary>
+        /// <param name="birdPath">The bird path.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static BirdProjectDocument ReadBirdDocument(string birdPath)
         {
             var documentPath = Path.Combine(birdPath, ProjectPaths.BirdDocumentFile);
@@ -194,6 +226,16 @@ namespace Dn42Daemon.Core.Project
             return document;
         }
 
+        /// <summary>
+        /// Loads the blocks.
+        /// </summary>
+        /// <param name="projectRoot">The project root.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="nodeName">The node name.</param>
+        /// <param name="document">The document.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="FileNotFoundException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static BirdBlockSet LoadBlocks(
             string projectRoot,
             BirdBlockScope scope,
@@ -233,6 +275,13 @@ namespace Dn42Daemon.Core.Project
             };
         }
 
+        /// <summary>
+        /// Loads the assets.
+        /// </summary>
+        /// <param name="projectRoot">The project root.</param>
+        /// <param name="document">The document.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="FileNotFoundException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static List<BirdAssetDefinition> LoadAssets(string projectRoot, BirdProjectDocument document)
         {
             var assets = new List<BirdAssetDefinition>();
@@ -255,6 +304,14 @@ namespace Dn42Daemon.Core.Project
             return assets;
         }
 
+        /// <summary>
+        /// Saves the blocks.
+        /// </summary>
+        /// <param name="projectRoot">The project root.</param>
+        /// <param name="scope">The scope.</param>
+        /// <param name="nodeName">The node name.</param>
+        /// <param name="blocks">The blocks.</param>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static void SaveBlocks(
             string projectRoot,
             BirdBlockScope scope,
@@ -288,6 +345,12 @@ namespace Dn42Daemon.Core.Project
             }
         }
 
+        /// <summary>
+        /// Saves the assets.
+        /// </summary>
+        /// <param name="projectRoot">The project root.</param>
+        /// <param name="assets">The assets.</param>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static void SaveAssets(string projectRoot, IReadOnlyList<BirdAssetDefinition> assets)
         {
             var directory = Path.Combine(ProjectPaths.GetSharedBirdPath(projectRoot), ProjectPaths.AssetContentDirectory);
@@ -317,6 +380,12 @@ namespace Dn42Daemon.Core.Project
             }
         }
 
+        /// <summary>
+        /// Copies the legacy scripts.
+        /// </summary>
+        /// <param name="refsRoot">The refs root.</param>
+        /// <param name="projectRoot">The project root.</param>
+        /// <param name="nodes">The nodes.</param>
         private static void CopyLegacyScripts(string refsRoot, string projectRoot, IEnumerable<string> nodes)
         {
             foreach (var node in nodes)
@@ -333,6 +402,11 @@ namespace Dn42Daemon.Core.Project
             }
         }
 
+        /// <summary>
+        /// Reads the json.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static T ReadJson<T>(string path)
         {
             var typeInfo = GetTypeInfo<T>();
@@ -341,6 +415,11 @@ namespace Dn42Daemon.Core.Project
                    ?? throw new InvalidDataException($"Unable to deserialize '{path}'.");
         }
 
+        /// <summary>
+        /// Writes the json.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="value">The value.</param>
         private static void WriteJson<T>(string path, T value)
         {
             var typeInfo = GetTypeInfo<T>();
@@ -348,12 +427,21 @@ namespace Dn42Daemon.Core.Project
             WriteText(path, json);
         }
 
+        /// <summary>
+        /// Gets the type info.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static JsonTypeInfo<T> GetTypeInfo<T>()
         {
             return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
                    ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
         }
 
+        /// <summary>
+        /// Writes the text.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="content">The content.</param>
         private static void WriteText(string path, string content)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

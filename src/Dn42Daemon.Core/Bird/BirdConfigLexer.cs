@@ -12,11 +12,21 @@ namespace Dn42Daemon.Core.Bird
     /// </summary>
     public static class BirdConfigLexer
     {
+        /// <summary>
+        /// Contains the shared multi-character operator strings.
+        /// </summary>
         private static readonly string[] s_multiCharacterOperators =
         [
             "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "..", "->"
         ];
 
+        /// <summary>
+        /// Performs the tokenize operation.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static List<BirdSyntaxToken> Tokenize(
             string text,
             ICollection<BirdSyntaxDiagnostic>? diagnostics = null)
@@ -300,6 +310,13 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Attempts to parse network literal.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="address">The address.</param>
+        /// <param name="prefixLength">The prefix length.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool TryParseNetworkLiteral(string text, out IPAddress? address, out int prefixLength)
         {
             address = null;
@@ -335,6 +352,14 @@ namespace Dn42Daemon.Core.Bird
             return prefixLength >= 0 && prefixLength <= maxPrefix;
         }
 
+        /// <summary>
+        /// Attempts to read network literal.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="kind">The kind.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool TryReadNetworkLiteral(string text, int start, out int end, out BirdSyntaxTokenKind kind)
         {
             end = start;
@@ -411,16 +436,31 @@ namespace Dn42Daemon.Core.Bird
             return true;
         }
 
+        /// <summary>
+        /// Determines whether hex letter.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsHexLetter(char character)
         {
             return character is >= 'a' and <= 'f' or >= 'A' and <= 'F';
         }
 
+        /// <summary>
+        /// Determines whether operator.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsOperator(char character)
         {
             return character is '=' or '<' or '>' or '~' or '!' or '+' or '-' or '*' or '/' or '%' or '&' or '|' or '^';
         }
 
+        /// <summary>
+        /// Determines whether punctuation.
+        /// </summary>
+        /// <param name="character">The character.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsPunctuation(char character)
         {
             return character is '{' or '}' or '(' or ')' or '[' or ']' or ';' or ',' or '.' or ':';

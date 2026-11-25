@@ -22,14 +22,30 @@ namespace Dn42Daemon.Core.Networking
     /// </remarks>
     public sealed class InterfaceManager
     {
+        /// <summary>
+        /// Stores the  runner.
+        /// </summary>
         private readonly IProcessRunner _runner;
 
+        /// <summary>
+        /// Initializes a new instance of the InterfaceManager class.
+        /// </summary>
+        /// <param name="runner">The runner.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public InterfaceManager(IProcessRunner runner)
         {
             ArgumentNullException.ThrowIfNull(runner);
             _runner = runner;
         }
 
+        /// <summary>
+        /// Reads the interface manager.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="NetworkManagementException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<NetworkInterfaceState> ReadAsync(
             InterfaceDesired desired,
             InterfaceApplyContext? context = null,
@@ -72,6 +88,16 @@ namespace Dn42Daemon.Core.Networking
             return IpStateParser.Parse(desired, link.StandardOutput, addresses.StandardOutput);
         }
 
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="live">The live.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="NetworkManagementException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<InterfaceApplyResult> ApplyAsync(
             InterfaceDesired desired,
             NetworkInterfaceState? live,
@@ -324,6 +350,12 @@ namespace Dn42Daemon.Core.Networking
             return BuildResult(true, targetUp, mtuAfter, current);
         }
 
+        /// <summary>
+        /// Builds the recreate commands.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="live">The live.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<NetworkCommand> BuildRecreateCommands(
             InterfaceDesired desired,
             NetworkInterfaceState live)
@@ -369,6 +401,14 @@ namespace Dn42Daemon.Core.Networking
             return inverse;
         }
 
+        /// <summary>
+        /// Computes the removal candidates.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="live">The live.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="releasingAll">The releasing all.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> ComputeRemovalCandidates(
             InterfaceDesired desired,
             NetworkInterfaceState live,
@@ -425,6 +465,12 @@ namespace Dn42Daemon.Core.Networking
             return result;
         }
 
+        /// <summary>
+        /// Applies the removals.
+        /// </summary>
+        /// <param name="addresses">The addresses.</param>
+        /// <param name="removed">The removed.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> ApplyRemovals(IReadOnlyList<string> addresses, IReadOnlyList<string> removed)
         {
             var excluded = new HashSet<string>(removed, StringComparer.Ordinal);
@@ -441,6 +487,11 @@ namespace Dn42Daemon.Core.Networking
             return result;
         }
 
+        /// <summary>
+        /// Performs the flatten inverse operation.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<NetworkCommand> FlattenInverse(List<List<NetworkCommand>> blocks)
         {
             var result = new List<NetworkCommand>();
@@ -452,6 +503,12 @@ namespace Dn42Daemon.Core.Networking
             return result;
         }
 
+        /// <summary>
+        /// Determines whether managed.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="live">The live.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsManaged(InterfaceDesired desired, NetworkInterfaceState live)
         {
             if (!live.Exists)
@@ -467,6 +524,12 @@ namespace Dn42Daemon.Core.Networking
             return desired.Kind != InterfaceKind.Physical && live.Kind != InterfaceKind.Physical;
         }
 
+        /// <summary>
+        /// Validates the desired.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <exception cref="NetworkValidationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static void ValidateDesired(InterfaceDesired desired)
         {
             ArgumentNullException.ThrowIfNull(desired);
@@ -504,6 +567,14 @@ namespace Dn42Daemon.Core.Networking
             }
         }
 
+        /// <summary>
+        /// Runs the ip.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="NetworkManagementException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private async Task<ProcessResult> RunIpAsync(
             InterfaceApplyContext context,
             IReadOnlyList<string> arguments,

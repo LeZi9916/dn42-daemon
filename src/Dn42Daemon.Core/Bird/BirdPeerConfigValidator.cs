@@ -7,10 +7,23 @@ using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Provides helper methods for bird peer config validator.
+    /// </summary>
     public static partial class BirdPeerConfigValidator
     {
+        /// <summary>
+        /// Defines the identifier pattern constant.
+        /// </summary>
         private const string IdentifierPattern = "^[A-Za-z_][A-Za-z0-9_]*$";
 
+        /// <summary>
+        /// Validates the bird peer config validator.
+        /// </summary>
+        /// <param name="peer">The peer.</param>
+        /// <param name="context">The context.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static IReadOnlyList<BirdPeerValidationIssue> Validate(
             BirdPeerDefinition peer,
             BirdPeerValidationContext context)
@@ -132,6 +145,13 @@ namespace Dn42Daemon.Core.Bird
                 .ToList();
         }
 
+        /// <summary>
+        /// Resolves the peer.
+        /// </summary>
+        /// <param name="peer">The peer.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdPeerDefinition? ResolvePeer(
             BirdPeerDefinition peer,
             BirdPeerValidationContext context,
@@ -160,6 +180,14 @@ namespace Dn42Daemon.Core.Bird
             return HasNullResolvedFields(resolved) ? null : resolved;
         }
 
+        /// <summary>
+        /// Resolves the channel.
+        /// </summary>
+        /// <param name="channel">The channel.</param>
+        /// <param name="prefix">The prefix.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdPeerChannel ResolveChannel(
             BirdPeerChannel channel,
             string prefix,
@@ -176,6 +204,14 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Resolves the text.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The resulting string.</returns>
         private static string ResolveText(
             string value,
             string field,
@@ -196,6 +232,11 @@ namespace Dn42Daemon.Core.Bird
             return null!;
         }
 
+        /// <summary>
+        /// Determines whether null resolved fields is present.
+        /// </summary>
+        /// <param name="peer">The peer.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool HasNullResolvedFields(BirdPeerDefinition peer)
         {
             return peer.RemoteAddress is null ||
@@ -208,6 +249,11 @@ namespace Dn42Daemon.Core.Bird
                 HasNullResolvedChannel(peer.Ipv6);
         }
 
+        /// <summary>
+        /// Determines whether null resolved channel is present.
+        /// </summary>
+        /// <param name="channel">The channel.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool HasNullResolvedChannel(BirdPeerChannel channel)
         {
             return channel.Table is null ||
@@ -216,6 +262,12 @@ namespace Dn42Daemon.Core.Bird
                 channel.Extra is null;
         }
 
+        /// <summary>
+        /// Attempts to parse address.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="address">The address.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool TryParseAddress(string value, out IPAddress? address)
         {
             address = null;
@@ -234,6 +286,14 @@ namespace Dn42Daemon.Core.Bird
             return IPAddress.TryParse(candidate, out address);
         }
 
+        /// <summary>
+        /// Validates the as.
+        /// </summary>
+        /// <param name="issues">The issues.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="required">The required.</param>
+        /// <param name="label">The label.</param>
         private static void ValidateAs(
             List<BirdPeerValidationIssue> issues,
             string field,
@@ -264,6 +324,13 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Validates the timer.
+        /// </summary>
+        /// <param name="issues">The issues.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="label">The label.</param>
         private static void ValidateTimer(
             List<BirdPeerValidationIssue> issues,
             string field,
@@ -276,6 +343,11 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Normalizes the address.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string NormalizeAddress(string value)
         {
             return TryParseAddress(value, out var address)
@@ -283,6 +355,12 @@ namespace Dn42Daemon.Core.Bird
                 : value.Trim();
         }
 
+        /// <summary>
+        /// Performs the error operation.
+        /// </summary>
+        /// <param name="issues">The issues.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="message">The message.</param>
         private static void Error(
             List<BirdPeerValidationIssue> issues,
             string field,
@@ -296,6 +374,12 @@ namespace Dn42Daemon.Core.Bird
             });
         }
 
+        /// <summary>
+        /// Performs the warning operation.
+        /// </summary>
+        /// <param name="issues">The issues.</param>
+        /// <param name="field">The field.</param>
+        /// <param name="message">The message.</param>
         private static void Warning(
             List<BirdPeerValidationIssue> issues,
             string field,

@@ -12,6 +12,12 @@ namespace Dn42Daemon.Core.Bird
     /// </summary>
     public static class BirdConfigSyntaxChecker
     {
+        /// <summary>
+        /// Performs the analyze operation.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdSyntaxResult Analyze(string text)
         {
             ArgumentNullException.ThrowIfNull(text);
@@ -41,6 +47,12 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Computes the depths.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <returns>The result of the operation.</returns>
         private static int[] ComputeDepths(
             List<BirdSyntaxToken> tokens,
             List<BirdSyntaxDiagnostic> diagnostics)
@@ -94,6 +106,14 @@ namespace Dn42Daemon.Core.Bird
             return depths;
         }
 
+        /// <summary>
+        /// Checks the declarations.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="depths">The depths.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
         private static void CheckDeclarations(
             List<BirdSyntaxToken> tokens,
             int[] depths,
@@ -145,6 +165,12 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Checks the include.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
         private static void CheckInclude(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -170,6 +196,15 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Checks the define.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="depths">The depths.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
         private static void CheckDefine(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -220,6 +255,16 @@ namespace Dn42Daemon.Core.Bird
             AddSymbol(symbols, symbolTable, nameToken, BirdSymbolKind.Define, diagnostics, warnOnDuplicate: true);
         }
 
+        /// <summary>
+        /// Checks the block declaration.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="keywordText">The keyword text.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
+        /// <param name="allowOptionForm">The allow option form.</param>
         private static void CheckBlockDeclaration(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -279,6 +324,12 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Requires the s explicit name.
+        /// </summary>
+        /// <param name="keywordText">The keyword text.</param>
+        /// <param name="typeText">The type text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool RequiresExplicitName(string keywordText, string typeText)
         {
             if (keywordText == "template")
@@ -290,6 +341,14 @@ namespace Dn42Daemon.Core.Bird
                 typeText is "bgp" or "kernel" or "pipe" or "rpki" or "ospf" or "rip" or "babel" or "radv" or "mrt" or "bfd";
         }
 
+        /// <summary>
+        /// Checks the filter.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
         private static void CheckFilter(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -325,6 +384,14 @@ namespace Dn42Daemon.Core.Bird
             AddSymbol(symbols, symbolTable, nameToken, BirdSymbolKind.Filter, diagnostics, warnOnDuplicate: true);
         }
 
+        /// <summary>
+        /// Checks the function.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
         private static void CheckFunction(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -354,6 +421,14 @@ namespace Dn42Daemon.Core.Bird
             AddSymbol(symbols, symbolTable, nameToken, BirdSymbolKind.Function, diagnostics, warnOnDuplicate: true);
         }
 
+        /// <summary>
+        /// Checks the table.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
         private static void CheckTable(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -377,6 +452,13 @@ namespace Dn42Daemon.Core.Bird
             AddSymbol(symbols, symbolTable, nameToken, BirdSymbolKind.Table, diagnostics, warnOnDuplicate: false);
         }
 
+        /// <summary>
+        /// Checks the unknown top level statements.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="depths">The depths.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="symbolTable">The symbol table.</param>
         private static void CheckUnknownTopLevelStatements(
             List<BirdSyntaxToken> tokens,
             int[] depths,
@@ -418,6 +500,11 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Checks the network literals.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
         private static void CheckNetworkLiterals(
             List<BirdSyntaxToken> tokens,
             List<BirdSyntaxDiagnostic> diagnostics)
@@ -448,6 +535,11 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Checks the variable tokens.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
         private static void CheckVariableTokens(
             List<BirdSyntaxToken> tokens,
             List<BirdSyntaxDiagnostic> diagnostics)
@@ -486,6 +578,11 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Checks the statement semicolons.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
         private static void CheckStatementSemicolons(
             List<BirdSyntaxToken> tokens,
             List<BirdSyntaxDiagnostic> diagnostics)
@@ -531,6 +628,11 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Determines whether unterminated variable.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsUnterminatedVariable(BirdSyntaxToken token)
         {
             if (token.Kind != BirdSyntaxTokenKind.Variable)
@@ -543,6 +645,12 @@ namespace Dn42Daemon.Core.Bird
                 !token.Text.EndsWith("}}", StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs the statement has unterminated variable operation.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool StatementHasUnterminatedVariable(List<BirdSyntaxToken> tokens, int index)
         {
             var line = tokens[index].Line;
@@ -557,6 +665,11 @@ namespace Dn42Daemon.Core.Bird
             return false;
         }
 
+        /// <summary>
+        /// Determines whether semicolon exempt first token.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsSemicolonExemptFirstToken(string text)
         {
             return text is
@@ -566,6 +679,11 @@ namespace Dn42Daemon.Core.Bird
                 "template" or "vpn4" or "vpn6" or "flow4" or "flow6";
         }
 
+        /// <summary>
+        /// Determines whether semicolon exempt last token.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsSemicolonExemptLastToken(BirdSyntaxToken token)
         {
             // A placeholder can expand to an arbitrary fragment (including whole statements),
@@ -575,6 +693,11 @@ namespace Dn42Daemon.Core.Bird
                 token.Kind == BirdSyntaxTokenKind.Operator;
         }
 
+        /// <summary>
+        /// Determines whether operator token.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsOperatorToken(string? text)
         {
             return text is
@@ -582,6 +705,12 @@ namespace Dn42Daemon.Core.Bird
                 "&&" or "||" or "~" or "!" or "&" or "|" or "^" or ".." or "->";
         }
 
+        /// <summary>
+        /// Finds the block start.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int FindBlockStart(List<BirdSyntaxToken> tokens, int start)
         {
             for (var index = start; index < tokens.Count; index++)
@@ -600,6 +729,14 @@ namespace Dn42Daemon.Core.Bird
             return -1;
         }
 
+        /// <summary>
+        /// Finds the before statement end.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="baseDepth">The base depth.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int FindBeforeStatementEnd(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -645,6 +782,13 @@ namespace Dn42Daemon.Core.Bird
             return -1;
         }
 
+        /// <summary>
+        /// Finds the last description token.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdSyntaxToken? FindLastDescriptionToken(
             List<BirdSyntaxToken> tokens,
             int start,
@@ -661,6 +805,13 @@ namespace Dn42Daemon.Core.Bird
             return null;
         }
 
+        /// <summary>
+        /// Attempts to get name token.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="token">The token.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool TryGetNameToken(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -687,6 +838,13 @@ namespace Dn42Daemon.Core.Bird
             return false;
         }
 
+        /// <summary>
+        /// Attempts to get symbol name.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="token">The token.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool TryGetSymbolName(
             List<BirdSyntaxToken> tokens,
             int index,
@@ -708,6 +866,15 @@ namespace Dn42Daemon.Core.Bird
             return false;
         }
 
+        /// <summary>
+        /// Adds the symbol.
+        /// </summary>
+        /// <param name="symbols">The symbols.</param>
+        /// <param name="symbolTable">The symbol table.</param>
+        /// <param name="token">The token.</param>
+        /// <param name="kind">The kind.</param>
+        /// <param name="diagnostics">The diagnostics.</param>
+        /// <param name="warnOnDuplicate">The warn on duplicate.</param>
         private static void AddSymbol(
             List<BirdDeclaredSymbol> symbols,
             Dictionary<string, BirdDeclaredSymbol> symbolTable,
@@ -745,6 +912,12 @@ namespace Dn42Daemon.Core.Bird
             symbols.Add(symbol);
         }
 
+        /// <summary>
+        /// Determines whether statement boundary.
+        /// </summary>
+        /// <param name="tokens">The tokens.</param>
+        /// <param name="index">The index.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsStatementBoundary(List<BirdSyntaxToken> tokens, int index)
         {
             if (index == 0)
@@ -763,21 +936,42 @@ namespace Dn42Daemon.Core.Bird
                 previous.Text is not ("(" or "[" or "," or "=" or "==" or "!=" or "<" or ">" or "<=" or ">=" or "+" or "-" or "*" or "/" or "&&" or "||" or "~" or "!" or "then" or "else");
         }
 
+        /// <summary>
+        /// Determines whether opener.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsOpener(string text)
         {
             return text is "{" or "(" or "[";
         }
 
+        /// <summary>
+        /// Determines whether closer.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsCloser(string text)
         {
             return text is "}" or ")" or "]";
         }
 
+        /// <summary>
+        /// Determines whether matching pair.
+        /// </summary>
+        /// <param name="opener">The opener.</param>
+        /// <param name="closer">The closer.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsMatchingPair(string opener, string closer)
         {
             return (opener, closer) is ("{", "}") or ("(", ")") or ("[", "]");
         }
 
+        /// <summary>
+        /// Gets the expected closer.
+        /// </summary>
+        /// <param name="opener">The opener.</param>
+        /// <returns>The resulting string.</returns>
         private static string GetExpectedCloser(string opener)
         {
             return opener switch
@@ -789,6 +983,13 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Performs the error operation.
+        /// </summary>
+        /// <param name="token">The token.</param>
+        /// <param name="message">The message.</param>
+        /// <param name="code">The code.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdSyntaxDiagnostic Error(BirdSyntaxToken token, string message, string code)
         {
             return new BirdSyntaxDiagnostic

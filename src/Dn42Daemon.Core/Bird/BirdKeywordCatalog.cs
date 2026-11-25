@@ -4,27 +4,69 @@ using System.Linq;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Defines the bird completion kind values.
+    /// </summary>
     public enum BirdCompletionKind
     {
+        /// <summary>
+        /// Represents the keyword value.
+        /// </summary>
         Keyword,
+        /// <summary>
+        /// Represents the type value.
+        /// </summary>
         Type,
+        /// <summary>
+        /// Represents the builtin value.
+        /// </summary>
         Builtin,
+        /// <summary>
+        /// Represents the attribute value.
+        /// </summary>
         Attribute,
+        /// <summary>
+        /// Represents the constant value.
+        /// </summary>
         Constant,
+        /// <summary>
+        /// Represents the snippet value.
+        /// </summary>
         Snippet,
+        /// <summary>
+        /// Represents the symbol value.
+        /// </summary>
         Symbol
     }
 
+    /// <summary>
+    /// Represents the Bird completion item.
+    /// </summary>
     public sealed class BirdCompletionItem
     {
+        /// <summary>
+        /// Gets or initializes the label.
+        /// </summary>
         public required string Label { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the insert text.
+        /// </summary>
         public required string InsertText { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the kind.
+        /// </summary>
         public BirdCompletionKind Kind { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the detail.
+        /// </summary>
         public string Detail { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the caret offset.
+        /// </summary>
         public int CaretOffset { get; init; } = -1;
     }
 
@@ -33,6 +75,9 @@ namespace Dn42Daemon.Core.Bird
     /// </summary>
     public static class BirdKeywordCatalog
     {
+        /// <summary>
+        /// Defines the s keywords constant.
+        /// </summary>
         private static readonly HashSet<string> s_keywords = new(StringComparer.Ordinal)
         {
             "accept", "action", "add", "address", "after", "aggregator", "algorithm", "all", "allow",
@@ -55,12 +100,18 @@ namespace Dn42Daemon.Core.Bird
             "vpn6", "wait", "warn", "weight", "where", "yes", "no"
         };
 
+        /// <summary>
+        /// Contains the shared s types value.
+        /// </summary>
         private static readonly HashSet<string> s_types = new(StringComparer.Ordinal)
         {
             "bgppath", "bgpmask", "bool", "clist", "eclist", "ec", "enum", "int", "ip",
             "lclist", "pair", "prefix", "quad", "string", "void"
         };
 
+        /// <summary>
+        /// Contains the shared s builtins value.
+        /// </summary>
         private static readonly HashSet<string> s_builtins = new(StringComparer.Ordinal)
         {
             "aspa_check", "bool", "defined", "dest", "ec", "empty", "filter", "from", "ifname",
@@ -69,6 +120,9 @@ namespace Dn42Daemon.Core.Bird
             "roa_check", "scope", "source", "string", "to", "unset", "via"
         };
 
+        /// <summary>
+        /// Contains the shared s attributes value.
+        /// </summary>
         private static readonly HashSet<string> s_attributes = new(StringComparer.Ordinal)
         {
             "bgp_aggregator", "bgp_atomic_aggr", "bgp_cluster_list", "bgp_community",
@@ -79,6 +133,9 @@ namespace Dn42Daemon.Core.Bird
             "rip_metric", "rip_tag", "scope", "source", "to", "via", "weight"
         };
 
+        /// <summary>
+        /// Contains the shared s constants value.
+        /// </summary>
         private static readonly HashSet<string> s_constants = new(StringComparer.Ordinal)
         {
             "NET_IP4", "NET_IP6", "NET_VPN4", "NET_VPN6", "NET_ROA4", "NET_ROA6", "NET_FLOW4",
@@ -141,6 +198,9 @@ namespace Dn42Daemon.Core.Bird
                 ["no"] = "布尔值：否"
             };
 
+        /// <summary>
+        /// Defines the s top level keywords constant.
+        /// </summary>
         private static readonly HashSet<string> s_topLevelKeywords = new(StringComparer.Ordinal)
         {
             "aspa", "attribute", "const", "debug", "define", "enum", "evaluate", "filter", "function",
@@ -148,22 +208,52 @@ namespace Dn42Daemon.Core.Bird
             "protocol", "roa", "roa4", "roa6", "router", "rpki", "table", "template", "timeformat"
         };
 
+        /// <summary>
+        /// Contains the shared s completions value.
+        /// </summary>
         private static readonly IReadOnlyList<BirdCompletionItem> s_completions = BuildCompletions();
 
+        /// <summary>
+        /// Gets the keywords.
+        /// </summary>
         public static IReadOnlySet<string> Keywords => s_keywords;
 
+        /// <summary>
+        /// Gets the types.
+        /// </summary>
         public static IReadOnlySet<string> Types => s_types;
 
+        /// <summary>
+        /// Gets the builtins.
+        /// </summary>
         public static IReadOnlySet<string> Builtins => s_builtins;
 
+        /// <summary>
+        /// Gets the attributes.
+        /// </summary>
         public static IReadOnlySet<string> Attributes => s_attributes;
 
+        /// <summary>
+        /// Gets the constants.
+        /// </summary>
         public static IReadOnlySet<string> Constants => s_constants;
 
+        /// <summary>
+        /// Gets the top level keywords.
+        /// </summary>
         public static IReadOnlySet<string> TopLevelKeywords => s_topLevelKeywords;
 
+        /// <summary>
+        /// Gets the completions.
+        /// </summary>
         public static IReadOnlyList<BirdCompletionItem> Completions => s_completions;
 
+        /// <summary>
+        /// Performs the classify identifier operation.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdSyntaxTokenKind ClassifyIdentifier(string text)
         {
             ArgumentNullException.ThrowIfNull(text);
@@ -196,6 +286,12 @@ namespace Dn42Daemon.Core.Bird
             return BirdSyntaxTokenKind.Identifier;
         }
 
+        /// <summary>
+        /// Finds the completions.
+        /// </summary>
+        /// <param name="prefix">The prefix.</param>
+        /// <param name="limit">The limit.</param>
+        /// <returns>The resulting collection.</returns>
         public static IReadOnlyList<BirdCompletionItem> FindCompletions(string? prefix, int limit = 60)
         {
             if (limit <= 0)
@@ -214,6 +310,11 @@ namespace Dn42Daemon.Core.Bird
                 .ToList();
         }
 
+        /// <summary>
+        /// Determines whether upper constant.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsUpperConstant(string text)
         {
             var hasLetter = false;
@@ -232,6 +333,10 @@ namespace Dn42Daemon.Core.Bird
             return hasLetter;
         }
 
+        /// <summary>
+        /// Builds the completions.
+        /// </summary>
+        /// <returns>The resulting collection.</returns>
         private static List<BirdCompletionItem> BuildCompletions()
         {
             var items = new Dictionary<string, BirdCompletionItem>(StringComparer.Ordinal);
@@ -319,6 +424,13 @@ namespace Dn42Daemon.Core.Bird
                 .ToList();
         }
 
+        /// <summary>
+        /// Adds the snippet.
+        /// </summary>
+        /// <param name="items">The items.</param>
+        /// <param name="label">The label.</param>
+        /// <param name="insertText">The insert text.</param>
+        /// <param name="detail">The detail.</param>
         private static void AddSnippet(
             IDictionary<string, BirdCompletionItem> items,
             string label,

@@ -6,16 +6,32 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Core.State
 {
+    /// <summary>
+    /// Represents the History store.
+    /// </summary>
     public sealed class HistoryStore
     {
+        /// <summary>
+        /// Stores the  path.
+        /// </summary>
         private readonly string _path;
 
+        /// <summary>
+        /// Initializes a new instance of the HistoryStore class.
+        /// </summary>
+        /// <param name="root">The root.</param>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public HistoryStore(string root)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(root);
             _path = Path.Combine(Path.GetFullPath(root), "history.jsonl");
         }
 
+        /// <summary>
+        /// Appends the history store.
+        /// </summary>
+        /// <param name="entry">The entry.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void Append(HistoryEntry entry)
         {
             ArgumentNullException.ThrowIfNull(entry);
@@ -37,6 +53,11 @@ namespace Dn42Daemon.Core.State
             }
         }
 
+        /// <summary>
+        /// Reads the history store.
+        /// </summary>
+        /// <param name="limit">The limit.</param>
+        /// <returns>The resulting collection.</returns>
         public IReadOnlyList<HistoryEntry> Read(int limit)
         {
             if (limit < 1 || !File.Exists(_path))
@@ -68,6 +89,10 @@ namespace Dn42Daemon.Core.State
             return entries.TakeLast(limit).Reverse().ToList();
         }
 
+        /// <summary>
+        /// Gets the type info.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static JsonTypeInfo<T> GetTypeInfo<T>()
         {
             return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>

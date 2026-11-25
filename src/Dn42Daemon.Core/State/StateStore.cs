@@ -8,15 +8,42 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Core.State
 {
+    /// <summary>
+    /// Represents state store data.
+    /// </summary>
     public sealed class StateStore
     {
+        /// <summary>
+        /// Stores the  root.
+        /// </summary>
         private readonly string _root;
+        /// <summary>
+        /// Stores the  time provider.
+        /// </summary>
         private readonly TimeProvider _timeProvider;
+        /// <summary>
+        /// Stores the  state path.
+        /// </summary>
         private readonly string _statePath;
+        /// <summary>
+        /// Stores the  generations directory.
+        /// </summary>
         private readonly string _generationsDirectory;
+        /// <summary>
+        /// Stores the  blobs directory.
+        /// </summary>
         private readonly string _blobsDirectory;
+        /// <summary>
+        /// Stores the  secrets directory.
+        /// </summary>
         private readonly string _secretsDirectory;
 
+        /// <summary>
+        /// Initializes a new instance of the StateStore class.
+        /// </summary>
+        /// <param name="root">The root.</param>
+        /// <param name="timeProvider">The time provider.</param>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public StateStore(string root, TimeProvider? timeProvider = null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(root);
@@ -28,8 +55,16 @@ namespace Dn42Daemon.Core.State
             _secretsDirectory = Path.Combine(_root, "secrets");
         }
 
+        /// <summary>
+        /// Gets the root.
+        /// </summary>
         public string Root => _root;
 
+        /// <summary>
+        /// Loads the state.
+        /// </summary>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public StateSnapshot? LoadState()
         {
             if (!File.Exists(_statePath))
@@ -46,6 +81,11 @@ namespace Dn42Daemon.Core.State
             return state;
         }
 
+        /// <summary>
+        /// Saves the state.
+        /// </summary>
+        /// <param name="state">The state.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void SaveState(StateSnapshot state)
         {
             ArgumentNullException.ThrowIfNull(state);
@@ -53,11 +93,22 @@ namespace Dn42Daemon.Core.State
             WriteJson(_statePath, state, privateFile: true);
         }
 
+        /// <summary>
+        /// Determines whether blob is present.
+        /// </summary>
+        /// <param name="sha256">The sha256.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public bool HasBlob(string sha256)
         {
             return ContentHash.IsValidSha256Hex(sha256) && File.Exists(GetBlobPath(sha256));
         }
 
+        /// <summary>
+        /// Attempts to get blob.
+        /// </summary>
+        /// <param name="sha256">The sha256.</param>
+        /// <param name="content">The content.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public bool TryGetBlob(string sha256, out byte[] content)
         {
             content = [];
@@ -76,6 +127,12 @@ namespace Dn42Daemon.Core.State
             return string.Equals(ContentHash.Sha256Hex(content), sha256, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Performs the put blob operation.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public string PutBlob(byte[] content)
         {
             ArgumentNullException.ThrowIfNull(content);
@@ -89,6 +146,12 @@ namespace Dn42Daemon.Core.State
             return hash;
         }
 
+        /// <summary>
+        /// Performs the put secret operation.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="value">The value.</param>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void PutSecret(string id, string value)
         {
             if (!PathRules.IsValidBlockId(id))
@@ -100,6 +163,12 @@ namespace Dn42Daemon.Core.State
             WriteBytes(Path.Combine(_secretsDirectory, id), System.Text.Encoding.UTF8.GetBytes(value), privateFile: true);
         }
 
+        /// <summary>
+        /// Attempts to get secret.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public bool TryGetSecret(string id, out string value)
         {
             value = string.Empty;
@@ -118,6 +187,11 @@ namespace Dn42Daemon.Core.State
             return true;
         }
 
+        /// <summary>
+        /// Determines whether secret is present.
+        /// </summary>
+        /// <param name="id">The id.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public bool HasSecret(string id)
         {
             return PathRules.IsValidBlockId(id) && File.Exists(Path.Combine(_secretsDirectory, id));
@@ -143,6 +217,10 @@ namespace Dn42Daemon.Core.State
             return true;
         }
 
+        /// <summary>
+        /// Performs the list secret ids operation.
+        /// </summary>
+        /// <returns>The resulting collection.</returns>
         public IReadOnlyList<string> ListSecretIds()
         {
             if (!Directory.Exists(_secretsDirectory))
@@ -158,6 +236,13 @@ namespace Dn42Daemon.Core.State
                 .ToList();
         }
 
+        /// <summary>
+        /// Saves the generation.
+        /// </summary>
+        /// <param name="record">The record.</param>
+        /// <param name="files">The files.</param>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void SaveGeneration(GenerationRecord record, IReadOnlyDictionary<string, byte[]> files)
         {
             ArgumentNullException.ThrowIfNull(record);
@@ -182,6 +267,11 @@ namespace Dn42Daemon.Core.State
             WriteJson(Path.Combine(directory, "generation.json"), record, privateFile: false);
         }
 
+        /// <summary>
+        /// Loads the generation.
+        /// </summary>
+        /// <param name="generation">The generation.</param>
+        /// <returns>The result of the operation.</returns>
         public GenerationRecord? LoadGeneration(long generation)
         {
             var directory = GetGenerationDirectory(generation);
@@ -189,6 +279,11 @@ namespace Dn42Daemon.Core.State
             return File.Exists(recordPath) ? ReadJson<GenerationRecord>(recordPath) : null;
         }
 
+        /// <summary>
+        /// Loads the generation files.
+        /// </summary>
+        /// <param name="generation">The generation.</param>
+        /// <returns>The result of the operation.</returns>
         public IReadOnlyDictionary<string, byte[]> LoadGenerationFiles(long generation)
         {
             var birdDirectory = Path.Combine(GetGenerationDirectory(generation), "bird");
@@ -207,6 +302,10 @@ namespace Dn42Daemon.Core.State
             return files;
         }
 
+        /// <summary>
+        /// Performs the list generations operation.
+        /// </summary>
+        /// <returns>The resulting collection.</returns>
         public IReadOnlyList<GenerationRecord> ListGenerations()
         {
             if (!Directory.Exists(_generationsDirectory))
@@ -227,6 +326,12 @@ namespace Dn42Daemon.Core.State
             return records.OrderByDescending(static record => record.Generation).ToList();
         }
 
+        /// <summary>
+        /// Performs the prune generations operation.
+        /// </summary>
+        /// <param name="keep">The keep.</param>
+        /// <param name="protectedGeneration">The protected generation.</param>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void PruneGenerations(int keep, long? protectedGeneration = null)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(keep, 1);
@@ -268,6 +373,11 @@ namespace Dn42Daemon.Core.State
             GarbageCollectBlobs(referencedBlobs);
         }
 
+        /// <summary>
+        /// Performs the garbage collect blobs operation.
+        /// </summary>
+        /// <param name="referencedBlobs">The referenced blobs.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void GarbageCollectBlobs(IReadOnlySet<string> referencedBlobs)
         {
             ArgumentNullException.ThrowIfNull(referencedBlobs);
@@ -286,8 +396,14 @@ namespace Dn42Daemon.Core.State
             }
         }
 
+        /// <summary>
+        /// Gets the utc now.
+        /// </summary>
         public DateTimeOffset UtcNow => _timeProvider.GetUtcNow();
 
+        /// <summary>
+        /// Ensures the directories.
+        /// </summary>
         private void EnsureDirectories()
         {
             Directory.CreateDirectory(_root);
@@ -298,16 +414,31 @@ namespace Dn42Daemon.Core.State
             SetUnixMode(_secretsDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
+        /// <summary>
+        /// Gets the generation directory.
+        /// </summary>
+        /// <param name="generation">The generation.</param>
+        /// <returns>The resulting string.</returns>
         private string GetGenerationDirectory(long generation)
         {
             return Path.Combine(_generationsDirectory, generation.ToString("D6", CultureInfo.InvariantCulture));
         }
 
+        /// <summary>
+        /// Gets the blob path.
+        /// </summary>
+        /// <param name="sha256">The sha256.</param>
+        /// <returns>The resulting string.</returns>
         private string GetBlobPath(string sha256)
         {
             return Path.Combine(_blobsDirectory, sha256[..2], sha256);
         }
 
+        /// <summary>
+        /// Reads the json.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static T ReadJson<T>(string path)
         {
             var typeInfo = GetTypeInfo<T>();
@@ -316,6 +447,12 @@ namespace Dn42Daemon.Core.State
                    ?? throw new InvalidDataException($"Unable to deserialize '{path}'.");
         }
 
+        /// <summary>
+        /// Writes the json.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="privateFile">The private file.</param>
         private static void WriteJson<T>(string path, T value, bool privateFile)
         {
             var typeInfo = GetTypeInfo<T>();
@@ -323,12 +460,22 @@ namespace Dn42Daemon.Core.State
             WriteBytes(path, System.Text.Encoding.UTF8.GetBytes(json), privateFile);
         }
 
+        /// <summary>
+        /// Gets the type info.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static JsonTypeInfo<T> GetTypeInfo<T>()
         {
             return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
                    ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
         }
 
+        /// <summary>
+        /// Writes the bytes.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="privateFile">The private file.</param>
         private static void WriteBytes(string path, byte[] content, bool privateFile)
         {
             var directory = Path.GetDirectoryName(path);
@@ -352,6 +499,11 @@ namespace Dn42Daemon.Core.State
             File.Move(temporaryPath, path, overwrite: true);
         }
 
+        /// <summary>
+        /// Sets the unix mode.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="mode">The mode.</param>
         private static void SetUnixMode(string path, UnixFileMode mode)
         {
             if (OperatingSystem.IsLinux())

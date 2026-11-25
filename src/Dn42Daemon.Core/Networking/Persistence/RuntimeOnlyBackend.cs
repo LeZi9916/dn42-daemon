@@ -8,8 +8,19 @@ namespace Dn42Daemon.Core.Networking.Persistence
     /// </summary>
     public sealed class RuntimeOnlyBackend : INetworkPersistenceBackend
     {
+        /// <summary>
+        /// Gets the name.
+        /// </summary>
         public string Name => "runtime-only";
 
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="interfaces">The interfaces.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public Task<PersistenceApplyResult> ApplyAsync(
             IReadOnlyList<InterfaceDesired> interfaces,
             PersistenceApplyContext context,
@@ -29,6 +40,13 @@ namespace Dn42Daemon.Core.Networking.Persistence
             });
         }
 
+        /// <summary>
+        /// Rolls back the runtime only backend.
+        /// </summary>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public Task<PersistenceRollbackResult> RollbackAsync(
             PersistenceSnapshot snapshot,
             CancellationToken cancellationToken = default)

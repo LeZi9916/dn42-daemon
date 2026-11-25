@@ -5,16 +5,34 @@ using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Legacy bird importer.
+    /// </summary>
     public sealed partial class LegacyBirdImporter
     {
+        /// <summary>
+        /// Stores the  refs root.
+        /// </summary>
         private readonly string _refsRoot;
 
+        /// <summary>
+        /// Initializes a new instance of the LegacyBirdImporter class.
+        /// </summary>
+        /// <param name="refsRoot">The refs root.</param>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public LegacyBirdImporter(string refsRoot)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(refsRoot);
             _refsRoot = Path.GetFullPath(refsRoot);
         }
 
+        /// <summary>
+        /// Imports the legacy bird importer.
+        /// </summary>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="DirectoryNotFoundException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="FileNotFoundException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public ImportedProject Import()
         {
             if (!Directory.Exists(_refsRoot))
@@ -214,6 +232,11 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Performs the discover nodes operation.
+        /// </summary>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>The resulting collection.</returns>
         private List<string> DiscoverNodes(List<string> warnings)
         {
             var nodesRoot = Path.Combine(_refsRoot, "node");
@@ -238,6 +261,16 @@ namespace Dn42Daemon.Core.Bird
             return nodes;
         }
 
+        /// <summary>
+        /// Imports the static blocks.
+        /// </summary>
+        /// <param name="order">The order.</param>
+        /// <param name="nodeNames">The node names.</param>
+        /// <param name="nodeBlockLists">The node block lists.</param>
+        /// <param name="nodeIds">The node ids.</param>
+        /// <param name="routeFiles">The route files.</param>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>The resulting numeric value.</returns>
         private int ImportStaticBlocks(
             int order,
             IReadOnlyList<string> nodeNames,
@@ -307,6 +340,15 @@ namespace Dn42Daemon.Core.Bird
             return staticSegments.Count;
         }
 
+        /// <summary>
+        /// Adds the global file.
+        /// </summary>
+        /// <param name="relativePath">The relative path.</param>
+        /// <param name="order">The order.</param>
+        /// <param name="globalBlocks">The global blocks.</param>
+        /// <param name="globalIds">The global ids.</param>
+        /// <param name="assets">The assets.</param>
+        /// <param name="warnings">The warnings.</param>
         private void AddGlobalFile(
             string relativePath,
             int order,
@@ -351,6 +393,15 @@ namespace Dn42Daemon.Core.Bird
             });
         }
 
+        /// <summary>
+        /// Adds the global text.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="order">The order.</param>
+        /// <param name="kind">The kind.</param>
+        /// <param name="globalBlocks">The global blocks.</param>
+        /// <param name="globalIds">The global ids.</param>
+        /// <param name="warnings">The warnings.</param>
         private static void AddGlobalText(
             string text,
             int order,
@@ -382,6 +433,13 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Adds the node block.
+        /// </summary>
+        /// <param name="nodeName">The node name.</param>
+        /// <param name="block">The block.</param>
+        /// <param name="nodeBlockLists">The node block lists.</param>
+        /// <param name="nodeIds">The node ids.</param>
         private static void AddNodeBlock(
             string nodeName,
             BirdBlockDefinition block,
@@ -402,6 +460,12 @@ namespace Dn42Daemon.Core.Bird
             nodeIds[nodeName].Add(block.Id);
         }
 
+        /// <summary>
+        /// Performs the determine kind operation.
+        /// </summary>
+        /// <param name="relativePath">The relative path.</param>
+        /// <param name="content">The content.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdBlockKind DetermineKind(string relativePath, string content)
         {
             var path = relativePath.Replace('\\', '/');
@@ -449,6 +513,11 @@ namespace Dn42Daemon.Core.Bird
             return BirdBlockKind.Raw;
         }
 
+        /// <summary>
+        /// Performs the expand glob operation.
+        /// </summary>
+        /// <param name="relativePath">The relative path.</param>
+        /// <returns>The resulting collection.</returns>
         private List<string> ExpandGlob(string relativePath)
         {
             var directory = Path.GetDirectoryName(relativePath);
@@ -467,6 +536,11 @@ namespace Dn42Daemon.Core.Bird
                 .ToList();
         }
 
+        /// <summary>
+        /// Normalizes the include path.
+        /// </summary>
+        /// <param name="includePath">The include path.</param>
+        /// <returns>The resulting string.</returns>
         private static string NormalizeIncludePath(string includePath)
         {
             var normalized = includePath.Replace('\\', '/').Trim();
@@ -483,6 +557,12 @@ namespace Dn42Daemon.Core.Bird
             return normalized;
         }
 
+        /// <summary>
+        /// Performs the make unique operation.
+        /// </summary>
+        /// <param name="baseId">The base id.</param>
+        /// <param name="ids">The ids.</param>
+        /// <returns>The resulting string.</returns>
         private static string MakeUnique(string baseId, HashSet<string> ids)
         {
             var candidate = baseId;
@@ -496,6 +576,11 @@ namespace Dn42Daemon.Core.Bird
             return candidate;
         }
 
+        /// <summary>
+        /// Performs the slug operation.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string Slug(string value)
         {
             var chars = new List<char>(value.Length);
@@ -532,6 +617,10 @@ namespace Dn42Daemon.Core.Bird
             return slug;
         }
 
+        /// <summary>
+        /// Performs the multiple dots regex operation.
+        /// </summary>
+        /// <returns>The result of the operation.</returns>
         [GeneratedRegex("\\.+", RegexOptions.CultureInvariant)]
         private static partial Regex MultipleDotsRegex();
     }

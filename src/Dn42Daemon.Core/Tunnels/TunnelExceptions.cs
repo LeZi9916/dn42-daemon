@@ -7,11 +7,20 @@ namespace Dn42Daemon.Core.Tunnels
     /// <summary>The desired tunnel state is invalid and cannot be applied.</summary>
     public sealed class TunnelConfigurationException : Exception
     {
+        /// <summary>
+        /// Initializes a new instance of the TunnelConfigurationException class.
+        /// </summary>
+        /// <param name="message">The message.</param>
         public TunnelConfigurationException(string message)
             : base(message)
         {
         }
 
+        /// <summary>
+        /// Initializes a new instance of the TunnelConfigurationException class.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <param name="innerException">The inner exception.</param>
         public TunnelConfigurationException(string message, Exception innerException)
             : base(message, innerException)
         {
@@ -21,6 +30,12 @@ namespace Dn42Daemon.Core.Tunnels
     /// <summary>An existing interface is not of the expected kind and cannot be managed safely.</summary>
     public sealed class TunnelConflictException : Exception
     {
+        /// <summary>
+        /// Initializes a new instance of the TunnelConflictException class.
+        /// </summary>
+        /// <param name="interfaceName">The interface name.</param>
+        /// <param name="expectedKind">The expected kind.</param>
+        /// <param name="existingKind">The existing kind.</param>
         public TunnelConflictException(string interfaceName, TunnelKind expectedKind, TunnelKind? existingKind)
             : base(BuildMessage(interfaceName, expectedKind, existingKind))
         {
@@ -29,12 +44,28 @@ namespace Dn42Daemon.Core.Tunnels
             ExistingKind = existingKind;
         }
 
+        /// <summary>
+        /// Gets the interface name.
+        /// </summary>
         public string InterfaceName { get; }
 
+        /// <summary>
+        /// Gets the expected kind.
+        /// </summary>
         public TunnelKind ExpectedKind { get; }
 
+        /// <summary>
+        /// Gets the existing kind.
+        /// </summary>
         public TunnelKind? ExistingKind { get; }
 
+        /// <summary>
+        /// Builds the message.
+        /// </summary>
+        /// <param name="interfaceName">The interface name.</param>
+        /// <param name="expectedKind">The expected kind.</param>
+        /// <param name="existingKind">The existing kind.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildMessage(string interfaceName, TunnelKind expectedKind, TunnelKind? existingKind)
         {
             var existing = existingKind is { } kind
@@ -54,6 +85,12 @@ namespace Dn42Daemon.Core.Tunnels
     /// <summary>An <c>ip</c> or <c>wg</c> command failed.</summary>
     public sealed class TunnelCommandException : Exception
     {
+        /// <summary>
+        /// Initializes a new instance of the TunnelCommandException class.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="result">The result.</param>
         public TunnelCommandException(string fileName, IReadOnlyList<string> arguments, ProcessResult result)
             : base(BuildMessage(fileName, arguments, result))
         {
@@ -64,16 +101,38 @@ namespace Dn42Daemon.Core.Tunnels
             TimedOut = result.TimedOut;
         }
 
+        /// <summary>
+        /// Gets the file name.
+        /// </summary>
         public string FileName { get; }
 
+        /// <summary>
+        /// Gets the arguments.
+        /// </summary>
         public IReadOnlyList<string> Arguments { get; }
 
+        /// <summary>
+        /// Gets the exit code.
+        /// </summary>
         public int ExitCode { get; }
 
+        /// <summary>
+        /// Gets the standard error.
+        /// </summary>
         public string StandardError { get; }
 
+        /// <summary>
+        /// Gets the timed out.
+        /// </summary>
         public bool TimedOut { get; }
 
+        /// <summary>
+        /// Builds the message.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="result">The result.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildMessage(string fileName, IReadOnlyList<string> arguments, ProcessResult result)
         {
             var command = string.Concat(fileName, " ", string.Join(" ", arguments ?? []));

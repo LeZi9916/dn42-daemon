@@ -2,15 +2,37 @@ using Dn42Daemon.Contracts.Validation;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Bird apply result.
+    /// </summary>
     public sealed class BirdApplyResult
     {
+        /// <summary>
+        /// Gets or initializes the written files.
+        /// </summary>
         public List<string> WrittenFiles { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the deleted files.
+        /// </summary>
         public List<string> DeletedFiles { get; init; } = [];
     }
 
+    /// <summary>
+    /// Provides helper methods for bird config applier.
+    /// </summary>
     public static class BirdConfigApplier
     {
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="birdRoot">The bird root.</param>
+        /// <param name="generated">The generated.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="BirdConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static async Task<BirdApplyResult> ApplyAsync(
             string birdRoot,
             BirdGeneratedConfig generated,
@@ -66,6 +88,13 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Writes the file.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         private static async Task WriteFileAsync(string path, byte[] content, CancellationToken cancellationToken)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -79,6 +108,10 @@ namespace Dn42Daemon.Core.Bird
             File.Move(temporaryPath, path, overwrite: true);
         }
 
+        /// <summary>
+        /// Removes the empty directories.
+        /// </summary>
+        /// <param name="path">The path.</param>
         private static void RemoveEmptyDirectories(string path)
         {
             if (!Directory.Exists(path))

@@ -12,9 +12,18 @@ namespace Dn42Daemon.Core.Bird
     /// </summary>
     public static partial class IdConfWriter
     {
+        /// <summary>
+        /// Defines the line feed constant.
+        /// </summary>
         private const string LineFeed = "\n";
+        /// <summary>
+        /// Defines the line char constant.
+        /// </summary>
         private const char LineChar = '\n';
 
+        /// <summary>
+        /// Contains the shared s known define order value.
+        /// </summary>
         private static readonly string[] s_knownDefineOrder =
         [
             "OWNIP",
@@ -32,6 +41,9 @@ namespace Dn42Daemon.Core.Bird
             "NODE_OWN_IP_LARGE_COMM"
         ];
 
+        /// <summary>
+        /// Contains the shared s define groups value.
+        /// </summary>
         private static readonly string[][] s_defineGroups =
         [
             ["OWNIP", "OWNIPv6", "INTAS"],
@@ -282,6 +294,10 @@ namespace Dn42Daemon.Core.Bird
             return changed ? string.Join(newline, lines) : existingContent;
         }
 
+        /// <summary>
+        /// Builds the known defines.
+        /// </summary>
+        /// <param name="identity">The identity.</param>
         private static List<(string Name, string Value)> BuildKnownDefines(NodeIdentity identity)
         {
             var inet = identity.Inet ?? new InetIdentity();
@@ -327,6 +343,10 @@ namespace Dn42Daemon.Core.Bird
             return defines;
         }
 
+        /// <summary>
+        /// Builds the extra defines.
+        /// </summary>
+        /// <param name="identity">The identity.</param>
         private static List<(string Name, string Value)> BuildExtraDefines(NodeIdentity identity)
         {
             var defines = new List<(string Name, string Value)>();
@@ -351,6 +371,11 @@ namespace Dn42Daemon.Core.Bird
             return defines;
         }
 
+        /// <summary>
+        /// Appends the grouped defines.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <param name="defines">The defines.</param>
         private static void AppendGroupedDefines(
             StringBuilder builder,
             IReadOnlyList<(string Name, string Value)> defines)
@@ -387,6 +412,12 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Adds the if usable.
+        /// </summary>
+        /// <param name="defines">The defines.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="value">The value.</param>
         private static void AddIfUsable(List<(string Name, string Value)> defines, string name, string? value)
         {
             if (!IsUsableValue(value))
@@ -397,6 +428,13 @@ namespace Dn42Daemon.Core.Bird
             defines.Add((name, value!));
         }
 
+        /// <summary>
+        /// Adds the community if usable.
+        /// </summary>
+        /// <param name="defines">The defines.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="nodeId">The node id.</param>
         private static void AddCommunityIfUsable(
             List<(string Name, string Value)> defines,
             string name,
@@ -411,6 +449,11 @@ namespace Dn42Daemon.Core.Bird
             AddIfUsable(defines, name, value);
         }
 
+        /// <summary>
+        /// Determines whether usable value.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsUsableValue(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -429,6 +472,12 @@ namespace Dn42Daemon.Core.Bird
             return true;
         }
 
+        /// <summary>
+        /// Determines whether router id usable.
+        /// </summary>
+        /// <param name="routerId">The router id.</param>
+        /// <param name="definedNames">The defined names.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsRouterIdUsable(string routerId, HashSet<string> definedNames)
         {
             foreach (var character in routerId)
@@ -448,16 +497,32 @@ namespace Dn42Daemon.Core.Bird
             return !DefineNameRegex().IsMatch(routerId) || definedNames.Contains(routerId);
         }
 
+        /// <summary>
+        /// Normalizes the router id.
+        /// </summary>
+        /// <param name="routerId">The router id.</param>
+        /// <returns>The resulting string.</returns>
         private static string NormalizeRouterId(string? routerId)
         {
             return (routerId ?? string.Empty).Trim();
         }
 
+        /// <summary>
+        /// Formats the define.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string FormatDefine(string name, string value)
         {
             return string.Concat("define ", name, " = ", value, ";");
         }
 
+        /// <summary>
+        /// Performs the sanitize comment text operation.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string SanitizeCommentText(string value)
         {
             var builder = new StringBuilder(value.Length);
@@ -470,6 +535,11 @@ namespace Dn42Daemon.Core.Bird
             return sanitized.Length == 0 ? "unnamed" : sanitized;
         }
 
+        /// <summary>
+        /// Performs the trailing content index operation.
+        /// </summary>
+        /// <param name="lines">The lines.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int TrailingContentIndex(List<string> lines)
         {
             // When the file ends with a newline the final element is an empty string that
@@ -477,6 +547,11 @@ namespace Dn42Daemon.Core.Bird
             return lines.Count > 0 && lines[^1].Length == 0 ? lines.Count - 1 : lines.Count;
         }
 
+        /// <summary>
+        /// Splits the lines.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> SplitLines(string content)
         {
             var lines = new List<string>();
@@ -502,16 +577,28 @@ namespace Dn42Daemon.Core.Bird
             return lines;
         }
 
+        /// <summary>
+        /// Gets the generated regular expression that validates define names.
+        /// </summary>
+        /// <returns>The compiled regular expression.</returns>
         [GeneratedRegex(
             "^[A-Za-z_][A-Za-z0-9_]*$",
             RegexOptions.CultureInvariant)]
         private static partial Regex DefineNameRegex();
 
+        /// <summary>
+        /// Gets the generated regular expression that matches define lines.
+        /// </summary>
+        /// <returns>The compiled regular expression.</returns>
         [GeneratedRegex(
             "^(?<prefix>[ \\t]*define[ \\t]+(?<name>[A-Za-z_][A-Za-z0-9_]*)[ \\t]*=[ \\t]*)(?<value>.*?)(?<suffix>[ \\t]*;.*)$",
             RegexOptions.CultureInvariant)]
         private static partial Regex DefineLineRegex();
 
+        /// <summary>
+        /// Gets the generated regular expression that matches router id lines.
+        /// </summary>
+        /// <returns>The compiled regular expression.</returns>
         [GeneratedRegex(
             "^(?<prefix>[ \\t]*router[ \\t]+id[ \\t]+)(?<value>[^;]*?)(?<suffix>[ \\t]*;.*)$",
             RegexOptions.CultureInvariant)]

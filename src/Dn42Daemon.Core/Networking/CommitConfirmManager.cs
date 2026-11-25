@@ -11,16 +11,51 @@ namespace Dn42Daemon.Core.Networking
     /// </remarks>
     public sealed class CommitConfirmManager : IDisposable
     {
+        /// <summary>
+        /// Stores the  gate.
+        /// </summary>
         private readonly object _gate = new();
+        /// <summary>
+        /// Stores the  time provider.
+        /// </summary>
         private readonly TimeProvider _timeProvider;
+        /// <summary>
+        /// Stores the  options.
+        /// </summary>
         private readonly CommitConfirmOptions _options;
+        /// <summary>
+        /// Stores the  store.
+        /// </summary>
         private readonly ICommitConfirmStore _store;
+        /// <summary>
+        /// Stores the  rollback executor.
+        /// </summary>
         private readonly INetworkRollbackExecutor _rollbackExecutor;
+        /// <summary>
+        /// Stores the  pending.
+        /// </summary>
         private PendingCommit? _pending;
+        /// <summary>
+        /// Stores the  pending source.
+        /// </summary>
         private CancellationTokenSource? _pendingSource;
+        /// <summary>
+        /// Stores the  expiry completion.
+        /// </summary>
         private TaskCompletionSource<CommitConfirmOutcome>? _expiryCompletion;
+        /// <summary>
+        /// Stores the  disposed.
+        /// </summary>
         private bool _disposed;
 
+        /// <summary>
+        /// Initializes a new instance of the CommitConfirmManager class.
+        /// </summary>
+        /// <param name="timeProvider">The time provider.</param>
+        /// <param name="rollbackExecutor">The rollback executor.</param>
+        /// <param name="options">The options.</param>
+        /// <param name="store">The store.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public CommitConfirmManager(
             TimeProvider timeProvider,
             INetworkRollbackExecutor rollbackExecutor,
@@ -35,10 +70,19 @@ namespace Dn42Daemon.Core.Networking
             _store = store ?? new InMemoryCommitConfirmStore();
         }
 
+        /// <summary>
+        /// Gets the default timeout.
+        /// </summary>
         public TimeSpan DefaultTimeout => _options.Timeout;
 
+        /// <summary>
+        /// Gets or sets the last error.
+        /// </summary>
         public string? LastError { get; private set; }
 
+        /// <summary>
+        /// Gets the pending.
+        /// </summary>
         public PendingCommit? Pending
         {
             get
@@ -50,6 +94,19 @@ namespace Dn42Daemon.Core.Networking
             }
         }
 
+        /// <summary>
+        /// Performs the arm operation.
+        /// </summary>
+        /// <param name="operationId">The operation id.</param>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="timeout">The timeout.</param>
+        /// <param name="summary">The summary.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public Task<PendingCommit> ArmAsync(
             string operationId,
             NetworkSnapshot snapshot,
@@ -100,6 +157,11 @@ namespace Dn42Daemon.Core.Networking
             }
         }
 
+        /// <summary>
+        /// Performs the wait for timeout rollback operation.
+        /// </summary>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         public Task<CommitConfirmOutcome> WaitForTimeoutRollbackAsync(
             CancellationToken cancellationToken = default)
         {
@@ -111,6 +173,13 @@ namespace Dn42Daemon.Core.Networking
             }
         }
 
+        /// <summary>
+        /// Performs the confirm operation.
+        /// </summary>
+        /// <param name="operationId">The operation id.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<CommitConfirmOutcome> ConfirmAsync(
             string operationId,
             CancellationToken cancellationToken = default)
@@ -147,6 +216,13 @@ namespace Dn42Daemon.Core.Networking
             return CommitConfirmOutcome.Confirmed;
         }
 
+        /// <summary>
+        /// Performs the cancel operation.
+        /// </summary>
+        /// <param name="operationId">The operation id.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public Task<CommitConfirmOutcome> CancelAsync(
             string operationId,
             CancellationToken cancellationToken = default)
@@ -155,6 +231,11 @@ namespace Dn42Daemon.Core.Networking
             return ExpireAsync(operationId, CommitConfirmOutcome.Cancelled, cancellationToken);
         }
 
+        /// <summary>
+        /// Rolls back the expired.
+        /// </summary>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         public async Task<CommitConfirmOutcome> RollbackExpiredAsync(
             CancellationToken cancellationToken = default)
         {
@@ -179,6 +260,12 @@ namespace Dn42Daemon.Core.Networking
                 .ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Restores the commit confirm manager.
+        /// </summary>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<CommitConfirmRestoreResult> RestoreAsync(
             CancellationToken cancellationToken = default)
         {
@@ -236,6 +323,9 @@ namespace Dn42Daemon.Core.Networking
             return new CommitConfirmRestoreResult { Pending = pending };
         }
 
+        /// <summary>
+        /// Releases the resources used by the instance.
+        /// </summary>
         public void Dispose()
         {
             CancellationTokenSource? source;
@@ -260,6 +350,11 @@ namespace Dn42Daemon.Core.Networking
             completion?.TrySetCanceled();
         }
 
+        /// <summary>
+        /// Starts the expiry locked.
+        /// </summary>
+        /// <param name="pending">The pending.</param>
+        /// <param name="delay">The delay.</param>
         private void StartExpiryLocked(PendingCommit pending, TimeSpan delay)
         {
             var completion = new TaskCompletionSource<CommitConfirmOutcome>(
@@ -270,6 +365,14 @@ namespace Dn42Daemon.Core.Networking
             _ = RunExpiryAsync(pending, completion, delay, source.Token);
         }
 
+        /// <summary>
+        /// Runs the expiry.
+        /// </summary>
+        /// <param name="pending">The pending.</param>
+        /// <param name="completion">The completion.</param>
+        /// <param name="delay">The delay.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         private async Task RunExpiryAsync(
             PendingCommit pending,
             TaskCompletionSource<CommitConfirmOutcome> completion,
@@ -300,6 +403,13 @@ namespace Dn42Daemon.Core.Networking
             }
         }
 
+        /// <summary>
+        /// Performs the expire operation.
+        /// </summary>
+        /// <param name="operationId">The operation id.</param>
+        /// <param name="successOutcome">The success outcome.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         private async Task<CommitConfirmOutcome> ExpireAsync(
             string operationId,
             CommitConfirmOutcome successOutcome,
@@ -322,6 +432,13 @@ namespace Dn42Daemon.Core.Networking
             return await RollbackAsync(pending.Snapshot, successOutcome, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Rolls back the commit confirm manager.
+        /// </summary>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="successOutcome">The success outcome.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         private async Task<CommitConfirmOutcome> RollbackAsync(
             NetworkSnapshot snapshot,
             CommitConfirmOutcome successOutcome,
@@ -349,6 +466,13 @@ namespace Dn42Daemon.Core.Networking
             }
         }
 
+        /// <summary>
+        /// Attempts to take pending locked.
+        /// </summary>
+        /// <param name="operationId">The operation id.</param>
+        /// <param name="pending">The pending.</param>
+        /// <param name="source">The source.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private bool TryTakePendingLocked(
             string operationId,
             out PendingCommit pending,
@@ -369,6 +493,10 @@ namespace Dn42Daemon.Core.Networking
             return true;
         }
 
+        /// <summary>
+        /// Disposes the pending source.
+        /// </summary>
+        /// <param name="source">The source.</param>
         private static void DisposePendingSource(CancellationTokenSource? source)
         {
             if (source is null)
@@ -387,6 +515,11 @@ namespace Dn42Daemon.Core.Networking
             source.Dispose();
         }
 
+        /// <summary>
+        /// Creates the document.
+        /// </summary>
+        /// <param name="pending">The pending.</param>
+        /// <returns>The result of the operation.</returns>
         private static CommitConfirmDocument CreateDocument(PendingCommit pending)
         {
             return new CommitConfirmDocument
@@ -399,6 +532,10 @@ namespace Dn42Daemon.Core.Networking
             };
         }
 
+        /// <summary>
+        /// Performs the throw if disposed operation.
+        /// </summary>
+        /// <exception cref="ObjectDisposedException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private void ThrowIfDisposed()
         {
             ObjectDisposedException.ThrowIf(_disposed, this);

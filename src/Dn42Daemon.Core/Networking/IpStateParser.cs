@@ -10,6 +10,14 @@ namespace Dn42Daemon.Core.Networking
     /// </summary>
     internal static class IpStateParser
     {
+        /// <summary>
+        /// Parses the ip state parser.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="linkJson">The link json.</param>
+        /// <param name="addressJson">The address json.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static NetworkInterfaceState Parse(
             InterfaceDesired desired,
             string? linkJson,
@@ -45,6 +53,14 @@ namespace Dn42Daemon.Core.Networking
             };
         }
 
+        /// <summary>
+        /// Computes the managed addresses.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="liveKind">The live kind.</param>
+        /// <param name="addresses">The addresses.</param>
+        /// <returns>The resulting collection.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static List<string> ComputeManagedAddresses(
             InterfaceDesired desired,
             InterfaceKind liveKind,
@@ -79,6 +95,11 @@ namespace Dn42Daemon.Core.Networking
             return result;
         }
 
+        /// <summary>
+        /// Determines whether up.
+        /// </summary>
+        /// <param name="flags">The flags.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsUp(List<string>? flags)
         {
             if (flags is null)
@@ -97,6 +118,12 @@ namespace Dn42Daemon.Core.Networking
             return false;
         }
 
+        /// <summary>
+        /// Resolves the kind.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="link">The link.</param>
+        /// <returns>The result of the operation.</returns>
         private static InterfaceKind ResolveKind(InterfaceDesired desired, IpLinkShowEntry link)
         {
             var infoKind = link.LinkInfo?.InfoKind;
@@ -108,6 +135,11 @@ namespace Dn42Daemon.Core.Networking
             return InterfaceKind.Physical;
         }
 
+        /// <summary>
+        /// Parses the addresses.
+        /// </summary>
+        /// <param name="addressJson">The address json.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> ParseAddresses(string? addressJson)
         {
             var entries = Deserialize(addressJson, NetworkingJsonContext.Default.ListIpAddressShowEntry);
@@ -149,6 +181,12 @@ namespace Dn42Daemon.Core.Networking
             return result;
         }
 
+        /// <summary>
+        /// Performs the deserialize operation.
+        /// </summary>
+        /// <param name="json">The json.</param>
+        /// <param name="typeInfo">The type info.</param>
+        /// <exception cref="NetworkManagementException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static List<T> Deserialize<T>(
             string? json,
             System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<T>> typeInfo)

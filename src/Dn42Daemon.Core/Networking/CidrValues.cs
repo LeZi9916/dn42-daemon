@@ -12,6 +12,13 @@ namespace Dn42Daemon.Core.Networking
     /// </summary>
     internal static class CidrValues
     {
+        /// <summary>
+        /// Attempts to parse.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="address">The address.</param>
+        /// <param name="prefixLength">The prefix length.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool TryParse(string? value, out IPAddress address, out int prefixLength)
         {
             address = IPAddress.None;
@@ -52,11 +59,22 @@ namespace Dn42Daemon.Core.Networking
             return true;
         }
 
+        /// <summary>
+        /// Formats the cidr values.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        /// <param name="prefixLength">The prefix length.</param>
+        /// <returns>The resulting string.</returns>
         public static string Format(IPAddress address, int prefixLength)
         {
             return address.ToString() + "/" + prefixLength.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Normalizes the cidr values.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         public static string Normalize(string value)
         {
             return TryParse(value, out var address, out var prefixLength)
@@ -64,6 +82,11 @@ namespace Dn42Daemon.Core.Networking
                 : value;
         }
 
+        /// <summary>
+        /// Determines whether link local.
+        /// </summary>
+        /// <param name="address">The address.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         public static bool IsLinkLocal(IPAddress address)
         {
             return address.IsIPv6LinkLocal;

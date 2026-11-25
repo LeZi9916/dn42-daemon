@@ -8,30 +8,71 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Core.State
 {
+    /// <summary>
+    /// Represents the Audit chain status.
+    /// </summary>
     public sealed class AuditChainStatus
     {
+        /// <summary>
+        /// Gets or initializes the valid.
+        /// </summary>
         public bool Valid { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the count.
+        /// </summary>
         public int Count { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the error.
+        /// </summary>
         public string? Error { get; init; }
     }
 
+    /// <summary>
+    /// Represents the Audit chain head.
+    /// </summary>
     public sealed class AuditChainHead
     {
+        /// <summary>
+        /// Gets or initializes the entry.
+        /// </summary>
         public required AuditEntry Entry { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the count.
+        /// </summary>
         public int Count { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the month.
+        /// </summary>
         public required string Month { get; init; }
     }
 
+    /// <summary>
+    /// Represents the Audit log.
+    /// </summary>
     public sealed class AuditLog
     {
+        /// <summary>
+        /// Defines the genesis hash constant.
+        /// </summary>
         private const string GenesisHash = "0000000000000000000000000000000000000000000000000000000000000000";
+        /// <summary>
+        /// Stores the  root.
+        /// </summary>
         private readonly string _root;
+        /// <summary>
+        /// Stores the  lock path.
+        /// </summary>
         private readonly string _lockPath;
 
+        /// <summary>
+        /// Initializes a new instance of the AuditLog class.
+        /// </summary>
+        /// <param name="stateRoot">The state root.</param>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public AuditLog(string stateRoot)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(stateRoot);
@@ -39,6 +80,11 @@ namespace Dn42Daemon.Core.State
             _lockPath = Path.Combine(_root, ".lock");
         }
 
+        /// <summary>
+        /// Appends the audit log.
+        /// </summary>
+        /// <param name="entry">The entry.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public void Append(AuditEntry entry)
         {
             ArgumentNullException.ThrowIfNull(entry);
@@ -64,6 +110,12 @@ namespace Dn42Daemon.Core.State
             }
         }
 
+        /// <summary>
+        /// Reads the audit log.
+        /// </summary>
+        /// <param name="month">The month.</param>
+        /// <param name="limit">The limit.</param>
+        /// <returns>The resulting collection.</returns>
         public IReadOnlyList<AuditEntry> Read(DateTimeOffset month, int limit)
         {
             if (limit < 1)
@@ -101,6 +153,11 @@ namespace Dn42Daemon.Core.State
             return entries.TakeLast(limit).Reverse().ToList();
         }
 
+        /// <summary>
+        /// Gets the head.
+        /// </summary>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public AuditChainHead? GetHead()
         {
             var files = GetAuditFiles().OrderBy(static path => path, StringComparer.Ordinal).ToList();
@@ -133,6 +190,10 @@ namespace Dn42Daemon.Core.State
             };
         }
 
+        /// <summary>
+        /// Verifies the chain.
+        /// </summary>
+        /// <returns>The result of the operation.</returns>
         public AuditChainStatus VerifyChain()
         {
             var expected = GenesisHash;
@@ -185,6 +246,10 @@ namespace Dn42Daemon.Core.State
             return new AuditChainStatus { Valid = true, Count = count };
         }
 
+        /// <summary>
+        /// Gets the last hash.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private string GetLastHash()
         {
             foreach (var path in GetAuditFiles().OrderByDescending(static path => path, StringComparer.Ordinal))
@@ -211,6 +276,10 @@ namespace Dn42Daemon.Core.State
             return GenesisHash;
         }
 
+        /// <summary>
+        /// Gets the audit files.
+        /// </summary>
+        /// <returns>The resulting collection.</returns>
         private IEnumerable<string> GetAuditFiles()
         {
             return Directory.Exists(_root)
@@ -218,6 +287,11 @@ namespace Dn42Daemon.Core.State
                 : [];
         }
 
+        /// <summary>
+        /// Performs the acquire lock operation.
+        /// </summary>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="IOException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private FileStream AcquireLock()
         {
             for (var attempt = 0; attempt < 100; attempt++)
@@ -235,6 +309,11 @@ namespace Dn42Daemon.Core.State
             throw new IOException("Unable to acquire the audit log lock.");
         }
 
+        /// <summary>
+        /// Computes the hash.
+        /// </summary>
+        /// <param name="entry">The entry.</param>
+        /// <returns>The resulting string.</returns>
         private static string ComputeHash(AuditEntry entry)
         {
             var unsigned = Copy(entry, entry.PreviousHash, string.Empty, entry.Timestamp);
@@ -242,6 +321,14 @@ namespace Dn42Daemon.Core.State
             return ContentHash.Sha256Hex(bytes);
         }
 
+        /// <summary>
+        /// Copies the audit log.
+        /// </summary>
+        /// <param name="entry">The entry.</param>
+        /// <param name="previousHash">The previous hash.</param>
+        /// <param name="hash">The hash.</param>
+        /// <param name="timestamp">The timestamp.</param>
+        /// <returns>The result of the operation.</returns>
         private static AuditEntry Copy(
             AuditEntry entry,
             string previousHash,
@@ -269,6 +356,10 @@ namespace Dn42Daemon.Core.State
             };
         }
 
+        /// <summary>
+        /// Gets the type info.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static JsonTypeInfo<T> GetTypeInfo<T>()
         {
             return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>

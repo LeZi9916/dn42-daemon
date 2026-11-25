@@ -3,8 +3,18 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Provides helper methods for bird peer config writer.
+    /// </summary>
     public static class BirdPeerConfigWriter
     {
+        /// <summary>
+        /// Writes the bird peer config writer.
+        /// </summary>
+        /// <param name="peer">The peer.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static string Write(BirdPeerDefinition peer)
         {
             ArgumentNullException.ThrowIfNull(peer);
@@ -86,6 +96,12 @@ namespace Dn42Daemon.Core.Bird
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Writes the channel.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="channel">The channel.</param>
         private static void WriteChannel(StringBuilder builder, string name, BirdPeerChannel channel)
         {
             if (!channel.Enabled)
@@ -113,6 +129,12 @@ namespace Dn42Daemon.Core.Bird
             builder.Append("    };\n");
         }
 
+        /// <summary>
+        /// Writes the extra.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <param name="extra">The extra.</param>
+        /// <param name="indent">The indent.</param>
         private static void WriteExtra(StringBuilder builder, string extra, int indent)
         {
             if (string.IsNullOrWhiteSpace(extra))
@@ -132,11 +154,22 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Appends the statement.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <param name="indent">The indent.</param>
+        /// <param name="statement">The statement.</param>
         private static void AppendStatement(StringBuilder builder, int indent, string statement)
         {
             builder.Append(' ', indent * 4).Append(statement).Append(";\n");
         }
 
+        /// <summary>
+        /// Performs the escape operation.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string Escape(string value)
         {
             return value

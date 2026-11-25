@@ -4,15 +4,35 @@ using Dn42Daemon.Contracts.Validation;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Bird merge result.
+    /// </summary>
     public sealed class BirdMergeResult
     {
+        /// <summary>
+        /// Gets or initializes the blocks.
+        /// </summary>
         public List<BirdBlockDescriptor> Blocks { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the warnings.
+        /// </summary>
         public List<string> Warnings { get; init; } = [];
     }
 
+    /// <summary>
+    /// Provides helper methods for bird block merger.
+    /// </summary>
     public static class BirdBlockMerger
     {
+        /// <summary>
+        /// Merges the bird block merger.
+        /// </summary>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="disabledGlobalBlockIds">The disabled global block ids.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="BirdConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdMergeResult Merge(
             IReadOnlyList<BirdBlockDescriptor> blocks,
             IReadOnlyList<string> disabledGlobalBlockIds)
@@ -147,6 +167,11 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Performs the scope rank operation.
+        /// </summary>
+        /// <param name="scope">The scope.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static int ScopeRank(BirdBlockScope scope)
         {
             return scope == BirdBlockScope.Global ? 0 : 1;

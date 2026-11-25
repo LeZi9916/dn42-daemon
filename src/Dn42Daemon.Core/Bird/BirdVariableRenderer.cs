@@ -4,23 +4,50 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Bird variable issue.
+    /// </summary>
     public sealed class BirdVariableIssue
     {
+        /// <summary>
+        /// Gets or initializes the name.
+        /// </summary>
         public string Name { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the message.
+        /// </summary>
         public string Message { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the line.
+        /// </summary>
         public int Line { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the column.
+        /// </summary>
         public int Column { get; init; }
     }
 
+    /// <summary>
+    /// Represents the Bird variable render result.
+    /// </summary>
     public sealed class BirdVariableRenderResult
     {
+        /// <summary>
+        /// Gets or initializes the success.
+        /// </summary>
         public bool Success { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the text.
+        /// </summary>
         public string Text { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the issues.
+        /// </summary>
         public IReadOnlyList<BirdVariableIssue> Issues { get; init; } = [];
     }
 
@@ -30,6 +57,9 @@ namespace Dn42Daemon.Core.Bird
     /// </summary>
     public static class BirdVariableRenderer
     {
+        /// <summary>
+        /// Gets the syntax example.
+        /// </summary>
         public const string SyntaxExample = "{{NODE_ID}}";
 
         /// <summary>Maximum length of a variable name, matching the placeholder grammar.</summary>
@@ -62,14 +92,30 @@ namespace Dn42Daemon.Core.Bird
             "NODE_OWN_IP_LARGE_COMM"
         ];
 
+        /// <summary>
+        /// Gets the s forbidden value characters.
+        /// </summary>
         private static readonly char[] s_forbiddenValueCharacters = ['"', '\\', ';', '{', '}', '#'];
 
+        /// <summary>
+        /// Builds the values.
+        /// </summary>
+        /// <param name="node">The node.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static IReadOnlyDictionary<string, string> BuildValues(NodeConfiguration node)
         {
             ArgumentNullException.ThrowIfNull(node);
             return BuildValuesCore(node, issues: null);
         }
 
+        /// <summary>
+        /// Renders the bird variable renderer.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="node">The node.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdVariableRenderResult Render(string text, NodeConfiguration node)
         {
             ArgumentNullException.ThrowIfNull(text);
@@ -80,6 +126,13 @@ namespace Dn42Daemon.Core.Bird
             return RenderCore(text, values, issues);
         }
 
+        /// <summary>
+        /// Renders the bird variable renderer.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="variables">The variables.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdVariableRenderResult Render(string text, IReadOnlyDictionary<string, string> variables)
         {
             ArgumentNullException.ThrowIfNull(text);
@@ -90,6 +143,12 @@ namespace Dn42Daemon.Core.Bird
             return RenderCore(text, values, issues);
         }
 
+        /// <summary>
+        /// Determines whether variable is included.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static bool ContainsVariable(string text)
         {
             ArgumentNullException.ThrowIfNull(text);
@@ -167,6 +226,11 @@ namespace Dn42Daemon.Core.Bird
             return false;
         }
 
+        /// <summary>
+        /// Determines whether valid name.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         internal static bool IsValidName(string name)
         {
             if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength)
@@ -191,6 +255,12 @@ namespace Dn42Daemon.Core.Bird
             return true;
         }
 
+        /// <summary>
+        /// Builds the values core.
+        /// </summary>
+        /// <param name="node">The node.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The result of the operation.</returns>
         private static Dictionary<string, string> BuildValuesCore(
             NodeConfiguration node,
             List<BirdVariableIssue>? issues)
@@ -256,6 +326,12 @@ namespace Dn42Daemon.Core.Bird
             return values;
         }
 
+        /// <summary>
+        /// Validates the values.
+        /// </summary>
+        /// <param name="variables">The variables.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The result of the operation.</returns>
         private static Dictionary<string, string> ValidateValues(
             IReadOnlyDictionary<string, string> variables,
             List<BirdVariableIssue> issues)
@@ -286,6 +362,13 @@ namespace Dn42Daemon.Core.Bird
             return values;
         }
 
+        /// <summary>
+        /// Adds the built in.
+        /// </summary>
+        /// <param name="values">The values.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="issues">The issues.</param>
         private static void AddBuiltIn(
             Dictionary<string, string> values,
             string name,
@@ -306,6 +389,12 @@ namespace Dn42Daemon.Core.Bird
             values[name] = value;
         }
 
+        /// <summary>
+        /// Performs the describe value problem operation.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="value">The value.</param>
+        /// <returns>The result of the operation.</returns>
         private static string? DescribeValueProblem(string name, string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -340,6 +429,13 @@ namespace Dn42Daemon.Core.Bird
             return null;
         }
 
+        /// <summary>
+        /// Renders the core.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="values">The values.</param>
+        /// <param name="issues">The issues.</param>
+        /// <returns>The result of the operation.</returns>
         private static BirdVariableRenderResult RenderCore(
             string text,
             Dictionary<string, string> values,
@@ -431,6 +527,15 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Appends the raw.
+        /// </summary>
+        /// <param name="builder">The builder.</param>
+        /// <param name="text">The text.</param>
+        /// <param name="start">The start.</param>
+        /// <param name="end">The end.</param>
+        /// <param name="line">The line.</param>
+        /// <param name="column">The column.</param>
         private static void AppendRaw(
             StringBuilder builder,
             string text,
@@ -446,6 +551,13 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Performs the advance operation.
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="index">The index.</param>
+        /// <param name="line">The line.</param>
+        /// <param name="column">The column.</param>
         private static void Advance(string text, int index, ref int line, ref int column)
         {
             var character = text[index];
@@ -468,11 +580,21 @@ namespace Dn42Daemon.Core.Bird
             }
         }
 
+        /// <summary>
+        /// Formats the int.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string FormatInt(int value)
         {
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Formats the uint.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string FormatUInt(uint value)
         {
             return value.ToString(CultureInfo.InvariantCulture);

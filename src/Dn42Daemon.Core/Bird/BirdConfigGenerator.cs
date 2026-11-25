@@ -4,21 +4,55 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Represents the Bird generated config.
+    /// </summary>
     public sealed class BirdGeneratedConfig
     {
+        /// <summary>
+        /// Gets or initializes the bird conf.
+        /// </summary>
         public string BirdConf { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the bird conf hash.
+        /// </summary>
         public string BirdConfHash { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the byte.
+        /// </summary>
         public Dictionary<string, byte[]> Files { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the merged blocks.
+        /// </summary>
         public List<BirdBlockDescriptor> MergedBlocks { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the warnings.
+        /// </summary>
         public List<string> Warnings { get; init; } = [];
     }
 
+    /// <summary>
+    /// Provides helper methods for bird config generator.
+    /// </summary>
     public static class BirdConfigGenerator
     {
+        /// <summary>
+        /// Generates the bird config generator.
+        /// </summary>
+        /// <param name="nodeName">The node name.</param>
+        /// <param name="birdRoot">The bird root.</param>
+        /// <param name="configFile">The config file.</param>
+        /// <param name="blocks">The blocks.</param>
+        /// <param name="disabledGlobalBlockIds">The disabled global block ids.</param>
+        /// <param name="assets">The assets.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static BirdGeneratedConfig Generate(
             string nodeName,
             string birdRoot,
@@ -74,6 +108,15 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Gets the verified blob.
+        /// </summary>
+        /// <param name="sha256">The sha256.</param>
+        /// <param name="expectedSize">The expected size.</param>
+        /// <param name="blobs">The blobs.</param>
+        /// <param name="description">The description.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="BirdConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static byte[] GetVerifiedBlob(
             string sha256,
             long expectedSize,
@@ -101,6 +144,12 @@ namespace Dn42Daemon.Core.Bird
             return content;
         }
 
+        /// <summary>
+        /// Performs the combine root operation.
+        /// </summary>
+        /// <param name="birdRoot">The bird root.</param>
+        /// <param name="relativePath">The relative path.</param>
+        /// <returns>The resulting string.</returns>
         private static string CombineRoot(string birdRoot, string relativePath)
         {
             var root = birdRoot.TrimEnd('/');

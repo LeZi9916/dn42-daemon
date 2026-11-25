@@ -12,6 +12,9 @@ namespace Dn42Daemon.Core.Tunnels
     /// </summary>
     public abstract class TunnelProviderBase : ITunnelProvider
     {
+        /// <summary>
+        /// Contains the shared s json options value.
+        /// </summary>
         private static readonly JsonDocumentOptions s_jsonOptions = new()
         {
             AllowTrailingCommas = false,
@@ -19,20 +22,43 @@ namespace Dn42Daemon.Core.Tunnels
             MaxDepth = 32
         };
 
+        /// <summary>
+        /// Initializes a new instance of the TunnelProviderBase class.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         protected TunnelProviderBase(TunnelContext context)
         {
             ArgumentNullException.ThrowIfNull(context);
             Context = context;
         }
 
+        /// <summary>
+        /// Gets the context.
+        /// </summary>
         protected TunnelContext Context { get; }
 
+        /// <summary>
+        /// Gets the kind.
+        /// </summary>
         public abstract TunnelKind Kind { get; }
 
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         public abstract Task<TunnelApplyResult> ApplyAsync(
             TunnelDesired desired,
             CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Reads the tunnel provider base.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         public virtual async Task<TunnelLiveState?> ReadAsync(
             string name,
             CancellationToken cancellationToken = default)
@@ -56,6 +82,13 @@ namespace Dn42Daemon.Core.Tunnels
             };
         }
 
+        /// <summary>
+        /// Deletes the tunnel provider base.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
+        /// <exception cref="TunnelConflictException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public virtual async Task DeleteAsync(string name, CancellationToken cancellationToken = default)
         {
             ValidateName(name);
@@ -73,6 +106,11 @@ namespace Dn42Daemon.Core.Tunnels
             await DeleteLinkAsync(name, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Validates the name.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         protected static void ValidateName(string name)
         {
             if (!PathRules.IsValidInterfaceName(name))
@@ -81,6 +119,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Validates the tunnel.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         protected static void ValidateTunnel(TunnelDesired desired)
         {
             ArgumentNullException.ThrowIfNull(desired);
@@ -113,6 +157,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Creates the result.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="outcome">The outcome.</param>
+        /// <returns>The result of the operation.</returns>
         protected TunnelApplyResult CreateResult(TunnelDesired desired, TunnelApplyOutcome outcome)
         {
             return new TunnelApplyResult
@@ -125,6 +175,12 @@ namespace Dn42Daemon.Core.Tunnels
             };
         }
 
+        /// <summary>
+        /// Runs the ip.
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         protected Task<ProcessResult> RunIpAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             return Context.ProcessRunner.RunAsync(
@@ -135,6 +191,12 @@ namespace Dn42Daemon.Core.Tunnels
                 cancellationToken);
         }
 
+        /// <summary>
+        /// Runs the wg.
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         protected Task<ProcessResult> RunWgAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             return Context.ProcessRunner.RunAsync(
@@ -145,6 +207,12 @@ namespace Dn42Daemon.Core.Tunnels
                 cancellationToken);
         }
 
+        /// <summary>
+        /// Runs the ip checked.
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         protected Task<ProcessResult> RunIpCheckedAsync(
             IReadOnlyList<string> arguments,
             CancellationToken cancellationToken)
@@ -152,6 +220,12 @@ namespace Dn42Daemon.Core.Tunnels
             return RunCheckedAsync(Context.IpBinary, arguments, cancellationToken);
         }
 
+        /// <summary>
+        /// Runs the wg checked.
+        /// </summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         protected Task<ProcessResult> RunWgCheckedAsync(
             IReadOnlyList<string> arguments,
             CancellationToken cancellationToken)
@@ -159,6 +233,13 @@ namespace Dn42Daemon.Core.Tunnels
             return RunCheckedAsync(Context.WgBinary, arguments, cancellationToken);
         }
 
+        /// <summary>
+        /// Builds the ip arguments.
+        /// </summary>
+        /// <param name="verb">The verb.</param>
+        /// <param name="name">The name.</param>
+        /// <param name="options">The options.</param>
+        /// <returns>The resulting collection.</returns>
         protected static IReadOnlyList<string> BuildIpArguments(
             string verb,
             string name,
@@ -169,11 +250,23 @@ namespace Dn42Daemon.Core.Tunnels
             return arguments;
         }
 
+        /// <summary>
+        /// Gets the delete arguments.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The resulting collection.</returns>
         protected virtual IReadOnlyList<string> GetDeleteArguments(string name)
         {
             return ["link", "del", "dev", name];
         }
 
+        /// <summary>
+        /// Deletes the link.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
+        /// <exception cref="TunnelCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         protected async Task DeleteLinkAsync(string name, CancellationToken cancellationToken)
         {
             var arguments = GetDeleteArguments(name);
@@ -196,6 +289,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Applies the addresses.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         protected async Task ApplyAddressesAsync(TunnelDesired desired, CancellationToken cancellationToken)
         {
             foreach (var address in desired.Addresses ?? [])
@@ -205,6 +304,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Applies the link settings.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         protected async Task ApplyLinkSettingsAsync(TunnelDesired desired, CancellationToken cancellationToken)
         {
             if (desired.Mtu is { } mtu)
@@ -233,6 +338,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Reads the link.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         protected async Task<TunnelLinkSnapshot?> ReadLinkAsync(string name, CancellationToken cancellationToken)
         {
             var result = await RunIpAsync(["-j", "-d", "link", "show", "dev", name], cancellationToken).ConfigureAwait(false);
@@ -273,6 +384,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Reads the addresses.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         protected async Task<IReadOnlyList<string>> ReadAddressesAsync(
             string name,
             CancellationToken cancellationToken)
@@ -344,6 +461,14 @@ namespace Dn42Daemon.Core.Tunnels
             return addresses;
         }
 
+        /// <summary>
+        /// Runs the checked.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="TunnelCommandException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private async Task<ProcessResult> RunCheckedAsync(
             string fileName,
             IReadOnlyList<string> arguments,
@@ -364,6 +489,11 @@ namespace Dn42Daemon.Core.Tunnels
             return result;
         }
 
+        /// <summary>
+        /// Parses the kind.
+        /// </summary>
+        /// <param name="infoKind">The info kind.</param>
+        /// <returns>The result of the operation.</returns>
         private static TunnelKind? ParseKind(string? infoKind)
         {
             return infoKind switch
@@ -375,6 +505,12 @@ namespace Dn42Daemon.Core.Tunnels
             };
         }
 
+        /// <summary>
+        /// Gets the string.
+        /// </summary>
+        /// <param name="element">The element.</param>
+        /// <param name="propertyName">The property name.</param>
+        /// <returns>The result of the operation.</returns>
         private static string? GetString(JsonElement element, string propertyName)
         {
             return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
@@ -382,6 +518,13 @@ namespace Dn42Daemon.Core.Tunnels
                 : null;
         }
 
+        /// <summary>
+        /// Gets the nested string.
+        /// </summary>
+        /// <param name="element">The element.</param>
+        /// <param name="objectName">The object name.</param>
+        /// <param name="propertyName">The property name.</param>
+        /// <returns>The result of the operation.</returns>
         private static string? GetNestedString(JsonElement element, string objectName, string propertyName)
         {
             if (!element.TryGetProperty(objectName, out var nested) || nested.ValueKind != JsonValueKind.Object)
@@ -392,6 +535,12 @@ namespace Dn42Daemon.Core.Tunnels
             return GetString(nested, propertyName);
         }
 
+        /// <summary>
+        /// Gets the nullable int32.
+        /// </summary>
+        /// <param name="element">The element.</param>
+        /// <param name="propertyName">The property name.</param>
+        /// <returns>The result of the operation.</returns>
         private static int? GetNullableInt32(JsonElement element, string propertyName)
         {
             return element.TryGetProperty(propertyName, out var value) &&
@@ -401,6 +550,12 @@ namespace Dn42Daemon.Core.Tunnels
                 : null;
         }
 
+        /// <summary>
+        /// Determines whether flag is present.
+        /// </summary>
+        /// <param name="element">The element.</param>
+        /// <param name="flag">The flag.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool HasFlag(JsonElement element, string flag)
         {
             if (!element.TryGetProperty("flags", out var flags) || flags.ValueKind != JsonValueKind.Array)
@@ -420,14 +575,29 @@ namespace Dn42Daemon.Core.Tunnels
             return false;
         }
 
+        /// <summary>
+        /// Represents the Tunnel link snapshot.
+        /// </summary>
         protected sealed class TunnelLinkSnapshot
         {
+            /// <summary>
+            /// Gets or initializes the name.
+            /// </summary>
             public required string Name { get; init; }
 
+            /// <summary>
+            /// Gets or initializes the kind.
+            /// </summary>
             public TunnelKind? Kind { get; init; }
 
+            /// <summary>
+            /// Gets or initializes the up.
+            /// </summary>
             public bool Up { get; init; }
 
+            /// <summary>
+            /// Gets or initializes the mtu.
+            /// </summary>
             public int? Mtu { get; init; }
         }
     }

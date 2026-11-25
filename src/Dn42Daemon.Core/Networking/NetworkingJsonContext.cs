@@ -3,6 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace Dn42Daemon.Core.Networking
 {
+    /// <summary>
+    /// Provides the source-generated JSON metadata used by networking models.
+    /// </summary>
     [JsonSourceGenerationOptions(
         PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

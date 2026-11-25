@@ -8,24 +8,54 @@ namespace Dn42Daemon.Core.Networking
     /// </summary>
     public sealed class InterfaceChangeSet
     {
+        /// <summary>
+        /// Gets or initializes the interface name.
+        /// </summary>
         public required string InterfaceName { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the changed.
+        /// </summary>
         public bool Changed { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the link created.
+        /// </summary>
         public bool LinkCreated { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the link deleted.
+        /// </summary>
         public bool LinkDeleted { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the link was up.
+        /// </summary>
         public bool? LinkWasUp { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the link is up.
+        /// </summary>
         public bool? LinkIsUp { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the mtu before.
+        /// </summary>
         public int? MtuBefore { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the mtu after.
+        /// </summary>
         public int? MtuAfter { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the addresses added.
+        /// </summary>
         public List<string> AddressesAdded { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the addresses removed.
+        /// </summary>
         public List<string> AddressesRemoved { get; init; } = [];
 
         /// <summary>
@@ -39,8 +69,14 @@ namespace Dn42Daemon.Core.Networking
         public List<NetworkCommand> InverseCommands { get; init; } = [];
     }
 
+    /// <summary>
+    /// Represents the Interface apply result.
+    /// </summary>
     public sealed class InterfaceApplyResult
     {
+        /// <summary>
+        /// Gets or initializes the interface name.
+        /// </summary>
         public required string InterfaceName { get; init; }
 
         /// <summary>
@@ -53,10 +89,19 @@ namespace Dn42Daemon.Core.Networking
         /// </summary>
         public required NetworkInterfaceState State { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the changes.
+        /// </summary>
         public required InterfaceChangeSet Changes { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the warnings.
+        /// </summary>
         public List<string> Warnings { get; init; } = [];
 
+        /// <summary>
+        /// Gets the changed.
+        /// </summary>
         public bool Changed => Changes.Changed;
     }
 }

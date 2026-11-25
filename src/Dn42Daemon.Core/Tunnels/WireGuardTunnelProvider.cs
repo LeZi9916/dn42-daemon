@@ -12,13 +12,26 @@ namespace Dn42Daemon.Core.Tunnels
     /// </summary>
     public sealed class WireGuardTunnelProvider : TunnelProviderBase
     {
+        /// <summary>
+        /// Initializes a new instance of the WireGuardTunnelProvider class.
+        /// </summary>
+        /// <param name="context">The context.</param>
         public WireGuardTunnelProvider(TunnelContext context)
             : base(context)
         {
         }
 
+        /// <summary>
+        /// Gets the kind.
+        /// </summary>
         public override TunnelKind Kind => TunnelKind.WireGuard;
 
+        /// <summary>
+        /// Reads the wire guard tunnel provider.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         public override async Task<TunnelLiveState?> ReadAsync(
             string name,
             CancellationToken cancellationToken = default)
@@ -42,6 +55,14 @@ namespace Dn42Daemon.Core.Tunnels
             };
         }
 
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="desired">The desired.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="TunnelConflictException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public override async Task<TunnelApplyResult> ApplyAsync(
             TunnelDesired desired,
             CancellationToken cancellationToken = default)
@@ -116,6 +137,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Validates the settings.
+        /// </summary>
+        /// <param name="tunnelName">The tunnel name.</param>
+        /// <param name="settings">The settings.</param>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static void ValidateSettings(string tunnelName, WireGuardSettings settings)
         {
             if (!NetworkRules.IsValidPort(settings.ListenPort))
@@ -186,6 +213,12 @@ namespace Dn42Daemon.Core.Tunnels
             }
         }
 
+        /// <summary>
+        /// Builds the config.
+        /// </summary>
+        /// <param name="tunnelName">The tunnel name.</param>
+        /// <param name="settings">The settings.</param>
+        /// <returns>The resulting string.</returns>
         private string BuildConfig(string tunnelName, WireGuardSettings settings)
         {
             var builder = new StringBuilder();
@@ -240,6 +273,14 @@ namespace Dn42Daemon.Core.Tunnels
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Resolves the secret.
+        /// </summary>
+        /// <param name="reference">The reference.</param>
+        /// <param name="tunnelName">The tunnel name.</param>
+        /// <param name="role">The role.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private string ResolveSecret(string reference, string tunnelName, string role)
         {
             var value = Context.SecretResolver(reference);
@@ -258,6 +299,13 @@ namespace Dn42Daemon.Core.Tunnels
             return value;
         }
 
+        /// <summary>
+        /// Writes the private config.
+        /// </summary>
+        /// <param name="content">The content.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="TunnelConfigurationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private async Task<string> WritePrivateConfigAsync(string content, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(Context.RuntimeDirectory))
@@ -299,6 +347,12 @@ namespace Dn42Daemon.Core.Tunnels
             return path;
         }
 
+        /// <summary>
+        /// Reads the peers.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         private async Task<IReadOnlyList<WireGuardPeerState>> ReadPeersAsync(
             string name,
             CancellationToken cancellationToken)
@@ -342,6 +396,11 @@ namespace Dn42Daemon.Core.Tunnels
             return peers;
         }
 
+        /// <summary>
+        /// Parses the allowed ips.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting collection.</returns>
         private static List<string> ParseAllowedIps(string value)
         {
             if (string.IsNullOrWhiteSpace(value) || string.Equals(value, "(none)", StringComparison.Ordinal))
@@ -352,6 +411,11 @@ namespace Dn42Daemon.Core.Tunnels
             return [.. value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         }
 
+        /// <summary>
+        /// Normalizes the none.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The result of the operation.</returns>
         private static string? NormalizeNone(string value)
         {
             return string.IsNullOrWhiteSpace(value) || string.Equals(value, "(none)", StringComparison.Ordinal)
@@ -359,6 +423,11 @@ namespace Dn42Daemon.Core.Tunnels
                 : value;
         }
 
+        /// <summary>
+        /// Formats the handshake.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting string.</returns>
         private static string FormatHandshake(string value)
         {
             if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) || seconds <= 0)
@@ -369,11 +438,20 @@ namespace Dn42Daemon.Core.Tunnels
             return DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        /// Parses the int64.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The resulting numeric value.</returns>
         private static long ParseInt64(string value)
         {
             return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var result) ? result : 0;
         }
 
+        /// <summary>
+        /// Deletes the private file.
+        /// </summary>
+        /// <param name="path">The path.</param>
         private static void DeletePrivateFile(string path)
         {
             try

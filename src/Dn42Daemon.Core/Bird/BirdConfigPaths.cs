@@ -3,12 +3,30 @@ using Dn42Daemon.Contracts.Validation;
 
 namespace Dn42Daemon.Core.Bird
 {
+    /// <summary>
+    /// Provides helper methods for bird config paths.
+    /// </summary>
     public static class BirdConfigPaths
     {
+        /// <summary>
+        /// Defines the blocks directory constant.
+        /// </summary>
         public const string BlocksDirectory = "blocks";
 
+        /// <summary>
+        /// Defines the assets directory constant.
+        /// </summary>
         public const string AssetsDirectory = "assets";
 
+        /// <summary>
+        /// Gets the block relative path.
+        /// </summary>
+        /// <param name="scope">The scope.</param>
+        /// <param name="nodeName">The node name.</param>
+        /// <param name="blockId">The block id.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static string GetBlockRelativePath(BirdBlockScope scope, string nodeName, string blockId)
         {
             if (!PathRules.IsValidBlockId(blockId))
@@ -24,6 +42,12 @@ namespace Dn42Daemon.Core.Bird
             };
         }
 
+        /// <summary>
+        /// Gets the asset relative path.
+        /// </summary>
+        /// <param name="assetPath">The asset path.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static string GetAssetRelativePath(string assetPath)
         {
             if (!PathRules.IsValidAssetPath(assetPath))
@@ -34,6 +58,12 @@ namespace Dn42Daemon.Core.Bird
             return assetPath;
         }
 
+        /// <summary>
+        /// Gets the bird conf relative path.
+        /// </summary>
+        /// <param name="configFile">The config file.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static string GetBirdConfRelativePath(string configFile)
         {
             if (!PathRules.TryNormalizeRelativePath(configFile, out var normalized) ||
@@ -45,6 +75,13 @@ namespace Dn42Daemon.Core.Bird
             return normalized;
         }
 
+        /// <summary>
+        /// Performs the to absolute path operation.
+        /// </summary>
+        /// <param name="birdRoot">The bird root.</param>
+        /// <param name="relativePath">The relative path.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static string ToAbsolutePath(string birdRoot, string relativePath)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(birdRoot);
@@ -67,6 +104,12 @@ namespace Dn42Daemon.Core.Bird
             return combined;
         }
 
+        /// <summary>
+        /// Normalizes the node name.
+        /// </summary>
+        /// <param name="nodeName">The node name.</param>
+        /// <returns>The resulting string.</returns>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static string NormalizeNodeName(string nodeName)
         {
             if (!PathRules.IsValidNodeName(nodeName))

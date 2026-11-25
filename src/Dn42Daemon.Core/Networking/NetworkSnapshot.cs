@@ -2,18 +2,39 @@ using Dn42Daemon.Contracts.Models;
 
 namespace Dn42Daemon.Core.Networking
 {
+    /// <summary>
+    /// Represents the Network interface snapshot.
+    /// </summary>
     public sealed class NetworkInterfaceSnapshot
     {
+        /// <summary>
+        /// Gets or initializes the name.
+        /// </summary>
         public required string Name { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the kind.
+        /// </summary>
         public InterfaceKind Kind { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the existed.
+        /// </summary>
         public bool Existed { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the up.
+        /// </summary>
         public bool Up { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the mtu.
+        /// </summary>
         public int? Mtu { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the addresses.
+        /// </summary>
         public List<string> Addresses { get; init; } = [];
     }
 
@@ -23,16 +44,39 @@ namespace Dn42Daemon.Core.Networking
     /// </summary>
     public sealed class NetworkSnapshot
     {
+        /// <summary>
+        /// Gets or initializes the schema version.
+        /// </summary>
         public int SchemaVersion { get; init; } = 1;
 
+        /// <summary>
+        /// Gets or initializes the operation id.
+        /// </summary>
         public string? OperationId { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the captured at.
+        /// </summary>
         public DateTimeOffset CapturedAt { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the interfaces.
+        /// </summary>
         public List<NetworkInterfaceSnapshot> Interfaces { get; init; } = [];
 
+        /// <summary>
+        /// Gets or initializes the rollback commands.
+        /// </summary>
         public List<NetworkCommand> RollbackCommands { get; init; } = [];
 
+        /// <summary>
+        /// Performs the from change sets operation.
+        /// </summary>
+        /// <param name="operationId">The operation id.</param>
+        /// <param name="capturedAt">The captured at.</param>
+        /// <param name="results">The results.</param>
+        /// <returns>The result of the operation.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public static NetworkSnapshot FromChangeSets(
             string operationId,
             DateTimeOffset capturedAt,
@@ -82,8 +126,15 @@ namespace Dn42Daemon.Core.Networking
             return BuildRestoreCommands();
         }
 
+        /// <summary>
+        /// Gets the rollback commands.
+        /// </summary>
         public bool HasRollbackWork => GetRollbackCommands().Count > 0;
 
+        /// <summary>
+        /// Builds the restore commands.
+        /// </summary>
+        /// <returns>The resulting collection.</returns>
         private List<NetworkCommand> BuildRestoreCommands()
         {
             var commands = new List<NetworkCommand>();

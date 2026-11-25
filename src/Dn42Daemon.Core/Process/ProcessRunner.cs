@@ -3,23 +3,56 @@ using System.Text;
 
 namespace Dn42Daemon.Core.Process
 {
+    /// <summary>
+    /// Represents the Process result.
+    /// </summary>
     public sealed class ProcessResult
     {
+        /// <summary>
+        /// Gets or initializes the exit code.
+        /// </summary>
         public int ExitCode { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the standard output.
+        /// </summary>
         public string StandardOutput { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the standard error.
+        /// </summary>
         public string StandardError { get; init; } = string.Empty;
 
+        /// <summary>
+        /// Gets or initializes the timed out.
+        /// </summary>
         public bool TimedOut { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the output truncated.
+        /// </summary>
         public bool OutputTruncated { get; init; }
 
+        /// <summary>
+        /// Gets or initializes the duration.
+        /// </summary>
         public TimeSpan Duration { get; init; }
     }
 
+    /// <summary>
+    /// Defines the contract for iprocess runner.
+    /// </summary>
     public interface IProcessRunner
     {
+        /// <summary>
+        /// Runs the process result.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="timeout">The timeout.</param>
+        /// <param name="workingDirectory">The working directory.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         Task<ProcessResult> RunAsync(
             string fileName,
             IReadOnlyList<string> arguments,
@@ -28,10 +61,28 @@ namespace Dn42Daemon.Core.Process
             CancellationToken cancellationToken);
     }
 
+    /// <summary>
+    /// Represents the Process runner.
+    /// </summary>
     public sealed class ProcessRunner : IProcessRunner
     {
+        /// <summary>
+        /// Defines the max output characters constant.
+        /// </summary>
         private const int MaxOutputCharacters = 1_048_576;
 
+        /// <summary>
+        /// Runs the process runner.
+        /// </summary>
+        /// <param name="fileName">The file name.</param>
+        /// <param name="arguments">The arguments.</param>
+        /// <param name="timeout">The timeout.</param>
+        /// <param name="workingDirectory">The working directory.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<ProcessResult> RunAsync(
             string fileName,
             IReadOnlyList<string> arguments,
@@ -106,6 +157,11 @@ namespace Dn42Daemon.Core.Process
             };
         }
 
+        /// <summary>
+        /// Reads text from the specified reader up to a bounded length.
+        /// </summary>
+        /// <param name="reader">The reader that supplies the captured output.</param>
+        /// <returns>The captured content and a value indicating whether it was truncated.</returns>
         private static async Task<(string Content, bool Truncated)> ReadBoundedAsync(StreamReader reader)
         {
             var builder = new StringBuilder();
@@ -133,6 +189,10 @@ namespace Dn42Daemon.Core.Process
             return (builder.ToString(), truncated);
         }
 
+        /// <summary>
+        /// Attempts to kill.
+        /// </summary>
+        /// <param name="process">The process.</param>
         private static void TryKill(System.Diagnostics.Process process)
         {
             try

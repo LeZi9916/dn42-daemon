@@ -21,22 +21,49 @@ namespace Dn42Daemon.Core.Networking.Persistence
     /// </remarks>
     public sealed class IfupdownBackend : INetworkPersistenceBackend
     {
+        /// <summary>
+        /// Defines the managed header constant.
+        /// </summary>
         public const string ManagedHeader = "# Managed by dn42-daemon";
 
+        /// <summary>
+        /// Defines the shell executable constant.
+        /// </summary>
         private const string ShellExecutable = "sh";
+        /// <summary>
+        /// Defines the ifup executable constant.
+        /// </summary>
         private const string IfupExecutable = "ifup";
 
+        /// <summary>
+        /// Contains the shared file mode for interface stanzas.
+        /// </summary>
         private static readonly UnixFileMode s_stanzaMode =
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 
+        /// <summary>
+        /// Contains the shared file mode for shell scripts.
+        /// </summary>
         private static readonly UnixFileMode s_scriptMode =
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
             UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
+        /// <summary>
+        /// Stores the  runner.
+        /// </summary>
         private readonly IProcessRunner _runner;
+        /// <summary>
+        /// Stores the  options.
+        /// </summary>
         private readonly IfupdownOptions _options;
 
+        /// <summary>
+        /// Initializes a new instance of the IfupdownBackend class.
+        /// </summary>
+        /// <param name="runner">The runner.</param>
+        /// <param name="options">The options.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public IfupdownBackend(IProcessRunner runner, IfupdownOptions? options = null)
         {
             ArgumentNullException.ThrowIfNull(runner);
@@ -44,12 +71,30 @@ namespace Dn42Daemon.Core.Networking.Persistence
             _options = options ?? new IfupdownOptions();
         }
 
+        /// <summary>
+        /// Gets the name.
+        /// </summary>
         public string Name => "ifupdown";
 
+        /// <summary>
+        /// Gets the interfaces directory.
+        /// </summary>
         public string InterfacesDirectory => _options.InterfacesDirectory;
 
+        /// <summary>
+        /// Gets the if up down directory.
+        /// </summary>
         public string IfUpDownDirectory => _options.IfUpDownDirectory;
 
+        /// <summary>
+        /// Applies the configuration.
+        /// </summary>
+        /// <param name="interfaces">The interfaces.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="IfupdownException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<PersistenceApplyResult> ApplyAsync(
             IReadOnlyList<InterfaceDesired> interfaces,
             PersistenceApplyContext context,
@@ -234,6 +279,13 @@ namespace Dn42Daemon.Core.Networking.Persistence
             };
         }
 
+        /// <summary>
+        /// Rolls back the ifupdown backend.
+        /// </summary>
+        /// <param name="snapshot">The snapshot.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         public async Task<PersistenceRollbackResult> RollbackAsync(
             PersistenceSnapshot snapshot,
             CancellationToken cancellationToken = default)
@@ -279,6 +331,12 @@ namespace Dn42Daemon.Core.Networking.Persistence
             };
         }
 
+        /// <summary>
+        /// Validates the interface.
+        /// </summary>
+        /// <param name="iface">The iface.</param>
+        /// <exception cref="IfupdownException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+        /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static void ValidateInterface(InterfaceDesired iface)
         {
             ArgumentNullException.ThrowIfNull(iface);
@@ -302,6 +360,11 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Builds the stanza.
+        /// </summary>
+        /// <param name="iface">The iface.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildStanza(InterfaceDesired iface)
         {
             var builder = new StringBuilder();
@@ -338,6 +401,11 @@ namespace Dn42Daemon.Core.Networking.Persistence
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Builds the extras script.
+        /// </summary>
+        /// <param name="physicals">The physicals.</param>
+        /// <returns>The resulting string.</returns>
         private static string BuildExtrasScript(IReadOnlyList<InterfaceDesired> physicals)
         {
             var builder = new StringBuilder();
@@ -380,6 +448,11 @@ namespace Dn42Daemon.Core.Networking.Persistence
             return builder.ToString();
         }
 
+        /// <summary>
+        /// Enumerates the stale files.
+        /// </summary>
+        /// <param name="stanzas">The stanzas.</param>
+        /// <returns>The resulting collection.</returns>
         private List<string> EnumerateStaleFiles(SortedDictionary<string, string> stanzas)
         {
             var stale = new List<string>();
@@ -412,6 +485,11 @@ namespace Dn42Daemon.Core.Networking.Persistence
             return stale;
         }
 
+        /// <summary>
+        /// Performs the sources interfaces directory operation.
+        /// </summary>
+        /// <param name="warnings">The warnings.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private bool SourcesInterfacesDirectory(List<string> warnings)
         {
             var interfacesFile = _options.InterfacesFile;
@@ -465,6 +543,14 @@ namespace Dn42Daemon.Core.Networking.Persistence
             return false;
         }
 
+        /// <summary>
+        /// Validates the shell script.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
+        /// <exception cref="IfupdownException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private async Task ValidateShellScriptAsync(
             string path,
             PersistenceApplyContext context,
@@ -495,6 +581,15 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Validates the stanzas with ifup.
+        /// </summary>
+        /// <param name="stanzas">The stanzas.</param>
+        /// <param name="context">The context.</param>
+        /// <param name="warnings">The warnings.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
+        /// <exception cref="IfupdownException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private async Task ValidateStanzasWithIfupAsync(
             IReadOnlyList<PlannedWrite> stanzas,
             PersistenceApplyContext context,
@@ -551,6 +646,12 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Determines whether ifup available.
+        /// </summary>
+        /// <param name="context">The context.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
         private async Task<bool> IsIfupAvailableAsync(
             PersistenceApplyContext context,
             CancellationToken cancellationToken)
@@ -571,6 +672,11 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Ensures the overwritable.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <exception cref="IfupdownException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
         private static void EnsureOverwritable(string path)
         {
             if (!File.Exists(path))
@@ -586,12 +692,22 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Determines whether managed file.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <returns>true when the operation succeeds; otherwise, false.</returns>
         private static bool IsManagedFile(string path)
         {
             var content = File.ReadAllText(path);
             return content.Contains(ManagedHeader, StringComparison.Ordinal);
         }
 
+        /// <summary>
+        /// Creates the backup.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <returns>The result of the operation.</returns>
         private static PersistenceFileBackup CreateBackup(string path)
         {
             if (!File.Exists(path))
@@ -608,6 +724,14 @@ namespace Dn42Daemon.Core.Networking.Persistence
             };
         }
 
+        /// <summary>
+        /// Writes the file.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="content">The content.</param>
+        /// <param name="mode">The mode.</param>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task that represents the asynchronous operation.</returns>
         private static async Task WriteFileAsync(
             string path,
             string content,
@@ -625,6 +749,11 @@ namespace Dn42Daemon.Core.Networking.Persistence
             SetMode(path, mode);
         }
 
+        /// <summary>
+        /// Sets the mode.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <param name="mode">The mode.</param>
         private static void SetMode(string path, UnixFileMode mode)
         {
             if (OperatingSystem.IsLinux())
@@ -633,6 +762,10 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Attempts to delete.
+        /// </summary>
+        /// <param name="path">The path.</param>
         private static void TryDelete(string path)
         {
             try
@@ -650,6 +783,10 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Attempts to delete directory.
+        /// </summary>
+        /// <param name="path">The path.</param>
         private static void TryDeleteDirectory(string path)
         {
             try
@@ -667,31 +804,63 @@ namespace Dn42Daemon.Core.Networking.Persistence
             }
         }
 
+        /// <summary>
+        /// Gets the stanza path.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <returns>The resulting string.</returns>
         private string GetStanzaPath(string name)
         {
             return Path.Combine(_options.InterfacesDirectory, _options.FilePrefix + name);
         }
 
+        /// <summary>
+        /// Gets the extras path.
+        /// </summary>
+        /// <returns>The resulting string.</returns>
         private string GetExtrasPath()
         {
             return Path.Combine(_options.IfUpDownDirectory, _options.ExtrasFileName);
         }
 
+        /// <summary>
+        /// Gets the mode for path.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <returns>The result of the operation.</returns>
         private UnixFileMode GetModeForPath(string path)
         {
             return string.Equals(path, GetExtrasPath(), StringComparison.Ordinal) ? s_scriptMode : s_stanzaMode;
         }
 
+        /// <summary>
+        /// Represents the Planned write.
+        /// </summary>
         private sealed class PlannedWrite
         {
+            /// <summary>
+            /// Gets or initializes the target path.
+            /// </summary>
             public required string Path { get; init; }
 
+            /// <summary>
+            /// Gets or initializes the file content.
+            /// </summary>
             public required string Content { get; init; }
 
+            /// <summary>
+            /// Gets or initializes the file mode.
+            /// </summary>
             public required UnixFileMode Mode { get; init; }
 
+            /// <summary>
+            /// Gets or initializes the temporary file path.
+            /// </summary>
             public required string TempPath { get; init; }
 
+            /// <summary>
+            /// Gets or initializes a value indicating whether the file is a shell script.
+            /// </summary>
             public bool IsScript { get; init; }
         }
     }
