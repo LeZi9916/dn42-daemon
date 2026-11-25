@@ -22,11 +22,44 @@ namespace Dn42Daemon.Daemon.Configuration
             var text = File.ReadAllText(fullPath);
             var typeInfo = Dn42JsonContext.Default.GetTypeInfo(typeof(DaemonConfiguration)) as JsonTypeInfo<DaemonConfiguration>
                 ?? throw new InvalidOperationException("DaemonConfiguration JSON type info is missing.");
-            var configuration = JsonSerializer.Deserialize(text, typeInfo)
+            var parsed = JsonSerializer.Deserialize(text, typeInfo)
                 ?? throw new InvalidDataException("Unable to deserialize daemon.json.");
+            var configuration = Normalize(parsed);
 
             Validate(configuration);
             return configuration;
+        }
+
+        /// <summary>
+        /// Fills in section defaults for properties the JSON omitted.
+        /// <para>
+        /// The source-generated deserializer binds <see cref="DaemonConfiguration"/> through a
+        /// parameterized creator (the type has a <c>required</c> member), so an absent JSON member is
+        /// passed as <c>null</c> and explicitly assigned, overwriting the property initializer. A
+        /// hand-written <c>daemon.json</c> that omits e.g. <c>auditAnchor</c> would otherwise
+        /// dereference null during validation. <c>init</c>-only properties cannot be mutated, hence the
+        /// copy.
+        /// </para>
+        /// </summary>
+        public static DaemonConfiguration Normalize(DaemonConfiguration parsed)
+        {
+            ArgumentNullException.ThrowIfNull(parsed);
+
+            var defaults = new DaemonConfiguration { NodeName = string.Empty };
+            return new DaemonConfiguration
+            {
+                SchemaVersion = parsed.SchemaVersion,
+                NodeName = parsed.NodeName ?? string.Empty,
+                Listen = parsed.Listen ?? [.. defaults.Listen],
+                AllowedCidrs = parsed.AllowedCidrs ?? [.. defaults.AllowedCidrs],
+                Storage = parsed.Storage ?? defaults.Storage,
+                Bird = parsed.Bird ?? defaults.Bird,
+                Network = parsed.Network ?? defaults.Network,
+                Security = parsed.Security ?? defaults.Security,
+                AuditAnchor = parsed.AuditAnchor ?? defaults.AuditAnchor,
+                Tools = parsed.Tools ?? defaults.Tools,
+                Logging = parsed.Logging ?? defaults.Logging
+            };
         }
 
         public static void Validate(DaemonConfiguration configuration)

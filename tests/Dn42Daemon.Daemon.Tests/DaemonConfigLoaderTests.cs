@@ -58,5 +58,57 @@ namespace Dn42Daemon.Daemon.Tests
                 Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
             }
         }
+        [Fact]
+        public void MinimalHandWrittenConfigGetsSectionDefaults()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"), "daemon.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Only the required fields plus a loopback listen: every section is omitted.
+            File.WriteAllText(
+                path,
+                """
+                {
+                  "schemaVersion": 1,
+                  "nodeName": "cn1",
+                  "listen": ["http://127.0.0.1:8787"]
+                }
+                """);
+
+            try
+            {
+                var loaded = DaemonConfigLoader.Load(path);
+
+                Assert.Equal("cn1", loaded.NodeName);
+                Assert.NotNull(loaded.Storage);
+                Assert.NotNull(loaded.Bird);
+                Assert.NotNull(loaded.Network);
+                Assert.NotNull(loaded.Security);
+                Assert.NotNull(loaded.AuditAnchor);
+                Assert.NotNull(loaded.Tools);
+                Assert.NotNull(loaded.Logging);
+                Assert.False(loaded.AuditAnchor.Enabled);
+                Assert.Equal("/etc/bird", loaded.Bird.Root);
+                Assert.Equal("ifup", loaded.Tools.IfUpBinary);
+                Assert.Equal(2, loaded.AllowedCidrs.Count);
+            }
+            finally
+            {
+                Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+            }
+        }
+
+        [Fact]
+        public void PartialNestedSectionFailsValidationInsteadOfThrowingNullReference()
+        {
+            // Known limitation: the source generator binds init-only properties like a constructor, so
+            // a section that is present but incomplete loses that section's own defaults. The loader
+            // must still fail with a clear validation error rather than a NullReferenceException.
+            var config = DaemonConfigLoader.Normalize(JsonSerializer.Deserialize(
+                """{"schemaVersion":1,"nodeName":"cn1","bird":{}}""",
+                Dn42JsonContext.Default.DaemonConfiguration)!);
+
+            var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
+            Assert.Contains("bird.configFile", exception.Message, StringComparison.Ordinal);
+        }
     }
 }
