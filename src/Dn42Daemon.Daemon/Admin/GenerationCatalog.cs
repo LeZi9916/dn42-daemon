@@ -12,10 +12,24 @@ namespace Dn42Daemon.Daemon.Admin
     /// </summary>
     public static class GenerationCatalog
     {
+        /// <summary>
+        /// Default number of generations returned when a request supplies no positive limit.
+        /// </summary>
         public const int DefaultLimit = 50;
 
+        /// <summary>
+        /// Maximum number of generations returned by a list request.
+        /// </summary>
         public const int MaxLimit = 200;
 
+        /// <summary>
+        /// Lists generation metadata in descending generation order.
+        /// The requested limit is clamped to the supported range.
+        /// </summary>
+        /// <param name="store">State store that contains generation records.</param>
+        /// <param name="limit">Requested maximum number of records; non-positive values use the default limit.</param>
+        /// <returns>Generation summaries for rollback target selection.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="store"/> is null.</exception>
         public static IReadOnlyList<GenerationSummary> List(StateStore store, int limit)
         {
             ArgumentNullException.ThrowIfNull(store);
@@ -43,6 +57,11 @@ namespace Dn42Daemon.Daemon.Admin
         /// Returns one stored generation or throws <c>generation_not_found</c> when the snapshot was
         /// pruned. Callers must map that code to 404.
         /// </summary>
+        /// <param name="store">State store that contains generation records.</param>
+        /// <param name="generation">Generation number to load.</param>
+        /// <returns>Full generation record including blocks and assets.</returns>
+        /// <exception cref="ApplyException">The generation is not present in the store.</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="store"/> is null.</exception>
         public static GenerationRecord Get(StateStore store, long generation)
         {
             ArgumentNullException.ThrowIfNull(store);

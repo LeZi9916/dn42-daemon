@@ -12,12 +12,30 @@ namespace Dn42Daemon.Daemon.Admin
     /// </summary>
     public sealed class TrustAdminService
     {
+        /// <summary>
+        /// Maximum accepted length of a trust entry display name.
+        /// </summary>
         private const int MaxNameLength = 64;
+        /// <summary>
+        /// Maximum accepted length of an armored PGP key or SSH public key.
+        /// </summary>
         private const int MaxKeyLength = 64 * 1024;
 
+        /// <summary>
+        /// Trust store whose entries and version are administered by this service.
+        /// </summary>
         private readonly TrustStore _trust;
+        /// <summary>
+        /// Optional callback that imports an armored PGP key and returns its fingerprint.
+        /// </summary>
         private readonly Func<string, CancellationToken, Task<string>>? _importPublicKey;
 
+        /// <summary>
+        /// Initializes the trust administration service over an existing trust store.
+        /// </summary>
+        /// <param name="trust">Trust store to list and mutate.</param>
+        /// <param name="importPublicKey">Optional PGP import callback; PGP additions fail when it is null.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="trust"/> is null.</exception>
         public TrustAdminService(
             TrustStore trust,
             Func<string, CancellationToken, Task<string>>? importPublicKey)
@@ -27,13 +45,29 @@ namespace Dn42Daemon.Daemon.Admin
             _importPublicKey = importPublicKey;
         }
 
+        /// <summary>
+        /// Gets the current trust store version returned with list and mutation responses.
+        /// </summary>
         public string Version => _trust.Version;
 
+        /// <summary>
+        /// Returns a snapshot of all trust entries in the store.
+        /// </summary>
+        /// <returns>Copy of the current trust entries.</returns>
         public IReadOnlyList<TrustEntry> List()
         {
             return [.. _trust.Entries];
         }
 
+        /// <summary>
+        /// Validates and adds a PGP or SSH trust entry.
+        /// Validation failures are returned as response codes instead of exceptions, including key import failures.
+        /// </summary>
+        /// <param name="request">Add request containing method, name, role, and key material.</param>
+        /// <param name="cancellationToken">Token passed to key import and trust store writes.</param>
+        /// <returns>Mutation result containing the stored entry and version on success.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
+        /// <exception cref="OperationCanceledException">Key import or trust store write is canceled.</exception>
         public async Task<TrustMutationResponse> AddAsync(
             TrustAddRequest request,
             CancellationToken cancellationToken)
@@ -167,6 +201,14 @@ namespace Dn42Daemon.Daemon.Admin
             };
         }
 
+        /// <summary>
+        /// Validates and removes a trust entry by identity and authentication method.
+        /// </summary>
+        /// <param name="request">Remove request containing the identity and method.</param>
+        /// <param name="cancellationToken">Token passed to the trust store write.</param>
+        /// <returns>Mutation result containing the new trust store version on success.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="request"/> is null.</exception>
+        /// <exception cref="OperationCanceledException">The trust store write is canceled.</exception>
         public async Task<TrustMutationResponse> RemoveAsync(
             TrustRemoveRequest request,
             CancellationToken cancellationToken)
@@ -205,6 +247,11 @@ namespace Dn42Daemon.Daemon.Admin
                 };
         }
 
+        /// <summary>
+        /// Checks that an SSH principal contains only supported characters and fits the length limit.
+        /// </summary>
+        /// <param name="principal">SSH principal to validate.</param>
+        /// <returns>True when the principal is acceptable; otherwise false.</returns>
         private static bool IsValidPrincipal(string principal)
         {
             if (principal.Length > 128)
@@ -223,6 +270,11 @@ namespace Dn42Daemon.Daemon.Admin
             return true;
         }
 
+        /// <summary>
+        /// Creates a failed mutation response with a stable error code.
+        /// </summary>
+        /// <param name="code">Stable failure code reported to the client.</param>
+        /// <returns>Failed mutation response carrying the supplied code.</returns>
         private static TrustMutationResponse Failure(string code)
         {
             return new TrustMutationResponse

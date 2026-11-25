@@ -17,23 +17,87 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Daemon.Api
 {
+    /// <summary>
+    /// Routes version 1 HTTP requests for the daemon.
+    /// The router enforces IP and rate limits, opens encrypted request envelopes, dispatches health,
+    /// identity, session, and application endpoints, and writes plain or sealed JSON responses.
+    /// </summary>
     public sealed partial class ApiRouter
     {
+        /// <summary>
+        /// Daemon configuration that supplies storage paths and security limits.
+        /// </summary>
         private readonly DaemonConfiguration _configuration;
+        /// <summary>
+        /// Node identity advertised by the identity endpoint.
+        /// </summary>
         private readonly DaemonIdentity _identity;
+        /// <summary>
+        /// Access control list used to reject disallowed remote addresses.
+        /// </summary>
         private readonly IpAccessControl _ipAccessControl;
+        /// <summary>
+        /// Session service used to open requests and seal responses, or null when identity is unavailable.
+        /// </summary>
         private readonly ISessionService? _sessions;
+        /// <summary>
+        /// State store that supplies content blobs for the files endpoint.
+        /// </summary>
         private readonly StateStore _stateStore;
+        /// <summary>
+        /// Coordinator for planning, validation, apply, confirmation, rollback, reconciliation, and state reads.
+        /// </summary>
         private readonly ApplyCoordinator _apply;
+        /// <summary>
+        /// Reader for Bird status, protocols, routes, and raw command output.
+        /// </summary>
         private readonly BirdStatusReader _bird;
+        /// <summary>
+        /// Store of past operations exposed by the history endpoint.
+        /// </summary>
         private readonly HistoryStore _history;
+        /// <summary>
+        /// Audit log used to read entries and verify the hash chain.
+        /// </summary>
         private readonly AuditLog _audit;
+        /// <summary>
+        /// Per-client limiter for API and session handshake requests.
+        /// </summary>
         private readonly RateLimiter _rateLimiter;
+        /// <summary>
+        /// Lockout tracker for repeated authentication failures.
+        /// </summary>
         private readonly AuthFailureLockout _authLockout;
+        /// <summary>
+        /// Optional diagnostics service used by the diagnostics endpoint.
+        /// </summary>
         private readonly DiagnosticsService? _diagnostics;
+        /// <summary>
+        /// Optional trust store administration service used by the trust endpoints.
+        /// </summary>
         private readonly TrustAdminService? _trustAdmin;
+        /// <summary>
+        /// Logger used to report unhandled API errors.
+        /// </summary>
         private readonly ILogger<ApiRouter> _logger;
 
+        /// <summary>
+        /// Initializes a router with the daemon services it dispatches to.
+        /// The limiter and lockout stores are created under the configured storage root.
+        /// </summary>
+        /// <param name="configuration">Daemon configuration that supplies storage and security settings.</param>
+        /// <param name="identity">Identity data returned by the identity endpoint.</param>
+        /// <param name="ipAccessControl">Access control used to authorize the remote address.</param>
+        /// <param name="sessions">Session service for encrypted requests, or null when unavailable.</param>
+        /// <param name="stateStore">Store that provides state and content blobs.</param>
+        /// <param name="apply">Coordinator that performs apply and reconciliation operations.</param>
+        /// <param name="bird">Reader for Bird runtime data.</param>
+        /// <param name="history">Store that provides operation history.</param>
+        /// <param name="audit">Audit log used by the audit endpoint.</param>
+        /// <param name="logger">Logger used for unhandled errors.</param>
+        /// <param name="diagnostics">Optional diagnostics service, or null when diagnostics are unavailable.</param>
+        /// <param name="trustAdmin">Optional trust administration service, or null when trust is unavailable.</param>
+        /// <exception cref="ArgumentNullException">A required configuration path is null.</exception>
         public ApiRouter(
             DaemonConfiguration configuration,
             DaemonIdentity identity,
@@ -64,6 +128,16 @@ namespace Dn42Daemon.Daemon.Api
             _logger = logger;
         }
 
+        /// <summary>
+        /// Handles one HTTP request from access control through endpoint dispatch and response writing.
+        /// Errors are translated to protocol error codes; request cancellation is treated as a normal outcome.
+        /// </summary>
+        /// <param name="context">HTTP context containing the request, identity, and response.</param>
+        /// <returns>A task that completes after the response has been written or the request has been canceled.</returns>
+        /// <exception cref="ApplyException">An apply or operation lookup reports a protocol error.</exception>
+        /// <exception cref="BirdCommandException">Bird is unavailable while reading runtime data.</exception>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for a response type.</exception>
+        /// <exception cref="OperationCanceledException">The request is canceled while an endpoint is running.</exception>
         public async Task HandleAsync(HttpContext context)
         {
             var requestId = Guid.NewGuid().ToString("N");
@@ -728,6 +802,15 @@ namespace Dn42Daemon.Daemon.Api
             }
         }
 
+        /// <summary>
+        /// Handles a session handshake request and applies configured authentication lockouts.
+        /// Successful handshakes return the session identifier in the protocol header.
+        /// </summary>
+        /// <param name="context">HTTP context containing the handshake request and response.</param>
+        /// <param name="requestId">Identifier written to protocol error responses.</param>
+        /// <returns>A task that completes after the handshake response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the handshake response.</exception>
+        /// <exception cref="OperationCanceledException">The request is canceled during the handshake.</exception>
         private async Task HandleSessionCreateAsync(HttpContext context, string requestId)
         {
             if (_sessions is null)
@@ -786,6 +869,11 @@ namespace Dn42Daemon.Daemon.Api
             await WriteJsonAsync(context, StatusCodes.Status200OK, result.Response).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Determines whether a session failure reason counts as an authentication failure for lockout purposes.
+        /// </summary>
+        /// <param name="reason">Failure reason returned by the session service.</param>
+        /// <returns>True when the failure should contribute to authentication lockout; otherwise false.</returns>
         private static bool IsAuthenticationFailure(SessionFailureReason reason)
         {
             return reason is SessionFailureReason.SignatureInvalid
@@ -796,6 +884,14 @@ namespace Dn42Daemon.Daemon.Api
                 or SessionFailureReason.ReplayDetected;
         }
 
+        /// <summary>
+        /// Writes a rate-limit response for an address or identity that is temporarily locked out.
+        /// The Retry-After header is set from the remaining lockout duration.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="requestId">Identifier written to the error response.</param>
+        /// <param name="lockedUntil">Time until which authentication is locked.</param>
+        /// <returns>A task that completes after the error response has been written.</returns>
         private static async Task WriteLockedAsync(
             HttpContext context,
             string requestId,
@@ -811,6 +907,15 @@ namespace Dn42Daemon.Daemon.Api
                 requestId).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Validates the session header and opens the encrypted request body.
+        /// Returns null after writing an error response when the header, body, or session cannot be accepted.
+        /// </summary>
+        /// <param name="context">HTTP context containing the encrypted request.</param>
+        /// <param name="requestId">Identifier written to protocol error responses.</param>
+        /// <returns>The opened request with plaintext and identity, or null when an error response was written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the envelope type.</exception>
+        /// <exception cref="OperationCanceledException">The request is canceled while the body is read.</exception>
         private async Task<OpenedRequest?> OpenEnvelopeAsync(HttpContext context, string requestId)
         {
             if (_sessions is null)
@@ -868,6 +973,16 @@ namespace Dn42Daemon.Daemon.Api
             };
         }
 
+        /// <summary>
+        /// Deserializes a JSON request body using source-generated metadata.
+        /// Oversized or invalid bodies produce an error response and return the default value.
+        /// </summary>
+        /// <typeparam name="T">Contract type to deserialize from the request body.</typeparam>
+        /// <param name="context">HTTP context containing the request body.</param>
+        /// <param name="requestId">Identifier written to protocol error responses.</param>
+        /// <returns>The deserialized value, or default when the body is missing, oversized, or invalid.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for T.</exception>
+        /// <exception cref="OperationCanceledException">The request is canceled while the body is read.</exception>
         private async Task<T?> ReadJsonAsync<T>(HttpContext context, string requestId)
         {
             if (context.Request.ContentLength > _configuration.Security.MaxBodyBytes)
@@ -899,6 +1014,14 @@ namespace Dn42Daemon.Daemon.Api
             }
         }
 
+        /// <summary>
+        /// Deserializes the plaintext of an opened encrypted request.
+        /// Malformed JSON yields the default value so the caller can write a bad-request response.
+        /// </summary>
+        /// <typeparam name="T">Contract type to deserialize from the decrypted plaintext.</typeparam>
+        /// <param name="opened">Opened request containing the plaintext body.</param>
+        /// <returns>The deserialized value, or default when the plaintext is not valid JSON.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for T.</exception>
         private static T? ReadOpenedJson<T>(OpenedRequest opened)
         {
             try
@@ -911,6 +1034,16 @@ namespace Dn42Daemon.Daemon.Api
             }
         }
 
+        /// <summary>
+        /// Checks whether an opened request has the administrator role.
+        /// A non-administrator receives a sealed forbidden response before the method returns false.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="opened">Opened request carrying the authenticated role and session.</param>
+        /// <param name="requestId">Identifier written to the forbidden response.</param>
+        /// <returns>True when the caller is an administrator; otherwise false.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the error response.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private async Task<bool> RequireAdminAsync(
             HttpContext context,
             OpenedRequest opened,
@@ -930,6 +1063,15 @@ namespace Dn42Daemon.Daemon.Api
             return false;
         }
 
+        /// <summary>
+        /// Writes a sealed bad-request response for an invalid encrypted request body.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="opened">Opened request used to seal the response.</param>
+        /// <param name="requestId">Identifier written to the error response.</param>
+        /// <returns>A task that completes after the sealed response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the error response.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private async Task WriteBadInnerRequestAsync(
             HttpContext context,
             OpenedRequest opened,
@@ -947,6 +1089,16 @@ namespace Dn42Daemon.Daemon.Api
                 }).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Re-bases the acting session and writes the result of a trust store mutation.
+        /// The acting session is refreshed first so its own response remains sealable after the trust version changes.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="opened">Opened request whose session is refreshed and used to seal the response.</param>
+        /// <param name="mutation">Mutation result returned by the trust administration service.</param>
+        /// <returns>A task that completes after the sealed mutation response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the mutation response.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private async Task WriteTrustMutationAsync(
             HttpContext context,
             OpenedRequest opened,
@@ -959,6 +1111,15 @@ namespace Dn42Daemon.Daemon.Api
             await WriteEncryptedAsync(context, opened, StatusCodes.Status200OK, mutation).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Writes a sealed service-unavailable response when the trust administration service is not initialized.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="opened">Opened request used to seal the response.</param>
+        /// <param name="requestId">Identifier written to the error response.</param>
+        /// <returns>A task that completes after the sealed response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the error response.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private async Task WriteTrustUnavailableAsync(
             HttpContext context,
             OpenedRequest opened,
@@ -976,6 +1137,18 @@ namespace Dn42Daemon.Daemon.Api
                 }).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Serializes a value and writes it as a sealed encrypted envelope.
+        /// When sealing fails, an unencrypted internal-error response is written instead.
+        /// </summary>
+        /// <typeparam name="T">Contract type of the value to serialize and seal.</typeparam>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="opened">Opened request that supplies the session and counters.</param>
+        /// <param name="statusCode">HTTP status code to write on success.</param>
+        /// <param name="value">Value to serialize as the response body.</param>
+        /// <returns>A task that completes after the sealed response or the seal-failure response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for T.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private async Task WriteEncryptedAsync<T>(
             HttpContext context,
             OpenedRequest opened,
@@ -1003,6 +1176,14 @@ namespace Dn42Daemon.Daemon.Api
             await WriteSealedAsync(context, sealedResult.Envelope, statusCode).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Writes a sealed envelope with the protocol counter header and status code.
+        /// The envelope is serialized as JSON through the source-generated context.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="envelope">Sealed envelope to write as the response body.</param>
+        /// <param name="statusCode">HTTP status code to write.</param>
+        /// <returns>A task that completes after the envelope has been serialized to the response.</returns>
         private static Task WriteSealedAsync(
             HttpContext context,
             EncryptedEnvelope envelope,
@@ -1014,6 +1195,10 @@ namespace Dn42Daemon.Daemon.Api
             return WriteJsonAsync(context, statusCode, envelope);
         }
 
+        /// <summary>
+        /// Creates a minimal state snapshot for a daemon that has not applied a configuration yet.
+        /// </summary>
+        /// <returns>A snapshot with the configured node name and generation zero.</returns>
         private StateSnapshot CreateEmptyState()
         {
             return new StateSnapshot
@@ -1024,6 +1209,11 @@ namespace Dn42Daemon.Daemon.Api
             };
         }
 
+        /// <summary>
+        /// Maps a session failure reason to the protocol error code returned to clients.
+        /// </summary>
+        /// <param name="reason">Failure reason returned by the session service.</param>
+        /// <returns>Stable protocol error code for the supplied reason.</returns>
         private static string MapFailure(SessionFailureReason reason)
         {
             return reason switch
@@ -1051,6 +1241,15 @@ namespace Dn42Daemon.Daemon.Api
             };
         }
 
+        /// <summary>
+        /// Checks that a request carries the required desktop client header.
+        /// A missing or incorrect header produces a bad-request response and returns false.
+        /// </summary>
+        /// <param name="context">HTTP context containing the request and response.</param>
+        /// <param name="requestId">Identifier written to the error response.</param>
+        /// <returns>True when the client header is present and correct; otherwise false.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the error response.</exception>
+        /// <exception cref="OperationCanceledException">The error response cannot be written because the request was canceled.</exception>
         private static async Task<bool> RequireClientHeaderAsync(HttpContext context, string requestId)
         {
             if (string.Equals(
@@ -1070,6 +1269,16 @@ namespace Dn42Daemon.Daemon.Api
             return false;
         }
 
+        /// <summary>
+        /// Serializes a value as JSON and writes it to the response with the cache headers already set by the router.
+        /// </summary>
+        /// <typeparam name="T">Contract type of the value to serialize.</typeparam>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="statusCode">HTTP status code to write.</param>
+        /// <param name="value">Value to serialize as JSON.</param>
+        /// <returns>A task that completes after the JSON body has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for T.</exception>
+        /// <exception cref="OperationCanceledException">The response body cannot be written because the request was canceled.</exception>
         private static async Task WriteJsonAsync<T>(HttpContext context, int statusCode, T value)
         {
             var typeInfo = GetTypeInfo<T>();
@@ -1079,6 +1288,19 @@ namespace Dn42Daemon.Daemon.Api
                 .ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Writes an error response that is sealed when an opened request is available.
+        /// If the response has already started, no further content is written.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="opened">Opened request used to seal the error, or null for a plain response.</param>
+        /// <param name="statusCode">HTTP status code to write.</param>
+        /// <param name="code">Stable protocol error code.</param>
+        /// <param name="message">Human-readable error message.</param>
+        /// <param name="requestId">Identifier written to the error response.</param>
+        /// <returns>A task that completes after the appropriate error response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the error response.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private async Task WriteErrorForRequestAsync(
             HttpContext context,
             OpenedRequest? opened,
@@ -1105,6 +1327,17 @@ namespace Dn42Daemon.Daemon.Api
             }).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Writes an unencrypted protocol error response.
+        /// </summary>
+        /// <param name="context">HTTP context containing the response.</param>
+        /// <param name="statusCode">HTTP status code to write.</param>
+        /// <param name="code">Stable protocol error code.</param>
+        /// <param name="message">Human-readable error message.</param>
+        /// <param name="requestId">Identifier written to the error response.</param>
+        /// <returns>A task that completes after the error response has been written.</returns>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the error response.</exception>
+        /// <exception cref="OperationCanceledException">The response cannot be written because the request was canceled.</exception>
         private static async Task WriteErrorAsync(
             HttpContext context,
             int statusCode,
@@ -1121,12 +1354,27 @@ namespace Dn42Daemon.Daemon.Api
             await WriteJsonAsync(context, statusCode, error).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Resolves source-generated JSON metadata for a contract type.
+        /// AOT serialization relies on this metadata instead of reflection.
+        /// </summary>
+        /// <typeparam name="T">Contract type whose metadata is requested.</typeparam>
+        /// <returns>Source-generated metadata for T.</returns>
+        /// <exception cref="InvalidOperationException">No JSON type information is registered for T.</exception>
         private static JsonTypeInfo<T> GetTypeInfo<T>()
         {
             return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
                    ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
         }
 
+        /// <summary>
+        /// Logs an unexpected API error with the method, path, and request identifier.
+        /// </summary>
+        /// <param name="logger">Logger used to write the entry.</param>
+        /// <param name="exception">Unexpected exception that triggered the error response.</param>
+        /// <param name="method">HTTP method of the failing request.</param>
+        /// <param name="path">Request path of the failing request.</param>
+        /// <param name="requestId">Identifier correlating the request with the client.</param>
         [LoggerMessage(
             EventId = 1,
             Level = LogLevel.Error,
@@ -1138,20 +1386,44 @@ namespace Dn42Daemon.Daemon.Api
             string path,
             string requestId);
 
+        /// <summary>
+        /// Holds the authenticated context produced by successfully opening an encrypted request.
+        /// </summary>
         private sealed class OpenedRequest
         {
+            /// <summary>
+            /// Session identifier bytes used to seal responses for this request.
+            /// </summary>
             public required byte[] SessionId { get; init; }
 
+            /// <summary>
+            /// Request identifier taken from the encrypted envelope.
+            /// </summary>
             public required string RequestId { get; init; }
 
+            /// <summary>
+            /// Decrypted request body to deserialize into a contract type.
+            /// </summary>
             public required byte[] Plaintext { get; init; }
 
+            /// <summary>
+            /// Authenticated client identity produced by the session service.
+            /// </summary>
             public required string Identity { get; init; }
 
+            /// <summary>
+            /// Authenticated trust role of the client.
+            /// </summary>
             public required TrustRole Role { get; init; }
 
+            /// <summary>
+            /// HTTP method that was authenticated with the envelope.
+            /// </summary>
             public required string Method { get; init; }
 
+            /// <summary>
+            /// Request path that was authenticated with the envelope.
+            /// </summary>
             public required string Path { get; init; }
         }
     }

@@ -9,6 +9,13 @@ namespace Dn42Daemon.Daemon.Admin
     /// </summary>
     public static class DaemonConfigProjection
     {
+        /// <summary>
+        /// Builds a client-safe view of the current daemon configuration.
+        /// Secrets such as the audit anchor bearer token are excluded from the projection.
+        /// </summary>
+        /// <param name="configuration">Daemon configuration to project.</param>
+        /// <returns>Read-only view containing paths, limits, and feature toggles.</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="configuration"/> is null.</exception>
         public static DaemonConfigView Create(DaemonConfiguration configuration)
         {
             ArgumentNullException.ThrowIfNull(configuration);

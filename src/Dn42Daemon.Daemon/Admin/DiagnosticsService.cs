@@ -13,10 +13,26 @@ namespace Dn42Daemon.Daemon.Admin
     /// </summary>
     public sealed class DiagnosticsService
     {
+        /// <summary>
+        /// Daemon configuration whose paths, binaries, and feature toggles are checked.
+        /// </summary>
         private readonly DaemonConfiguration _configuration;
+        /// <summary>
+        /// State store used to check the applied generation state.
+        /// </summary>
         private readonly StateStore _state;
+        /// <summary>
+        /// Optional trust store used to report trust entries and administrator coverage.
+        /// </summary>
         private readonly TrustStore? _trust;
 
+        /// <summary>
+        /// Initializes the diagnostics service with daemon state and optional trust data.
+        /// </summary>
+        /// <param name="configuration">Daemon configuration to check.</param>
+        /// <param name="state">State store containing applied state.</param>
+        /// <param name="trust">Optional trust store used for trust checks.</param>
+        /// <exception cref="ArgumentNullException">A required configuration or state argument is null.</exception>
         public DiagnosticsService(
             DaemonConfiguration configuration,
             StateStore state,
@@ -30,6 +46,13 @@ namespace Dn42Daemon.Daemon.Admin
             _trust = trust;
         }
 
+        /// <summary>
+        /// Runs all configuration, path, tool, state, trust, and audit-anchor checks.
+        /// Checks report their own status instead of throwing when a dependency is missing.
+        /// </summary>
+        /// <param name="cancellationToken">Token checked before the checks are run.</param>
+        /// <returns>Response containing all diagnostic checks, daemon version, and generation time.</returns>
+        /// <exception cref="OperationCanceledException">The token is canceled before checks begin.</exception>
         public Task<DiagnosticsResponse> RunAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -61,6 +84,10 @@ namespace Dn42Daemon.Daemon.Admin
             });
         }
 
+        /// <summary>
+        /// Checks that the configured storage root directory exists.
+        /// </summary>
+        /// <returns>Ok or Error check describing the storage root.</returns>
         private DiagnosticCheck CheckStorageRoot()
         {
             var root = _configuration.Storage.Root;
@@ -72,6 +99,10 @@ namespace Dn42Daemon.Daemon.Admin
             return Ok("storage.root", "存储根目录", root);
         }
 
+        /// <summary>
+        /// Checks that the configured runtime directory exists.
+        /// </summary>
+        /// <returns>Ok or Warning check describing the runtime directory.</returns>
         private DiagnosticCheck CheckRuntimeDirectory()
         {
             var path = _configuration.Storage.RuntimeDirectory;
@@ -87,6 +118,10 @@ namespace Dn42Daemon.Daemon.Admin
             return Ok("storage.runtime", "运行时目录", path);
         }
 
+        /// <summary>
+        /// Checks the Bird configuration root when Bird management is enabled.
+        /// </summary>
+        /// <returns>Ok, Warning, or Error check describing the Bird root.</returns>
         private DiagnosticCheck CheckBirdRoot()
         {
             if (!_configuration.Bird.Enabled)
@@ -103,6 +138,13 @@ namespace Dn42Daemon.Daemon.Admin
             return Ok("bird.root", "Bird 配置根", root);
         }
 
+        /// <summary>
+        /// Checks that a configured Bird executable can be resolved when Bird management is enabled.
+        /// </summary>
+        /// <param name="id">Diagnostic identifier suffix for the executable.</param>
+        /// <param name="binary">Configured executable name or path.</param>
+        /// <param name="remedy">Guidance shown when the executable cannot be found.</param>
+        /// <returns>Ok, Warning, or Error check describing the executable.</returns>
         private DiagnosticCheck CheckBirdBinary(string id, string binary, string remedy)
         {
             if (!_configuration.Bird.Enabled)
@@ -115,6 +157,10 @@ namespace Dn42Daemon.Daemon.Admin
                 : Error("bird." + id, "Bird 可执行文件 " + id, $"找不到 {binary}。", remedy);
         }
 
+        /// <summary>
+        /// Checks that the configured network persistence backend is supported.
+        /// </summary>
+        /// <returns>Ok, Warning, or Error check describing the backend.</returns>
         private DiagnosticCheck CheckNetworkBackend()
         {
             var backend = _configuration.Network.Backend;
@@ -130,6 +176,10 @@ namespace Dn42Daemon.Daemon.Admin
             };
         }
 
+        /// <summary>
+        /// Checks the ifupdown interfaces directory when that backend is active.
+        /// </summary>
+        /// <returns>Ok, Warning, or Error check describing the interfaces directory.</returns>
         private DiagnosticCheck CheckInterfacesDirectory()
         {
             if (!string.Equals(_configuration.Network.Backend, "ifupdown", StringComparison.Ordinal))
@@ -150,6 +200,13 @@ namespace Dn42Daemon.Daemon.Admin
             return Ok("network.interfacesDirectory", "ifupdown 目录", path);
         }
 
+        /// <summary>
+        /// Checks whether an external tool can be resolved on PATH.
+        /// </summary>
+        /// <param name="id">Stable diagnostic identifier for the tool.</param>
+        /// <param name="binary">Executable name or path to resolve.</param>
+        /// <param name="remedy">Guidance shown when the tool cannot be found.</param>
+        /// <returns>Ok or Warning check describing the tool.</returns>
         private static DiagnosticCheck CheckTool(string id, string binary, string remedy)
         {
             return Probe(binary) is { } resolved
@@ -157,6 +214,10 @@ namespace Dn42Daemon.Daemon.Admin
                 : Warning(id, "工具 " + binary, $"未在 PATH 中找到 {binary}。", remedy);
         }
 
+        /// <summary>
+        /// Checks that a trust store exists, has entries, and includes at least one administrator.
+        /// </summary>
+        /// <returns>Ok, Warning, or Error check describing trust coverage.</returns>
         private DiagnosticCheck CheckTrustStore()
         {
             if (_trust is null)
@@ -184,6 +245,10 @@ namespace Dn42Daemon.Daemon.Admin
             return Ok("security.trust", "信任库", detail);
         }
 
+        /// <summary>
+        /// Checks that an applied state snapshot exists and reports its generation and modification time.
+        /// </summary>
+        /// <returns>Ok or Warning check describing applied state.</returns>
         private DiagnosticCheck CheckAppliedState()
         {
             var state = _state.LoadState();
@@ -205,6 +270,10 @@ namespace Dn42Daemon.Daemon.Admin
                 $"代次 {state.CurrentGeneration.ToString(CultureInfo.InvariantCulture)} · 最近写入 {modified}");
         }
 
+        /// <summary>
+        /// Checks the audit anchor configuration and reports whether remote anchoring is enabled.
+        /// </summary>
+        /// <returns>Ok or Error check describing the audit anchor settings.</returns>
         private DiagnosticCheck CheckAuditAnchor()
         {
             var anchor = _configuration.AuditAnchor;
@@ -225,6 +294,8 @@ namespace Dn42Daemon.Daemon.Admin
         /// Resolves an executable the same way the daemon's process runner would: absolute paths are
         /// checked directly, bare names are searched along PATH (and PATHEXT on Windows).
         /// </summary>
+        /// <param name="binary">Absolute path or bare executable name to resolve.</param>
+        /// <returns>Resolved executable path, or null when no executable is found.</returns>
         internal static string? Probe(string binary)
         {
             if (string.IsNullOrWhiteSpace(binary))
@@ -262,6 +333,13 @@ namespace Dn42Daemon.Daemon.Admin
             return null;
         }
 
+        /// <summary>
+        /// Creates a successful diagnostic check.
+        /// </summary>
+        /// <param name="id">Stable diagnostic identifier.</param>
+        /// <param name="label">Human-readable check label.</param>
+        /// <param name="detail">Detail text describing the observed value.</param>
+        /// <returns>Diagnostic check with Ok status.</returns>
         private static DiagnosticCheck Ok(string id, string label, string detail)
         {
             return new DiagnosticCheck
@@ -273,6 +351,14 @@ namespace Dn42Daemon.Daemon.Admin
             };
         }
 
+        /// <summary>
+        /// Creates a warning diagnostic check with remediation guidance.
+        /// </summary>
+        /// <param name="id">Stable diagnostic identifier.</param>
+        /// <param name="label">Human-readable check label.</param>
+        /// <param name="detail">Detail text describing the observed condition.</param>
+        /// <param name="remedy">Guidance shown to the operator.</param>
+        /// <returns>Diagnostic check with Warning status.</returns>
         private static DiagnosticCheck Warning(string id, string label, string detail, string remedy)
         {
             return new DiagnosticCheck
@@ -285,6 +371,14 @@ namespace Dn42Daemon.Daemon.Admin
             };
         }
 
+        /// <summary>
+        /// Creates an error diagnostic check with remediation guidance.
+        /// </summary>
+        /// <param name="id">Stable diagnostic identifier.</param>
+        /// <param name="label">Human-readable check label.</param>
+        /// <param name="detail">Detail text describing the observed error.</param>
+        /// <param name="remedy">Guidance shown to the operator.</param>
+        /// <returns>Diagnostic check with Error status.</returns>
         private static DiagnosticCheck Error(string id, string label, string detail, string remedy)
         {
             return new DiagnosticCheck

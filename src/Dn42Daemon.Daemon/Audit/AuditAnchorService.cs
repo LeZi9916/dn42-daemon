@@ -9,20 +9,69 @@ using System.Text.Json;
 
 namespace Dn42Daemon.Daemon.Audit
 {
+    /// <summary>
+    /// Signs the latest audit chain head and publishes checkpoint documents to a remote anchor.
+    /// A periodic loop creates unsigned checkpoints and retries pending documents until they are acknowledged.
+    /// </summary>
     public sealed partial class AuditAnchorService : IAsyncDisposable
     {
+        /// <summary>
+        /// Daemon configuration that supplies node identity and anchor endpoint settings.
+        /// </summary>
         private readonly DaemonConfiguration _configuration;
+        /// <summary>
+        /// Node identity whose PGP key signs audit anchors.
+        /// </summary>
         private readonly DaemonIdentity _identity;
+        /// <summary>
+        /// Audit log used to read the current chain head.
+        /// </summary>
         private readonly AuditLog _audit;
+        /// <summary>
+        /// Optional GPG service used to create detached signatures.
+        /// </summary>
         private readonly IGpgService? _gpg;
+        /// <summary>
+        /// Logger used for signing and publishing failures.
+        /// </summary>
         private readonly ILogger<AuditAnchorService> _logger;
+        /// <summary>
+        /// Time provider used to timestamp generated checkpoints.
+        /// </summary>
         private readonly TimeProvider _time;
+        /// <summary>
+        /// HTTP client used to publish checkpoint documents.
+        /// </summary>
         private readonly HttpClient _http;
+        /// <summary>
+        /// Whether this service created and must dispose the HTTP client.
+        /// </summary>
         private readonly bool _ownsHttpClient;
+        /// <summary>
+        /// Directory under storage where pending and sent anchor documents are kept.
+        /// </summary>
         private readonly string _anchorDirectory;
+        /// <summary>
+        /// Cancellation source that stops the periodic anchor loop during disposal.
+        /// </summary>
         private readonly CancellationTokenSource _cts = new();
+        /// <summary>
+        /// Background anchor loop, or null when the service has not been started.
+        /// </summary>
         private Task? _loop;
 
+        /// <summary>
+        /// Initializes the audit anchor service and its storage paths.
+        /// When no HTTP client is supplied, one is created with the configured anchor timeout.
+        /// </summary>
+        /// <param name="configuration">Daemon configuration containing anchor and storage options.</param>
+        /// <param name="identity">Node PGP identity used to sign checkpoints.</param>
+        /// <param name="audit">Audit log used to obtain the chain head.</param>
+        /// <param name="gpg">Optional GPG service used for detached signing.</param>
+        /// <param name="logger">Logger used for anchor warnings.</param>
+        /// <param name="httpClient">Optional HTTP client supplied by the caller for publishing.</param>
+        /// <param name="timeProvider">Optional time provider; the system clock is used when null.</param>
+        /// <exception cref="ArgumentNullException">A required configuration, identity, audit, or logger argument is null.</exception>
         public AuditAnchorService(
             DaemonConfiguration configuration,
             DaemonIdentity identity,
@@ -57,6 +106,10 @@ namespace Dn42Daemon.Daemon.Audit
             }
         }
 
+        /// <summary>
+        /// Starts the periodic anchor loop when remote anchoring is enabled.
+        /// Calling Start more than once is a no-op because only one loop is created.
+        /// </summary>
         public void Start()
         {
             if (!_configuration.AuditAnchor.Enabled)
@@ -67,6 +120,16 @@ namespace Dn42Daemon.Daemon.Audit
             _loop ??= RunAsync(_cts.Token);
         }
 
+        /// <summary>
+        /// Creates and publishes one signed audit checkpoint.
+        /// The method returns false without publishing when anchoring is disabled, signing is unavailable, or the audit log is empty.
+        /// </summary>
+        /// <param name="cancellationToken">Token that cancels file and network operations.</param>
+        /// <returns>True when every pending checkpoint was published; otherwise false.</returns>
+        /// <exception cref="IOException">The checkpoint file cannot be written.</exception>
+        /// <exception cref="InvalidOperationException">No source-generated JSON metadata is registered for the anchor document.</exception>
+        /// <exception cref="OperationCanceledException">The operation is canceled.</exception>
+        /// <exception cref="UnauthorizedAccessException">The checkpoint file cannot be written.</exception>
         public async Task<bool> RunOnceAsync(CancellationToken cancellationToken)
         {
             if (!_configuration.AuditAnchor.Enabled)
@@ -127,6 +190,13 @@ namespace Dn42Daemon.Daemon.Audit
             return await PublishPendingAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Publishes unsent anchor documents and marks successfully accepted documents as sent.
+        /// Failures for individual documents are logged and do not stop later documents from being attempted.
+        /// </summary>
+        /// <param name="cancellationToken">Token that cancels file and network operations.</param>
+        /// <returns>True when all pending documents were published; otherwise false.</returns>
+        /// <exception cref="OperationCanceledException">The operation is canceled.</exception>
         public async Task<bool> PublishPendingAsync(CancellationToken cancellationToken)
         {
             if (!Directory.Exists(_anchorDirectory))
@@ -164,6 +234,15 @@ namespace Dn42Daemon.Daemon.Audit
             return allPublished;
         }
 
+        /// <summary>
+        /// Posts one serialized anchor document to the configured remote endpoint.
+        /// Node and protocol version headers are added, along with a bearer token when configured.
+        /// </summary>
+        /// <param name="bytes">Serialized anchor document to publish.</param>
+        /// <param name="cancellationToken">Token that cancels the HTTP request.</param>
+        /// <returns>True when the endpoint accepts the document; otherwise false.</returns>
+        /// <exception cref="HttpRequestException">The HTTP request fails.</exception>
+        /// <exception cref="OperationCanceledException">The HTTP request is canceled.</exception>
         private async Task<bool> PostAsync(byte[] bytes, CancellationToken cancellationToken)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, _configuration.AuditAnchor.Endpoint)
@@ -190,6 +269,13 @@ namespace Dn42Daemon.Daemon.Audit
             return false;
         }
 
+        /// <summary>
+        /// Runs the periodic anchor loop until cancellation is requested.
+        /// Failures in individual cycles are logged so the loop continues running.
+        /// </summary>
+        /// <param name="cancellationToken">Token that stops the periodic timer.</param>
+        /// <returns>A task that completes when the loop is stopped.</returns>
+        /// <exception cref="OperationCanceledException">The loop is stopped by cancellation.</exception>
         private async Task RunAsync(CancellationToken cancellationToken)
         {
             var interval = TimeSpan.FromSeconds(Math.Max(5, _configuration.AuditAnchor.IntervalSeconds));
@@ -217,6 +303,10 @@ namespace Dn42Daemon.Daemon.Audit
             }
         }
 
+        /// <summary>
+        /// Stops the anchor loop, releases the cancellation source, and disposes an owned HTTP client.
+        /// </summary>
+        /// <returns>A value task that completes after the loop has stopped and resources are released.</returns>
         public async ValueTask DisposeAsync()
         {
             await _cts.CancelAsync().ConfigureAwait(false);
@@ -238,36 +328,68 @@ namespace Dn42Daemon.Daemon.Audit
             }
         }
 
+        /// <summary>
+        /// Resolves source-generated JSON metadata for a contract type.
+        /// AOT serialization relies on this metadata instead of reflection.
+        /// </summary>
+        /// <typeparam name="T">Contract type whose metadata is requested.</typeparam>
+        /// <returns>Source-generated metadata for T.</returns>
+        /// <exception cref="InvalidOperationException">No JSON type information is registered for T.</exception>
         private static System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetTypeInfo<T>()
         {
             return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>
                    ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
         }
 
+        /// <summary>
+        /// Warns that audit anchors cannot be signed because the node PGP identity is unavailable.
+        /// </summary>
+        /// <param name="logger">Logger used to write the entry.</param>
         [LoggerMessage(
             EventId = 1,
             Level = LogLevel.Warning,
             Message = "Audit anchor signing is unavailable (no node PGP identity).")]
         private static partial void LogSigningUnavailable(ILogger logger);
 
+        /// <summary>
+        /// Warns that detached signing of an audit checkpoint failed.
+        /// </summary>
+        /// <param name="logger">Logger used to write the entry.</param>
+        /// <param name="failure">GPG failure reason that caused signing to fail.</param>
         [LoggerMessage(
             EventId = 2,
             Level = LogLevel.Warning,
             Message = "Audit anchor signing failed: {Failure}.")]
         private static partial void LogSigningFailed(ILogger logger, GpgFailureReason failure);
 
+        /// <summary>
+        /// Warns that a pending anchor document could not be read or published.
+        /// </summary>
+        /// <param name="logger">Logger used to write the entry.</param>
+        /// <param name="exception">Exception that prevented publishing.</param>
+        /// <param name="path">Path of the pending anchor document.</param>
         [LoggerMessage(
             EventId = 3,
             Level = LogLevel.Warning,
             Message = "Audit anchor publish failed for {Path}.")]
         private static partial void LogPublishFailed(ILogger logger, Exception exception, string path);
 
+        /// <summary>
+        /// Warns that the remote anchor endpoint rejected a checkpoint.
+        /// </summary>
+        /// <param name="logger">Logger used to write the entry.</param>
+        /// <param name="statusCode">HTTP status code returned by the endpoint.</param>
         [LoggerMessage(
             EventId = 4,
             Level = LogLevel.Warning,
             Message = "Audit anchor endpoint rejected the checkpoint with HTTP {StatusCode}.")]
         private static partial void LogRemoteRejected(ILogger logger, int statusCode);
 
+        /// <summary>
+        /// Warns that one iteration of the anchor loop failed.
+        /// </summary>
+        /// <param name="logger">Logger used to write the entry.</param>
+        /// <param name="exception">Exception raised by the failed iteration.</param>
         [LoggerMessage(
             EventId = 5,
             Level = LogLevel.Warning,
