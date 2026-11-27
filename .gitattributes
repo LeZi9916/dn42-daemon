@@ -8,6 +8,7 @@
 *.sln text eol=crlf
 *.json text eol=lf
 *.md text eol=lf
+*.patch text eol=lf
 *.sh text eol=lf
 *.service text eol=lf
 deploy/networkmanager/* text eol=lf
