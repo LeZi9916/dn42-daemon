@@ -24,7 +24,9 @@ public enum OperationState
     /// <summary>The operation was rolled back.</summary>
     RolledBack,
     /// <summary>The rollback attempt failed.</summary>
-    RollbackFailed
+    RollbackFailed,
+    /// <summary>The daemon needs to recover or verify an interrupted change before admitting new writes.</summary>
+    RecoveryRequired
 }
 
 /// <summary>

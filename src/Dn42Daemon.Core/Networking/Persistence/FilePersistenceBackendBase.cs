@@ -161,6 +161,8 @@ public abstract class FilePersistenceBackendBase : INetworkPersistenceBackend
                 backups.Add(CreateBackup(path));
             }
 
+            context.BeforeCommit?.Invoke(new PersistenceSnapshot { Backend = Name, Files = backups });
+
             foreach (var file in staged)
             {
                 File.Move(file.TempPath, file.Path, overwrite: true);

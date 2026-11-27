@@ -746,11 +746,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         IsProjectDirty = _project.IsDirty;
         ProjectName = snapshot?.Project.Name ?? "未加载项目";
         var projectPath = _project.ProjectRoot ?? "请导入 refs 或打开已有项目";
-        if (!string.Equals(ProjectPath, projectPath, StringComparison.Ordinal))
-        {
-            _push.UnknownOperationId = string.Empty;
-        }
-
         ProjectPath = projectPath;
         _fleet.Load(snapshot);
         _blocks.Load(snapshot);
@@ -1012,7 +1007,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ConnectionSummary = IsConnected
             ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
             : "未连接 daemon";
-        SessionSecurityText = IsConnected ? "X25519 · AES-GCM 会话" : "未连接 · 本机编辑";
+        SessionSecurityText = IsConnected
+            ? $"SSH · 已验证 {_connection.NodeName}"
+            : "未连接 · 本机编辑";
         RefreshCommandStates();
     }
 

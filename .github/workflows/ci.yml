@@ -105,7 +105,7 @@ jobs:
       - name: install AOT toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang zlib1g-dev openssh-server iproute2
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev openssh-server iproute2 bird2
 
       - name: cache NuGet packages
         uses: actions/cache@v4
@@ -132,6 +132,13 @@ jobs:
 
       - name: SSH-only API smoke test
         run: bash tests/ssh-api-smoke.sh ./artifacts/aot/linux-x64/dn42-daemon
+
+      - name: isolated BIRD validation smoke test
+        run: |
+          dotnet build tests/Dn42Daemon.Core.Tests/Dn42Daemon.Core.Tests.csproj -c Release
+          sudo env DN42_BIRD_SANDBOX_SMOKE=1 "$(command -v dotnet)" \
+            tests/Dn42Daemon.Core.Tests/bin/Release/net10.0/Dn42Daemon.Core.Tests.dll \
+            -method Dn42Daemon.Core.Tests.BirdIncludePolicyTests.LinuxSystemdWorkerReadsOnlyStagedBirdInputs
 
       - name: upload artifacts
         uses: actions/upload-artifact@v4

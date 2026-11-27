@@ -68,6 +68,60 @@ public sealed class LinuxLocalSecurityTests
         }
     }
 
+    /// <summary>Indicates whether a private root-owned Linux fixture can be created.</summary>
+    public static bool IsLinuxRoot => OperatingSystem.IsLinux() && GetEffectiveUserId() == 0;
+
+    /// <summary>Verifies that the state tree cannot load a symbolic link to an external fixture.</summary>
+    [Fact(SkipUnless = nameof(IsLinuxRoot), Skip = "A disposable Linux root fixture is required.")]
+    public void StateStorageRejectsAnExternalLink()
+    {
+        var root = Path.Combine("/run", "dn42-state-fixture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var generations = Path.Combine(root, "generations");
+            Directory.CreateDirectory(generations);
+            LinuxLocalSecurity.VerifyStateStorage(root);
+
+            Directory.CreateSymbolicLink(Path.Combine(generations, "1"), root);
+
+            Assert.Throws<IOException>(() => LinuxLocalSecurity.VerifyStateStorage(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Checks actual opened inode permissions for a secret-bearing root configuration.</summary>
+    [Fact(SkipUnless = nameof(IsLinuxRoot), Skip = "A disposable Linux root fixture is required.")]
+    public void OwnerOnlyConfigurationChecksTheOpenedFile()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var root = Path.Combine("/run", "dn42-config-fixture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "daemon.json");
+            File.WriteAllText(path, "{}");
+            using var file = File.OpenRead(path);
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+
+            Assert.Throws<IOException>(() => LinuxLocalSecurity.RequireOwnerOnly(file));
+
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            LinuxLocalSecurity.RequireOwnerOnly(file);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>
     /// Retrieves the process UID independently of the peer credential lookup.
     /// </summary>

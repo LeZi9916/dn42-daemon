@@ -157,6 +157,12 @@ include "/etc/bird/blocks/nodes/ca1/node.id.conf";
 - include 使用**绝对路径**：`bird.root`（去尾 `/`）+ `/` + 相对路径。
 - 生成的 `bird.conf` 哈希（SHA-256）写入 `generation.json` 与 `state.json`，用于比较「配置是否真的变了」。
 
+### 2.6 节点单独维护的 include
+
+需要保留节点本机的 BIRD 文件时，在 root 管理的 `daemon.json` 中将绝对路径逐个加入 `bird.allowedNodeIncludes`，例如 `/etc/bird/conf.d/local/policy.conf`。源文件必须是 root 拥有的普通文件，其路径不能经过符号链接，也不能放在守护进程自动清理的 `blocks/` 或 `assets/` 目录。嵌套引用的节点文件同样需要逐个登记。项目块和节点文件中的 include 使用精确文件名。
+
+守护进程为每次应用复制已登记的输入，固定嵌套引用，并把副本和摘要保存到代次。校验进程以独立的非特权 systemd 服务运行，在隔离的根目录读取候选配置。生产 BIRD 重载继续使用相同副本。节点文件以后发生变化时需要重新应用才会生效。回滚使用目标代次中已保存的副本，缺少外部文件快照的旧代次需要人工迁移。
+
 ---
 
 ## 3. 节点替换与禁用

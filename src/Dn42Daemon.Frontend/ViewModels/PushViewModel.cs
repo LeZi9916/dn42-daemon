@@ -23,6 +23,15 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// Backing field that stores the multi Node.
     /// </summary>
     private readonly IMultiNodeConnection? _multiNode;
+
+    /// <summary>Tracks the original identities of unresolved remote writes.</summary>
+    private readonly ITrackedDaemonOperations? _operationTracking;
+
+    /// <summary>The last verified target bound to the selected node's displayed state.</summary>
+    private DaemonOperationTarget? _lastActiveTarget;
+
+    /// <summary>The verified target that reported the pending confirmation.</summary>
+    private DaemonOperationTarget? _pendingTarget;
     /// <summary>
     /// Backing field that stores the secret Vault.
     /// </summary>
@@ -210,8 +219,16 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasUnknownOperation))]
     private string _unknownOperationId = string.Empty;
 
-    /// <summary>Gets whether an interrupted apply needs to be checked.</summary>
-    public bool HasUnknownOperation => UnknownOperationId.Length > 0;
+    /// <summary>The operation selected for an original-target status query.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(QueryTrackedOperationCommand))]
+    private TrackedDaemonOperation? _selectedTrackedOperation;
+
+    /// <summary>Gets whether an interrupted operation needs to be checked after reconnecting.</summary>
+    public bool HasUnknownOperation => UnknownOperationId.Length > 0 && !HasTrackedOperations;
+
+    /// <summary>Gets whether the verified target has persistent recovery records.</summary>
+    public bool HasTrackedOperations => TrackedOperations.Count > 0;
 
     /// <summary>
     /// Backing field for the has Operation Error observable property.
@@ -313,6 +330,12 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         _connection = connection;
         _secretVault = secretVault;
         _multiNode = connection as IMultiNodeConnection;
+        _operationTracking = connection as ITrackedDaemonOperations;
+        if (_operationTracking is not null)
+        {
+            _operationTracking.TrackedOperationsChanged += OnTrackedOperationsChanged;
+        }
+
         _connection.ConnectionChanged += OnConnectionChanged;
         UpdateConnectionState();
     }
@@ -321,6 +344,9 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// Gets or sets the node Names.
     /// </summary>
     public ObservableCollection<string> NodeNames { get; } = [];
+
+    /// <summary>Gets the unresolved operations for the verified active node.</summary>
+    public ObservableCollection<TrackedDaemonOperation> TrackedOperations { get; } = [];
 
     /// <summary>
     /// Gets or sets the plan Operations.
@@ -381,6 +407,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
 
         ResetForNode();
+        UpdateConnectionState();
         OnPropertyChanged(nameof(HasNode));
     }
 
@@ -396,6 +423,11 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         _connection.ConnectionChanged -= OnConnectionChanged;
+        if (_operationTracking is not null)
+        {
+            _operationTracking.TrackedOperationsChanged -= OnTrackedOperationsChanged;
+        }
+
         StopCountdown();
     }
 
@@ -554,22 +586,23 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
 
         var target = _snapshot;
+        var verifiedTarget = _operationTracking?.ActiveOperationTarget;
         IsBusy = true;
         ClearError();
         StatusText = $"正在应用（base generation {build.Manifest.BaseGeneration.ToString(CultureInfo.InvariantCulture)}）...";
         try
         {
             var operation = await _connection.ApplyAsync(build.Manifest, CancellationToken.None);
-            if (!IsCurrentTarget(target, build.Manifest.NodeName))
+            if (!IsCurrentTarget(target, build.Manifest.NodeName, verifiedTarget))
             {
                 return;
             }
             UpdateOperation(operation);
-            if (operation.State == OperationState.Failed)
+            if (operation.State is OperationState.Failed or OperationState.RollbackFailed or OperationState.RecoveryRequired)
             {
                 StopCountdown();
                 SetError("应用失败：" + (string.IsNullOrWhiteSpace(operation.Error) ? "daemon 未返回错误详情。" : operation.Error));
-                StatusText = "应用失败。";
+                StatusText = operation.State == OperationState.RecoveryRequired ? "节点需要恢复。" : "应用失败。";
             }
             else if (operation.Result?.Pending is not null)
             {
@@ -589,17 +622,15 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
         catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
         {
-            if (ReferenceEquals(target, _snapshot))
-            {
-                UnknownOperationId = exception.OperationId ?? string.Empty;
-                SetError(ConnectionErrors.Describe(exception));
-                StatusText = "应用结果待核对。";
-            }
+            ShowUnknownOutcome(target, build.Manifest.NodeName, verifiedTarget, exception, "应用");
         }
         catch (Exception exception)
         {
-            SetError("应用失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "应用失败。";
+            if (IsCurrentTarget(target, build.Manifest.NodeName, verifiedTarget))
+            {
+                SetError("应用失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "应用失败。";
+            }
         }
         finally
         {
@@ -686,7 +717,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
                     }
 
                     var operation = await _multiNode.ApplyAsync(node, build.Manifest, CancellationToken.None);
-                    if (operation.State is OperationState.Failed or OperationState.RollbackFailed)
+                    if (operation.State is OperationState.Failed or OperationState.RollbackFailed or OperationState.RecoveryRequired)
                     {
                         hadFailure = true;
                         summary.Add($"{node}: 失败 ({operation.Error ?? operation.State.ToString()})");
@@ -732,23 +763,29 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         var operationId = _pendingOperationId;
         var nodeName = _connection.NodeName;
         var target = _snapshot;
+        var verifiedTarget = _pendingTarget;
+        if (!IsCurrentTarget(target, nodeName, verifiedTarget))
+        {
+            return;
+        }
+
         IsBusy = true;
         ClearError();
         StatusText = "正在提交确认 ...";
         try
         {
             var operation = await _connection.ConfirmAsync(operationId, CancellationToken.None);
-            if (!IsCurrentTarget(target, nodeName))
+            if (!IsCurrentTarget(target, nodeName, verifiedTarget))
             {
                 return;
             }
 
             UpdateOperation(operation);
-            if (operation.State == OperationState.Failed)
+            if (operation.State is OperationState.Failed or OperationState.RollbackFailed or OperationState.RecoveryRequired)
             {
                 StopCountdown();
                 SetError("确认失败：" + (string.IsNullOrWhiteSpace(operation.Error) ? "daemon 未返回错误详情。" : operation.Error));
-                StatusText = "确认失败。";
+                StatusText = operation.State == OperationState.RecoveryRequired ? "节点需要恢复。" : "确认失败。";
             }
             else if (operation.State == OperationState.AwaitingConfirmation)
             {
@@ -760,10 +797,17 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
                 await RefreshStateAsync("确认完成");
             }
         }
+        catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
+        {
+            ShowUnknownOutcome(target, nodeName, verifiedTarget, exception, "确认");
+        }
         catch (Exception exception)
         {
-            SetError("确认失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "确认失败。";
+            if (IsCurrentTarget(target, nodeName, verifiedTarget))
+            {
+                SetError("确认失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "确认失败。";
+            }
         }
         finally
         {
@@ -788,39 +832,135 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         var operationId = _pendingOperationId;
         var nodeName = _connection.NodeName;
         var target = _snapshot;
+        var verifiedTarget = _pendingTarget;
+        if (!IsCurrentTarget(target, nodeName, verifiedTarget))
+        {
+            return;
+        }
+
         IsBusy = true;
         ClearError();
         StatusText = "正在回滚 ...";
         try
         {
             var operation = await _connection.RollbackAsync(operationId, CancellationToken.None);
-            if (!IsCurrentTarget(target, nodeName))
+            if (!IsCurrentTarget(target, nodeName, verifiedTarget))
             {
                 return;
             }
 
             UpdateOperation(operation);
             StopCountdown();
-            if (operation.State is OperationState.Failed or OperationState.RollbackFailed)
+            if (operation.State is OperationState.Failed or OperationState.RollbackFailed or OperationState.RecoveryRequired)
             {
                 SetError("回滚失败：" + (string.IsNullOrWhiteSpace(operation.Error) ? "请检查节点状态后手动处理。" : operation.Error));
-                StatusText = "回滚失败。";
+                StatusText = operation.State == OperationState.RecoveryRequired ? "节点需要恢复。" : "回滚失败。";
             }
             else
             {
                 await RefreshStateAsync("回滚完成");
             }
         }
+        catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
+        {
+            ShowUnknownOutcome(target, nodeName, verifiedTarget, exception, "回滚");
+        }
         catch (Exception exception)
         {
-            SetError("回滚失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "回滚失败。";
+            if (IsCurrentTarget(target, nodeName, verifiedTarget))
+            {
+                SetError("回滚失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "回滚失败。";
+            }
         }
         finally
         {
             IsBusy = false;
             RefreshCommands();
         }
+    }
+
+    /// <summary>Preserves an ambiguous result without presenting it as a failed write.</summary>
+    /// <param name="snapshot">The project that issued the action.</param>
+    /// <param name="nodeName">The node used to send the action.</param>
+    /// <param name="verifiedTarget">The captured SSH identity, when available.</param>
+    /// <param name="exception">The client error carrying the operation ID.</param>
+    /// <param name="action">The localized action label.</param>
+    private void ShowUnknownOutcome(ProjectSnapshot? snapshot, string nodeName,
+        DaemonOperationTarget? verifiedTarget, DaemonClientException exception, string action)
+    {
+        if (!ReferenceEquals(snapshot, _snapshot) || !string.Equals(nodeName, SelectedNodeName, StringComparison.Ordinal) ||
+            (_operationTracking?.ActiveOperationTarget is { } current && current != verifiedTarget))
+        {
+            return;
+        }
+
+        StopCountdown();
+        UnknownOperationId = exception.OperationId ?? string.Empty;
+        RefreshTrackedOperations();
+        SetError(ConnectionErrors.Describe(exception));
+        StatusText = action + "结果待核对。";
+    }
+
+    /// <summary>Queries a selected receipt through its original verified SSH identity.</summary>
+    /// <returns>The task that queries and updates the operation status.</returns>
+    [RelayCommand(CanExecute = nameof(CanQueryTrackedOperation))]
+    private async Task QueryTrackedOperationAsync()
+    {
+        var operation = SelectedTrackedOperation;
+        if (_operationTracking is null || operation is null || !CanQueryTrackedOperation())
+        {
+            return;
+        }
+
+        var snapshot = _snapshot;
+        IsBusy = true;
+        ClearError();
+        RefreshCommands();
+        try
+        {
+            var result = await _operationTracking.QueryTrackedOperationAsync(operation, CancellationToken.None);
+            if (!IsCurrentTarget(snapshot, operation.Target.NodeName, operation.Target))
+            {
+                return;
+            }
+
+            UnknownOperationId = string.Empty;
+            UpdateOperation(result);
+            if (result.State == OperationState.AwaitingConfirmation && result.Result?.Pending is { } pending)
+            {
+                StartCountdown(pending);
+            }
+            else
+            {
+                StopCountdown();
+            }
+
+            StatusText = "操作状态：" + OperationStateText + "。";
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrentTarget(snapshot, operation.Target.NodeName, operation.Target))
+            {
+                SetError(ConnectionErrors.Describe(exception));
+                StatusText = "暂未核对操作结果。";
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+            RefreshTrackedOperations();
+            RefreshCommands();
+        }
+    }
+
+    /// <summary>Checks that the query still targets the selected operation's verified connection.</summary>
+    /// <returns>Whether the operation can be queried.</returns>
+    private bool CanQueryTrackedOperation()
+    {
+        return IsConnected && !IsBusy && SelectedTrackedOperation is { } operation &&
+               _operationTracking?.ActiveOperationTarget == operation.Target &&
+               string.Equals(operation.Target.NodeName, SelectedNodeName, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -884,7 +1024,8 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
     private bool CanConfirmOrRollback()
     {
-        return IsConnected && !IsBusy && HasPendingConfirmation && CanMutateActiveNode();
+        return IsConnected && !IsBusy && HasPendingConfirmation && CanMutateActiveNode() &&
+               (_operationTracking is null || _operationTracking.ActiveOperationTarget == _pendingTarget);
     }
 
     /// <summary>
@@ -921,12 +1062,14 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// </summary>
     /// <param name="snapshot">The original project snapshot.</param>
     /// <param name="nodeName">The original operation target.</param>
+    /// <param name="verifiedTarget">The captured SSH identity for a write, if available.</param>
     /// <returns>Whether the result still describes the active target.</returns>
-    private bool IsCurrentTarget(ProjectSnapshot? snapshot, string nodeName)
+    private bool IsCurrentTarget(ProjectSnapshot? snapshot, string nodeName, DaemonOperationTarget? verifiedTarget = null)
     {
         return ReferenceEquals(snapshot, _snapshot) &&
                string.Equals(nodeName, SelectedNodeName, StringComparison.Ordinal) &&
-               string.Equals(nodeName, _connection.NodeName, StringComparison.Ordinal);
+               string.Equals(nodeName, _connection.NodeName, StringComparison.Ordinal) &&
+               (verifiedTarget is null || _operationTracking?.ActiveOperationTarget == verifiedTarget);
     }
 
     /// <summary>
@@ -941,6 +1084,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         BatchPushCommand.NotifyCanExecuteChanged();
         ConfirmCommand.NotifyCanExecuteChanged();
         RollbackCommand.NotifyCanExecuteChanged();
+        QueryTrackedOperationCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -953,11 +1097,46 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         UpdateConnectionState();
     }
 
+    /// <summary>Updates the recovery picker when any desktop page records an operation.</summary>
+    /// <param name="sender">The connection service that owns the journal.</param>
+    /// <param name="e">The event data.</param>
+    private void OnTrackedOperationsChanged(object? sender, EventArgs e)
+    {
+        UiThread.Post(RefreshTrackedOperations);
+    }
+
+    /// <summary>Refreshes unresolved receipts for exactly the selected authenticated node.</summary>
+    private void RefreshTrackedOperations()
+    {
+        var records = IsConnected && _operationTracking is not null
+            ? _operationTracking.GetTrackedOperations()
+            : [];
+        var selectedId = SelectedTrackedOperation?.OperationId;
+        TrackedOperations.Clear();
+        foreach (var record in records)
+        {
+            TrackedOperations.Add(record);
+        }
+
+        SelectedTrackedOperation = TrackedOperations.FirstOrDefault(item => item.OperationId == selectedId) ??
+                                   TrackedOperations.FirstOrDefault();
+        OnPropertyChanged(nameof(HasTrackedOperations));
+        OnPropertyChanged(nameof(HasUnknownOperation));
+        QueryTrackedOperationCommand.NotifyCanExecuteChanged();
+    }
+
     /// <summary>
     /// Updates the connection State.
     /// </summary>
     private void UpdateConnectionState()
     {
+        var verifiedTarget = _operationTracking?.ActiveOperationTarget;
+        if (_lastActiveTarget != verifiedTarget)
+        {
+            _lastActiveTarget = verifiedTarget;
+            ResetForNode();
+        }
+
         IsConnected = _connection.IsConnected && string.Equals(_connection.NodeName, SelectedNodeName, StringComparison.Ordinal);
         ConnectionSummary = IsConnected
             ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
@@ -972,6 +1151,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             StatusText = "已连接，请先拉取远端状态，再校验、生成计划并应用。";
         }
 
+        RefreshTrackedOperations();
         RefreshCommands();
     }
 
@@ -981,6 +1161,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     private void ResetForNode()
     {
         _remoteState = null;
+        UnknownOperationId = string.Empty;
         StopCountdown();
         ClearError();
         IsRemoteLoaded = false;
@@ -1149,6 +1330,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         StopCountdown();
 
         _pendingOperationId = pending.OperationId;
+        _pendingTarget = _operationTracking?.ActiveOperationTarget;
         _pendingDeadline = pending.Deadline;
         HasPendingConfirmation = true;
         PendingSummary = string.IsNullOrWhiteSpace(pending.Summary)
@@ -1214,6 +1396,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
 
         _pendingOperationId = null;
+        _pendingTarget = null;
         HasPendingConfirmation = false;
         PendingSummary = string.Empty;
         CountdownText = string.Empty;
@@ -1380,6 +1563,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             OperationState.Failed => "失败",
             OperationState.RolledBack => "已回滚",
             OperationState.RollbackFailed => "回滚失败",
+            OperationState.RecoveryRequired => "需要恢复",
             _ => state.ToString()
         };
     }

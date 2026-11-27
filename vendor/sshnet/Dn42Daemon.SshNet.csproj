@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Renci.SshNet</AssemblyName>
+    <PackageId>SSH.NET</PackageId>
+    <Version>2026.0.1</Version>
+    <AssemblyVersion>2026.0.1.1</AssemblyVersion>
+    <FileVersion>2026.0.1.1</FileVersion>
+    <InformationalVersion>2026.0.1-dn42.1</InformationalVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <SignAssembly>true</SignAssembly>
+    <SshNetScratch>$(MSBuildProjectDirectory)/obj/pinned-sshnet</SshNetScratch>
+    <SshNetSource>$(SshNetScratch)/src/SSH.NET-$(Version)</SshNetSource>
+    <SshNetDownloadName>sshnet-$(Version).zip</SshNetDownloadName>
+    <SshNetSourceHash>5bd48c6e9af02831156d90777645513a54b580c647ea72c9a53f3253efa96482</SshNetSourceHash>
+    <SshNetSourceArchive Condition="'$(Dn42SshNetSourceArchive)' == ''">$(SshNetScratch)/$(SshNetDownloadName)</SshNetSourceArchive>
+    <SshNetSourceArchive Condition="'$(Dn42SshNetSourceArchive)' != ''">$(Dn42SshNetSourceArchive)</SshNetSourceArchive>
+    <AssemblyOriginatorKeyFile>$(SshNetSource)/Renci.SshNet.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <None Update="LICENSE" Link="licenses/SSH.NET.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="PreparePinnedSshNetSources"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/receive-limits.patch;$(SshNetSourceArchive)"
+          Outputs="$(SshNetScratch)/source-ready">
+    <MakeDir Directories="$(SshNetScratch)" />
+    <DownloadFile Condition="'$(Dn42SshNetSourceArchive)' == '' and !Exists('$(SshNetSourceArchive)')"
+                  SourceUrl="https://codeload.github.com/sshnet/SSH.NET/zip/refs/tags/$(Version)"
+                  DestinationFolder="$(SshNetScratch)"
+                  DestinationFileName="$(SshNetDownloadName)"
+                  Timeout="60000" />
+    <GetFileHash Files="$(SshNetSourceArchive)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="SshNetActualSourceHash" />
+    </GetFileHash>
+    <Error Condition="'$(SshNetActualSourceHash)' != '$(SshNetSourceHash)'"
+           Text="The SSH.NET source archive does not match the pinned SHA-256 digest." />
+    <RemoveDir Directories="$(SshNetScratch)/src" />
+    <Unzip SourceFiles="$(SshNetSourceArchive)" DestinationFolder="$(SshNetScratch)/src" />
+    <Exec WorkingDirectory="$(SshNetSource)"
+          EnvironmentVariables="GIT_CEILING_DIRECTORIES=$(SshNetScratch)"
+          Command="git apply --unidiff-zero --whitespace=nowarn &quot;$(MSBuildProjectDirectory)/receive-limits.patch&quot;" />
+    <Touch Files="$(SshNetScratch)/source-ready" AlwaysCreate="true" />
+  </Target>
+  <Target Name="IncludePinnedSshNetSources" BeforeTargets="CoreCompile" DependsOnTargets="PreparePinnedSshNetSources">
+    <ItemGroup>
+      <Compile Include="$(SshNetSource)/src/Renci.SshNet/**/*.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

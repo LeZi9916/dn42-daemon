@@ -138,7 +138,7 @@ sudo dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
 
 ### 2.5 SSH 访问配置
 
-在已有运维会话之外保留 root 本地恢复方式。由节点管理员创建独立的非 root 账号，将它加入 `dn42-ssh` 组，并将相应的 SSH 公钥放在 root 管理的授权文件中。账号需要能执行固定命令的 shell（例如 `/bin/sh`）和 root 管理的非可写 home。账号不得具有 sudo 权限。将授权公钥放在 `/etc/ssh/dn42-authorized-keys/<账号名>`，由 root 管理并允许对应登录账号读取。使用部署包的 OpenSSH 配置片段（安装后位于 `/usr/local/share/dn42-daemon/sshd_config.conf`），在 sshd 全局配置之后包含它，将强制命令和转发限制应用于专用账号组。使用 `sshd -t` 和 `sshd -T -C` 检查实际规则后再重载 SSH 服务。
+在已有运维会话之外保留 root 本地恢复方式。由节点管理员创建独立的非 root 账号，将它加入 `dn42-ssh` 组，并将相应的 SSH 公钥放在 root 管理的授权文件中。账号需要能执行固定命令的 shell（例如 `/bin/sh`）和 root 管理的非可写 home。账号不得具有 sudo 权限。将授权公钥放在 `/etc/ssh/dn42-authorized-keys/<账号名>`，由 root 管理并允许对应登录账号读取。使用部署包的 OpenSSH 配置片段（安装后位于 `/usr/local/share/dn42-daemon/sshd_config.conf`），在 sshd 全局配置之后包含它，将强制命令和转发限制应用于专用账号组。使用安装包中的 `check-sshd-policy` 核对每个账号在实际监听地址、端口和客户端地址下的生效规则，再重载 SSH 服务。检查器调用 `sshd -t` 和 `sshd -T -C`，并拒绝能够改变进程行为的环境继承配置。
 
 在 `daemon.json` 写入实际 UID 与账号名：
 
@@ -156,14 +156,13 @@ sudo dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
 ```
 
 ```bash
-sudo sshd -t
-sudo sshd -T -C user=dn42-alice,host=localhost,addr=127.0.0.1
+sudo /usr/local/share/dn42-daemon/check-sshd-policy dn42-alice client.example 192.0.2.33 192.0.2.10 22
 sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 ```
 
 经可信渠道核对节点实际使用的 SSH 主机密钥指纹。通过本机控制台可用 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` 获取该公钥的指纹。若节点使用了不同的主机密钥，改用生效配置中的路径。桌面端编辑该节点的本地连接配置，填写 SSH 地址、账号、凭据和核验后的 SHA-256 指纹。
 
-撤销时先从账号映射移除或降权，执行 `access-reload` 关闭受影响的连接，再修改 sshd 授权公钥并终止该账号的旧 SSH 会话。
+撤销或换钥时先移除旧账号 UID，执行 `access-reload` 关闭受影响的管理通道，再移除旧公钥并用节点的会话管理工具终止该账号的旧 SSH 登录。为新凭据分配新的专用 UID，通过策略检查后才启用其应用角色。
 
 ## 3. 日常操作
 
@@ -222,7 +221,7 @@ printf 'GET /v2/health HTTP/1.1\r\nHost: dn42.local\r\nConnection: close\r\n\r\n
 
 - 只针对 **commit-confirm 保护的网络接口变更**：确认后清除 pending；回滚/超时执行接口 inverse 命令；
 - **不会**把 Bird 块恢复到历史 generation；`rollback` 的 `generation` 字段未使用；
-- 若回滚命令失败，操作可能标记为 `RollbackFailed`，需要人工处理（见第 5 节）。
+- 若回滚命令失败，操作可能标记为 `RecoveryRequired`，暂停后续修改并需要本地处理（见第 5 节）。
 
 历史 generation 的恢复仍是手工操作（见 5.2）。
 
@@ -351,6 +350,10 @@ sudo birdc configure
 - 人工处理：确认接口/Bird 是否为目标状态；若不确定，先确认 pending 是否已过期，再按 5.2 从上一 generation 恢复 Bird，并检查 `ip` 接口状态。
 - 不要直接删除 `commit-confirm.json` 而不确认接口状态，否则超时回滚不会执行。
 
+操作显示 `RecoveryRequired` 时，保留 `<storage>/apply-recovery.json`、`commit-confirm.json`（旧版）及代次文件，通过 root 本地控制台核对当前 BIRD、接口、隧道和密钥状态。新版恢复记录可以在现场问题修复后用 `dn42-daemon rollback --operation <id>` 重新尝试补偿。已持久决定提交的操作用 `confirm` 完成记录清理。升级到新版前应处理完旧版的待确认操作，旧记录缺少完整快照时需要人工核对恢复。
+
+桌面断线后，使用原项目、节点、SSH 主机指纹和账号重新连接，在推送页的「待恢复操作」中查询原操作。确认和回滚只针对原节点。
+
 ### 5.6 磁盘与保留策略
 
 ```bash
@@ -421,7 +424,7 @@ jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.js
 3. 将 `AuditAnchorDocument` 写入 `<storage>/audit/anchors/anchor-<unix>-<hash前缀>.json`（0600）；
 4. 以 JSON POST 到 `endpoint`，成功后在本地文件旁写 `.sent` 标记；失败保留文件并在下一轮重试（最多 `maxPending` 个）。
 
-接收端应固定节点 PGP 公钥/指纹，使用同一规范字节验证 `signature`，并持久化 `payload.headHash`/`entryCount` 作为外部锚点。可选 `bearerToken` 会以 `Authorization: Bearer` 发送；建议端点使用 HTTPS。
+接收端应固定节点 PGP 公钥/指纹，使用同一规范字节验证 `signature`，并持久化 `payload.headHash`/`entryCount` 作为外部锚点。可选 `bearerToken` 会以 `Authorization: Bearer` 发送；端点须使用 HTTPS，并通过系统信任库验证证书。
 
 ### 6.3 日志级别
 

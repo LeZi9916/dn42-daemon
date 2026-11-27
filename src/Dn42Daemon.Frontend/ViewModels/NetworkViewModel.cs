@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
@@ -321,12 +322,34 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanReconcile))]
     private async Task ReconcileAsync()
     {
+        var nodeName = _connection.NodeName;
+        var tracker = _connection as ITrackedDaemonOperations;
+        var target = tracker?.ActiveOperationTarget;
         IsBusy = true;
         ClearError();
         StatusText = "正在触发对账 ...";
         try
         {
             var response = await _connection.ReconcileAsync(CancellationToken.None);
+            if (!IsOriginalTarget())
+            {
+                return;
+            }
+
+            if (response.Operation?.State is OperationState.RecoveryRequired or OperationState.RollbackFailed)
+            {
+                SetError(response.Operation.Error ?? "节点无法确认恢复结果，请在推送页核对操作。");
+                StatusText = "节点需要恢复。";
+                return;
+            }
+
+            if (response.Operation?.State == OperationState.Failed)
+            {
+                SetError(response.Operation.Error ?? "daemon 未返回对账错误详情。");
+                StatusText = "对账失败。";
+                return;
+            }
+
             ReconcileSummary = response.Changed
                 ? "对账已修复受管漂移：" + ViewModelFormat.Time(response.ReconciledAt)
                 : "对账完成：没有发现需要修复的漂移（" + ViewModelFormat.Time(response.ReconciledAt) + "）。";
@@ -337,18 +360,38 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
             }
 
             var live = await _connection.GetNetworkStateAsync(CancellationToken.None);
-            ApplyLiveState(live);
-            StatusText = "对账完成。";
+            if (IsOriginalTarget())
+            {
+                ApplyLiveState(live);
+                StatusText = "对账完成。";
+            }
+        }
+        catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
+        {
+            if (IsOriginalTarget())
+            {
+                SetError(ConnectionErrors.Describe(exception));
+                StatusText = "对账结果待核对。";
+            }
         }
         catch (Exception exception)
         {
-            SetError("触发对账失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "对账失败。";
+            if (IsOriginalTarget())
+            {
+                SetError("触发对账失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "对账失败。";
+            }
         }
         finally
         {
             IsBusy = false;
             RefreshCommands();
+        }
+
+        bool IsOriginalTarget()
+        {
+            return string.Equals(_connection.NodeName, nodeName, StringComparison.Ordinal) &&
+                   (tracker is null || (target is not null && tracker.ActiveOperationTarget == target));
         }
     }
 

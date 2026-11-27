@@ -6,9 +6,6 @@ namespace Dn42Daemon.Client;
 /// <summary>Provides a duplex stream over the binary stdin and stdout of one SSH exec command.</summary>
 internal sealed class SshCommandStream : Stream
 {
-    /// <summary>The maximum diagnostic traffic accepted from the separate SSH stderr stream.</summary>
-    private const int MaxStderrBytes = 32 * 1024;
-
     /// <summary>The SSH command that owns all three streams.</summary>
     private readonly SshCommand _command;
 
@@ -21,16 +18,24 @@ internal sealed class SshCommandStream : Stream
     /// <summary>The diagnostic stream drained separately from the HTTP bytes.</summary>
     private readonly Stream _stderr;
 
+    /// <summary>Returns the connection's admission slot after all of the command streams are closed.</summary>
+    private readonly Action _releaseChannel;
+
     /// <summary>Tracks whether the channel and streams have been released.</summary>
     private int _disposed;
 
     /// <summary>Initializes a duplex stream for a started SSH command.</summary>
     /// <param name="command">The executing command whose lifetime this stream owns.</param>
     /// <param name="completion">The task reporting completion of the command.</param>
+    /// <param name="releaseChannel">Returns the channel's connection admission slot.</param>
     /// <param name="cancellationToken">The token that cancels opening the command stream.</param>
     /// <exception cref="OperationCanceledException">The connection was canceled while opening.</exception>
     /// <exception cref="InvalidOperationException">The command exited before its input stream became available.</exception>
-    public SshCommandStream(SshCommand command, Task completion, CancellationToken cancellationToken)
+    public SshCommandStream(
+        SshCommand command,
+        Task completion,
+        Action releaseChannel,
+        CancellationToken cancellationToken)
     {
         _ = ObserveCompletionAsync(completion);
         cancellationToken.ThrowIfCancellationRequested();
@@ -38,6 +43,7 @@ internal sealed class SshCommandStream : Stream
         _stdin = command.CreateInputStream();
         _stdout = command.OutputStream;
         _stderr = command.ExtendedOutputStream;
+        _releaseChannel = releaseChannel;
         _ = DrainStderrAsync();
     }
 
@@ -172,6 +178,7 @@ internal sealed class SshCommandStream : Stream
             {
                 _stdout.Dispose();
                 _stderr.Dispose();
+                _releaseChannel();
             }
         }
 
@@ -188,12 +195,11 @@ internal sealed class SshCommandStream : Stream
         return cancellationToken.UnsafeRegister(static stream => ((SshCommandStream)stream!).Dispose(), this);
     }
 
-    /// <summary>Consumes bounded diagnostic output without logging remote content.</summary>
+    /// <summary>Consumes diagnostic output up to the SSH ingress limit without logging remote content.</summary>
     /// <returns>The diagnostic drain task.</returns>
     private async Task DrainStderrAsync()
     {
         var buffer = new byte[4096];
-        var total = 0;
         try
         {
             while (true)
@@ -204,12 +210,6 @@ internal sealed class SshCommandStream : Stream
                     return;
                 }
 
-                total += read;
-                if (total > MaxStderrBytes)
-                {
-                    Dispose();
-                    return;
-                }
             }
         }
         catch (Exception exception) when (exception is SshException or IOException or ObjectDisposedException)

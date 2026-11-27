@@ -30,6 +30,7 @@ PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
 NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
 HOOK_SCRIPT_PATH="/usr/local/lib/dn42-daemon/network-persist.sh"
 SSH_CONFIG_SAMPLE="/usr/local/share/dn42-daemon/sshd_config.conf"
+SSH_POLICY_CHECK="/usr/local/share/dn42-daemon/check-sshd-policy"
 DROPIN_DIR="/etc/systemd/system/dn42-daemon.service.d"
 SERVICE_NAME="dn42-daemon.service"
 PERSIST_SERVICE_NAME="dn42-daemon-network-persist.service"
@@ -219,6 +220,9 @@ fi
 
 if [[ -f $SSH_CONFIG_SAMPLE ]]; then
     run rm -f -- "$SSH_CONFIG_SAMPLE"
+fi
+if [[ -f $SSH_POLICY_CHECK ]]; then
+    run rm -f -- "$SSH_POLICY_CHECK"
 fi
 warn "SSH accounts, authorization files, and live sshd rules require separate removal."
 

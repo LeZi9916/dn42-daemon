@@ -17,6 +17,7 @@ UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon.service"
 PERSIST_UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon-network-persist.service"
 NM_DISPATCHER_SOURCE="${SCRIPT_DIR}/networkmanager/90-dn42-daemon"
 SSH_CONFIG_SOURCE="${SCRIPT_DIR}/sshd/dn42-daemon.conf"
+SSH_POLICY_CHECK_SOURCE="${SCRIPT_DIR}/sshd/check-policy.sh"
 
 BINARY=""
 NODE_NAME=""
@@ -238,6 +239,7 @@ fi
 [[ -f $UNIT_SOURCE ]] || die "systemd unit not found: ${UNIT_SOURCE}"
 [[ -f $PERSIST_UNIT_SOURCE ]] || die "physical persistence unit not found: ${PERSIST_UNIT_SOURCE}"
 [[ -f $SSH_CONFIG_SOURCE ]] || die "SSH configuration example not found: ${SSH_CONFIG_SOURCE}"
+[[ -f $SSH_POLICY_CHECK_SOURCE ]] || die "SSH policy checker not found: ${SSH_POLICY_CHECK_SOURCE}"
 if [[ $BACKEND == "networkmanager" ]]; then
     [[ -f $NM_DISPATCHER_SOURCE ]] || die "NetworkManager dispatcher not found: ${NM_DISPATCHER_SOURCE}"
 fi
@@ -308,6 +310,7 @@ fi
 log "installing the SSH configuration example without changing sshd"
 run install -d -m 0755 "$SSH_CONFIG_SAMPLE_DIR"
 run install -m 0644 "$SSH_CONFIG_SOURCE" "${SSH_CONFIG_SAMPLE_DIR}/sshd_config.conf"
+run install -m 0755 "$SSH_POLICY_CHECK_SOURCE" "${SSH_CONFIG_SAMPLE_DIR}/check-sshd-policy"
 
 log "installing binary to ${BINARY_PATH}"
 run install -m 0755 "$BINARY" "$BINARY_PATH"
@@ -428,6 +431,7 @@ printf '  persist  : %s\n' "$PERSIST_UNIT_PATH"
 printf '  backend  : %s (requested)\n' "$BACKEND"
 printf '  SSH API  : %s\n' "/run/dn42-daemon-ssh/api.sock"
 printf '  sshd example : %s\n' "${SSH_CONFIG_SAMPLE_DIR}/sshd_config.conf"
+printf '  sshd policy  : %s\n' "${SSH_CONFIG_SAMPLE_DIR}/check-sshd-policy"
 printf '\n'
 
 cat <<EOF
@@ -435,7 +439,7 @@ Next steps:
   1. Provision dedicated non-root Unix accounts in the dn42-ssh group.
      Keep the accounts' homes and authorized-key files root-controlled.
   2. Review the sshd configuration example, install the relevant Match block
-     and public keys, then run sshd -t before reloading sshd.
+     and public keys, then run check-sshd-policy before reloading sshd.
   3. Add each exact UID, account and role in sshAccess.principals in
      ${CONFIG_PATH}, then reload dn42-daemon.service or run:
        sudo dn42-daemon access-reload --config ${CONFIG_PATH}

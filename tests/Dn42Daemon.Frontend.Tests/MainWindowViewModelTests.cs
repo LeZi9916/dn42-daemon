@@ -31,6 +31,16 @@ public sealed class MainWindowViewModelTests
         Assert.False(session.Connection.IsNodeConnected("cn1"));
     }
 
+    /// <summary>Shows the authenticated node in the SSH security status.</summary>
+    [Fact]
+    public void SecurityStatusDescribesTheVerifiedSshNode()
+    {
+        using var session = new FrontendTestSession();
+        var main = session.CreateMainViewModel();
+
+        Assert.Equal("SSH · 已验证 cn1", main.SessionSecurityText);
+    }
+
     /// <summary>
     /// Auto load tracks dirty state and saves.
     /// </summary>

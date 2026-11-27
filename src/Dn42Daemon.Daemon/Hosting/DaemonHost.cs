@@ -51,6 +51,7 @@ public static partial class DaemonHost
             throw new PlatformNotSupportedException("The daemon API requires Linux Unix sockets.");
         }
 
+        LinuxLocalSecurity.VerifyStateStorage(configuration.Storage.Root);
         var access = new SshAccessPolicy(configuration.SshAccess, LinuxLocalSecurity.ResolveUserId);
         var (listenerLock, socketGroup) = SshApiSocket.Prepare();
         using var socketLock = listenerLock;

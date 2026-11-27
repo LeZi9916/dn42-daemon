@@ -93,6 +93,25 @@ public sealed class StateStore
         WriteJson(_statePath, state, privateFile: true);
     }
 
+    /// <summary>Restores an uninitialized node by removing the provisional state file.</summary>
+    /// <exception cref="IOException">The state file cannot be removed.</exception>
+    public void ClearState()
+    {
+        File.Delete(_statePath);
+    }
+
+    /// <summary>Discards a provisional generation after restoring its predecessor.</summary>
+    /// <param name="generation">The canceled generation number.</param>
+    /// <exception cref="IOException">The generation directory cannot be removed.</exception>
+    public void DiscardGeneration(long generation)
+    {
+        var path = GetGenerationDirectory(generation);
+        if (Directory.Exists(path))
+        {
+            Directory.Delete(path, recursive: true);
+        }
+    }
+
     /// <summary>
     /// Determines whether blob is present.
     /// </summary>

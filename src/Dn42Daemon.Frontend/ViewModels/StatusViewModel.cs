@@ -993,6 +993,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
             OperationState.Failed => "失败",
             OperationState.RolledBack => "已回滚",
             OperationState.RollbackFailed => "回滚失败",
+            OperationState.RecoveryRequired => "需要恢复",
             _ => state.ToString()
         };
     }

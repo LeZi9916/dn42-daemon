@@ -75,8 +75,11 @@ public sealed class AuditAnchorTests
     /// Failed publish keeps pending anchor.
     /// </summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    [Fact]
-    public async Task FailedPublishKeepsPendingAnchor()
+    /// <param name="status">A response that does not acknowledge delivery.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    public async Task FailedPublishKeepsPendingAnchor(HttpStatusCode status)
     {
         var root = CreateTempDirectory();
         try
@@ -96,7 +99,7 @@ public sealed class AuditAnchorTests
                 audit,
                 new FakeGpg(),
                 NullLogger<AuditAnchorService>.Instance,
-                new HttpClient(new CaptureHandler(HttpStatusCode.InternalServerError)));
+                new HttpClient(new CaptureHandler(status)));
 
             var published = await service.RunOnceAsync(TestContext.Current.CancellationToken);
 

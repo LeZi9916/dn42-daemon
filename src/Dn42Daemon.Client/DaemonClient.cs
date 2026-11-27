@@ -237,11 +237,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public async Task<ApplyResponse> ApplyAsync(ApplyManifest manifest, string operationId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(manifest);
-        if (!Guid.TryParseExact(operationId, "N", out var parsed) ||
-            !string.Equals(parsed.ToString("N"), operationId, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("The operation identifier must be a lowercase GUID in N format.", nameof(operationId));
-        }
+        ValidateOperationId(operationId);
 
         var response = await SendAsync<ApplyRequest, ApplyResponse>(
             "/v2/apply",
@@ -249,11 +245,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
             cancellationToken,
             operationId,
             manifest.NodeName).ConfigureAwait(false);
-        if (!string.Equals(response.Operation?.Id, operationId, StringComparison.Ordinal))
-        {
-            throw UnknownOutcome(operationId);
-        }
-
+        VerifyWriteResponse(response.Operation, operationId);
         return response;
     }
 
@@ -266,12 +258,18 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="DaemonClientException">Thrown when the client is not connected or the daemon reports an error.</exception>
     /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public Task<OperationResponse> GetOperationAsync(string operationId, CancellationToken cancellationToken)
+    public async Task<OperationResponse> GetOperationAsync(string operationId, CancellationToken cancellationToken)
     {
-        return SendAsync<OperationRequest, OperationResponse>(
+        var response = await SendAsync<OperationRequest, OperationResponse>(
             "/v2/operations/get",
             new OperationRequest { OperationId = operationId },
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(response.Operation?.Id, operationId, StringComparison.Ordinal))
+        {
+            throw new DaemonClientException("invalid_response", "The daemon returned a different operation.");
+        }
+
+        return response;
     }
 
     /// <summary>
@@ -283,13 +281,15 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="DaemonClientException">Thrown when the client is not connected or the daemon reports an error.</exception>
     /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public Task<OperationResponse> ConfirmAsync(string operationId, CancellationToken cancellationToken)
+    public async Task<OperationResponse> ConfirmAsync(string operationId, CancellationToken cancellationToken)
     {
-        return SendAsync<ConfirmRequest, OperationResponse>(
+        var response = await SendAsync<ConfirmRequest, OperationResponse>(
             "/v2/apply/confirm",
             new ConfirmRequest { OperationId = operationId },
             cancellationToken,
-            operationId);
+            operationId).ConfigureAwait(false);
+        VerifyWriteResponse(response.Operation, operationId);
+        return response;
     }
 
     /// <summary>
@@ -301,13 +301,15 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="DaemonClientException">Thrown when the client is not connected or the daemon reports an error.</exception>
     /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public Task<RollbackResponse> RollbackAsync(string operationId, CancellationToken cancellationToken)
+    public async Task<RollbackResponse> RollbackAsync(string operationId, CancellationToken cancellationToken)
     {
-        return SendAsync<RollbackRequest, RollbackResponse>(
+        var response = await SendAsync<RollbackRequest, RollbackResponse>(
             "/v2/apply/rollback",
             new RollbackRequest { OperationId = operationId },
             cancellationToken,
-            operationId);
+            operationId).ConfigureAwait(false);
+        VerifyWriteResponse(response.Operation, operationId);
+        return response;
     }
 
     /// <summary>
@@ -423,10 +425,27 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         long generation,
         CancellationToken cancellationToken)
     {
-        return SendAsync<RollbackRequest, OperationResponse>(
+        return RollbackToGenerationAsync(generation, Guid.NewGuid().ToString("N"), cancellationToken);
+    }
+
+    /// <summary>Restores a generation using a stable identifier supplied by the caller.</summary>
+    /// <param name="generation">The generation to restore.</param>
+    /// <param name="operationId">The operation identifier selected before dispatch.</param>
+    /// <param name="cancellationToken">The token that cancels the request.</param>
+    /// <returns>The daemon's recorded rollback operation.</returns>
+    /// <exception cref="ArgumentException">The operation identifier is invalid.</exception>
+    /// <exception cref="DaemonClientException">The daemon rejected the request or the result is unknown.</exception>
+    public async Task<OperationResponse> RollbackToGenerationAsync(
+        long generation, string operationId, CancellationToken cancellationToken)
+    {
+        ValidateOperationId(operationId);
+        var response = await SendAsync<RollbackRequest, OperationResponse>(
             "/v2/generations/rollback",
-            new RollbackRequest { Generation = generation },
-            cancellationToken);
+            new RollbackRequest { Generation = generation, OperationId = operationId },
+            cancellationToken,
+            operationId).ConfigureAwait(false);
+        VerifyWriteResponse(response.Operation, operationId);
+        return response;
     }
 
     /// <summary>
@@ -492,10 +511,25 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
     {
-        return SendAsync<EmptyRequest, ReconcileResponse>(
+        return ReconcileAsync(Guid.NewGuid().ToString("N"), cancellationToken);
+    }
+
+    /// <summary>Runs manual reconciliation using a stable identifier supplied by the caller.</summary>
+    /// <param name="operationId">The operation identifier selected before dispatch.</param>
+    /// <param name="cancellationToken">The token that cancels the request.</param>
+    /// <returns>The reconciliation result and recorded operation.</returns>
+    /// <exception cref="ArgumentException">The operation identifier is invalid.</exception>
+    /// <exception cref="DaemonClientException">The daemon rejected the request or the result is unknown.</exception>
+    public async Task<ReconcileResponse> ReconcileAsync(string operationId, CancellationToken cancellationToken)
+    {
+        ValidateOperationId(operationId);
+        var response = await SendAsync<ReconcileRequest, ReconcileResponse>(
             "/v2/reconcile",
-            new EmptyRequest(),
-            cancellationToken);
+            new ReconcileRequest { OperationId = operationId },
+            cancellationToken,
+            operationId).ConfigureAwait(false);
+        VerifyWriteResponse(response.Operation, operationId);
+        return response;
     }
 
     /// <summary>
@@ -772,6 +806,31 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         catch (JsonException exception)
         {
             throw new DaemonClientException("invalid_response", "The daemon returned invalid JSON.", exception);
+        }
+    }
+
+    /// <summary>Validates the identifier of a new durable remote operation.</summary>
+    /// <param name="operationId">The caller's proposed operation identifier.</param>
+    /// <exception cref="ArgumentException">The identifier is not a nonempty canonical lowercase GUID.</exception>
+    private static void ValidateOperationId(string operationId)
+    {
+        if (!Guid.TryParseExact(operationId, "N", out var parsed) ||
+            parsed == Guid.Empty ||
+            !string.Equals(parsed.ToString("N"), operationId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The operation identifier must be a lowercase GUID in N format.", nameof(operationId));
+        }
+    }
+
+    /// <summary>Requires the authenticated write result to identify the requested operation.</summary>
+    /// <param name="operation">The reported operation, if provided.</param>
+    /// <param name="operationId">The operation being submitted or resolved.</param>
+    /// <exception cref="DaemonClientException">The response cannot establish the result of the requested operation.</exception>
+    private static void VerifyWriteResponse(OperationSnapshot? operation, string operationId)
+    {
+        if (!string.Equals(operation?.Id, operationId, StringComparison.Ordinal))
+        {
+            throw UnknownOutcome(operationId);
         }
     }
 

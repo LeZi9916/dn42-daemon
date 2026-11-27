@@ -15,6 +15,9 @@ public sealed class PersistenceApplyContext
     /// </summary>
     public bool DryRun { get; init; }
 
+    /// <summary>Gets the callback that persists file backups before the backend replaces or deletes them.</summary>
+    public Action<PersistenceSnapshot>? BeforeCommit { get; init; }
+
     /// <summary>
     /// Gets or initializes the command timeout.
     /// </summary>

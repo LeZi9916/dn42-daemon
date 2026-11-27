@@ -21,11 +21,26 @@ internal interface ISshApiConnection : IDisposable
 /// <summary>Creates SSH.NET connections to the fixed server-side API bridge.</summary>
 internal sealed class SshApiConnection : ISshApiConnection
 {
+    /// <summary>The maximum number of active management channels on one authenticated connection.</summary>
+    private const int MaxManagementChannels = 4;
+
+    /// <summary>The SSH receive window shared by stdout and stderr on each management channel.</summary>
+    private const int ReceiveWindowBytes = 256 * 1024;
+
+    /// <summary>The maximum stdout bytes, including HTTP headers and chunk framing.</summary>
+    private const int MaxStdoutBytes = SshApiProtocol.MaxResponseBytes + (1024 * 1024);
+
+    /// <summary>The maximum diagnostic bytes on the SSH extended output stream.</summary>
+    private const int MaxStderrBytes = 32 * 1024;
+
     /// <summary>The bounded time allowed for authentication and SSH channel control.</summary>
     private static readonly TimeSpan s_connectTimeout = TimeSpan.FromSeconds(15);
 
     /// <summary>The authenticated SSH.NET connection.</summary>
     private readonly SshClient _client;
+
+    /// <summary>Admits a bounded number of callers before any blocking SSH.NET channel setup.</summary>
+    private readonly SemaphoreSlim _channelSlots = new(MaxManagementChannels, MaxManagementChannels);
 
     /// <summary>The single authentication method used by the SSH client.</summary>
     private readonly PrivateKeyAuthenticationMethod _authentication;
@@ -70,11 +85,13 @@ internal sealed class SshApiConnection : ISshApiConnection
         IPrivateKeySource selectedKey = privateKey is null
             ? await GetAgentKeyAsync(profile.SshAgentKeyFingerprint!, token).ConfigureAwait(false)
             : privateKey;
-        var authentication = new PrivateKeyAuthenticationMethod(profile.SshUser, selectedKey);
+        var authentication = new PrivateKeyAuthenticationMethod(profile.SshUser, SshAlgorithmPolicy.RestrictKey(selectedKey));
         var connectionInfo = new ConnectionInfo(profile.SshHost, profile.SshPort, profile.SshUser, authentication)
         {
-            Timeout = s_connectTimeout
+            Timeout = s_connectTimeout,
+            MaxSessions = MaxManagementChannels
         };
+        SshAlgorithmPolicy.Apply(connectionInfo);
         var client = new SshClient(connectionInfo)
         {
             KeepAliveInterval = TimeSpan.FromSeconds(15)
@@ -205,23 +222,32 @@ internal sealed class SshApiConnection : ISshApiConnection
     /// <inheritdoc/>
     public async ValueTask<Stream> OpenStreamAsync(CancellationToken cancellationToken)
     {
-        // SSH.NET opens the channel and submits its exec request synchronously up to
-        // ConnectionInfo.Timeout, before the command's lifetime task is returned.
-        return await Task.Run<Stream>(() =>
+        await _channelSlots.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var command = _client.CreateCommand(SshApiProtocol.RemoteCommand);
-            try
+            // The library opens its channel and sends its exec request synchronously.
+            return await Task.Run<Stream>(() =>
             {
-                var completion = command.ExecuteAsync();
-                return new SshCommandStream(command, completion, cancellationToken);
-            }
-            catch
-            {
-                command.Dispose();
-                throw;
-            }
-        }, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                var command = _client.CreateCommand(SshApiProtocol.RemoteCommand);
+                try
+                {
+                    command.LimitOutput(MaxStdoutBytes, MaxStderrBytes, ReceiveWindowBytes);
+                    var completion = command.ExecuteAsync();
+                    return new SshCommandStream(command, completion, () => _channelSlots.Release(), cancellationToken);
+                }
+                catch
+                {
+                    command.Dispose();
+                    throw;
+                }
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _channelSlots.Release();
+            throw;
+        }
     }
 
     /// <inheritdoc/>

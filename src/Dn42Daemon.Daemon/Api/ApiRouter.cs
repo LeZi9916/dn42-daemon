@@ -323,23 +323,16 @@ public sealed partial class ApiRouter : IDisposable
                     return;
                 }
 
-                if (await ReadJsonAsync<EmptyRequest>(context, requestId).ConfigureAwait(false) is null)
+                var request = await ReadJsonAsync<ReconcileRequest>(context, requestId).ConfigureAwait(false);
+                if (request is null)
                 {
                     return;
                 }
 
-                var changed = await _apply
-                    .ReconcileAsync(principal.Actor, context.RequestAborted, requestId,
-                        () => _access.IsAuthorized(principal, TrustRole.Admin))
-                    .ConfigureAwait(false);
-                var reconciledState = await _apply.GetStateWithDriftAsync(context.RequestAborted)
-                    .ConfigureAwait(false);
-                await WriteJsonAsync(context, StatusCodes.Status200OK, new ReconcileResponse
-                {
-                    Changed = changed,
-                    State = reconciledState,
-                    ReconciledAt = DateTimeOffset.UtcNow
-                }).ConfigureAwait(false);
+                var outcome = await _apply.ReconcileFromApiAsync(
+                    request.OperationId, principal.Actor, requestId,
+                    () => _access.IsAuthorized(principal, TrustRole.Admin), context.RequestAborted).ConfigureAwait(false);
+                await WriteJsonAsync(context, StatusCodes.Status200OK, outcome).ConfigureAwait(false);
                 return;
             }
 
@@ -420,11 +413,13 @@ public sealed partial class ApiRouter : IDisposable
                     throw new ApplyException("invalid_generation", "A positive generation is required.");
                 }
 
+                ApplyCoordinator.RequireOperationId(request.OperationId);
                 var operation = await _apply.RollbackToGenerationAsync(
                     request.Generation.Value,
                     principal.Actor,
                     context.RequestAborted,
-                    () => _access.IsAuthorized(principal, TrustRole.Admin)).ConfigureAwait(false);
+                    () => _access.IsAuthorized(principal, TrustRole.Admin),
+                    request.OperationId).ConfigureAwait(false);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, new OperationResponse { Operation = operation })
                     .ConfigureAwait(false);
                 return;
@@ -622,7 +617,8 @@ public sealed partial class ApiRouter : IDisposable
             {
                 "forbidden" => StatusCodes.Status403Forbidden,
                 "operation_not_found" or "generation_not_found" => StatusCodes.Status404NotFound,
-                "generation_conflict" or "pending_confirmation" or "drift_detected" or "operation_conflict" => StatusCodes.Status409Conflict,
+                "generation_conflict" or "pending_confirmation" or "drift_detected" or "operation_conflict" or "recovery_required" => StatusCodes.Status409Conflict,
+                "operation_journal_full" => StatusCodes.Status503ServiceUnavailable,
                 "body_too_large" or "file_budget_exceeded" => StatusCodes.Status413PayloadTooLarge,
                 "validation_failed" or "invalid_manifest" or "invalid_blob" or "schema_unsupported" or "missing_secret" => StatusCodes.Status422UnprocessableEntity,
                 _ => StatusCodes.Status400BadRequest

@@ -15,6 +15,9 @@ public sealed class InterfaceApplyContext
     /// </summary>
     public bool DryRun { get; init; }
 
+    /// <summary>Gets the callback that records inverse commands before a live command can run.</summary>
+    public Action<IReadOnlyList<NetworkCommand>>? BeforeCommand { get; init; }
+
     /// <summary>
     /// Gets or initializes the command timeout.
     /// </summary>

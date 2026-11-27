@@ -311,3 +311,10 @@ sudo birdc show protocols
 2. 将 `daemon.json` 的 `schemaVersion` 更新为 `2`，删除 `listen`、`allowedCidrs` 和旧会话、信任库字段，再显式填写 `sshAccess.principals`。旧信任库只用于核对迁移名单。
 3. 按 [SSH 访问配置](operations.md#25-ssh-访问配置) 创建专用账号并独立部署公钥。按安全渠道核验 SSH 主机密钥。应用专用的 PGP 指纹不能转换为 SSH 主机指纹。
 4. 验证至少一条 Admin 管理连接和 root 本地控制通道后再继续其余节点。旧客户端与旧协议不参与回退。
+
+## 启用 SSH 管理通道的加固版本
+
+1. 同时升级桌面端和节点。代次回滚与手动对账现在需要稳定的 `operationId`。在升级前确认或回滚原有的待确认操作，并保留上一代配置与状态备份。
+2. 核对 `network.commitConfirmSeconds` 及项目覆盖值都在 1 至 3600 秒内。节点仍单独维护的 BIRD 文件应逐个写入 `bird.allowedNodeIncludes`，并确认 `bird.configReadGroup` 对应节点实际运行 BIRD 的组。
+3. 如果启用了远端审计锚定，将接收端迁移到受系统信任的 HTTPS，限制含 Bearer 凭据的 `daemon.json` 仅 root 可读。需要时先暂停发布，保留本地审计记录。
+4. 在试点节点验证专用账号的实际 SSH 策略、root 本地恢复通道、配置校验与断线后按操作 ID 查询。通过 SSH 探测 `/v2/info` 识别实际运行的版本，并检查旧 TCP 管理端口已经关闭。

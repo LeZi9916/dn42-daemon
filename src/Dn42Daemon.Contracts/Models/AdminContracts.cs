@@ -1,12 +1,22 @@
 namespace Dn42Daemon.Contracts.Models;
 
 
+/// <summary>Requests an idempotent manual repair of the current generation.</summary>
+public sealed class ReconcileRequest
+{
+    /// <summary>Gets the client-generated operation identifier.</summary>
+    public required string OperationId { get; init; }
+}
+
 /// <summary>
 /// Result of a manual reconcile triggered from the desktop client. Mirrors
 /// <see cref="StateSnapshot"/> after the reconcile pass so the UI can refresh in one round trip.
 /// </summary>
 public sealed class ReconcileResponse
 {
+    /// <summary>Gets the durable snapshot for the manual repair.</summary>
+    public OperationSnapshot? Operation { get; init; }
+
     /// <summary>
     /// Gets or initializes whether the reconcile pass changed node state.
     /// </summary>

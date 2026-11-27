@@ -28,6 +28,8 @@
 
 `/files` 最多接受 128 个哈希，只返回当前或保留代次引用且仍存在的 blob。单次响应最多包含 8 MiB 的原始 blob 内容。历史分页参数为 `offset` 与 `limit`。有下一页时响应包含 `nextOffset`。
 
-`/plan` 和 `/validate` 接受包含密钥引用及 SHA-256 摘要的 manifest。仅 `/apply` 接受 `secretValues`，并检查值与描述符摘要。客户端为每次 apply 生成 `operationId`，与 `manifest` 一起提交。同一账号用相同 ID 和内容重复提交会获得已记录的结果。相同 ID 的内容变化会返回冲突。连接中断后，先用 `/operations/get` 查询原 ID。守护进程重启时，如果无法确认已受理操作的结果，会在操作记录中明确提示核对节点状态。
+`/plan` 和 `/validate` 接受包含密钥引用及 SHA-256 摘要的 manifest。仅 `/apply` 接受 `secretValues`，并检查值与描述符摘要。客户端为每次 apply、代次回滚和手动对账生成 `operationId`，分别与 `manifest`、`generation` 或空的业务载荷一起提交。同一账号用相同 ID 和内容重复提交会获得已记录的结果。相同 ID 的内容变化会返回冲突。连接中断后，先用 `/operations/get` 查询原 ID。守护进程重启时，如果无法确认已受理操作的结果，会在操作记录中明确提示核对节点状态。
 
 节点安装、换钥及恢复流程见 [运维手册](operations.md)。
+
+收到 `RecoveryRequired` 时，守护进程保留恢复记录并暂停新写入和自动对账。已受理操作的 ID 不会因重连改变。结果查询不重发原请求。达到持久回执预算时，新写入返回 `503 operation_journal_full`，已有 ID 的查询和去重继续工作。

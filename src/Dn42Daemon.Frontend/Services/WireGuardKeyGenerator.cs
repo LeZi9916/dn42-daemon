@@ -1,28 +1,28 @@
-using Dn42Daemon.Security.Cryptography;
+using Org.BouncyCastle.Math.EC.Rfc7748;
+using System.Security.Cryptography;
 
 namespace Dn42Daemon.Frontend.Services;
 
-/// <summary>
-/// Generates WireGuard key pairs so the tunnel editor can offer "create a new key" without asking
-/// the operator to run <c>wg genkey</c> elsewhere. Keys are 32 raw bytes encoded as standard base64
-/// (44 characters), which is what <c>wg</c> and the daemon's <c>IsValidWireGuardKey</c> expect.
-/// </summary>
+/// <summary>Generates WireGuard key pairs in the standard 32-byte base64 format.</summary>
 public static class WireGuardKeyGenerator
 {
-    /// <summary>
-    /// Performs generate.
-    /// </summary>
-    /// <returns>The (string Private Key, string Public Key).</returns>
+    /// <summary>Creates a private key and derives its corresponding public key.</summary>
+    /// <returns>Base64-encoded private and public keys.</returns>
+    /// <exception cref="CryptographicException">The system random number generator fails.</exception>
     public static (string PrivateKey, string PublicKey) Generate()
     {
-        var (privateKey, publicKey) = X25519.GenerateKeyPair();
-
-        // Match `wg genkey`: the stored text is already clamped, so the on-disk value and the
-        // derived public key stay consistent even if another tool consumes the private key.
-        privateKey[0] &= 248;
-        privateKey[31] &= 127;
-        privateKey[31] |= 64;
-
-        return (Convert.ToBase64String(privateKey), Convert.ToBase64String(publicKey));
+        Span<byte> privateKey = stackalloc byte[X25519.ScalarSize];
+        Span<byte> publicKey = stackalloc byte[X25519.PointSize];
+        try
+        {
+            RandomNumberGenerator.Fill(privateKey);
+            X25519.ClampPrivateKey(privateKey);
+            X25519.GeneratePublicKey(privateKey, publicKey);
+            return (Convert.ToBase64String(privateKey), Convert.ToBase64String(publicKey));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(privateKey);
+        }
     }
 }

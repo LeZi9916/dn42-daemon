@@ -50,6 +50,13 @@ internal static class LinuxLocalSecurity
     /// <summary>Defines the size of the scratch buffer for local account lookup.</summary>
     private const int AccountBufferSize = 16_384;
 
+    /// <summary>Defines the owned state files and trees read before the daemon can operate.</summary>
+    private static readonly string[] s_stateEntries =
+    [
+        "generations", "blobs", "secrets", "apply-operations", "state.json", "apply-recovery.json",
+        "apply-recovery.json.tmp", "commit-confirm.json", "history.jsonl", "audit"
+    ];
+
     /// <summary>
     /// Reads the UID of a connected Unix socket peer directly from Linux.
     /// </summary>
@@ -180,6 +187,52 @@ internal static class LinuxLocalSecurity
         }
 
         return new FileStream(handle, FileAccess.Read);
+    }
+
+    /// <summary>Checks that an already opened secret-bearing configuration is accessible only by its owner.</summary>
+    /// <param name="stream">The opened configuration inode.</param>
+    /// <exception cref="IOException">The inode metadata is unavailable or exposes the configuration to another account.</exception>
+    internal static void RequireOwnerOnly(FileStream stream)
+    {
+        const int NonOwnerPermissions = 0x3f;
+        var descriptor = stream.SafeFileHandle.DangerousGetHandle().ToInt32();
+        if (GetFileInfo(descriptor, string.Empty, AtEmptyPath, StatxTypeAndMode | StatxOwner, out var info) != 0 ||
+            !info.HasRequiredFields || info.UserId != 0 || (info.Mode & NonOwnerPermissions) != 0)
+        {
+            throw new IOException("A daemon configuration containing an audit bearer token must be readable only by root.");
+        }
+    }
+
+    /// <summary>Rejects untrusted existing state storage before startup or recovery reads any of it.</summary>
+    /// <param name="directory">The configured state root.</param>
+    /// <exception cref="IOException">A descendant is not a root-owned regular file or trusted directory.</exception>
+    internal static void VerifyStateStorage(string directory)
+    {
+        VerifyRootDirectory(directory);
+        var pending = new Stack<string>(s_stateEntries.Select(name => Path.Combine(directory, name))
+            .Where(entry => TryInspectPath(entry, out _)));
+        while (pending.TryPop(out var entry))
+        {
+            if (!TryInspectPath(entry, out var info) || info.UserId != 0 || (info.Mode & NonOwnerWrite) != 0)
+            {
+                throw new IOException("Node state storage contains an untrusted entry.");
+            }
+
+            switch (info.Mode & FileTypeMask)
+            {
+                case DirectoryType:
+                    foreach (var child in Directory.EnumerateFileSystemEntries(entry))
+                    {
+                        pending.Push(child);
+                    }
+
+                    break;
+                case RegularFileType:
+                    break;
+                default:
+                    throw new IOException("Node state storage must contain only directories and regular files.");
+            }
+        }
     }
 
     /// <summary>

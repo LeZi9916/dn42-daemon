@@ -29,6 +29,8 @@
     "ctl": "/usr/sbin/birdc",
     "root": "/etc/bird",
     "configFile": "bird.conf",
+    "allowedNodeIncludes": [],
+    "configReadGroup": "bird",
     "blocksDirectory": "blocks",
     "assetsDirectory": "assets",
     "reloadTimeoutSeconds": 30,
@@ -88,19 +90,21 @@
 | `bird.ctl` | `/usr/sbin/birdc` | `birdc configure` / Bird 查询用 |
 | `bird.root` | `/etc/bird` | Bird 配置根；生成文件都限制在此目录内 |
 | `bird.configFile` | `bird.conf` | 生成的 include-only 配置文件名（简单文件名，不含 `/`） |
+| `bird.allowedNodeIncludes` | `[]` | 允许由节点单独维护的外部文件绝对路径列表，逐个登记，不能使用通配符 |
+| `bird.configReadGroup` | `bird` | BIRD 服务读取生成配置所需的本地组 |
 | `bird.blocksDirectory` / `assetsDirectory` | `blocks` / `assets` | 相对 `bird.root` 的目录名（当前生成器固定使用这两个值） |
 | `bird.reloadTimeoutSeconds` | `30` | `birdc configure` 超时 |
 | `bird.validationTimeoutSeconds` | `15` | `bird -p` 语法预检查超时 |
 | `network.backend` | `ifupdown` | 接口持久化后端：`ifupdown`、`systemd-networkd`、`netplan`、`networkmanager`、`runtime-only`。原生后端写虚拟接口的原生片段；物理接口的附加地址/MTU/up-down 由共享启动 hook 持久化。 |
-| `network.commitConfirmSeconds` | `120` | 物理接口变更的确认窗口（0–3600） |
+| `network.commitConfirmSeconds` | `120` | 物理接口变更的确认窗口（1–3600 秒） |
 | `network.reconcileSeconds` | `60` | 周期对账间隔（后台 `ReconcileService`；启动时还会执行一次 autostart 恢复） |
 | `network.interfacesFile` / `interfacesDirectory` / `ifUpDirectory` | Debian 默认 | 接口文件与钩子目录（仅 ifupdown 后端使用；原生后端使用固定约定路径） |
 | `security.maxBodyBytes` | `8388608` | 请求体上限（≥1024） |
 | `security.gpgHome` | `gnupg` | 相对 `storage.root` 的专用 GNUPGHOME |
 | `security.gpgBinary` | `gpg` | 可通过绝对路径固定版本 |
 | `auditAnchor.enabled` | `false` | 是否周期发布签名审计锚点 |
-| `auditAnchor.endpoint` | 空 | 远端接收 URL（启用时必填，http/https） |
-| `auditAnchor.bearerToken` | `null` | 可选 `Authorization: Bearer`；注意保护 `daemon.json` |
+| `auditAnchor.endpoint` | 空 | 远端接收 HTTPS URL（启用时必填，由系统信任库校验证书） |
+| `auditAnchor.bearerToken` | `null` | 可选 `Authorization: Bearer`；设置时 `daemon.json` 必须仅 root 可读 |
 | `auditAnchor.intervalSeconds` | `300` | 发布周期，5–86400 秒 |
 | `auditAnchor.timeoutSeconds` | `15` | POST 超时，1–120 秒 |
 | `auditAnchor.maxPending` | `100` | 每次最多重试多少个未确认锚点 |
@@ -138,8 +142,8 @@
 - `maxBodyBytes < 1024`；
 - `bird.configFile` 不是简单相对文件名；
 - `network.backend` 不是 `ifupdown|systemd-networkd|netplan|networkmanager|runtime-only` 之一；
-- `commitConfirmSeconds` 不在 `0..3600`；
-- `auditAnchor.enabled=true` 但 `endpoint` 为空/非 http(s)；
+- `commitConfirmSeconds` 不在 `1..3600`；
+- `auditAnchor.enabled=true` 但 `endpoint` 为空、并非 HTTPS 或包含用户信息；
 - `auditAnchor.intervalSeconds` 不在 `5..86400`、`timeoutSeconds` 不在 `1..120` 或 `maxPending` 不在 `1..10000`。
 
 ### 1.4 生成与检查

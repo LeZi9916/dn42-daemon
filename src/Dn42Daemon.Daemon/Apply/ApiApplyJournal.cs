@@ -1,5 +1,4 @@
 using Dn42Daemon.Contracts.Models;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Dn42Daemon.Daemon.Apply;
@@ -30,53 +29,60 @@ internal sealed class ApiApplyJournal(string storageRoot)
             return null;
         }
 
-        try
-        {
-            using var stream = File.OpenRead(GetPath(operationId!));
-            return JsonSerializer.Deserialize(stream, ApiApplyJsonContext.Default.ApiApplyRecord)
-                ?? throw new InvalidDataException("An apply journal entry is empty.");
-        }
-        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return null;
-        }
+        return DurableApplyFile.Read(GetPath(operationId!), ApiApplyJsonContext.Default.ApiApplyRecord);
     }
 
-    /// <summary>Atomically writes the admission record or a later outcome under a private directory.</summary>
-    /// <param name="record">Operation record and its current outcome.</param>
+    /// <summary>Admits a new operation before any node side effects and enforces the receipt budget.</summary>
+    /// <param name="record">The stable request identity and digest.</param>
+    /// <exception cref="ApplyException">The journal cannot admit another operation within its budget.</exception>
+    /// <exception cref="IOException">The admission could not be persisted.</exception>
+    internal void Admit(ApiApplyRecord record)
+    {
+        const int ReceiptCapacity = 32_768;
+        const long ReceiptBudget = 64 * 1024 * 1024;
+        if (Directory.Exists(_directory))
+        {
+            var receipts = new DirectoryInfo(_directory).EnumerateFiles("*.json");
+            var count = 0;
+            var bytes = 0L;
+            foreach (var receipt in receipts)
+            {
+                bytes += receipt.Length;
+                if (++count >= ReceiptCapacity || bytes >= ReceiptBudget)
+                {
+                    throw new ApplyException("operation_journal_full", "The durable write receipt budget has been reached.");
+                }
+            }
+        }
+
+        Write(record);
+    }
+
+    /// <summary>Writes a compact durable admission or outcome atomically.</summary>
+    /// <param name="record">The stable request and its outcome.</param>
+    /// <exception cref="IOException">The receipt could not be persisted.</exception>
     internal void Write(ApiApplyRecord record)
     {
-        if (OperatingSystem.IsLinux())
+        if (record.Outcome is { } outcome)
         {
-            Directory.CreateDirectory(_directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-        else
-        {
-            Directory.CreateDirectory(_directory);
-        }
-
-        var path = GetPath(record.OperationId);
-        var temporary = path + ".tmp";
-        try
-        {
-            var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
-            if (OperatingSystem.IsLinux())
+            record = record with
             {
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            }
-
-            using (var stream = new FileStream(temporary, options))
-            {
-                JsonSerializer.Serialize(stream, record, ApiApplyJsonContext.Default.ApiApplyRecord);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporary, path, overwrite: true);
+                Outcome = new OperationSnapshot
+                {
+                    Id = outcome.Id,
+                    State = outcome.State,
+                    Progress = outcome.Progress,
+                    StartedAt = outcome.StartedAt,
+                    CompletedAt = outcome.CompletedAt,
+                    Error = outcome.Error is { Length: > 512 } error ? error[..512] : outcome.Error,
+                    Result = outcome.Result is { } result
+                        ? new ApplyResult { OperationId = result.OperationId, Changed = result.Changed, Pending = result.Pending }
+                        : null
+                }
+            };
         }
-        finally
-        {
-            File.Delete(temporary);
-        }
+
+        DurableApplyFile.Write(GetPath(record.OperationId), record, ApiApplyJsonContext.Default.ApiApplyRecord);
     }
 
     /// <summary>Gets the path to a validated operation ID's record.</summary>

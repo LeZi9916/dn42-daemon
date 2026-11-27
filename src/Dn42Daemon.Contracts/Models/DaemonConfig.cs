@@ -132,6 +132,16 @@ public sealed class BirdOptions
     /// Gets or initializes the validation timeout in seconds.
     /// </summary>
     public int ValidationTimeoutSeconds { get; init; } = 15;
+
+    /// <summary>
+    /// Gets or sets exact root-managed host files permitted as BIRD include inputs.
+    /// </summary>
+    public List<string> AllowedNodeIncludes { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the local group allowed to read the installed BIRD configuration.
+    /// </summary>
+    public string ConfigReadGroup { get; set; } = "bird";
 }
 
 /// <summary>
@@ -147,7 +157,7 @@ public sealed class NetworkOptions
     /// <summary>
     /// Gets or initializes the commit-confirm timeout in seconds.
     /// </summary>
-    public int CommitConfirmSeconds { get; init; } = 120;
+    public int CommitConfirmSeconds { get; set; } = 120;
 
     /// <summary>
     /// Gets or initializes the interval between reconciliations in seconds.

@@ -10,7 +10,6 @@ using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Core.Tunnels;
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -61,9 +60,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     private readonly TunnelRegistry _tunnels;
     /// <summary>
-    /// Manager for commit-confirm timers and rollback state.
+    /// Durable before-images and phase marker for in-progress changes.
     /// </summary>
-    private readonly CommitConfirmManager _commitConfirm;
+    private readonly ApplyRecoveryJournal _recovery;
+
+    /// <summary>Stores the legacy commit-confirm path for fail-closed migration.</summary>
+    private readonly string _legacyCommitPath;
     /// <summary>
     /// Validator that checks generated Bird configuration before it is applied.
     /// </summary>
@@ -88,9 +90,21 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     private readonly SemaphoreSlim _gate = new(1, 1);
     /// <summary>
-    /// Contexts needed to roll back applies that are awaiting confirmation.
+    /// Cancellation for outstanding confirmation timers when the coordinator shuts down.
     /// </summary>
-    private readonly ConcurrentDictionary<string, PendingApplyContext> _pendingContexts = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _stopping = new();
+
+    /// <summary>Tracks the durable node change that owns the mutation gate.</summary>
+    private ApplyRecoveryRecord? _currentRecovery;
+
+    /// <summary>Tracks a legacy pending change without a complete recovery snapshot.</summary>
+    private string? _legacyPendingId;
+
+    /// <summary>Tracks the timer for the current provisional generation.</summary>
+    private Task? _confirmationTimer;
+
+    /// <summary>Cancels the current deadline as soon as its operation reaches a terminal state.</summary>
+    private CancellationTokenSource? _confirmationCancellation;
     /// <summary>
     /// Logger used for apply, reconcile, and rollback diagnostics.
     /// </summary>
@@ -153,7 +167,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         _validator = new BirdConfigValidator(
             processRunner,
             configuration.Bird.Binary,
-            TimeSpan.FromSeconds(configuration.Bird.ValidationTimeoutSeconds));
+            TimeSpan.FromSeconds(configuration.Bird.ValidationTimeoutSeconds),
+            configuration.Storage.RuntimeDirectory);
         _reloader = new BirdReloader(
             processRunner,
             configuration.Bird.Ctl,
@@ -170,15 +185,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         };
         _tunnels = new TunnelRegistry(tunnelContext);
 
-        var commitStore = new FileCommitConfirmStore(Path.Combine(configuration.Storage.Root, "commit-confirm.json"));
-        _commitConfirm = new CommitConfirmManager(
-            _time,
-            new ProcessRollbackExecutor(processRunner),
-            new CommitConfirmOptions
-            {
-                Timeout = TimeSpan.FromSeconds(configuration.Network.CommitConfirmSeconds)
-            },
-            commitStore);
+        _legacyCommitPath = Path.Combine(configuration.Storage.Root, "commit-confirm.json");
+        _recovery = new ApplyRecoveryJournal(configuration.Storage.Root);
     }
 
     /// <summary>
@@ -186,43 +194,30 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     public OperationManager Operations => _operations;
 
-    /// <summary>
-    /// Gets the manager that owns commit-confirm timers and rollback state.
-    /// </summary>
-    public CommitConfirmManager CommitConfirm => _commitConfirm;
-
-    /// <summary>
-    /// Restores pending commit-confirm state, refreshes the selected network persistence backend,
-    /// and reconciles drift at daemon startup. A restored pending change is represented as an
-    /// operation awaiting confirmation.
-    /// </summary>
-    /// <param name="cancellationToken">Token that cancels restore and reconciliation.</param>
-    /// <returns>A task that completes after startup recovery and reconciliation.</returns>
-    /// <exception cref="OperationCanceledException">Startup recovery or reconciliation is canceled.</exception>
+    /// <summary>Recovers an interrupted change before startup reconciliation is permitted.</summary>
+    /// <param name="cancellationToken">Token that cancels startup recovery and reconciliation.</param>
+    /// <returns>A task completing after recovery and, when safe, reconciliation.</returns>
+    /// <exception cref="IOException">The node's recovery storage cannot be accessed safely.</exception>
+    /// <exception cref="OperationCanceledException">Startup was canceled.</exception>
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        var deployedState = _state.LoadState();
-        var restore = await _commitConfirm.RestoreAsync(cancellationToken).ConfigureAwait(false);
-        if (restore.Pending is not null)
+        if (_configuration.Bird.Enabled)
         {
-            var id = restore.Pending.OperationId;
-            _operations.Update(
-                id,
-                OperationState.AwaitingConfirmation,
-                100,
-                new ApplyResult
-                {
-                    OperationId = id,
-                    Changed = true,
-                    State = _state.LoadState(),
-                    Pending = restore.Pending.ToContract()
-                });
-            _ = TrackCommitTimeoutAsync(id);
+            BirdConfigApplier.ValidateTree(
+                _configuration.Bird.Root, _configuration.Bird.ConfigFile, _configuration.Bird.ConfigReadGroup);
         }
-        else if (restore.RolledBackImmediately && deployedState?.Pending is { } expired)
+
+        await RecoverStartupAsync(cancellationToken).ConfigureAwait(false);
+        if (_currentRecovery is not null || _legacyPendingId is not null)
         {
-            _state.SaveState(WithPending(deployedState, null));
-            UpdateCommitOutcome(expired.OperationId, restore.Outcome ?? CommitConfirmOutcome.Failed);
+            return;
+        }
+
+        if (_configuration.Bird.Enabled &&
+            _state.LoadState() is { CurrentGeneration: > 0, LastBirdReloadAt: not null })
+        {
+            BirdConfigApplier.RestrictInstalledTree(
+                _configuration.Bird.Root, _configuration.Bird.ConfigFile, _configuration.Bird.ConfigReadGroup);
         }
 
         await RefreshPersistenceAsync(cancellationToken).ConfigureAwait(false);
@@ -255,7 +250,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 LogPersistenceWarning(_logger, warning);
             }
 
-            if (_commitConfirm.Pending is null)
+            if (_currentRecovery is null)
             {
                 await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
             }
@@ -304,6 +299,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="cancellationToken">Token that cancels the reconcile operation.</param>
     /// <param name="requestId">Optional request identifier recorded in the audit entry for manual reconciliation.</param>
     /// <param name="authorize">Optional authorization check once the mutation gate is acquired.</param>
+    /// <param name="operationId">Optional durable request ID for a remote manual reconcile.</param>
     /// <exception cref="ApplyException">The account was revoked before repair could start.</exception>
     /// <returns>True when at least one resource was repaired; otherwise false.</returns>
     /// <exception cref="OperationCanceledException">The reconcile operation is canceled.</exception>
@@ -311,14 +307,43 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         string actor,
         CancellationToken cancellationToken,
         string? requestId = null,
-        Func<bool>? authorize = null)
+        Func<bool>? authorize = null,
+        string? operationId = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        ApplyRecoveryRecord? recovery = null;
         try
         {
             cancellationToken = BeginMutation(authorize, cancellationToken);
             var state = await GetStateWithDriftAsync(cancellationToken).ConfigureAwait(false);
-            if (state is null || state.Pending is not null || _commitConfirm.Pending is not null)
+            if (operationId is not null)
+            {
+                const string Digest = "reconcile";
+                if (FindDuplicate(operationId, actor, Digest) is { } duplicate)
+                {
+                    return duplicate.Result?.Changed == true;
+                }
+
+                EnsureWritesAvailable(state);
+                var receipt = CreateReceipt(operationId, actor, Digest);
+                _apiJournal.Admit(receipt);
+                _operations.Create(operationId, OperationState.Applying);
+                recovery = CreateRecovery(operationId, state);
+                _recovery.Save(recovery);
+                _currentRecovery = recovery;
+            }
+
+            if (state is null)
+            {
+                if (recovery is not null)
+                {
+                    await CommitRecoveryAsync(recovery, cancellationToken).ConfigureAwait(false);
+                }
+
+                return false;
+            }
+
+            if (recovery is null && (state.Pending is not null || _currentRecovery is not null || _legacyPendingId is not null))
             {
                 return false;
             }
@@ -340,9 +365,16 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                         BirdConfHash = ContentHash.Sha256Hex(
                             files.TryGetValue(configKey, out var configBytes) ? configBytes : Array.Empty<byte>())
                     };
-                    await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, generated, cancellationToken)
-                        .ConfigureAwait(false);
-                    await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                    if (recovery is not null)
+                    {
+                        await ApplyBirdAsync(generated, recovery, reload: true, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, generated, cancellationToken, _configuration.Bird.ConfigReadGroup)
+                            .ConfigureAwait(false);
+                        await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                    }
                     changed = true;
                 }
             }
@@ -363,12 +395,13 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                     var live = await _interfaces.ReadAsync(desired, context, cancellationToken).ConfigureAwait(false);
                     if (!InterfaceMatches(live, desired))
                     {
-                        var result = await _interfaces.ApplyAsync(desired, live, context, cancellationToken)
-                            .ConfigureAwait(false);
+                        var result = recovery is not null
+                            ? await ApplyTrackedInterfaceAsync(desired, desired, recovery, cancellationToken).ConfigureAwait(false)
+                            : await _interfaces.ApplyAsync(desired, live, context, cancellationToken).ConfigureAwait(false);
                         changed |= result.Changed;
                     }
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (recovery is null && exception is not OperationCanceledException)
                 {
                     LogReconcileResourceFailed(_logger, exception, desired.Name);
                 }
@@ -387,11 +420,26 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                     var live = await provider.ReadAsync(desired.Name, cancellationToken).ConfigureAwait(false);
                     if (!TunnelMatches(live, desired))
                     {
-                        await provider.ApplyAsync(desired, cancellationToken).ConfigureAwait(false);
+                        if (recovery is not null)
+                        {
+                            if (live is not null)
+                            {
+                                throw new ApplyException("tunnel_state_unverifiable",
+                                    "An existing drifted tunnel needs local inspection before it can be changed.");
+                            }
+
+                            var transition = new TunnelRecoveryRecord { Target = desired };
+                            await ApplyPreparedTunnelsAsync([transition], recovery, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await provider.ApplyAsync(desired, cancellationToken).ConfigureAwait(false);
+                        }
+
                         changed = true;
                     }
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (recovery is null && exception is not OperationCanceledException)
                 {
                     LogReconcileResourceFailed(_logger, exception, desired.Name);
                 }
@@ -399,31 +447,80 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
 
             if (changed)
             {
-                var persistence = await _persistence.ApplyAsync(
-                    state.Resources.Interfaces,
-                    PersistenceApplyContext.Default,
-                    cancellationToken).ConfigureAwait(false);
-                foreach (var warning in persistence.Warnings)
+                if (recovery is not null)
                 {
-                    LogPersistenceWarning(_logger, warning);
+                    await ApplyPersistenceAsync(state.Resources.Interfaces, recovery, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    var persistence = await _persistence.ApplyAsync(
+                        state.Resources.Interfaces,
+                        PersistenceApplyContext.Default,
+                        cancellationToken).ConfigureAwait(false);
+                    foreach (var warning in persistence.Warnings)
+                    {
+                        LogPersistenceWarning(_logger, warning);
+                    }
                 }
 
                 var reconciledAt = _time.GetUtcNow();
-                _state.SaveState(CopyState(state, drift: [], reconciledAt: reconciledAt));
-                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
-
-                if (!string.Equals(actor, "reconciler", StringComparison.Ordinal))
+                SaveActiveState(CopyState(state, drift: [], reconciledAt: reconciledAt));
+                if (recovery is null)
                 {
-                    RecordManualReconcile(actor, requestId, state, reconciledAt);
+                    await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
+                    if (!string.Equals(actor, "reconciler", StringComparison.Ordinal))
+                    {
+                        RecordManualReconcile(actor, requestId, state, reconciledAt);
+                    }
+                }
+            }
+
+            if (recovery is not null)
+            {
+                recovery.Changed = changed;
+                var outcome = await CommitRecoveryAsync(recovery, cancellationToken).ConfigureAwait(false);
+                if (changed && outcome.State == OperationState.Succeeded)
+                {
+                    RecordManualReconcile(actor, requestId, state, _time.GetUtcNow(), recovery.OperationId);
                 }
             }
 
             return changed;
         }
+        catch (Exception exception) when (recovery is not null &&
+            ReferenceEquals(_currentRecovery, recovery) && recovery.Phase == ApplyRecoveryPhase.Applying)
+        {
+            LogApplyFailed(_logger, exception, recovery.OperationId);
+            await RollbackRecoveryAsync(recovery, CancellationToken.None).ConfigureAwait(false);
+            return false;
+        }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Admits or retrieves an idempotent remote reconcile.</summary>
+    /// <param name="operationId">Client-selected durable ID.</param>
+    /// <param name="actor">Verified SSH account.</param>
+    /// <param name="requestId">The transport correlation ID.</param>
+    /// <param name="authorize">Latest role check before admission.</param>
+    /// <param name="cancellationToken">Token for waiting on admission.</param>
+    /// <returns>The reconcile result and its durable operation snapshot.</returns>
+    /// <exception cref="ApplyException">The operation was not eligible for admission.</exception>
+    public async Task<ReconcileResponse> ReconcileFromApiAsync(
+        string operationId, string actor, string requestId, Func<bool> authorize, CancellationToken cancellationToken)
+    {
+        RequireOperationId(operationId);
+        await ReconcileAsync(actor, cancellationToken, requestId, authorize, operationId).ConfigureAwait(false);
+        var operation = GetOperation(operationId, actor, isAdmin: true);
+        return new ReconcileResponse
+        {
+            Changed = operation?.Result?.Changed == true,
+            State = operation?.Result?.State ?? _state.LoadState(),
+            ReconciledAt = operation?.CompletedAt ?? _time.GetUtcNow(),
+            Operation = operation
+        };
     }
 
     /// <summary>
@@ -433,13 +530,15 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="requestId">Request identifier from the encrypted envelope, or null when unavailable.</param>
     /// <param name="state">State snapshot that was reconciled.</param>
     /// <param name="reconciledAt">Timestamp used for both records.</param>
+    /// <param name="operationId">Optional client-selected operation identifier.</param>
     private void RecordManualReconcile(
         string actor,
         string? requestId,
         StateSnapshot state,
-        DateTimeOffset reconciledAt)
+        DateTimeOffset reconciledAt,
+        string? operationId = null)
     {
-        var operationId = "reconcile-" + reconciledAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+        operationId ??= "reconcile-" + reconciledAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
         _history.Append(new HistoryEntry
         {
             OperationId = operationId,
@@ -596,9 +695,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             };
         }
 
-        var validation = await _validator.ValidateAsync(
-            root => Generate(manifest, blobs, root),
-            cancellationToken).ConfigureAwait(false);
+        production = PrepareBirdCandidate(production);
+        var validation = await _validator.ValidateAsync(production, _configuration.Bird.Root, cancellationToken)
+            .ConfigureAwait(false);
 
         var messages = new List<ValidationMessage>();
         if (!validation.Success)
@@ -654,12 +753,19 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         Func<bool> authorize,
         CancellationToken cancellationToken)
     {
+        RequireOperationId(operationId);
+        return ApplyCoreAsync(manifest, actor, operationId, cancellationToken, authorize, persist: true);
+    }
+
+    /// <summary>Validates the canonical client-generated identifier.</summary>
+    /// <param name="operationId">The proposed durable operation ID.</param>
+    /// <exception cref="ApplyException">The ID is absent or invalid.</exception>
+    internal static void RequireOperationId(string? operationId)
+    {
         if (!ApiApplyJournal.IsOperationId(operationId))
         {
             throw new ApplyException("invalid_operation", "A canonical operation ID is required.");
         }
-
-        return ApplyCoreAsync(manifest, actor, operationId, cancellationToken, authorize, persist: true);
     }
 
     /// <summary>Returns the state of an admitted apply, including outcomes recorded before a restart.</summary>
@@ -690,12 +796,37 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <returns>The best available result for the operation.</returns>
     private OperationSnapshot ResolveApiOutcome(ApiApplyRecord record)
     {
-        if ((_operations.Get(record.OperationId) ?? record.Outcome) is { } outcome)
+        if (_operations.Get(record.OperationId) is { } inMemory &&
+            (inMemory.State != OperationState.AwaitingConfirmation || inMemory.Result is not null))
         {
-            return outcome;
+            return inMemory;
         }
 
         var state = _state.LoadState();
+        if (record.Outcome is { } outcome)
+        {
+            if (state?.LastApply?.OperationId != record.OperationId || outcome.Result is null)
+            {
+                return outcome;
+            }
+
+            return new OperationSnapshot
+            {
+                Id = outcome.Id,
+                State = outcome.State,
+                Progress = outcome.Progress,
+                StartedAt = outcome.StartedAt,
+                CompletedAt = outcome.CompletedAt,
+                Error = outcome.Error,
+                Result = new ApplyResult
+                {
+                    OperationId = outcome.Id,
+                    Changed = outcome.Result.Changed,
+                    State = state,
+                    Pending = state.Pending
+                }
+            };
+        }
         if (state?.LastApply?.OperationId == record.OperationId)
         {
             var awaiting = state.Pending?.OperationId == record.OperationId;
@@ -753,6 +884,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="cancellationToken">Token for waiting or a locally run apply.</param>
     /// <param name="authorize">Optional check of SSH authorization at admission.</param>
     /// <param name="persist">Whether the request needs durable deduplication and outcome tracking.</param>
+    /// <param name="requestDigest">Stable request digest for operations that resolve an apply manifest.</param>
+    /// <param name="recordedBirdFiles">Previous generation files for an exact historical BIRD rollback.</param>
     /// <returns>The operation snapshot.</returns>
     /// <exception cref="ApplyException">The operation was rejected or failed.</exception>
     private async Task<OperationSnapshot> ApplyCoreAsync(
@@ -761,198 +894,135 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         string operationId,
         CancellationToken cancellationToken,
         Func<bool>? authorize = null,
-        bool persist = false)
+        bool persist = false,
+        string? requestDigest = null,
+        IReadOnlyDictionary<string, byte[]>? recordedBirdFiles = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        List<InterfaceApplyResult>? interfaceResults = null;
-        PersistenceSnapshot? persistenceSnapshot = null;
-        ApiApplyRecord? recordToPersist = null;
-        var started = false;
+        ApplyRecoveryRecord? recovery = null;
+        ApiApplyRecord? receipt = null;
         try
         {
             cancellationToken = BeginMutation(authorize, cancellationToken);
-            if (persist)
+            var digest = persist ? requestDigest ?? DigestManifest(manifest) : null;
+            if (digest is not null && FindDuplicate(operationId, actor, digest) is { } duplicate)
             {
-                var digest = DigestManifest(manifest);
-                if (_apiJournal.Read(operationId) is { } existing)
+                return duplicate;
+            }
+
+            var current = _state.LoadState();
+            EnsureWritesAvailable(current);
+            ValidateManifest(manifest, current);
+            var blobs = MergeBlobs(manifest, requireAll: true);
+            var plan = DesiredStatePlanner.Plan(
+                current, manifest, hash => blobs.GetValueOrDefault(hash), _configuration.Bird.Root,
+                _configuration.Bird.ConfigFile);
+            BirdGeneratedConfig? production = null;
+            var birdReloadNeeded = plan.BirdConfChanged || plan.BlocksChanged > 0;
+            if (_configuration.Bird.Enabled || plan.Changed)
+            {
+                production = Generate(manifest, blobs, _configuration.Bird.Root);
+                if (_configuration.Bird.Enabled)
                 {
-                    if (!string.Equals(existing.Actor, actor, StringComparison.Ordinal) ||
-                        !string.Equals(existing.RequestDigest, digest, StringComparison.Ordinal))
+                    production = PrepareBirdCandidate(production, recordedBirdFiles);
+                    birdReloadNeeded |= !CandidateMatchesGeneration(current, production);
+                    if (plan.Changed || birdReloadNeeded)
                     {
-                        throw new ApplyException("operation_conflict", "The operation ID belongs to a different request.");
+                        var validation = await _validator.ValidateAsync(
+                            production, _configuration.Bird.Root, cancellationToken).ConfigureAwait(false);
+                        if (!validation.Success)
+                        {
+                            var diagnostic = string.Join(" | ", SplitDiagnostics(validation.StandardError, validation.StandardOutput));
+                            throw new ApplyException("validation_failed", "Bird configuration validation failed: " + diagnostic);
+                        }
                     }
-
-                    return ResolveApiOutcome(existing);
                 }
+            }
 
-                recordToPersist = new ApiApplyRecord
-                {
-                    OperationId = operationId,
-                    Actor = actor,
-                    RequestDigest = digest,
-                    StartedAt = _time.GetUtcNow()
-                };
-                _apiJournal.Write(recordToPersist);
+            cancellationToken = BeginMutation(authorize, cancellationToken);
+            if (digest is not null)
+            {
+                receipt = CreateReceipt(operationId, actor, digest);
+                _apiJournal.Admit(receipt);
             }
 
             LogApplyStarted(_logger, operationId, manifest.NodeName, actor);
             _operations.Create(operationId, OperationState.Queued);
-            started = true;
-            var current = _state.LoadState();
-            ValidateManifest(manifest, current);
-            if (_commitConfirm.Pending is not null || current?.Pending is not null)
+            if (!plan.Changed && !birdReloadNeeded)
             {
-                throw new ApplyException(
-                    "pending_confirmation",
-                    "Another network change is awaiting confirmation.");
+                var unchanged = _operations.Update(operationId, OperationState.Succeeded, 100, new ApplyResult
+                {
+                    OperationId = operationId,
+                    Changed = false,
+                    State = current ?? CreateEmptyState()
+                });
+                PersistApiOutcome(receipt, unchanged);
+                LogApplyCompleted(_logger, operationId, false);
+                return unchanged;
             }
 
-            var blobs = MergeBlobs(manifest, requireAll: true);
+            var output = production!;
+            recovery = CreateRecovery(operationId, current);
+            recovery.CandidateGeneration = (current?.CurrentGeneration ?? 0) + 1;
+            foreach (var id in manifest.SecretValues.Keys)
+            {
+                recovery.PreviousSecrets[id] = _state.TryGetSecret(id, out var value) ? value : null;
+            }
+
+            var preparedTunnels = await PrepareTunnelsAsync(current, manifest, cancellationToken).ConfigureAwait(false);
+            cancellationToken = BeginMutation(authorize, cancellationToken);
+            _recovery.Save(recovery);
+            _currentRecovery = recovery;
+
+            _operations.Update(operationId, OperationState.Applying, 30);
             foreach (var content in blobs.Values)
             {
                 _state.PutBlob(content);
             }
 
-            var plan = DesiredStatePlanner.Plan(
-                current,
-                manifest,
-                hash => blobs.TryGetValue(hash, out var content) ? content : null,
-                _configuration.Bird.Root,
-                _configuration.Bird.ConfigFile);
-
-            if (!plan.Changed)
+            if (manifest.SecretValues.Count != 0)
             {
-                var unchangedState = current ?? CreateEmptyState();
-                var unchanged = new ApplyResult
-                {
-                    OperationId = operationId,
-                    Changed = false,
-                    State = unchangedState
-                };
-                var unchangedOutcome = _operations.Update(operationId, OperationState.Succeeded, 100, unchanged);
-                PersistApiOutcome(recordToPersist, unchangedOutcome);
-                LogApplyCompleted(_logger, operationId, false);
-                return unchangedOutcome;
+                recovery.SecretsTouched = true;
+                _recovery.Save(recovery);
+                WriteSecrets(manifest);
             }
 
-            // Block content changes keep the generated bird.conf include list identical, but Bird
-            // must still re-read the include files, so any block change needs a reload too.
-            var birdReloadNeeded = plan.BirdConfChanged || plan.BlocksChanged > 0;
-
-            _operations.Update(operationId, OperationState.Validating, 10);
-            var production = Generate(manifest, blobs, _configuration.Bird.Root);
+            var interfaceResults = await ApplyInterfacesAsync(current, manifest, recovery, cancellationToken).ConfigureAwait(false);
+            await ApplyPersistenceAsync(manifest.Resources.Interfaces, recovery, cancellationToken).ConfigureAwait(false);
+            await ApplyPreparedTunnelsAsync(preparedTunnels, recovery, cancellationToken).ConfigureAwait(false);
             if (_configuration.Bird.Enabled)
             {
-                var validation = await _validator.ValidateAsync(
-                    root => Generate(manifest, blobs, root),
-                    cancellationToken).ConfigureAwait(false);
-                if (!validation.Success)
-                {
-                    var diagnostic = string.Join(" | ", SplitDiagnostics(validation.StandardError, validation.StandardOutput));
-                    throw new ApplyException("validation_failed", "Bird configuration validation failed: " + diagnostic);
-                }
+                await ApplyBirdAsync(output, recovery, birdReloadNeeded, cancellationToken).ConfigureAwait(false);
             }
 
-            _operations.Update(operationId, OperationState.Applying, 30);
-            WriteSecrets(manifest);
-            interfaceResults = await ApplyInterfacesAsync(current, manifest, cancellationToken).ConfigureAwait(false);
-            var persistenceResult = await _persistence.ApplyAsync(
-                manifest.Resources.Interfaces,
-                PersistenceApplyContext.Default,
-                cancellationToken).ConfigureAwait(false);
-            persistenceSnapshot = persistenceResult.Snapshot;
-            if (persistenceResult.Warnings.Count > 0)
-            {
-                foreach (var warning in persistenceResult.Warnings)
-                {
-                    LogPersistenceWarning(_logger, warning);
-                }
-            }
-
-            await ApplyTunnelsAsync(manifest, cancellationToken).ConfigureAwait(false);
-
-            BirdGeneratedConfig? previousBird = null;
-            if (_configuration.Bird.Enabled && current is not null)
-            {
-                var previousFiles = _state.LoadGenerationFiles(current.CurrentGeneration);
-                if (previousFiles.Count > 0)
-                {
-                    var configKey = _configuration.Bird.ConfigFile;
-                    previousBird = new BirdGeneratedConfig
-                    {
-                        Files = new Dictionary<string, byte[]>(previousFiles, StringComparer.Ordinal),
-                        BirdConf = previousFiles.TryGetValue(configKey, out var previousConf)
-                            ? System.Text.Encoding.UTF8.GetString(previousConf)
-                            : string.Empty,
-                        BirdConfHash = ContentHash.Sha256Hex(
-                            previousFiles.TryGetValue(configKey, out var previousConfBytes)
-                                ? previousConfBytes
-                                : Array.Empty<byte>())
-                    };
-                }
-            }
-
-            if (_configuration.Bird.Enabled)
-            {
-                try
-                {
-                    await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, production, cancellationToken).ConfigureAwait(false);
-                    if (birdReloadNeeded)
-                    {
-                        await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
-                    }
-                }
-                catch (BirdConfigurationException)
-                {
-                    if (previousBird is not null)
-                    {
-                        await RestoreBirdAsync(previousBird, CancellationToken.None).ConfigureAwait(false);
-                    }
-
-                    throw;
-                }
-            }
-
-            await DeleteObsoleteTunnelsAsync(current, manifest, cancellationToken).ConfigureAwait(false);
-            await DeleteObsoleteInterfacesAsync(current, manifest, cancellationToken).ConfigureAwait(false);
-
+            await DeleteObsoleteInterfacesAsync(current, manifest, recovery, cancellationToken).ConfigureAwait(false);
             var now = _time.GetUtcNow();
-            var generation = (current?.CurrentGeneration ?? 0) + 1;
+            var generation = recovery.CandidateGeneration.Value;
             var generationId = Guid.NewGuid().ToString("N");
-            var record = new GenerationRecord
+            _state.SaveGeneration(new GenerationRecord
             {
                 Generation = generation,
                 GenerationId = generationId,
                 CreatedAt = now,
                 Actor = actor,
-                BirdConfHash = production.BirdConfHash,
+                BirdConfHash = output.BirdConfHash,
                 Blocks = [.. manifest.Bird.Blocks],
                 Assets = [.. manifest.Bird.Assets],
                 DisabledGlobalBlockIds = [.. manifest.Bird.DisabledGlobalBlockIds],
                 Resources = manifest.Resources
-            };
-            _state.SaveGeneration(record, production.Files);
+            }, output.Files);
+            DurableApplyFile.SyncDirectory(Path.Combine(_state.Root, "generations"));
 
-            PendingConfirmation? pending = null;
             if (plan.RequiresConfirmation && interfaceResults.Exists(static result => result.Changed))
             {
-                var snapshot = NetworkSnapshot.FromChangeSets(operationId, now, interfaceResults);
-                var timeout = TimeSpan.FromSeconds(
-                    manifest.Options.CommitConfirmSeconds ?? _configuration.Network.CommitConfirmSeconds);
-                var pendingCommit = await _commitConfirm.ArmAsync(
-                    operationId,
-                    snapshot,
-                    timeout,
-                    "network interface changes",
-                    cancellationToken).ConfigureAwait(false);
-                pending = pendingCommit.ToContract();
-                _pendingContexts[operationId] = new PendingApplyContext(
-                    current,
-                    previousBird,
-                    persistenceSnapshot,
-                    cleanupInactiveBackends: true);
-                _ = TrackCommitTimeoutAsync(operationId);
+                var seconds = manifest.Options.CommitConfirmSeconds ?? _configuration.Network.CommitConfirmSeconds;
+                recovery.Pending = new PendingConfirmation
+                {
+                    OperationId = operationId,
+                    Deadline = now.AddSeconds(seconds),
+                    Summary = "network interface changes"
+                };
             }
 
             var newState = new StateSnapshot
@@ -963,30 +1033,90 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 Blocks = [.. manifest.Bird.Blocks],
                 Assets = [.. manifest.Bird.Assets],
                 Resources = manifest.Resources,
-                GeneratedBirdConfHash = production.BirdConfHash,
+                GeneratedBirdConfHash = output.BirdConfHash,
                 BirdVersion = current?.BirdVersion,
                 LastBirdReloadAt = _configuration.Bird.Enabled && birdReloadNeeded ? now : current?.LastBirdReloadAt,
-                Pending = pending,
-                Drift = [],
+                Pending = recovery.Pending,
                 LastApply = new LastApplySummary
                 {
                     OperationId = operationId,
                     Actor = actor,
                     AppliedAt = now,
                     Changed = true,
-                    Result = pending is null ? "succeeded" : "awaiting_confirmation"
+                    Result = recovery.Pending is null ? "succeeded" : "awaiting_confirmation"
                 }
             };
-            _state.SaveState(newState);
-            PruneSecrets(manifest, current);
-            _state.PruneGenerations(_configuration.Storage.KeepGenerations, newState.CurrentGeneration);
+            SaveActiveState(newState);
+            recovery.Changed = true;
+            if (recovery.Pending is not null)
+            {
+                recovery.Phase = ApplyRecoveryPhase.AwaitingConfirmation;
+                _recovery.Save(recovery);
+                ScheduleConfirmation(recovery.Pending);
+                var pending = RecordRecoveryOutcome(recovery, OperationState.AwaitingConfirmation, newState);
+                RecordApplied(actor, manifest, current, generation, operationId, now, awaitingConfirmation: true);
+                return pending;
+            }
+
+            var committed = await CommitRecoveryAsync(recovery, cancellationToken).ConfigureAwait(false);
+            if (committed.State == OperationState.Succeeded)
+            {
+                RecordApplied(actor, manifest, current, generation, operationId, now, awaitingConfirmation: false);
+                LogApplyCompleted(_logger, operationId, true);
+            }
+
+            return committed;
+        }
+        catch (Exception exception)
+        {
+            LogApplyFailed(_logger, exception, operationId);
+            if (recovery is not null && ReferenceEquals(_currentRecovery, recovery))
+            {
+                if (recovery.Phase == ApplyRecoveryPhase.Applying)
+                {
+                    return await RollbackRecoveryAsync(recovery, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                return MarkRecoveryRequired(recovery, preserveCommit: recovery.Phase == ApplyRecoveryPhase.Committed);
+            }
+
+            if (receipt is not null)
+            {
+                var outcome = _operations.Update(operationId, OperationState.Failed, 100,
+                    error: exception is ApplyException ? exception.Message : "The apply operation failed before modifying the node.");
+                PersistApiOutcome(receipt, outcome);
+            }
+
+            throw;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Projects a successful or provisional apply into the history and audit logs.</summary>
+    /// <param name="actor">Verified operator.</param>
+    /// <param name="manifest">Applied manifest describing identifiers and counts.</param>
+    /// <param name="current">Previous state.</param>
+    /// <param name="generation">Candidate generation number.</param>
+    /// <param name="operationId">Stable operation identifier.</param>
+    /// <param name="now">Apply timestamp.</param>
+    /// <param name="awaitingConfirmation">Whether the apply awaits confirmation.</param>
+    private void RecordApplied(
+        string actor, ApplyManifest manifest, StateSnapshot? current, long generation, string operationId,
+        DateTimeOffset now, bool awaitingConfirmation)
+    {
+        try
+        {
+            var result = awaitingConfirmation ? "awaiting_confirmation" : "succeeded";
             _history.Append(new HistoryEntry
             {
                 OperationId = operationId,
                 Actor = actor,
                 Action = "apply",
                 Timestamp = now,
-                Result = pending is null ? "succeeded" : "awaiting_confirmation",
+                Result = result,
                 Generation = generation,
                 Summary = $"{manifest.Bird.Blocks.Count} blocks, {manifest.Resources.Interfaces.Count} interfaces, {manifest.Resources.Tunnels.Count} tunnels"
             });
@@ -1003,58 +1133,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 TargetGeneration = generation,
                 ChangedFiles = manifest.Bird.Blocks.Count + manifest.Bird.Assets.Count,
                 ChangedResources = manifest.Resources.Interfaces.Count + manifest.Resources.Tunnels.Count,
-                Result = pending is null ? "succeeded" : "awaiting_confirmation"
+                Result = result
             });
-
-            var result = new ApplyResult
-            {
-                OperationId = operationId,
-                Changed = true,
-                State = newState,
-                Pending = pending
-            };
-            var outcome = _operations.Update(
-                operationId,
-                pending is null ? OperationState.Succeeded : OperationState.AwaitingConfirmation,
-                100,
-                result);
-            PersistApiOutcome(recordToPersist, outcome);
-            if (pending is null)
-            {
-                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            LogApplyCompleted(_logger, operationId, true);
-            return outcome;
         }
-        catch (Exception exception) when (started)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            if (persistenceSnapshot is not null)
-            {
-                try
-                {
-                    await _persistence.RollbackAsync(persistenceSnapshot, CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (Exception rollbackException)
-                {
-                    LogPersistenceRollbackFailed(_logger, rollbackException);
-                }
-            }
-
-            if (interfaceResults is not null && interfaceResults.Count > 0)
-            {
-                await TryRollbackInterfacesAsync(interfaceResults, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            LogApplyFailed(_logger, exception, operationId);
-            var outcome = _operations.Update(operationId, OperationState.Failed, 100,
-                error: exception is ApplyException ? exception.Message : "The apply operation failed. See daemon logs.");
-            PersistApiOutcome(recordToPersist, outcome);
-            throw;
-        }
-        finally
-        {
-            _gate.Release();
+            LogApplyOutcomeWriteFailed(_logger, exception, operationId);
         }
     }
 
@@ -1311,6 +1395,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="actor">Authenticated actor recorded in the new operation.</param>
     /// <param name="cancellationToken">Token passed to the resulting apply operation.</param>
     /// <param name="authorize">Optional authorization check before the apply starts.</param>
+    /// <param name="operationId">Optional stable remote request identifier.</param>
     /// <returns>Snapshot of the generated rollback operation.</returns>
     /// <exception cref="ApplyException">The requested generation is not found.</exception>
     /// <exception cref="OperationCanceledException">The rollback operation is canceled.</exception>
@@ -1318,8 +1403,26 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         long generation,
         string actor,
         CancellationToken cancellationToken,
-        Func<bool>? authorize = null)
+        Func<bool>? authorize = null,
+        string? operationId = null)
     {
+        var digest = operationId is not null
+            ? "generation-rollback:" + generation.ToString(CultureInfo.InvariantCulture)
+            : null;
+        if (operationId is not null)
+        {
+            RequireOperationId(operationId);
+            if (authorize is not null && !authorize())
+            {
+                throw new ApplyException("forbidden", "The SSH account no longer has write access.");
+            }
+
+            if (FindDuplicate(operationId, actor, digest!) is { } duplicate)
+            {
+                return duplicate;
+            }
+        }
+
         var record = _state.LoadGeneration(generation)
                      ?? throw new ApplyException("generation_not_found", $"Generation {generation} was not found.");
         var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -1344,7 +1447,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         {
             NodeName = _configuration.NodeName,
             BaseGeneration = current?.CurrentGeneration ?? 0,
-            RequestId = Guid.NewGuid().ToString("N"),
+            RequestId = operationId ?? Guid.NewGuid().ToString("N"),
             Bird = new BirdDesiredState
             {
                 Blocks = [.. record.Blocks],
@@ -1354,8 +1457,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             Resources = record.Resources,
             Blobs = blobs
         };
-        return await ApplyCoreAsync(manifest, actor, Guid.NewGuid().ToString("N"), cancellationToken, authorize)
-            .ConfigureAwait(false);
+        return await ApplyCoreAsync(manifest, actor, operationId ?? Guid.NewGuid().ToString("N"),
+            cancellationToken, authorize, persist: operationId is not null,
+            requestDigest: digest, recordedBirdFiles: _state.LoadGenerationFiles(generation)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1386,114 +1490,19 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         return CompleteCommitAsync(operationId, rollback: true, authorize, cancellationToken);
     }
 
-    /// <summary>Completes a confirmation or rollback for the matching pending operation.</summary>
-    /// <param name="operationId">Pending operation requested by the caller.</param>
-    /// <param name="rollback">Whether to roll back instead of confirming.</param>
-    /// <param name="cancellationToken">Token that cancels waiting for the mutation gate.</param>
-    /// <param name="authorize">Optional SSH authorization check before any state change.</param>
-    /// <returns>The known or updated operation snapshot.</returns>
-    /// <exception cref="ApplyException">The operation is unknown or the SSH account has been revoked.</exception>
-    private async Task<OperationSnapshot> CompleteCommitAsync(
-        string operationId, bool rollback, Func<bool>? authorize, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(operationId))
-        {
-            throw new ApplyException("invalid_operation", "The operation ID is required.");
-        }
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            cancellationToken = BeginMutation(authorize, cancellationToken);
-            var operation = GetOperation(operationId, string.Empty, isAdmin: true)
-                ?? throw new ApplyException("operation_not_found", "The operation was not found.");
-            if (_commitConfirm.Pending?.OperationId != operationId)
-            {
-                return operation;
-            }
-
-            var outcome = rollback
-                ? await _commitConfirm.CancelAsync(operationId, cancellationToken).ConfigureAwait(false)
-                : await _commitConfirm.ConfirmAsync(operationId, cancellationToken).ConfigureAwait(false);
-            if (outcome == CommitConfirmOutcome.NotFound)
-            {
-                return operation;
-            }
-
-            await FinishCommitAsync(operationId, outcome, cancellationToken).ConfigureAwait(false);
-            return _operations.Get(operationId)!;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    /// <summary>Completes state restoration or confirmation while holding the mutation gate.</summary>
-    /// <param name="operationId">The operation whose commit ended.</param>
-    /// <param name="outcome">Outcome reported by the commit-confirm manager.</param>
-    /// <param name="cancellationToken">Token for post-commit work.</param>
-    /// <returns>A task that completes after updating the operation and state.</returns>
-    private async Task FinishCommitAsync(
-        string operationId, CommitConfirmOutcome outcome, CancellationToken cancellationToken)
-    {
-        _pendingContexts.TryRemove(operationId, out var pending);
-        var state = _state.LoadState();
-        if (outcome != CommitConfirmOutcome.Confirmed && pending is not null)
-        {
-            await RestorePendingContextAsync(pending, cancellationToken).ConfigureAwait(false);
-        }
-        else if (state?.Pending?.OperationId == operationId)
-        {
-            _state.SaveState(WithPending(state, null));
-        }
-
-        if (outcome == CommitConfirmOutcome.Confirmed && pending?.CleanupInactiveBackends == true)
-        {
-            await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        UpdateCommitOutcome(operationId, outcome);
-    }
-
-    /// <summary>Updates the in-memory and durable status of a completed commit-confirm operation.</summary>
-    /// <param name="operationId">Operation whose confirmation or rollback ended.</param>
-    /// <param name="outcome">Result reported by the commit-confirm manager.</param>
-    private void UpdateCommitOutcome(string operationId, CommitConfirmOutcome outcome)
-    {
-        var state = outcome switch
-        {
-            CommitConfirmOutcome.Confirmed => OperationState.Succeeded,
-            CommitConfirmOutcome.Cancelled or CommitConfirmOutcome.TimedOut => OperationState.RolledBack,
-            _ => OperationState.RollbackFailed
-        };
-
-        var record = _apiJournal.Read(operationId);
-        var previous = _operations.Get(operationId)?.Result ?? record?.Outcome?.Result;
-        var result = previous is null ? null : new ApplyResult
-        {
-            OperationId = operationId,
-            Changed = previous.Changed,
-            State = _state.LoadState()
-        };
-        var snapshot = _operations.Update(
-            operationId,
-            state,
-            100,
-            result,
-            state == OperationState.RollbackFailed ? "The rollback failed. See daemon logs." : null);
-        PersistApiOutcome(record, snapshot);
-    }
-
-    /// <summary>
-    /// Disposes the commit-confirm manager and the operation gate.
-    /// </summary>
-    /// <returns>A value task that completes after coordinator resources are released.</returns>
+    /// <summary>Stops the confirmation timer and releases the coordinator.</summary>
+    /// <returns>A task completing when the confirmation timer has returned.</returns>
     public async ValueTask DisposeAsync()
     {
-        _commitConfirm.Dispose();
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        if (_confirmationTimer is not null)
+        {
+            await _confirmationTimer.ConfigureAwait(false);
+        }
+
+        _confirmationCancellation?.Dispose();
+        _stopping.Dispose();
         _gate.Dispose();
-        await Task.CompletedTask.ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1502,11 +1511,13 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="current">Previously applied state, or null for a fresh daemon.</param>
     /// <param name="manifest">Manifest containing desired interfaces.</param>
     /// <param name="cancellationToken">Token passed to interface reads and writes.</param>
+    /// <param name="recovery">The checkpoint that owns the interface mutations.</param>
     /// <returns>Results for every interface that was applied.</returns>
     /// <exception cref="OperationCanceledException">An interface operation is canceled.</exception>
     private async Task<List<InterfaceApplyResult>> ApplyInterfacesAsync(
         StateSnapshot? current,
         ApplyManifest manifest,
+        ApplyRecoveryRecord recovery,
         CancellationToken cancellationToken)
     {
         var results = new List<InterfaceApplyResult>();
@@ -1519,95 +1530,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
 
             var previous = current?.Resources.Interfaces.FirstOrDefault(
                 candidate => string.Equals(candidate.Name, desired.Name, StringComparison.Ordinal));
-            var context = new InterfaceApplyContext
-            {
-                PreviouslyManagedAddresses = previous is null
-                    ? []
-                    : [.. previous.Addresses.Where(static address => address.Owned).Select(static address => address.Cidr)]
-            };
-            var live = await _interfaces.ReadAsync(desired, context, cancellationToken).ConfigureAwait(false);
-            var result = await _interfaces.ApplyAsync(desired, live, context, cancellationToken).ConfigureAwait(false);
+            var result = await ApplyTrackedInterfaceAsync(desired, previous, recovery, cancellationToken)
+                .ConfigureAwait(false);
             results.Add(result);
         }
 
         return results;
-    }
-
-    /// <summary>
-    /// Applies all desired tunnels from a manifest using their registered providers.
-    /// </summary>
-    /// <param name="manifest">Manifest containing desired tunnels.</param>
-    /// <param name="cancellationToken">Token passed to tunnel providers.</param>
-    /// <returns>A task that completes after all desired tunnels have been applied.</returns>
-    /// <exception cref="OperationCanceledException">A tunnel operation is canceled.</exception>
-    private async Task ApplyTunnelsAsync(ApplyManifest manifest, CancellationToken cancellationToken)
-    {
-        foreach (var tunnel in manifest.Resources.Tunnels)
-        {
-            if (tunnel.DesiredState == DesiredPresence.Absent)
-            {
-                continue;
-            }
-
-            var provider = _tunnels.Get(tunnel.Kind);
-            await provider.ApplyAsync(tunnel, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Deletes tunnels that existed in the previous state but are absent from the new manifest.
-    /// </summary>
-    /// <param name="current">Previously applied state, or null when there is nothing to delete.</param>
-    /// <param name="manifest">Manifest containing the desired tunnel names.</param>
-    /// <param name="cancellationToken">Token passed to tunnel deletion.</param>
-    /// <returns>A task that completes after obsolete tunnels have been deleted.</returns>
-    /// <exception cref="OperationCanceledException">A tunnel deletion is canceled.</exception>
-    private async Task DeleteObsoleteTunnelsAsync(
-        StateSnapshot? current,
-        ApplyManifest manifest,
-        CancellationToken cancellationToken)
-    {
-        if (current is null)
-        {
-            return;
-        }
-
-        var desiredNames = new HashSet<string>(
-            manifest.Resources.Tunnels
-                .Where(static tunnel => tunnel.DesiredState != DesiredPresence.Absent)
-                .Select(static tunnel => tunnel.Name),
-            StringComparer.Ordinal);
-        foreach (var previous in current.Resources.Tunnels)
-        {
-            if (desiredNames.Contains(previous.Name))
-            {
-                continue;
-            }
-
-            var provider = _tunnels.Get(previous.Kind);
-            await provider.DeleteAsync(previous.Name, cancellationToken).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Restores a previous Bird configuration and reloads Bird.
-    /// Restore failures are logged so the original apply error can remain the primary failure.
-    /// </summary>
-    /// <param name="previous">Previously generated Bird files to restore.</param>
-    /// <param name="cancellationToken">Token passed to file restore and reload.</param>
-    /// <returns>A task that completes after the restore attempt.</returns>
-    /// <exception cref="OperationCanceledException">The restore is canceled.</exception>
-    private async Task RestoreBirdAsync(BirdGeneratedConfig previous, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, previous, cancellationToken).ConfigureAwait(false);
-            await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            LogBirdRollbackFailed(_logger, exception);
-        }
     }
 
     /// <summary>
@@ -1616,11 +1544,13 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="current">Previously applied state, or null when there is nothing to delete.</param>
     /// <param name="manifest">Manifest containing the desired interface names.</param>
     /// <param name="cancellationToken">Token passed to interface reads and writes.</param>
+    /// <param name="recovery">The checkpoint that owns the interface deletions.</param>
     /// <returns>A task that completes after obsolete interfaces have been deleted.</returns>
     /// <exception cref="OperationCanceledException">An interface deletion is canceled.</exception>
     private async Task DeleteObsoleteInterfacesAsync(
         StateSnapshot? current,
         ApplyManifest manifest,
+        ApplyRecoveryRecord recovery,
         CancellationToken cancellationToken)
     {
         if (current is null)
@@ -1650,12 +1580,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 Addresses = previous.Addresses,
                 Mtu = previous.Mtu
             };
-            var context = new InterfaceApplyContext
-            {
-                PreviouslyManagedAddresses = [.. previous.Addresses.Where(static address => address.Owned).Select(static address => address.Cidr)]
-            };
-            var live = await _interfaces.ReadAsync(removal, context, cancellationToken).ConfigureAwait(false);
-            await _interfaces.ApplyAsync(removal, live, context, cancellationToken).ConfigureAwait(false);
+            await ApplyTrackedInterfaceAsync(removal, previous, recovery, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1672,114 +1597,11 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     }
 
     /// <summary>
-    /// Executes inverse interface commands after an apply failure.
-    /// Rollback failures are logged and do not replace the original apply exception.
-    /// </summary>
-    /// <param name="interfaceResults">Interface results containing inverse commands.</param>
-    /// <param name="cancellationToken">Token passed to the rollback executor.</param>
-    /// <returns>A task that completes after the best-effort rollback.</returns>
-    private async Task TryRollbackInterfacesAsync(
-        IReadOnlyList<InterfaceApplyResult> interfaceResults,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var commands = interfaceResults
-                .SelectMany(static result => result.Changes.InverseCommands)
-                .ToList();
-            if (commands.Count == 0)
-            {
-                return;
-            }
-
-            var executor = new ProcessRollbackExecutor(_processRunner);
-            await executor.ExecuteAsync(commands, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            LogRollbackFailed(_logger, exception);
-        }
-    }
-
-    /// <summary>
-    /// Waits for a commit-confirm timeout and restores the saved context when rollback occurs.
-    /// The operation snapshot is updated to rolled back or rollback failed as appropriate.
-    /// </summary>
-    /// <param name="operationId">Identifier of the operation awaiting confirmation.</param>
-    /// <returns>A task that completes when confirmation, cancellation, or timeout has been observed.</returns>
-    private async Task TrackCommitTimeoutAsync(string operationId)
-    {
-        try
-        {
-            var outcome = await _commitConfirm.WaitForTimeoutRollbackAsync().ConfigureAwait(false);
-            if (outcome is not (CommitConfirmOutcome.TimedOut or CommitConfirmOutcome.Failed))
-            {
-                return;
-            }
-
-            await _gate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                if (_pendingContexts.ContainsKey(operationId) || _state.LoadState()?.Pending?.OperationId == operationId)
-                {
-                    await FinishCommitAsync(operationId, outcome, CancellationToken.None).ConfigureAwait(false);
-                }
-            }
-            finally
-            {
-                _gate.Release();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception)
-        {
-            LogApplyFailed(_logger, exception, operationId);
-        }
-    }
-
-    /// <summary>
-    /// Restores the persistence snapshot, Bird files, and state saved before a pending apply.
-    /// </summary>
-    /// <param name="context">Saved context from the pending apply.</param>
-    /// <param name="cancellationToken">Token passed to persistence and Bird restore.</param>
-    /// <returns>A task that completes after all saved context has been restored.</returns>
-    /// <exception cref="OperationCanceledException">A restore operation is canceled.</exception>
-    private async Task RestorePendingContextAsync(
-        PendingApplyContext context,
-        CancellationToken cancellationToken)
-    {
-        if (context.Persistence is not null)
-        {
-            try
-            {
-                await _persistence.RollbackAsync(context.Persistence, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                LogPersistenceRollbackFailed(_logger, exception);
-            }
-        }
-
-        if (context.PreviousBird is not null)
-        {
-            await RestoreBirdAsync(context.PreviousBird, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (context.PreviousState is not null)
-        {
-            _state.SaveState(context.PreviousState);
-        }
-    }
-
-    /// <summary>
-    /// Copies a state snapshot while replacing only its pending confirmation value.
+    /// Completes the active state after its confirmation decision is durable.
     /// </summary>
     /// <param name="state">State snapshot to copy.</param>
-    /// <param name="pending">Pending confirmation to attach, or null to clear it.</param>
     /// <returns>New state snapshot with the requested pending confirmation.</returns>
-    private static StateSnapshot WithPending(StateSnapshot state, PendingConfirmation? pending)
+    private static StateSnapshot CompleteStateConfirmation(StateSnapshot state)
     {
         return new StateSnapshot
         {
@@ -1793,9 +1615,16 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             BirdVersion = state.BirdVersion,
             LastBirdReloadAt = state.LastBirdReloadAt,
             LastReconciledAt = state.LastReconciledAt,
-            Pending = pending,
+            Pending = null,
             Drift = state.Drift,
-            LastApply = state.LastApply
+            LastApply = state.LastApply is { } prior ? new LastApplySummary
+            {
+                OperationId = prior.OperationId,
+                Actor = prior.Actor,
+                AppliedAt = prior.AppliedAt,
+                Changed = prior.Changed,
+                Result = "succeeded"
+            } : null
         };
     }
 
@@ -1910,6 +1739,11 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(manifest.RequestId))
         {
             throw new ApplyException("invalid_manifest", "requestId is required.");
+        }
+
+        if ((manifest.Options?.CommitConfirmSeconds ?? _configuration.Network.CommitConfirmSeconds) is < 1 or > 3600)
+        {
+            throw new ApplyException("invalid_manifest", "Commit-confirm timeout must be between 1 and 3600 seconds.");
         }
 
         if (manifest.Bird is null || manifest.Resources is null || manifest.Options is null ||
@@ -2027,9 +1861,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// Removes secret files that the previous state declared and the new manifest no longer keeps.
     /// Secrets still referenced by a desired tunnel are skipped, mirroring the planner.
     /// </summary>
-    /// <param name="manifest">New manifest whose desired secrets and tunnels are retained.</param>
+    /// <param name="resources">New desired secrets and tunnels to retain.</param>
     /// <param name="previous">Previously applied state, or null when there is nothing to prune.</param>
-    private void PruneSecrets(ApplyManifest manifest, StateSnapshot? previous)
+    private void PruneSecrets(DesiredResources resources, StateSnapshot? previous)
     {
         var previousSecrets = previous?.Resources?.Secrets;
         if (previousSecrets is null || previousSecrets.Count == 0)
@@ -2038,9 +1872,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         }
 
         var desired = new HashSet<string>(
-            (manifest.Resources?.Secrets ?? []).Select(static item => item.Id),
+            resources.Secrets.Select(static item => item.Id),
             StringComparer.Ordinal);
-        var referenced = CollectTunnelSecretReferences(manifest.Resources?.Tunnels);
+        var referenced = CollectTunnelSecretReferences(resources.Tunnels);
         foreach (var secret in previousSecrets)
         {
             if (desired.Contains(secret.Id) || referenced.Contains(secret.Id))
@@ -2082,52 +1916,6 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         return text.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Take(20);
-    }
-
-    /// <summary>
-    /// Holds the state needed to undo an apply that is awaiting confirmation.
-    /// </summary>
-    private sealed class PendingApplyContext
-    {
-        /// <summary>
-        /// Initializes a pending apply context with the state captured before the change.
-        /// </summary>
-        /// <param name="previousState">Applied state before the pending change, when available.</param>
-        /// <param name="previousBird">Previously generated Bird files, when available.</param>
-        /// <param name="persistence">Network persistence snapshot, when available.</param>
-        /// <param name="cleanupInactiveBackends">Whether inactive backend files should be removed after confirmation.</param>
-        public PendingApplyContext(
-            StateSnapshot? previousState,
-            BirdGeneratedConfig? previousBird,
-            PersistenceSnapshot? persistence,
-            bool cleanupInactiveBackends)
-        {
-            PreviousState = previousState;
-            PreviousBird = previousBird;
-            Persistence = persistence;
-            CleanupInactiveBackends = cleanupInactiveBackends;
-        }
-
-        /// <summary>
-        /// Gets the applied state captured before the pending change.
-        /// </summary>
-        public StateSnapshot? PreviousState { get; }
-
-        /// <summary>
-        /// Gets the Bird configuration captured before the pending change.
-        /// </summary>
-        public BirdGeneratedConfig? PreviousBird { get; }
-
-        /// <summary>
-        /// Gets the network persistence snapshot captured before the pending change.
-        /// </summary>
-        public PersistenceSnapshot? Persistence { get; }
-
-        /// <summary>
-        /// Gets a value indicating whether inactive backend files should be removed after a
-        /// successful confirmation.
-        /// </summary>
-        public bool CleanupInactiveBackends { get; }
     }
 
     /// <summary>
@@ -2174,17 +1962,6 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         Level = LogLevel.Information,
         Message = "Removed secret {SecretId} because no desired tunnel references it.")]
     private static partial void LogSecretRemoved(ILogger logger, string secretId);
-
-    /// <summary>
-    /// Warns that the network persistence backend could not be rolled back.
-    /// </summary>
-    /// <param name="logger">Logger used to write the entry.</param>
-    /// <param name="exception">Exception raised by the persistence rollback.</param>
-    [LoggerMessage(
-        EventId = 4,
-        Level = LogLevel.Warning,
-        Message = "Network persistence rollback failed.")]
-    private static partial void LogPersistenceRollbackFailed(ILogger logger, Exception exception);
 
     /// <summary>
     /// Records the selected network persistence backend at startup.
@@ -2240,17 +2017,6 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         Level = LogLevel.Warning,
         Message = "Autostart reconcile failed.")]
     private static partial void LogReconcileFailed(ILogger logger, Exception exception);
-
-    /// <summary>
-    /// Logs a failure to restore the previous Bird configuration after an apply error.
-    /// </summary>
-    /// <param name="logger">Logger used to write the entry.</param>
-    /// <param name="exception">Exception raised while restoring Bird files.</param>
-    [LoggerMessage(
-        EventId = 10,
-        Level = LogLevel.Error,
-        Message = "Bird configuration rollback failed.")]
-    private static partial void LogBirdRollbackFailed(ILogger logger, Exception exception);
 
     /// <summary>
     /// Warns that reconciliation failed for one managed resource.

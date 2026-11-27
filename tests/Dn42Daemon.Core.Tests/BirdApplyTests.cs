@@ -11,6 +11,42 @@ namespace Dn42Daemon.Core.Tests;
 /// </summary>
 public sealed class BirdApplyTests
 {
+    /// <summary>Indicates whether generated Unix file modes can be verified.</summary>
+    public static bool IsLinux => OperatingSystem.IsLinux();
+
+    /// <summary>Restricts an installed generation without touching unrelated files.</summary>
+    [Fact(SkipUnless = nameof(IsLinux), Skip = "Linux file permissions are required.")]
+    public async Task ExistingGeneratedFilesCanBeRestrictedWithoutRewriting()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var root = CreateTempDirectory();
+        try
+        {
+            var generated = CreateGeneratedConfig();
+            await BirdConfigApplier.ApplyAsync(root, generated, TestContext.Current.CancellationToken);
+            var managed = Path.Combine(root, "bird.conf");
+            var unrelated = Path.Combine(root, "unmanaged.txt");
+            await File.WriteAllTextAsync(unrelated, "local", TestContext.Current.CancellationToken);
+            const UnixFileMode PublicRead = UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+            File.SetUnixFileMode(managed, PublicRead);
+            File.SetUnixFileMode(unrelated, PublicRead);
+
+            BirdConfigApplier.RestrictInstalledTree(root, "bird.conf", configReadGroup: null);
+
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(managed));
+            Assert.Equal(PublicRead, File.GetUnixFileMode(unrelated));
+            Assert.Equal(generated.Files["bird.conf"], File.ReadAllBytes(managed));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>
     /// Applier writes generated files and preserves scripts.
     /// </summary>
@@ -80,12 +116,18 @@ public sealed class BirdApplyTests
         var validator = new BirdConfigValidator(runner, "/usr/sbin/bird", TimeSpan.FromSeconds(1));
 
         var result = await validator.ValidateAsync(
-            root => CreateGeneratedConfig(root),
+            CreateGeneratedConfig(),
+            "/etc/bird",
             TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("-p", string.Join(' ', runner.LastArguments));
+        Assert.Contains("-p", runner.LastArguments);
+        Assert.Contains(runner.LastArguments, static argument =>
+            argument.StartsWith("--property=RootDirectory=", StringComparison.Ordinal));
+        Assert.Contains("--property=ProtectSystem=strict", runner.LastArguments);
+        Assert.Contains("--property=DynamicUser=yes", runner.LastArguments);
+        Assert.Contains("--property=PrivateNetwork=yes", runner.LastArguments);
     }
 
     /// <summary>
@@ -125,7 +167,7 @@ public sealed class BirdApplyTests
 
         return BirdConfigGenerator.Generate(
             "cn1",
-            "/etc/bird",
+            birdRoot,
             "bird.conf",
             blocks,
             [],
@@ -185,7 +227,7 @@ public sealed class BirdApplyTests
             CancellationToken cancellationToken)
         {
             LastArguments = arguments;
-            return Task.FromResult(_result);
+            return Task.FromResult(fileName == "/usr/bin/ldd" ? new ProcessResult { ExitCode = 0 } : _result);
         }
     }
 }

@@ -94,7 +94,7 @@ public sealed partial class AuditAnchorService : IAsyncDisposable
         _anchorDirectory = Path.Combine(configuration.Storage.Root, "audit", "anchors");
         if (httpClient is null)
         {
-            _http = new HttpClient
+            _http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
             {
                 Timeout = TimeSpan.FromSeconds(configuration.AuditAnchor.TimeoutSeconds)
             };
@@ -245,7 +245,13 @@ public sealed partial class AuditAnchorService : IAsyncDisposable
     /// <exception cref="OperationCanceledException">The HTTP request is canceled.</exception>
     private async Task<bool> PostAsync(byte[] bytes, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, _configuration.AuditAnchor.Endpoint)
+        if (!Uri.TryCreate(_configuration.AuditAnchor.Endpoint, UriKind.Absolute, out var endpoint) ||
+            endpoint.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(endpoint.UserInfo))
+        {
+            throw new InvalidOperationException("Audit anchors require HTTPS without credentials in the endpoint URL.");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new ByteArrayContent(bytes)
         };
@@ -259,7 +265,7 @@ public sealed partial class AuditAnchorService : IAsyncDisposable
                 _configuration.AuditAnchor.BearerToken);
         }
 
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         if (response.IsSuccessStatusCode)
         {
             return true;

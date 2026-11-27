@@ -128,6 +128,7 @@ public sealed class InterfaceManager
             commands.Add(command);
             if (!context.DryRun)
             {
+                context.BeforeCommand?.Invoke(inverse);
                 var result = await RunIpAsync(context, command.Arguments, cancellationToken).ConfigureAwait(false);
                 if (result.ExitCode != 0)
                 {

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Dn42Daemon.Contracts\Dn42Daemon.Contracts.csproj" />
-    <PackageReference Include="SSH.NET" />
+    <ProjectReference Include="..\..\vendor\sshnet\Dn42Daemon.SshNet.csproj" />
     <PackageReference Include="SshNet.Agent" />
     <InternalsVisibleTo Include="Dn42Daemon.Frontend.Tests" />
   </ItemGroup>

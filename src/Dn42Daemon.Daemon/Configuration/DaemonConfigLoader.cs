@@ -2,6 +2,7 @@ using Dn42Daemon.Contracts;
 using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Daemon.Hosting;
 using System.Text.Json;
@@ -46,7 +47,13 @@ public static class DaemonConfigLoader
     {
         using var stream = LinuxLocalSecurity.OpenRootConfiguration(path);
         using var reader = new StreamReader(stream);
-        return Parse(reader.ReadToEnd());
+        var configuration = Parse(reader.ReadToEnd());
+        if (!string.IsNullOrWhiteSpace(configuration.AuditAnchor.BearerToken))
+        {
+            LinuxLocalSecurity.RequireOwnerOnly(stream);
+        }
+
+        return configuration;
     }
 
     /// <summary>
@@ -235,14 +242,39 @@ public static class DaemonConfigLoader
         }
 
         if (string.IsNullOrWhiteSpace(configuration.Bird.ConfigFile) ||
-            !PathRules.TryNormalizeRelativePath(configuration.Bird.ConfigFile, out _))
+            !PathRules.TryNormalizeRelativePath(configuration.Bird.ConfigFile, out var configFile) ||
+            configFile.Contains('/', StringComparison.Ordinal))
         {
             throw new InvalidDataException("bird.configFile must be a simple relative file name.");
         }
 
-        if (configuration.Network.CommitConfirmSeconds is < 0 or > 3600)
+        var bird = configuration.Bird;
+        if (bird.Enabled &&
+            (string.IsNullOrWhiteSpace(bird.Root) || !Path.IsPathFullyQualified(bird.Root) ||
+             string.IsNullOrWhiteSpace(bird.Binary) || !Path.IsPathFullyQualified(bird.Binary) ||
+             bird.ValidationTimeoutSeconds is < 1 or > 300))
         {
-            throw new InvalidDataException("network.commitConfirmSeconds must be between 0 and 3600.");
+            throw new InvalidDataException(
+                "Enabled BIRD validation requires absolute bird.root and bird.binary paths and a timeout of 1 to 300 seconds.");
+        }
+
+        if (bird.AllowedNodeIncludes is null ||
+            bird.AllowedNodeIncludes.Count > BirdIncludePolicy.MaximumNodeFiles ||
+            bird.AllowedNodeIncludes.Any(static path => !BirdIncludePolicy.IsSupportedNodePath(path)) ||
+            bird.AllowedNodeIncludes.Distinct(StringComparer.Ordinal).Count() != bird.AllowedNodeIncludes.Count)
+        {
+            throw new InvalidDataException("bird.allowedNodeIncludes must contain distinct absolute file names without glob syntax.");
+        }
+
+        if (string.IsNullOrWhiteSpace(bird.ConfigReadGroup) || bird.ConfigReadGroup.Length > 32 ||
+            bird.ConfigReadGroup.Any(static character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-')))
+        {
+            throw new InvalidDataException("bird.configReadGroup must be a local group name.");
+        }
+
+        if (configuration.Network.CommitConfirmSeconds is < 1 or > 3600)
+        {
+            throw new InvalidDataException("network.commitConfirmSeconds must be between 1 and 3600.");
         }
 
         if (!NetworkBackendNames.TryParse(configuration.Network.Backend, out _))
@@ -254,9 +286,9 @@ public static class DaemonConfigLoader
         if (configuration.AuditAnchor.Enabled)
         {
             if (!Uri.TryCreate(configuration.AuditAnchor.Endpoint, UriKind.Absolute, out var anchorUri) ||
-                (anchorUri.Scheme != Uri.UriSchemeHttp && anchorUri.Scheme != Uri.UriSchemeHttps))
+                anchorUri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(anchorUri.UserInfo))
             {
-                throw new InvalidDataException("auditAnchor.endpoint must be an absolute http/https URL when enabled.");
+                throw new InvalidDataException("auditAnchor.endpoint must be an HTTPS URL without embedded credentials when enabled.");
             }
 
             if (configuration.AuditAnchor.IntervalSeconds is < 5 or > 86400)

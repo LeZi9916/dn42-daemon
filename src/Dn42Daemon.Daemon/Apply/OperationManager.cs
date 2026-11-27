@@ -29,6 +29,18 @@ public sealed class OperationManager
             StartedAt = DateTimeOffset.UtcNow
         };
         _operations[operationId] = snapshot;
+        if (_operations.Count > 1024)
+        {
+            var completed = _operations.Values
+                .Where(value => value.Id != operationId && value.CompletedAt is not null)
+                .OrderBy(static value => value.CompletedAt)
+                .Take(Math.Max(0, _operations.Count - 1024));
+            foreach (var old in completed)
+            {
+                _operations.TryRemove(old.Id, out _);
+            }
+        }
+
         return snapshot;
     }
 
@@ -54,7 +66,7 @@ public sealed class OperationManager
             State = state,
             Progress = progress,
             StartedAt = _operations.TryGetValue(operationId, out var existing) ? existing.StartedAt : DateTimeOffset.UtcNow,
-            CompletedAt = state is OperationState.Succeeded or OperationState.Failed or OperationState.RolledBack or OperationState.RollbackFailed
+            CompletedAt = state is OperationState.Succeeded or OperationState.Failed or OperationState.RolledBack or OperationState.RollbackFailed or OperationState.RecoveryRequired
                 ? DateTimeOffset.UtcNow
                 : null,
             Error = error,

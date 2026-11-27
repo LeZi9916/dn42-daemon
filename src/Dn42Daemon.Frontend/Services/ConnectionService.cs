@@ -7,12 +7,15 @@ namespace Dn42Daemon.Frontend.Services;
 /// <summary>
 /// Service that provides connection operations.
 /// </summary>
-public sealed class ConnectionService : IConnectionService, IMultiNodeConnection, IDisposable
+public sealed partial class ConnectionService : IConnectionService, IMultiNodeConnection, ITrackedDaemonOperations, IDisposable
 {
     /// <summary>
     /// Backing field that stores the profiles.
     /// </summary>
     private readonly ConnectionProfileStore _profiles;
+
+    /// <summary>Provides a new daemon client for each authenticated connection.</summary>
+    private readonly Func<DaemonClient> _createClient;
     /// <summary>
     /// Backing field that stores the clients.
     /// </summary>
@@ -55,9 +58,18 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <param name="profiles">The profiles.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     public ConnectionService(ConnectionProfileStore profiles)
+        : this(profiles, static () => new DaemonClient())
+    {
+    }
+
+    /// <summary>Initializes the connection owner with a transport factory.</summary>
+    /// <param name="profiles">The local project profile store.</param>
+    /// <param name="createClient">Creates an independently owned daemon client.</param>
+    internal ConnectionService(ConnectionProfileStore profiles, Func<DaemonClient> createClient)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         _profiles = profiles;
+        _createClient = createClient;
     }
 
     /// <summary>
@@ -166,7 +178,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
             await existing.DisposeAsync();
         }
 
-        var client = new DaemonClient();
+        var client = _createClient();
         try
         {
             var identityResponse = await client.ConnectAsync(ToClientProfile(profile), passphrase, cancellationToken);
@@ -213,7 +225,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         profile = ReadLocalProfile(profile.NodeName);
         var epoch = Volatile.Read(ref _connectionEpoch);
         VerifyConnectionScope(scope, epoch);
-        var client = new DaemonClient();
+        var client = _createClient();
         try
         {
             var identityResponse = await client.ConnectAsync(ToClientProfile(profile), passphrase, cancellationToken);
@@ -326,7 +338,9 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The resulting task&lt; State Snapshot&gt;.</returns>
     public async Task<StateSnapshot> GetStateAsync(CancellationToken cancellationToken)
     {
-        var response = await RequireClient().GetStateAsync(cancellationToken).ConfigureAwait(false);
+        var connection = CaptureOperationConnection();
+        var response = await connection.Client.GetStateAsync(cancellationToken).ConfigureAwait(false);
+        RememberPending(connection.Target, response.State.Pending);
         return response.State;
     }
 
@@ -338,7 +352,9 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The resulting task&lt; State Snapshot&gt;.</returns>
     public async Task<StateSnapshot> GetStateAsync(string nodeName, CancellationToken cancellationToken)
     {
-        var response = await RequireClient(nodeName).GetStateAsync(cancellationToken).ConfigureAwait(false);
+        var connection = CaptureOperationConnection(nodeName);
+        var response = await connection.Client.GetStateAsync(cancellationToken).ConfigureAwait(false);
+        RememberPending(connection.Target, response.State.Pending);
         return response.State;
     }
 
@@ -404,21 +420,13 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
     public async Task<OperationSnapshot> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        var client = RequireClient(manifest.NodeName);
-        try
-        {
-            var response = await client.ApplyAsync(manifest, cancellationToken);
-            return response.Operation;
-        }
-        catch
-        {
-            if (!client.IsConnected)
-            {
-                RaiseConnectionChanged();
-            }
-
-            throw;
-        }
+        ArgumentNullException.ThrowIfNull(manifest);
+        var connection = CaptureOperationConnection(manifest.NodeName);
+        var response = await TrackWriteAsync(connection, Guid.NewGuid().ToString("N"), "apply",
+            static result => result.Operation,
+            (client, id) => client.ApplyAsync(manifest, id, cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
+        return response.Operation;
     }
 
     /// <summary>
@@ -449,7 +457,10 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
     public async Task<OperationSnapshot> ConfirmAsync(string operationId, CancellationToken cancellationToken)
     {
-        var response = await RequireClient().ConfirmAsync(operationId, cancellationToken).ConfigureAwait(false);
+        var (connection, record) = ResolvePendingOperation(operationId);
+        var response = await TrackWriteAsync(connection, operationId, "confirm", static result => result.Operation,
+            (client, id) => client.ConfirmAsync(id, cancellationToken), cancellationToken, record)
+            .ConfigureAwait(false);
         return response.Operation;
     }
 
@@ -461,7 +472,10 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
     public async Task<OperationSnapshot> RollbackAsync(string operationId, CancellationToken cancellationToken)
     {
-        var response = await RequireClient().RollbackAsync(operationId, cancellationToken).ConfigureAwait(false);
+        var (connection, record) = ResolvePendingOperation(operationId);
+        var response = await TrackWriteAsync(connection, operationId, "rollback", static result => result.Operation,
+            (client, id) => client.RollbackAsync(id, cancellationToken), cancellationToken, record)
+            .ConfigureAwait(false);
         return response.Operation;
     }
 
@@ -596,10 +610,20 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         string operationId,
         CancellationToken cancellationToken)
     {
-        var response = await TrackSupportAsync(
-                DaemonEndpoints.Operations,
-                client => client.GetOperationAsync(operationId, cancellationToken))
-            .ConfigureAwait(false);
+        var connection = CaptureOperationConnection();
+        var record = _trackedStore.Find(connection.Target, operationId);
+        if (record is not null)
+        {
+            return await QueryTrackedOperationAsync(record, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (_trackedStore.List(connection.Target.ProjectScope).Any(record => record.OperationId == operationId))
+        {
+            throw TargetChanged();
+        }
+
+        var response = await TrackSupportAsync(DaemonEndpoints.Operations,
+            client => client.GetOperationAsync(operationId, cancellationToken), connection.Client).ConfigureAwait(false);
         return response.Operation;
     }
 
@@ -681,10 +705,12 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Reconcile Response&gt;.</returns>
     public async Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
     {
-        return await TrackSupportAsync(
-                DaemonEndpoints.Reconcile,
-                client => client.ReconcileAsync(cancellationToken))
-            .ConfigureAwait(false);
+        var connection = CaptureOperationConnection();
+        return await TrackSupportAsync(DaemonEndpoints.Reconcile,
+            client => TrackWriteAsync(connection, Guid.NewGuid().ToString("N"), "reconcile",
+                static result => result.Operation,
+                (_, id) => client.ReconcileAsync(id, cancellationToken), cancellationToken),
+            connection.Client).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -697,8 +723,10 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         long generation,
         CancellationToken cancellationToken)
     {
-        var response = await RequireClient()
-            .RollbackToGenerationAsync(generation, cancellationToken)
+        var connection = CaptureOperationConnection();
+        var response = await TrackWriteAsync(connection, Guid.NewGuid().ToString("N"), "generation-rollback",
+            static result => result.Operation,
+            (client, id) => client.RollbackToGenerationAsync(generation, id, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
         return response.Operation;
     }
@@ -760,9 +788,10 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// </summary>
     private async Task<T> TrackSupportAsync<T>(
         string endpointKey,
-        Func<DaemonClient, Task<T>> call)
+        Func<DaemonClient, Task<T>> call,
+        DaemonClient? capturedClient = null)
     {
-        var client = RequireClient();
+        var client = capturedClient ?? RequireClient();
         var unsupported = GetUnsupportedEndpoints(client.NodeName);
         if (unsupported.Contains(endpointKey))
         {

@@ -72,6 +72,8 @@ public static class ConnectionErrors
             "ssh_agent_key_missing" => "本机 SSH agent 没有与指定指纹匹配的密钥。",
             "ssh_connect_timeout" or "request_timeout" => "SSH 连接或请求超时，请检查节点网络和 daemon 状态。",
             "protocol_mismatch" => "daemon 协议版本与客户端不兼容。",
+            "operation_journal_unavailable" => "无法保存操作记录。本次请求尚未发送，请检查本机数据目录。",
+            "operation_target_changed" => "请返回原项目，使用原 SSH 主机指纹和账号连接原节点，然后查询操作。",
             "operation_outcome_unknown" =>
                 "应用结果未确认，操作 ID：" + exception.OperationId + "。请重连相同节点后在运行状态页查询该操作。",
             "node_mismatch" => "daemon 报告的节点名与当前配置不一致。请确认填写的节点名称与目标节点一致，再重新连接。",

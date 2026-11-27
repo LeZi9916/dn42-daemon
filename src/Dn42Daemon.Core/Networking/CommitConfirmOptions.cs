@@ -49,7 +49,7 @@ public sealed class CommitConfirmOptions
     /// <summary>
     /// Upper bound accepted for an explicitly requested timeout.
     /// </summary>
-    public TimeSpan MaxTimeout { get; init; } = TimeSpan.FromMinutes(30);
+    public TimeSpan MaxTimeout { get; init; } = TimeSpan.FromHours(1);
 }
 
 /// <summary>

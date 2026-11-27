@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+             xmlns:svc="using:Dn42Daemon.Frontend.Services"
              x:Class="Dn42Daemon.Frontend.Views.PushView"
              x:DataType="vm:PushViewModel">
   <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,Auto,14,*,Auto">
@@ -307,6 +308,23 @@
                 </StackPanel>
 
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding OperationProgress}" />
+                <StackPanel IsVisible="{Binding HasTrackedOperations}" Spacing="6">
+                  <TextBlock Text="待恢复操作" Classes="label" />
+                  <ComboBox ItemsSource="{Binding TrackedOperations}"
+                            SelectedItem="{Binding SelectedTrackedOperation}"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="选择待恢复操作">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="svc:TrackedDaemonOperation">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Content="在原节点查询结果"
+                          Command="{Binding QueryTrackedOperationCommand}"
+                          HorizontalAlignment="Left" />
+                </StackPanel>
+
                 <StackPanel IsVisible="{Binding HasUnknownOperation}" Spacing="4">
                   <TextBlock Text="待核对的操作 ID" Classes="label" />
                   <TextBox Text="{Binding UnknownOperationId}" IsReadOnly="True" Classes="mono" AutomationProperties.Name="待核对的操作 ID" />

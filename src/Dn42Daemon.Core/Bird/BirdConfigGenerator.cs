@@ -9,6 +9,9 @@ namespace Dn42Daemon.Core.Bird;
 /// </summary>
 public sealed class BirdGeneratedConfig
 {
+    /// <summary>Gets or initializes the filename of the root configuration.</summary>
+    public string ConfigFile { get; init; } = "bird.conf";
+
     /// <summary>
     /// Gets or initializes the bird conf.
     /// </summary>
@@ -100,6 +103,7 @@ public static class BirdConfigGenerator
 
         return new BirdGeneratedConfig
         {
+            ConfigFile = birdConfRelativePath,
             BirdConf = birdConf,
             BirdConfHash = ContentHash.Sha256Hex(birdConf),
             Files = files,

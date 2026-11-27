@@ -193,6 +193,68 @@ public sealed class DaemonConfigLoaderTests
         DaemonConfigLoader.Validate(config);
     }
 
+    /// <summary>Rejects non-HTTPS URLs and credentials embedded in the audit URL.</summary>
+    /// <param name="endpoint">Audit endpoint from a node configuration.</param>
+    [Theory]
+    [InlineData("http://anchor.example.test/")]
+    [InlineData("https://user:password@anchor.example.test/")]
+    public void AuditAnchorRequiresHttpsWithoutEmbeddedCredentials(string endpoint)
+    {
+        var config = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            AuditAnchor = new AuditAnchorOptions { Enabled = true, Endpoint = endpoint }
+        };
+
+        var error = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
+        Assert.Contains("HTTPS", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Applies the same positive timeout range to configuration as to mutations.</summary>
+    /// <param name="seconds">Configured confirmation deadline in seconds.</param>
+    /// <param name="valid">Whether the deadline is accepted.</param>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(3600, true)]
+    [InlineData(3601, false)]
+    public void CommitConfirmTimeoutBounds(int seconds, bool valid)
+    {
+        var config = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            Network = new NetworkOptions { CommitConfirmSeconds = seconds }
+        };
+
+        if (valid)
+        {
+            DaemonConfigLoader.Validate(config);
+        }
+        else
+        {
+            var error = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
+            Assert.Contains("network.commitConfirmSeconds", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Rejects external include paths that cannot denote an exact file.</summary>
+    /// <param name="path">The unsafe path to reject.</param>
+    [Theory]
+    [InlineData("node-local.conf")]
+    [InlineData("/etc/bird/conf.d/*.conf")]
+    [InlineData("/etc/bird/conf.d/../shared.conf")]
+    public void BirdIncludePathsRequireExactAbsoluteNames(string path)
+    {
+        var configuration = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            Bird = new BirdOptions { Enabled = false, AllowedNodeIncludes = [path] }
+        };
+
+        var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(configuration));
+        Assert.Contains("bird.allowedNodeIncludes", exception.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Copies the configuration while replacing only the network backend.
     /// </summary>

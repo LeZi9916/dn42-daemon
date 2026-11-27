@@ -190,6 +190,7 @@ for RID in "${RUNTIMES[@]}"; do
         install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon.service" "${STAGE}/systemd/dn42-daemon.service"
         install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon-network-persist.service" "${STAGE}/systemd/dn42-daemon-network-persist.service"
         install -m 0644 "${REPO_ROOT}/deploy/sshd/dn42-daemon.conf" "${STAGE}/sshd/dn42-daemon.conf"
+        install -m 0755 "${REPO_ROOT}/deploy/sshd/check-policy.sh" "${STAGE}/sshd/check-policy.sh"
         install -m 0755 "${REPO_ROOT}/deploy/networkmanager/90-dn42-daemon" "${STAGE}/networkmanager/90-dn42-daemon"
         install -m 0755 "${REPO_ROOT}/scripts/smoke-test.sh" "${STAGE}/scripts/smoke-test.sh"
         tar -C "$STAGE" -czf "$BUNDLE" .

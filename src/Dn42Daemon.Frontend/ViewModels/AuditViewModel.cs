@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
@@ -318,6 +319,10 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var nodeName = _connection.NodeName;
+        var fingerprint = _connection.Fingerprint;
+        var tracker = _connection as ITrackedDaemonOperations;
+        var target = tracker?.ActiveOperationTarget;
         var confirmed = await _dialogs.ConfirmAsync(
             "按代次回滚",
             $"将把节点代次 {generation.GenerationLabel} 的块与资源重新 apply 一次。\n\n" +
@@ -329,12 +334,23 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!IsOriginalTarget())
+        {
+            StatusText = "节点连接已变化，请重新选择回滚代次。";
+            return;
+        }
+
         IsBusy = true;
         ClearError();
         StatusText = $"正在以代次 {generation.GenerationLabel} 重新应用 ...";
         try
         {
             var operation = await _connection.RollbackToGenerationAsync(generation.Generation, CancellationToken.None);
+            if (!IsOriginalTarget())
+            {
+                return;
+            }
+
             StatusText = $"代次回滚操作 {ViewModelFormat.ShortId(operation.Id)}：{OperationStateLabel(operation.State)}。";
             if (!string.IsNullOrWhiteSpace(operation.Error))
             {
@@ -343,15 +359,34 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
 
             await RefreshAsync();
         }
+        catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
+        {
+            if (IsOriginalTarget())
+            {
+                SetError(ConnectionErrors.Describe(exception));
+                StatusText = "代次回滚结果待核对。";
+            }
+        }
         catch (Exception exception)
         {
-            SetError("代次回滚失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "代次回滚失败。";
+            if (IsOriginalTarget())
+            {
+                SetError("代次回滚失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "代次回滚失败。";
+            }
         }
         finally
         {
             IsBusy = false;
             RefreshCommands();
+        }
+
+        bool IsOriginalTarget()
+        {
+            return _connection.IsConnected &&
+                   string.Equals(_connection.NodeName, nodeName, StringComparison.Ordinal) &&
+                   string.Equals(_connection.Fingerprint, fingerprint, StringComparison.Ordinal) &&
+                   (tracker is null || (target is not null && tracker.ActiveOperationTarget == target));
         }
     }
 
@@ -595,6 +630,7 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
             OperationState.Failed => "失败",
             OperationState.RolledBack => "已回滚",
             OperationState.RollbackFailed => "回滚失败",
+            OperationState.RecoveryRequired => "需要恢复",
             _ => state.ToString()
         };
     }

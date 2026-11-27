@@ -3,7 +3,6 @@ using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Core.Bird;
-using Dn42Daemon.Core.Networking;
 using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Api;
@@ -253,19 +252,20 @@ public sealed class ApiRouterAdminEndpointTests
     {
         await using var harness = new Harness("Admin");
         _ = harness.Coordinator.Operations.Create("old", OperationState.Succeeded);
-        var pending = await harness.Coordinator.CommitConfirm.ArmAsync(
-            "current", new NetworkSnapshot(), cancellationToken: TestContext.Current.CancellationToken);
         harness.State.SaveState(new StateSnapshot
         {
             NodeName = "cn1",
             CurrentGenerationId = "generation",
-            Pending = pending.ToContract()
+            Pending = new PendingConfirmation
+            {
+                OperationId = "current",
+                Deadline = DateTimeOffset.UtcNow.AddMinutes(1)
+            }
         });
 
         await harness.Router.HandleAsync(Harness.CreateRequest(
             "/v2/apply/rollback", new RollbackRequest { OperationId = "old" }));
 
-        Assert.Equal("current", harness.Coordinator.CommitConfirm.Pending?.OperationId);
         Assert.Equal("current", harness.State.LoadState()?.Pending?.OperationId);
         Assert.Equal(OperationState.Succeeded, harness.Coordinator.Operations.Get("old")?.State);
     }
@@ -324,6 +324,82 @@ public sealed class ApiRouterAdminEndpointTests
         Assert.Equal("forbidden", error.Code);
         Assert.Null(harness.Coordinator.GetOperation(operationId, "ssh:testuser", isAdmin: false));
         Assert.Null(harness.State.LoadState());
+    }
+
+    /// <summary>Checks that invalid confirmation deadlines fail before recording a generation or touching state.</summary>
+    /// <param name="seconds">The invalid confirmation override.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3601)]
+    public async Task InvalidCommitDeadlineFailsBeforeMutation(int seconds)
+    {
+        await using var harness = new Harness("Admin");
+        var desired = CreateChangedManifest("invalid-timeout");
+        var id = Guid.NewGuid().ToString("N");
+        var request = Harness.CreateRequest("/v2/apply", new ApplyRequest
+        {
+            OperationId = id,
+            Manifest = new ApplyManifest
+            {
+                NodeName = desired.NodeName,
+                RequestId = desired.RequestId,
+                Bird = desired.Bird,
+                Blobs = desired.Blobs,
+                Options = new ManifestOptions { CommitConfirmSeconds = seconds }
+            }
+        });
+
+        await harness.Router.HandleAsync(request);
+
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, request.Response.StatusCode);
+        Assert.Null(harness.Coordinator.GetOperation(id, "ssh:testuser", isAdmin: true));
+        Assert.Null(harness.State.LoadState());
+        Assert.Empty(harness.State.ListGenerations());
+    }
+
+    /// <summary>Checks that a manual reconcile repeats its durable outcome after a daemon restart.</summary>
+    [Fact]
+    public async Task ReconcileIsIdempotentAcrossRestart()
+    {
+        await using var harness = new Harness("Admin");
+        var id = Guid.NewGuid().ToString("N");
+        var request = Harness.CreateRequest("/v2/reconcile", new ReconcileRequest { OperationId = id });
+        await harness.Router.HandleAsync(request);
+        Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
+
+        await using var restart = new Harness("Admin", harness.Root);
+        var again = Harness.CreateRequest("/v2/reconcile", new ReconcileRequest { OperationId = id });
+        await restart.Router.HandleAsync(again);
+        Assert.Equal(StatusCodes.Status200OK, again.Response.StatusCode);
+        var outcome = restart.Coordinator.GetOperation(id, "ssh:testuser", isAdmin: false);
+        Assert.Equal(OperationState.Succeeded, outcome?.State);
+        Assert.False(outcome!.Result!.Changed);
+    }
+
+    /// <summary>Checks that a generation rollback uses the original operation ID and request digest.</summary>
+    [Fact]
+    public async Task GenerationRollbackUsesDurableOperationId()
+    {
+        await using var harness = new Harness("Admin");
+        await harness.Coordinator.ApplyAsync(
+            CreateChangedManifest("generation"), "ssh:testuser", TestContext.Current.CancellationToken);
+        var id = Guid.NewGuid().ToString("N");
+        var request = Harness.CreateRequest("/v2/generations/rollback",
+            new RollbackRequest { OperationId = id, Generation = 1 });
+        await harness.Router.HandleAsync(request);
+        Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
+
+        await using var restart = new Harness("Admin", harness.Root);
+        var replay = Harness.CreateRequest("/v2/generations/rollback",
+            new RollbackRequest { OperationId = id, Generation = 1 });
+        await restart.Router.HandleAsync(replay);
+        Assert.Equal(StatusCodes.Status200OK, replay.Response.StatusCode);
+        Assert.Equal(OperationState.Succeeded, restart.Coordinator.GetOperation(id, "ssh:testuser", isAdmin: false)?.State);
+
+        var conflict = Harness.CreateRequest("/v2/generations/rollback",
+            new RollbackRequest { OperationId = id, Generation = 2 });
+        await restart.Router.HandleAsync(conflict);
+        Assert.Equal(StatusCodes.Status409Conflict, conflict.Response.StatusCode);
     }
 
     /// <summary>Builds a small apply that creates a generation.</summary>

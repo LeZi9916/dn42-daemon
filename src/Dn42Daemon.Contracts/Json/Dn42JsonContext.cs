@@ -93,6 +93,7 @@ namespace Dn42Daemon.Contracts.Json;
 [JsonSerializable(typeof(TunnelLiveState))]
 [JsonSerializable(typeof(NetworkStateResponse))]
 [JsonSerializable(typeof(ErrorResponse))]
+[JsonSerializable(typeof(ReconcileRequest))]
 [JsonSerializable(typeof(ReconcileResponse))]
 [JsonSerializable(typeof(GenerationSummary))]
 [JsonSerializable(typeof(GenerationsRequest))]

@@ -12,19 +12,18 @@
 | Bird 重载 | 已实现 | 仅当 `birdConfHash` 变化时执行 `birdc configure` |
 | `refs/` 导入 | 已实现 | 桌面端「导入项目」；旧 updater 脚本仅留档 |
 | 项目/状态/历史/审计存储 | 已实现 | `state.json`、`generations/`、`history.jsonl`、`audit-YYYYMM.jsonl` |
-| 节点身份生成 | 已实现 | `init` 自动生成 RSA-4096 签名主密钥 + 加密子密钥（空口令） |
 | SSH 管理访问 | 已实现 | OpenSSH 公钥认证，`access-reload` 更新 UID 与角色 |
 | `plan` / `validate` / `apply` | 已实现 | 乐观并发、`bird -p` 校验、generation 快照 |
-| `apply/confirm` / `apply/rollback` | 部分实现 | 待确认窗口只覆盖**接口**变更；`apply/rollback` 不恢复旧 Bird 文件 |
+| `apply/confirm` / `apply/rollback` | 已实现 | 物理接口变更触发确认窗口，持久恢复记录覆盖同一请求中的接口、隧道、密钥、BIRD 与持久化配置 |
 | 接口管理 | 已实现 | 物理接口增量地址/MTU/up-down；dummy/anycast 创建 |
 | 多网络后端持久化 | 已实现 | `ifupdown` / `systemd-networkd` / `netplan` / `networkmanager` / `runtime-only`；启动参数 `--network-backend` 覆盖配置 |
 | 隧道 WireGuard/GRE/IPIP | 已实现 | 密钥经 `StateStore` secrets 解析；apply 会删除不再被任何期望隧道引用的密钥 |
-| 本地控制 socket | 已实现 | `/run/dn42-daemon/control.sock`：status/confirm/rollback/reconcile，0700 目录 + 0600 socket（无对端凭据认证） |
+| 本地控制 socket | 已实现 | `/run/dn42-daemon/control.sock`：status/confirm/rollback/reconcile，0600 socket，内核对端 UID 限定为 root |
 | Bird 查询端点 | 已实现 | `/v2/bird/status|protocols|routes|raw` |
 | 桌面端连接/推送/状态 UI | 已实现 | 连接、拉取、Validate/Plan/Apply、pending 确认、BIRD 状态/协议/路由/只读命令/生成配置对照/漂移/操作详情 |
 | 桌面端网络资源 UI | 已实现 | 接口/隧道/密钥编辑（离线）、live 实况对照、手动对账（Admin） |
 | 桌面端审计与代次 UI | 已实现 | 哈希链校验、代次列表与块内容预览、按代次重新应用（Admin） |
-| 桌面端安全与诊断 UI | 已实现 | 身份/指纹对照、信任条目增删（Admin）、`doctor` 检查、生效配置只读视图 |
+| 桌面端安全与诊断 UI | 已实现 | SSH 节点与主机指纹、`doctor` 检查、生效配置只读视图 |
 | `/v2/files` | 已实现 | 按 SHA-256 拉取状态/生成中已有的 blob；桌面端用于代次块内容预览 |
 | `/v2/bird/config` | 已实现 | 返回当前 generation 生成的 `bird.conf` 与哈希 |
 | `/v2/network/state` | 已实现 | 接口/隧道 live 状态（`ip`/`wg` 查询） |
@@ -35,7 +34,7 @@
 | 周期对账/漂移修复 | 已实现 | 后台按 `network.reconcileSeconds` 对账；修复 Bird 文件、autostart 接口/隧道和当前网络后端 |
 | `logging.level` 过滤 | 未实现 | 宿主尚未读取该配置 |
 | `storage.maxTotalBytes` 清理 | 未实现 | 仅保留字段 |
-| 限流与失败锁定 | 已实现 | 跨进程文件限流（握手 5/分钟/IP，其他 120/分钟）；连续 5 次认证失败锁定 15 分钟 |
+| SSH 和 API 限制 | 已实现 | 由 OpenSSH 处理登录。应用按经过认证的账号限制速率及并发，并对操作回执设预算 |
 | 审计查询端点 | 已实现 | `/v2/audit`（Admin，按 `yyyyMM` 查询；返回 SHA-256 哈希链校验结果） |
 | 审计远端锚定/签名发布 | 已实现 | 周期 PGP 签名 checkpoint，POST 到 `auditAnchor.endpoint`；本地保留未发送锚点 |
 | Bird 历史 generation 回滚 | 已实现 | `POST /v2/generations/rollback` 以旧 generation 内容重新 apply |
@@ -81,7 +80,7 @@
 
 ---
 
-管理员的 apply 受理后可在连接中断时继续运行。进程退出、电源中断或节点命令失败时，需要查询持久操作记录并核对节点状态。记录会区分已提交结果和无法核实的结果。完整跨进程回滚仍受可恢复网络和 BIRD 快照的范围限制。
+管理员的 apply 受理后可在连接中断时继续运行。启动时恢复中断的写操作，无法核实的恢复返回 `RecoveryRequired` 并暂停写入。无法根据已管理配置重建的现存隧道需要本地检查后才能变更。
 
 ## 3. 后续计划（优先级建议）
 

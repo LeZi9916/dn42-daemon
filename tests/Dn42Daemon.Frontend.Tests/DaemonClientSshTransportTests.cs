@@ -1,6 +1,7 @@
 using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Protocol;
+using Dn42Daemon.Frontend.Services;
 using System.Text;
 using System.Text.Json;
 using Xunit;
@@ -254,6 +255,238 @@ public sealed class DaemonClientSshTransportTests
         }, null, timeout.Token));
         Assert.Equal("ssh_host_key_mismatch", mismatch.Code);
         Assert.False(untrusted.IsConnected);
+    }
+
+    /// <summary>Verifies the same caller-provided ID is carried by every durable write endpoint.</summary>
+    /// <param name="endpoint">The endpoint exercised by this test.</param>
+    /// <returns>The transport verification task.</returns>
+    [Theory]
+    [InlineData("reconcile")]
+    [InlineData("generations/rollback")]
+    public async Task DurableWritesSendAndVerifyOperationIdentifier(string endpoint)
+    {
+        var operationId = Guid.NewGuid().ToString("N");
+        using var ssh = new ScriptedSshConnection(request =>
+        {
+            if (request.RequestLine.StartsWith("GET ", StringComparison.Ordinal))
+            {
+                return request.Json(Info);
+            }
+
+            Assert.Equal($"POST /v2/{endpoint} HTTP/1.1", request.RequestLine);
+            using var json = JsonDocument.Parse(request.Body);
+            Assert.Equal(operationId, json.RootElement.GetProperty("operationId").GetString());
+            return request.Json("""{"operation":{"id":"different","state":"Succeeded"}}""");
+        });
+        await using var client = CreateClient(ssh);
+        await client.ConnectAsync(Profile(), null, CancellationToken.None);
+
+        Func<Task> send = endpoint == "reconcile"
+            ? () => client.ReconcileAsync(operationId, CancellationToken.None)
+            : () => client.RollbackToGenerationAsync(2, operationId, CancellationToken.None);
+        var failure = await Assert.ThrowsAsync<DaemonClientException>(send);
+
+        Assert.Equal("operation_outcome_unknown", failure.Code);
+        Assert.Equal(operationId, failure.OperationId);
+        Assert.Equal(2, ssh.Requests.Count);
+    }
+
+    /// <summary>
+    /// Verifies the desktop persists a receipt before sending, and resolves it after a restart only
+    /// through the exact original project, node, host key and SSH account.
+    /// </summary>
+    /// <returns>The transport and receipt verification task.</returns>
+    [Fact]
+    public async Task InterruptedDesktopWriteSurvivesRestartAndRequiresOriginalTarget()
+    {
+        using var fixture = new TemporaryProject();
+        var originalProject = Path.Combine(fixture.Root, "first");
+        var activeProject = originalProject;
+        var profiles = new ConnectionProfileStore(Path.Combine(fixture.Root, "local", "connections.json"), () => activeProject);
+        var profile = new ConnectionProfileModel
+        {
+            NodeName = "demo",
+            SshHost = "example.invalid",
+            SshUser = "operator",
+            SshHostKeyFingerprint = HostPin,
+            SshPrivateKeyPath = "/unused-fixture-key"
+        };
+        profiles.SaveProfile(profile);
+
+        string? submittedId = null;
+        var originalScope = profiles.StorePath;
+        using (var first = new ConnectionService(profiles, () => CreateClient(new ScriptedSshConnection(request =>
+            {
+                if (request.RequestLine.StartsWith("GET ", StringComparison.Ordinal))
+                {
+                    return request.Json(Info);
+                }
+
+                using var json = JsonDocument.Parse(request.Body);
+                submittedId = json.RootElement.GetProperty("operationId").GetString();
+                var receiptDirectory = Path.Combine(Path.GetDirectoryName(originalScope)!, "operation-recovery");
+                var contents = File.ReadAllText(Assert.Single(Directory.GetFiles(receiptDirectory, "*.json")));
+                Assert.Contains(submittedId!, contents, StringComparison.Ordinal);
+                Assert.DoesNotContain("fixture-secret-value", contents, StringComparison.Ordinal);
+                Assert.DoesNotContain(profile.SshPrivateKeyPath, contents, StringComparison.Ordinal);
+                return [];
+            }))))
+        {
+            await first.ConnectAsync(profile, null, CancellationToken.None);
+            var error = await Assert.ThrowsAsync<DaemonClientException>(() =>
+                first.ApplyAsync(Manifest(), CancellationToken.None));
+            Assert.Equal("operation_outcome_unknown", error.Code);
+            Assert.Equal(submittedId, error.OperationId);
+        }
+
+        var queryCount = 0;
+        using var restored = new ConnectionService(profiles, () => CreateClient(new ScriptedSshConnection(request =>
+        {
+            if (request.RequestLine.StartsWith("GET ", StringComparison.Ordinal))
+            {
+                return request.Json(Info);
+            }
+
+            queryCount++;
+            Assert.StartsWith("POST /v2/operations/get", request.RequestLine, StringComparison.Ordinal);
+            using var json = JsonDocument.Parse(request.Body);
+            Assert.Equal(submittedId, json.RootElement.GetProperty("operationId").GetString());
+            return request.Json(JsonSerializer.Serialize(new { operation = new { id = submittedId, state = "Succeeded" } }));
+        })));
+
+        await restored.ConnectAsync(profile, null, CancellationToken.None);
+        var receipt = Assert.Single(restored.GetTrackedOperations());
+        Assert.Equal(TrackedOperationState.Unknown, receipt.State);
+        Assert.Equal(originalScope, receipt.Target.ProjectScope);
+        Assert.Equal(submittedId, receipt.OperationId);
+
+        // Another project can use exactly the same host and node name without inheriting its receipts.
+        activeProject = Path.Combine(fixture.Root, "second");
+        profiles.SaveProfile(profile);
+        await restored.ConnectAsync(profile, null, CancellationToken.None);
+        Assert.Empty(restored.GetTrackedOperations());
+        var projectMismatch = await Assert.ThrowsAsync<DaemonClientException>(() =>
+            restored.QueryTrackedOperationAsync(receipt, CancellationToken.None));
+        Assert.Equal("operation_target_changed", projectMismatch.Code);
+
+        activeProject = originalProject;
+        var otherAccount = profile with { SshUser = "other" };
+        profiles.SaveProfile(otherAccount);
+        await restored.ConnectAsync(otherAccount, null, CancellationToken.None);
+        Assert.Empty(restored.GetTrackedOperations());
+        var actorMismatch = await Assert.ThrowsAsync<DaemonClientException>(() =>
+            restored.QueryTrackedOperationAsync(receipt, CancellationToken.None));
+        Assert.Equal("operation_target_changed", actorMismatch.Code);
+
+        var otherPinBytes = new byte[32];
+        otherPinBytes[0] = 1;
+        var otherPin = profile with
+        {
+            SshHostKeyFingerprint = "SHA256:" + Convert.ToBase64String(otherPinBytes).TrimEnd('=')
+        };
+        profiles.SaveProfile(otherPin);
+        await restored.ConnectAsync(otherPin, null, CancellationToken.None);
+        Assert.Empty(restored.GetTrackedOperations());
+        Assert.Equal("operation_target_changed", (await Assert.ThrowsAsync<DaemonClientException>(() =>
+            restored.QueryTrackedOperationAsync(receipt, CancellationToken.None))).Code);
+        Assert.Equal(0, queryCount);
+
+        profiles.SaveProfile(profile);
+        await restored.ConnectAsync(profile, null, CancellationToken.None);
+        Assert.Equal(OperationState.Succeeded,
+            (await restored.QueryTrackedOperationAsync(receipt, CancellationToken.None)).State);
+        Assert.Equal(1, queryCount);
+        Assert.Empty(restored.GetTrackedOperations());
+    }
+
+    /// <summary>
+    /// Verifies that confirm and rollback require a pending receipt from the original verified
+    /// target and preserve the receipt when the server receives the action but does not reply.
+    /// </summary>
+    /// <param name="confirm">Whether to exercise confirmation or cancellation.</param>
+    /// <returns>The transport and receipt verification task.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PendingActionIsBoundBeforeDispatchAndRemainsUnknownAfterLostReply(bool confirm)
+    {
+        using var fixture = new TemporaryProject();
+        var profiles = new ConnectionProfileStore(Path.Combine(fixture.Root, "local", "connections.json"),
+            () => fixture.Root);
+        var original = new ConnectionProfileModel
+        {
+            NodeName = "demo",
+            SshHost = "example.invalid",
+            SshUser = "operator",
+            SshHostKeyFingerprint = HostPin,
+            SshPrivateKeyPath = "/unused-fixture-key"
+        };
+        var other = original with { NodeName = "other" };
+        profiles.SaveProfile(original);
+        profiles.SaveProfile(other);
+        var operationId = Guid.NewGuid().ToString("N");
+        var writes = 0;
+        var action = confirm ? "confirm" : "rollback";
+
+        using var service = new ConnectionService(profiles, () => new DaemonClient((selected, _, _) =>
+        {
+            return Task.FromResult<ISshApiConnection>(new ScriptedSshConnection(request =>
+            {
+                if (request.RequestLine.StartsWith("GET ", StringComparison.Ordinal))
+                {
+                    return request.Json(Info.Replace("demo", selected.NodeName, StringComparison.Ordinal));
+                }
+
+                if (request.RequestLine.StartsWith("POST /v2/state", StringComparison.Ordinal))
+                {
+                    return request.Json(JsonSerializer.Serialize(new
+                    {
+                        state = new
+                        {
+                            nodeName = selected.NodeName,
+                            currentGenerationId = "g1",
+                            pending = new { operationId, deadline = DateTimeOffset.UtcNow.AddMinutes(2), summary = "fixture" }
+                        }
+                    }));
+                }
+
+                Assert.Equal($"POST /v2/apply/{action} HTTP/1.1", request.RequestLine);
+                var record = Assert.Single(ReadReceipts(selected.NodeName));
+                Assert.Equal(TrackedOperationState.Unknown, record.State);
+                Assert.Equal(action, record.Action);
+                writes++;
+                return [];
+            }));
+        }));
+
+        await service.ConnectAsync(original, null, CancellationToken.None);
+        await service.GetStateAsync(CancellationToken.None);
+        var pending = Assert.Single(service.GetTrackedOperations());
+        Assert.Equal(TrackedOperationState.AwaitingConfirmation, pending.State);
+
+        await service.ConnectAsync(other, null, CancellationToken.None);
+        Assert.Empty(service.GetTrackedOperations());
+        Func<Task<OperationSnapshot>> send = confirm
+            ? () => service.ConfirmAsync(operationId, CancellationToken.None)
+            : () => service.RollbackAsync(operationId, CancellationToken.None);
+        var rejected = await Assert.ThrowsAsync<DaemonClientException>(send);
+        Assert.Equal("operation_target_changed", rejected.Code);
+        Assert.Equal(0, writes);
+
+        service.SetActiveNode(original.NodeName);
+        var missingReply = await Assert.ThrowsAsync<DaemonClientException>(send);
+        Assert.Equal("operation_outcome_unknown", missingReply.Code);
+        Assert.Equal(operationId, missingReply.OperationId);
+        Assert.Equal(1, writes);
+        var updated = Assert.Single(service.GetTrackedOperations());
+        Assert.Equal(pending.Target, updated.Target);
+        Assert.Equal(TrackedOperationState.Unknown, updated.State);
+
+        IReadOnlyList<TrackedDaemonOperation> ReadReceipts(string nodeName)
+        {
+            return new TrackedDaemonOperationStore().List(profiles.StorePath)
+                .Where(record => record.Target.NodeName == nodeName).ToArray();
+        }
     }
 
     /// <summary>Creates a test client bound to a caller-owned stream fixture.</summary>

@@ -240,6 +240,8 @@ public sealed class IfupdownBackend : INetworkPersistenceBackend
                 backups.Add(CreateBackup(path));
             }
 
+            context.BeforeCommit?.Invoke(new PersistenceSnapshot { Backend = Name, Files = backups });
+
             foreach (var plan in plans)
             {
                 File.Move(plan.TempPath, plan.Path, overwrite: true);

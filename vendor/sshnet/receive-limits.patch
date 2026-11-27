@@ -1,0 +1,179 @@
+diff --git a/src/Renci.SshNet/Channels/Channel.cs b/src/Renci.SshNet/Channels/Channel.cs
+index 36fc69f..1364815 100644
+--- a/src/Renci.SshNet/Channels/Channel.cs
++++ b/src/Renci.SshNet/Channels/Channel.cs
+@@ -9,0 +10 @@ using Renci.SshNet.Messages.Connection;
++using Renci.SshNet.Messages.Transport;
+@@ -30,0 +32,9 @@ namespace Renci.SshNet.Channels
++        /// <summary>Serializes accounting of receive credit granted by the consumer.</summary>
++        private readonly Lock _consumerWindowLock = new Lock();
++
++        /// <summary>Limits buffered input when the channel lifetime is driven by a consumer.</summary>
++        private uint _consumerWindowSize;
++
++        /// <summary>Counts application-consumed bytes not yet returned to the sender.</summary>
++        private uint _consumedReceiveCredit;
++
+@@ -655 +665 @@ namespace Renci.SshNet.Channels
+-                catch (Exception ex)
++                catch (Exception ex) when (_consumerWindowSize == 0 || ex is not SshConnectionException)
+@@ -670 +680 @@ namespace Renci.SshNet.Channels
+-                catch (Exception ex)
++                catch (Exception ex) when (_consumerWindowSize == 0 || ex is not SshConnectionException)
+@@ -769,0 +780,34 @@ namespace Renci.SshNet.Channels
++        /// <summary>Configures a receive window whose credit depends on application reads.</summary>
++        /// <param name="size">The receive window size, which bounds the combined buffered output.</param>
++        internal void SetConsumerReceiveWindow(uint size)
++        {
++            _consumerWindowSize = size;
++            LocalWindowSize = size;
++        }
++
++        /// <summary>Returns receive credit for bytes already delivered to the application.</summary>
++        /// <param name="count">The number of bytes consumed from the channel.</param>
++        internal void ReturnConsumerReceiveCredit(int count)
++        {
++            uint adjustment;
++            lock (_consumerWindowLock)
++            {
++                if (!IsOpen)
++                {
++                    return;
++                }
++
++                _consumedReceiveCredit += (uint)count;
++                if (_consumedReceiveCredit < _consumerWindowSize / 2 && LocalWindowSize >= LocalPacketSize)
++                {
++                    return;
++                }
++
++                adjustment = _consumedReceiveCredit;
++                _consumedReceiveCredit = 0;
++                LocalWindowSize += adjustment;
++            }
++
++            _ = TrySendMessage(new ChannelWindowAdjustMessage(RemoteChannelNumber, adjustment));
++        }
++
+@@ -771,0 +816,16 @@ namespace Renci.SshNet.Channels
++            if (_consumerWindowSize != 0)
++            {
++                lock (_consumerWindowLock)
++                {
++                    if ((uint)count > LocalWindowSize || (uint)count > LocalPacketSize)
++                    {
++                        throw new SshConnectionException("The server exceeded the SSH channel receive window.",
++                            DisconnectReason.ProtocolError);
++                    }
++
++                    LocalWindowSize -= (uint)count;
++                }
++
++                return;
++            }
++
+diff --git a/src/Renci.SshNet/Common/PipeStream.cs b/src/Renci.SshNet/Common/PipeStream.cs
+index 1344355..f65394e 100644
+--- a/src/Renci.SshNet/Common/PipeStream.cs
++++ b/src/Renci.SshNet/Common/PipeStream.cs
+@@ -7,0 +8,2 @@ using System.Threading.Tasks;
++using Renci.SshNet.Messages.Transport;
++
+@@ -20,0 +23,20 @@ namespace Renci.SshNet.Common
++        /// <summary>Limits the bytes received over the lifetime of a bounded stream.</summary>
++        private long _remainingOutput = long.MaxValue;
++
++        /// <summary>Returns SSH channel receive credit after an application read completes.</summary>
++        private readonly Action<int>? _returnReceiveCredit;
++
++        /// <summary>Initializes the default pipe used by unmodified SSH.NET callers.</summary>
++        public PipeStream()
++        {
++        }
++
++        /// <summary>Initializes a pipe with a hard output budget and consumer-driven receive flow control.</summary>
++        /// <param name="maximumOutput">The total number of bytes the peer may send to this stream.</param>
++        /// <param name="returnReceiveCredit">The action that returns consumed bytes to the SSH channel window.</param>
++        internal PipeStream(int maximumOutput, Action<int> returnReceiveCredit)
++        {
++            _remainingOutput = maximumOutput;
++            _returnReceiveCredit = returnReceiveCredit;
++        }
++
+@@ -60,0 +83,6 @@ namespace Renci.SshNet.Common
++            if (buffer.IsEmpty)
++            {
++                return 0;
++            }
++
++            int bytesRead;
+@@ -68 +96 @@ namespace Renci.SshNet.Common
+-                return ReadCore(buffer);
++                bytesRead = ReadCore(buffer);
+@@ -69,0 +98,7 @@ namespace Renci.SshNet.Common
++
++            if (bytesRead > 0)
++            {
++                _returnReceiveCredit?.Invoke(bytesRead);
++            }
++
++            return bytesRead;
+@@ -135,0 +171,7 @@ namespace Renci.SshNet.Common
++            if (buffer.Length > _remainingOutput)
++            {
++                throw new SshConnectionException("The server exceeded the SSH command output limit.",
++                    DisconnectReason.ProtocolError);
++            }
++
++            _remainingOutput -= buffer.Length;
+@@ -212 +253,0 @@ namespace Renci.SshNet.Common
+-                return true;
+@@ -217,0 +259,7 @@ namespace Renci.SshNet.Common
++
++            if (bytesRead > 0)
++            {
++                _returnReceiveCredit?.Invoke(bytesRead);
++            }
++
++            return true;
+diff --git a/src/Renci.SshNet/SshCommand.cs b/src/Renci.SshNet/SshCommand.cs
+index ce10422..baa128e 100644
+--- a/src/Renci.SshNet/SshCommand.cs
++++ b/src/Renci.SshNet/SshCommand.cs
+@@ -24,0 +25,3 @@ namespace Renci.SshNet
++
++        /// <summary>Indicates that this command has single-use, bounded receive streams.</summary>
++        private bool _outputBounded;
+@@ -231,0 +235,26 @@ namespace Renci.SshNet
++        /// <summary>Bounds SSH output before sending the command and returns receive credit on reads.</summary>
++        /// <param name="standardOutputLimit">The maximum total number of stdout bytes.</param>
++        /// <param name="standardErrorLimit">The maximum total number of stderr bytes.</param>
++        /// <param name="receiveWindowSize">The maximum unread channel payload across both streams.</param>
++        /// <exception cref="ArgumentOutOfRangeException">A limit is not positive.</exception>
++        /// <exception cref="InvalidOperationException">The command was already configured or started.</exception>
++        /// <exception cref="ObjectDisposedException">The command has been disposed.</exception>
++        public void LimitOutput(int standardOutputLimit, int standardErrorLimit, int receiveWindowSize)
++        {
++            ObjectDisposedException.ThrowIf(_isDisposed, this);
++            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(standardOutputLimit);
++            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(standardErrorLimit);
++            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(receiveWindowSize);
++            if (_outputBounded || _tcs is not null || _channel is not Channel channel)
++            {
++                throw new InvalidOperationException("SSH output limits must be set before executing a command.");
++            }
++
++            channel.SetConsumerReceiveWindow((uint)receiveWindowSize);
++            OutputStream.Dispose();
++            ExtendedOutputStream.Dispose();
++            OutputStream = new PipeStream(standardOutputLimit, channel.ReturnConsumerReceiveCredit);
++            ExtendedOutputStream = new PipeStream(standardErrorLimit, channel.ReturnConsumerReceiveCredit);
++            _outputBounded = true;
++        }
++
+@@ -255,0 +285,5 @@ namespace Renci.SshNet
++                if (_outputBounded)
++                {
++                    throw new InvalidOperationException("A bounded SSH command can only execute once.");
++                }
++

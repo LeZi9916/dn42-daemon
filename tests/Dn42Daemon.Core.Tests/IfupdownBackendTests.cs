@@ -80,6 +80,33 @@ public sealed class IfupdownBackendTests
         }
     }
 
+    /// <summary>Aborts persistence when saving the before-image fails before the managed file replacement.</summary>
+    [Fact]
+    public async Task FileIsUnchangedIfRecoveryCheckpointCannotBeSaved()
+    {
+        using var environment = new IfupdownTestEnvironment();
+        environment.WriteInterfacesFile("source-directory interfaces.d\n");
+        var backend = new IfupdownBackend(new IfupdownScriptedProcessRunner(), environment.Options);
+        await backend.ApplyAsync(
+            [Dummy(DummyName, 1420, "10.100.0.1/32")], PersistenceApplyContext.Default);
+        var path = environment.GetStanzaPath(DummyName);
+        var previous = File.ReadAllText(path);
+        var context = new PersistenceApplyContext
+        {
+            BeforeCommit = snapshot =>
+            {
+                Assert.Equal(previous, snapshot.Files.Single(file => file.Path == path).PreviousContent);
+                Assert.Equal(previous, File.ReadAllText(path));
+                throw new InvalidOperationException("Simulated journal write failure.");
+            }
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => backend.ApplyAsync(
+            [Dummy(DummyName, 1400, "10.100.0.2/32")], context));
+
+        Assert.Equal(previous, File.ReadAllText(path));
+    }
+
     /// <summary>
     /// Omits auto line when auto start disabled.
     /// </summary>
