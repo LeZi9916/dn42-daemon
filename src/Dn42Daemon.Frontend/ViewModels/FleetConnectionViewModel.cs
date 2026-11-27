@@ -1,569 +1,423 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Frontend.Services;
-using System;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
 /// <summary>
-/// Connection controls embedded in the Fleet page. It resolves the selected node's
-/// connection settings, creates a transient client identity, and keeps the passphrase
-/// out of persisted project/settings data.
+/// Manages the active project's local SSH profile and connection for a selected node.
 /// </summary>
 public sealed partial class FleetConnectionViewModel : ObservableObject, IDisposable
 {
-    /// <summary>
-    /// Backing field that stores the project.
-    /// </summary>
-    private readonly IProjectService _project;
-    /// <summary>
-    /// Backing field that stores the connection.
-    /// </summary>
+    /// <summary>The connection service shared by the fleet pages.</summary>
     private readonly IConnectionService _connection;
-    /// <summary>
-    /// Backing field that stores the profiles.
-    /// </summary>
+
+    /// <summary>The project's local connection profile store.</summary>
     private readonly ConnectionProfileStore _profiles;
-    /// <summary>
-    /// Backing field that stores the settings.
-    /// </summary>
-    private readonly AppSettings _settings;
-    /// <summary>
-    /// Backing field that stores the disposed.
-    /// </summary>
+
+    /// <summary>The dialog service used to select a local SSH key file.</summary>
+    private readonly IDialogService _dialogs;
+
+    /// <summary>Tracks whether the view model has been disposed.</summary>
     private bool _disposed;
 
-    /// <summary>
-    /// Initializes a new instance of the FleetConnectionViewModel class.
-    /// </summary>
-    /// <param name="project">The project to use.</param>
-    /// <param name="connection">The connection.</param>
-    /// <param name="profiles">The profiles.</param>
-    /// <param name="settings">The settings.</param>
-    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public FleetConnectionViewModel(
-        IProjectService project,
-        IConnectionService connection,
-        ConnectionProfileStore profiles,
-        AppSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(project);
-        ArgumentNullException.ThrowIfNull(connection);
-        ArgumentNullException.ThrowIfNull(profiles);
-        ArgumentNullException.ThrowIfNull(settings);
-
-        _project = project;
-        _connection = connection;
-        _profiles = profiles;
-        _settings = settings;
-        _connection.ConnectionChanged += OnConnectionChanged;
-    }
-
-    /// <summary>
-    /// Backing field for the selected Node observable property.
-    /// </summary>
-    [ObservableProperty]
+    /// <summary>The current selection in the project fleet.</summary>
     private NodeItemViewModel? _selectedNode;
 
-    /// <summary>
-    /// Backing field for the passphrase observable property.
-    /// </summary>
+    /// <summary>The ephemeral passphrase for the selected private key.</summary>
     [ObservableProperty]
     private string _passphrase = string.Empty;
 
-    /// <summary>
-    /// Backing field for the status Text observable property.
-    /// </summary>
+    /// <summary>The local profile form's SSH host.</summary>
     [ObservableProperty]
-    private string _statusText = "选择一个节点查看连接配置。";
+    private string _sshHost = string.Empty;
 
-    /// <summary>
-    /// Backing field for the error Text observable property.
-    /// </summary>
+    /// <summary>The local profile form's SSH account.</summary>
     [ObservableProperty]
-    private string _errorText = string.Empty;
+    private string _sshUser = string.Empty;
 
-    /// <summary>
-    /// Backing field for the has Error observable property.
-    /// </summary>
+    /// <summary>The local profile form's SSH port.</summary>
     [ObservableProperty]
-    private bool _hasError;
+    private string _sshPortText = "22";
 
-    /// <summary>
-    /// Backing field for the is Busy observable property.
-    /// </summary>
+    /// <summary>The local profile form's verified SSH host-key fingerprint.</summary>
+    [ObservableProperty]
+    private string _sshHostKeyFingerprint = string.Empty;
+
+    /// <summary>The local profile form's optional private key path.</summary>
+    [ObservableProperty]
+    private string _sshPrivateKeyPath = string.Empty;
+
+    /// <summary>The local profile form's optional agent key fingerprint.</summary>
+    [ObservableProperty]
+    private string _sshAgentKeyFingerprint = string.Empty;
+
+    /// <summary>Whether the local profile form is visible.</summary>
+    [ObservableProperty]
+    private bool _isEditing;
+
+    /// <summary>Whether an operation is in progress.</summary>
     [ObservableProperty]
     private bool _isBusy;
 
-    /// <summary>
-    /// Backing field for the is Connected observable property.
-    /// </summary>
+    /// <summary>Whether the selected node has an open SSH connection.</summary>
     [ObservableProperty]
     private bool _isConnected;
 
-    /// <summary>
-    /// Backing field for the has Node observable property.
-    /// </summary>
+    /// <summary>The current connection status message.</summary>
     [ObservableProperty]
-    private bool _hasNode;
+    private string _statusText = "选择一个节点查看连接配置。";
 
-    /// <summary>
-    /// Backing field for the is Pgp observable property.
-    /// </summary>
+    /// <summary>The current connection error.</summary>
     [ObservableProperty]
-    private bool _isPgp;
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    private string _errorText = string.Empty;
 
     /// <summary>
-    /// Backing field for the can Connect observable property.
+    /// Initializes a fleet connection editor.
     /// </summary>
-    [ObservableProperty]
-    private bool _canConnect;
+    /// <param name="connection">The connection owner.</param>
+    /// <param name="profiles">The local profile store.</param>
+    /// <param name="dialogs">The local file selection service.</param>
+    public FleetConnectionViewModel(IConnectionService connection, ConnectionProfileStore profiles, IDialogService dialogs)
+    {
+        _connection = connection;
+        _profiles = profiles;
+        _dialogs = dialogs;
+        _connection.ConnectionChanged += OnConnectionChanged;
+    }
+
+    /// <summary>Raised when the selected node's local SSH profile is saved.</summary>
+    public event EventHandler? ProfileChanged;
+
+    /// <summary>Gets the node currently selected in the fleet.</summary>
+    public string NodeName => _selectedNode?.Name ?? "未选择节点";
+
+    /// <summary>Gets a value indicating whether an error is displayed.</summary>
+    public bool HasError => ErrorText.Length > 0;
+
+    /// <summary>Gets a value indicating whether the node can be connected.</summary>
+    public bool CanConnect => _selectedNode is not null && !IsConnected && !IsBusy && !IsEditing &&
+                              _profiles.Find(NodeName) is { SshHostKeyFingerprint.Length: > 0 };
+
+    /// <summary>Gets the user-facing connection state.</summary>
+    public string ConnectionStateText => IsConnected ? "已连接" : "未连接";
+
+    /// <summary>Gets the locally approved address.</summary>
+    public string AddressText => _profiles.Find(NodeName) is { } profile
+        ? NodeEndpoint.Describe(profile)
+        : NodeEndpoint.NotConfigured;
+
+    /// <summary>Gets the locally pinned host fingerprint.</summary>
+    public string FingerprintText => _profiles.Find(NodeName)?.SshHostKeyFingerprint ?? "—";
+
+    /// <summary>Gets the type of locally selected client key.</summary>
+    public string KeySourceText => _profiles.Find(NodeName) is { } profile
+        ? profile.SshAgentKeyFingerprint.Length == 0 ? "本机私钥文件" : "本机 SSH agent"
+        : "—";
 
     /// <summary>
-    /// Backing field for the connection State Text observable property.
+    /// Changes the fleet selection and refreshes its local connection status.
     /// </summary>
-    [ObservableProperty]
-    private string _connectionStateText = "未连接";
-
-    /// <summary>
-    /// Backing field for the address Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _addressText = "—";
-
-    /// <summary>
-    /// Backing field for the fingerprint Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _fingerprintText = "—";
-
-    /// <summary>
-    /// Backing field for the key Source Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _keySourceText = "—";
-
-    /// <summary>
-    /// Backing field for the configuration Source Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _configurationSourceText = "—";
-
-    /// <summary>
-    /// Backing field that stores the resolution.
-    /// </summary>
-    private NodeConnectionResolution? _resolution;
-
-    /// <summary>
-    /// Gets or sets the node Name.
-    /// </summary>
-    public string NodeName => SelectedNode?.Name ?? "未选择节点";
-
-    /// <summary>
-    /// Gets or sets the authentication Text.
-    /// </summary>
-    public string AuthenticationText => _resolution?.Profile.AuthenticationMethod == AuthenticationMethod.Ssh
-        ? "SSH"
-        : "OpenPGP";
-
-    /// <summary>
-    /// Loads the the value.
-    /// </summary>
-    /// <param name="node">The node to process.</param>
+    /// <param name="node">The current selection.</param>
     public void Load(NodeItemViewModel? node)
     {
-        SelectedNode = node;
-        Passphrase = string.Empty;
-        ClearError();
-        _resolution = null;
-
-        HasNode = node is not null;
-        if (node is null || _project.Snapshot is null ||
-            !_project.Snapshot.Nodes.TryGetValue(node.Name, out var configuration))
+        if (!string.Equals(_selectedNode?.Name, node?.Name, StringComparison.Ordinal))
         {
-            IsConnected = false;
-            CanConnect = false;
-            ConnectionStateText = "未连接";
-            AddressText = "—";
-            FingerprintText = "—";
-            KeySourceText = "—";
-            ConfigurationSourceText = "—";
-            StatusText = "选择一节点查看连接配置。";
-            NotifyDisplayProperties();
-            RefreshCommands();
-            return;
+            Passphrase = string.Empty;
+            ErrorText = string.Empty;
+            IsEditing = false;
         }
 
-        var legacy = _profiles.Find(node.Name);
-        _resolution = NodeConnectionResolver.Resolve(configuration, legacy, _settings);
-        IsConnected = _connection.IsNodeConnected(node.Name);
-        if (IsConnected)
+        _selectedNode = node;
+        if (node is not null && _connection.IsNodeConnected(node.Name))
         {
             _connection.SetActiveNode(node.Name);
         }
+        else
+        {
+            _connection.SetActiveNode(null);
+        }
 
-        IsPgp = _resolution.Profile.AuthenticationMethod != AuthenticationMethod.Ssh;
-        ConnectionStateText = IsConnected ? "已连接" : "未连接";
-        AddressText = DescribeAddress(_resolution.Profile);
-        FingerprintText = Shorten(_resolution.Profile.PinnedPgpFingerprint);
-        KeySourceText = DescribeKeySource(_resolution);
-        ConfigurationSourceText = legacy is not null ? "节点配置 + 旧本地配置" : "节点配置 + 全局默认";
-        StatusText = _resolution.HasErrors
-            ? "连接配置不完整，请编辑节点。"
-            : IsConnected
-                ? "当前节点已连接。"
-                : "填写节点连接信息后即可连接。";
-        CanConnect = !_resolution.HasErrors && !IsConnected;
-        SetResolutionIssues(_resolution);
-        NotifyDisplayProperties();
-        RefreshCommands();
+        Refresh();
+        StatusText = node is null
+            ? "选择一个节点查看连接配置。"
+            : IsConnected ? "当前节点已连接。" : "使用本机 SSH 配置连接此节点。";
     }
 
-    /// <summary>
-    /// Performs connect Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanConnectCommand))]
-    private async Task ConnectAsync()
+    /// <summary>Opens the local SSH profile editor for the selected node.</summary>
+    [RelayCommand]
+    private void EditProfile()
     {
-        if (!TryCreateProfile(out var profile) || profile is null)
+        if (_selectedNode is null || IsBusy)
         {
             return;
         }
 
-        if (!ClientIdentityFactory.TryCreate(profile, Passphrase, out var identity, out var identityError))
+        var profile = _profiles.Find(NodeName);
+        SshHost = profile?.SshHost ?? string.Empty;
+        SshUser = profile?.SshUser ?? string.Empty;
+        SshPortText = (profile?.SshPort ?? 22).ToString(CultureInfo.InvariantCulture);
+        SshHostKeyFingerprint = profile?.SshHostKeyFingerprint ?? string.Empty;
+        SshPrivateKeyPath = profile?.SshPrivateKeyPath ?? string.Empty;
+        SshAgentKeyFingerprint = profile?.SshAgentKeyFingerprint ?? string.Empty;
+        ErrorText = string.Empty;
+        IsEditing = true;
+        Refresh();
+    }
+
+    /// <summary>Prompts for a private key on this computer.</summary>
+    /// <returns>A task representing the file selection.</returns>
+    [RelayCommand]
+    private async Task BrowsePrivateKeyAsync()
+    {
+        var scope = _profiles.StorePath;
+        var nodeName = _selectedNode?.Name;
+        try
         {
-            SetError(identityError ?? "无法创建客户端身份。");
-            Passphrase = string.Empty;
+            var path = await _dialogs.PickFileAsync("选择本机 SSH 私钥", SshPrivateKeyPath);
+            if (path is not null && IsEditing &&
+                string.Equals(nodeName, _selectedNode?.Name, StringComparison.Ordinal) &&
+                string.Equals(scope, _profiles.StorePath, StringComparison.Ordinal))
+            {
+                SshPrivateKeyPath = path;
+                SshAgentKeyFingerprint = string.Empty;
+            }
+        }
+        catch (Exception exception)
+        {
+            ErrorText = ConnectionErrors.Describe(exception);
+        }
+    }
+
+    /// <summary>Closes the local editor without writing changes.</summary>
+    [RelayCommand]
+    private void CancelProfile()
+    {
+        IsEditing = false;
+        ErrorText = string.Empty;
+        Refresh();
+    }
+
+    /// <summary>Stores a locally reviewed SSH profile and disconnects the previous target.</summary>
+    /// <returns>A task representing the local change and disconnection.</returns>
+    [RelayCommand]
+    private async Task SaveProfileAsync()
+    {
+        if (_selectedNode is null || IsBusy)
+        {
+            return;
+        }
+
+        var nodeName = _selectedNode.Name;
+        var host = SshHost.Trim();
+        var user = SshUser.Trim();
+        var pin = SshHostKeyFingerprint.Trim();
+        var privateKeyPath = Environment.ExpandEnvironmentVariables(SshPrivateKeyPath.Trim());
+        var agentPin = SshAgentKeyFingerprint.Trim();
+        if (Uri.CheckHostName(host) == UriHostNameType.Unknown || user.Length == 0 || user.Any(char.IsWhiteSpace) ||
+            !int.TryParse(SshPortText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var port) ||
+            port is < 1 or > 65_535)
+        {
+            ErrorText = "请填写有效的 SSH 主机、用户名和端口。";
+            return;
+        }
+
+        if (!IsValidFingerprint(pin))
+        {
+            ErrorText = "请填写已通过独立渠道核对的 SSH 主机 SHA256 指纹。";
+            return;
+        }
+
+        var usesPrivateKey = privateKeyPath.Length > 0;
+        var usesAgent = agentPin.Length > 0;
+        if (usesPrivateKey == usesAgent ||
+            usesPrivateKey && (!Path.IsPathFullyQualified(privateKeyPath) || !File.Exists(privateKeyPath)) ||
+            usesAgent && !IsValidFingerprint(agentPin))
+        {
+            ErrorText = "请选择一个存在的私钥文件，或填写一个 SSH agent 密钥的 SHA256 指纹。";
             return;
         }
 
         IsBusy = true;
-        StatusText = "正在连接 " + NodeName + " ...";
         try
         {
-            await _connection.ConnectAsync(
-                profile,
-                identity!,
-                CancellationToken.None,
-                persistLegacyProfile: false);
-            _connection.SetActiveNode(NodeName);
-            ClearError();
-            StatusText = "已连接 " + NodeName + "。";
+            var scope = _profiles.StorePath;
+            await _connection.DisconnectAsync(nodeName);
+            if (!string.Equals(scope, _profiles.StorePath, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _profiles.SaveProfile(new ConnectionProfileModel
+            {
+                NodeName = nodeName,
+                SshHost = host,
+                SshUser = user,
+                SshPort = port,
+                SshHostKeyFingerprint = pin,
+                SshPrivateKeyPath = privateKeyPath,
+                SshAgentKeyFingerprint = agentPin
+            });
+            IsEditing = false;
+            ErrorText = string.Empty;
+            StatusText = "已保存本机 SSH 配置。";
+            ProfileChanged?.Invoke(this, EventArgs.Empty);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            SetError(ConnectionErrors.Describe(exception));
-            StatusText = "连接失败。";
+            ErrorText = ConnectionErrors.Describe(exception);
         }
         finally
         {
-            Passphrase = string.Empty;
             IsBusy = false;
-            RefreshConnectionState();
-            RefreshCommands();
+            Refresh();
         }
     }
 
-    /// <summary>
-    /// Performs test Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanTestCommand))]
-    private async Task TestAsync()
+    /// <summary>Opens an SSH connection to the selected node.</summary>
+    /// <param name="cancellationToken">Cancels the connection attempt.</param>
+    /// <returns>A task representing the connection attempt.</returns>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private Task ConnectAsync(CancellationToken cancellationToken)
     {
-        if (!TryCreateProfile(out var profile) || profile is null)
-        {
-            return;
-        }
-
-        if (!ClientIdentityFactory.TryCreate(profile, Passphrase, out var identity, out var identityError))
-        {
-            SetError(identityError ?? "无法创建客户端身份。");
-            Passphrase = string.Empty;
-            return;
-        }
-
-        IsBusy = true;
-        StatusText = "正在测试 " + NodeName + " ...";
-        try
-        {
-            await _connection.TestAsync(
-                profile,
-                identity!,
-                CancellationToken.None,
-                persistLegacyProfile: false);
-            ClearError();
-            StatusText = "连接测试通过：" + NodeName + "。";
-        }
-        catch (Exception exception)
-        {
-            SetError(ConnectionErrors.Describe(exception));
-            StatusText = "连接测试失败。";
-        }
-        finally
-        {
-            Passphrase = string.Empty;
-            IsBusy = false;
-            RefreshCommands();
-        }
+        return RunConnectionAsync(testOnly: false, cancellationToken);
     }
 
-    /// <summary>
-    /// Performs disconnect Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanDisconnectCommand))]
+    /// <summary>Verifies the locally configured SSH connection without retaining it.</summary>
+    /// <param name="cancellationToken">Cancels the connection attempt.</param>
+    /// <returns>A task representing the verification attempt.</returns>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private Task TestAsync(CancellationToken cancellationToken)
+    {
+        return RunConnectionAsync(testOnly: true, cancellationToken);
+    }
+
+    /// <summary>Closes the selected node's SSH connection.</summary>
+    /// <returns>A task representing the disconnection.</returns>
+    [RelayCommand]
     private async Task DisconnectAsync()
     {
-        if (SelectedNode is null)
+        if (_selectedNode is null || !IsConnected || IsBusy)
+        {
+            return;
+        }
+
+        try
+        {
+            await _connection.DisconnectAsync(_selectedNode.Name);
+            StatusText = "已断开 SSH 连接。";
+        }
+        finally
+        {
+            Passphrase = string.Empty;
+            Refresh();
+        }
+    }
+
+    /// <summary>
+    /// Checks whether the selected node has a saved profile and is eligible to connect.
+    /// </summary>
+    /// <returns>Whether a connection attempt can begin.</returns>
+    private bool CanStart()
+    {
+        return CanConnect;
+    }
+
+    /// <summary>
+    /// Runs a connection attempt using only the current project's locally configured profile.
+    /// </summary>
+    /// <param name="testOnly">Whether to close the channel immediately after verification.</param>
+    /// <param name="cancellationToken">Cancels the connection attempt.</param>
+    /// <returns>A task representing the attempt.</returns>
+    private async Task RunConnectionAsync(bool testOnly, CancellationToken cancellationToken)
+    {
+        if (!CanConnect || _profiles.Find(NodeName) is not { } profile)
         {
             return;
         }
 
         IsBusy = true;
-        StatusText = "正在断开 " + NodeName + " ...";
+        ErrorText = string.Empty;
+        Refresh();
         try
         {
-            await _connection.DisconnectAsync(NodeName);
-            ClearError();
-            StatusText = "已断开 " + NodeName + "。";
+            if (testOnly)
+            {
+                await _connection.TestAsync(profile, Passphrase, cancellationToken);
+            }
+            else
+            {
+                await _connection.ConnectAsync(profile, Passphrase, cancellationToken);
+                if (string.Equals(_selectedNode?.Name, profile.NodeName, StringComparison.Ordinal))
+                {
+                    _connection.SetActiveNode(profile.NodeName);
+                }
+                else
+                {
+                    _connection.SetActiveNode(null);
+                }
+            }
+
+            StatusText = (testOnly ? "SSH 连接测试通过：" : "已连接 ") + profile.NodeName + "。";
         }
         catch (Exception exception)
         {
-            SetError(ConnectionErrors.Describe(exception));
-            StatusText = "断开连接失败。";
+            ErrorText = ConnectionErrors.Describe(exception);
+            StatusText = "SSH 连接失败。";
         }
         finally
         {
             Passphrase = string.Empty;
             IsBusy = false;
-            RefreshConnectionState();
-            RefreshCommands();
+            Refresh();
         }
     }
 
     /// <summary>
-    /// Determines whether connect Command.
+    /// Validates the canonical OpenSSH SHA-256 fingerprint format.
     /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanConnectCommand()
+    /// <param name="fingerprint">The fingerprint to validate.</param>
+    /// <returns>Whether it contains a canonical 32-byte digest.</returns>
+    private static bool IsValidFingerprint(string fingerprint)
     {
-        return HasNode && CanConnect && !IsBusy;
-    }
-
-    /// <summary>
-    /// Determines whether test Command.
-    /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanTestCommand()
-    {
-        return HasNode && !IsBusy && _resolution is { HasErrors: false };
-    }
-
-    /// <summary>
-    /// Determines whether disconnect Command.
-    /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanDisconnectCommand()
-    {
-        return HasNode && IsConnected && !IsBusy;
-    }
-
-    /// <summary>
-    /// Attempts to create Profile.
-    /// </summary>
-    /// <param name="profile">The optional profile.</param>
-    /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
-    private bool TryCreateProfile(out ConnectionProfileModel? profile)
-    {
-        profile = _resolution?.Profile;
-        if (profile is null || _resolution is null)
+        if (fingerprint.Length != 50 || !fingerprint.StartsWith("SHA256:", StringComparison.Ordinal))
         {
-            SetError("没有可用的连接配置，请先编辑节点。");
             return false;
         }
 
-        if (_resolution.HasErrors)
-        {
-            SetError(string.Join(Environment.NewLine, _resolution.Errors.Select(static issue => issue.Message)));
-            return false;
-        }
-
-        ClearError();
-        return true;
+        Span<byte> digest = stackalloc byte[32];
+        return Convert.TryFromBase64String(fingerprint[7..] + "=", digest, out var written) &&
+               written == digest.Length &&
+               string.Equals(fingerprint[7..], Convert.ToBase64String(digest).TrimEnd('='), StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// Refreshes the connection State.
+    /// Refreshes the connection state after a session change.
     /// </summary>
-    private void RefreshConnectionState()
+    /// <param name="sender">The connection service.</param>
+    /// <param name="eventArgs">The change notification.</param>
+    private void OnConnectionChanged(object? sender, EventArgs eventArgs)
     {
-        if (SelectedNode is null)
-        {
-            IsConnected = false;
-            ConnectionStateText = "未连接";
-        }
-        else
-        {
-            IsConnected = _connection.IsNodeConnected(SelectedNode.Name);
-            ConnectionStateText = IsConnected ? "已连接" : "未连接";
-        }
-
-        CanConnect = HasNode && !IsConnected && _resolution is { HasErrors: false };
-        NotifyDisplayProperties();
+        Refresh();
     }
 
-    /// <summary>
-    /// Handles the connection Changed event or notification.
-    /// </summary>
-    /// <param name="sender">The source of the event.</param>
-    /// <param name="e">The event arguments.</param>
-    private void OnConnectionChanged(object? sender, EventArgs e)
+    /// <summary>Updates the visible connection state and available commands.</summary>
+    private void Refresh()
     {
-        RefreshConnectionState();
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the selected Node Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnSelectedNodeChanged(NodeItemViewModel? value)
-    {
-        Load(value);
-    }
-
-    /// <summary>
-    /// Handles the passphrase Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnPassphraseChanged(string value)
-    {
-        OnPropertyChanged(nameof(AuthenticationText));
-    }
-
-    /// <summary>
-    /// Handles the is Busy Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnIsBusyChanged(bool value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the is Connected Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnIsConnectedChanged(bool value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Raises the display Properties notification.
-    /// </summary>
-    private void NotifyDisplayProperties()
-    {
+        IsConnected = _selectedNode is not null && _connection.IsNodeConnected(_selectedNode.Name);
         OnPropertyChanged(nameof(NodeName));
-        OnPropertyChanged(nameof(AuthenticationText));
-        OnPropertyChanged(nameof(IsPgp));
-    }
-
-    /// <summary>
-    /// Refreshes the commands.
-    /// </summary>
-    private void RefreshCommands()
-    {
+        OnPropertyChanged(nameof(AddressText));
+        OnPropertyChanged(nameof(FingerprintText));
+        OnPropertyChanged(nameof(KeySourceText));
+        OnPropertyChanged(nameof(ConnectionStateText));
+        OnPropertyChanged(nameof(CanConnect));
         ConnectCommand.NotifyCanExecuteChanged();
         TestCommand.NotifyCanExecuteChanged();
-        DisconnectCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>
-    /// Sets the resolution Issues.
-    /// </summary>
-    /// <param name="resolution">The resolution.</param>
-    private void SetResolutionIssues(NodeConnectionResolution resolution)
-    {
-        var errors = resolution.Errors;
-        if (errors.Count > 0)
-        {
-            ErrorText = string.Join(Environment.NewLine, errors.Select(static issue => issue.Message));
-            HasError = true;
-        }
-        else
-        {
-            ClearError();
-        }
-    }
-
-    /// <summary>
-    /// Sets the error.
-    /// </summary>
-    /// <param name="message">The message.</param>
-    private void SetError(string message)
-    {
-        ErrorText = message;
-        HasError = true;
-    }
-
-    /// <summary>
-    /// Clears the error.
-    /// </summary>
-    private void ClearError()
-    {
-        ErrorText = string.Empty;
-        HasError = false;
-    }
-
-    /// <summary>
-    /// Performs describe Address.
-    /// </summary>
-    /// <param name="profile">The profile.</param>
-    /// <returns>The string.</returns>
-    private static string DescribeAddress(ConnectionProfileModel profile)
-    {
-        return NodeEndpoint.Describe(profile);
-    }
-
-    /// <summary>
-    /// Performs describe Key Source.
-    /// </summary>
-    /// <param name="resolution">The resolution.</param>
-    /// <returns>The string.</returns>
-    private static string DescribeKeySource(NodeConnectionResolution resolution)
-    {
-        var pgp = resolution.IsInheritedFromSettings(ConnectionProfileFields.AdminSecretKeyPath)
-            ? "PGP 使用全局默认"
-            : "PGP 使用节点配置";
-        var ssh = resolution.IsInheritedFromSettings(ConnectionProfileFields.SshPrivateKeyPath)
-            ? "SSH 使用全局默认"
-            : "SSH 使用节点配置";
-        return pgp + " · " + ssh;
-    }
-
-    /// <summary>
-    /// Performs shorten.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>The string.</returns>
-    private static string Shorten(string value)
-    {
-        var normalized = value.Replace(" ", string.Empty, StringComparison.Ordinal)
-            .Replace(":", string.Empty, StringComparison.Ordinal)
-            .ToUpperInvariant();
-        return normalized.Length <= 16 ? normalized : normalized[..8] + "…" + normalized[^8..];
-    }
-
-    /// <summary>
-    /// Releases the resources used by the object.
-    /// </summary>
+    /// <summary>Stops observing the connection service.</summary>
     public void Dispose()
     {
         if (_disposed)
@@ -572,6 +426,7 @@ public sealed partial class FleetConnectionViewModel : ObservableObject, IDispos
         }
 
         _disposed = true;
+        Passphrase = string.Empty;
         _connection.ConnectionChanged -= OnConnectionChanged;
     }
 }

@@ -13,19 +13,23 @@ namespace Dn42Daemon.Daemon.Tests;
 public sealed class DaemonConfigLoaderTests
 {
     /// <summary>
-    /// Non loopback listen requires allowed cidr.
+    /// Rejects legacy configuration instead of activating a TCP listener.
     /// </summary>
     [Fact]
-    public void NonLoopbackListenRequiresAllowedCidr()
+    public void LegacyConfigRequiresExplicitMigration()
     {
-        var config = new DaemonConfiguration
+        var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"), "daemon.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, """{"schemaVersion":1,"nodeName":"cn1","listen":["http://127.0.0.1:8787"]}""");
+        try
         {
-            NodeName = "cn1",
-            Listen = ["http://0.0.0.0:8787"],
-            AllowedCidrs = []
-        };
-
-        Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
+            var result = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Load(path));
+            Assert.Contains("Migrate daemon.json to schemaVersion 2", result.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
     }
 
     /// <summary>
@@ -44,17 +48,21 @@ public sealed class DaemonConfigLoaderTests
     }
 
     /// <summary>
-    /// Valid loopback config loads.
+    /// Valid SSH application configuration loads.
     /// </summary>
     [Fact]
-    public void ValidLoopbackConfigLoads()
+    public void ValidSshConfigLoads()
     {
         var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"), "daemon.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var config = new DaemonConfiguration
         {
             NodeName = "cn1",
-            Storage = new StorageOptions { Root = Path.GetDirectoryName(path)! }
+            Storage = new StorageOptions { Root = Path.GetDirectoryName(path)! },
+            SshAccess = new SshAccessOptions
+            {
+                Principals = [new SshAccessPrincipal { Uid = 1001, Account = "dn42-operator", Role = "Admin" }]
+            }
         };
         var typeInfo = Dn42JsonContext.Default.GetTypeInfo(typeof(DaemonConfiguration)) as JsonTypeInfo<DaemonConfiguration>
             ?? throw new InvalidOperationException();
@@ -64,6 +72,7 @@ public sealed class DaemonConfigLoaderTests
         {
             var loaded = DaemonConfigLoader.Load(path);
             Assert.Equal("cn1", loaded.NodeName);
+            Assert.Equal(1001U, Assert.Single(loaded.SshAccess.Principals).Uid);
         }
         finally
         {
@@ -78,14 +87,13 @@ public sealed class DaemonConfigLoaderTests
     {
         var path = Path.Combine(Path.GetTempPath(), "dn42-daemon-tests", Guid.NewGuid().ToString("N"), "daemon.json");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        // Only the required fields plus a loopback listen: every section is omitted.
+        // Only the required fields are present. The default SSH policy denies remote application access.
         File.WriteAllText(
             path,
             """
             {
-              "schemaVersion": 1,
-              "nodeName": "cn1",
-              "listen": ["http://127.0.0.1:8787"]
+              "schemaVersion": 2,
+              "nodeName": "cn1"
             }
             """);
 
@@ -104,7 +112,7 @@ public sealed class DaemonConfigLoaderTests
             Assert.False(loaded.AuditAnchor.Enabled);
             Assert.Equal("/etc/bird", loaded.Bird.Root);
             Assert.Equal("ifup", loaded.Tools.IfUpBinary);
-            Assert.Equal(2, loaded.AllowedCidrs.Count);
+            Assert.Empty(loaded.SshAccess.Principals);
         }
         finally
         {
@@ -122,7 +130,7 @@ public sealed class DaemonConfigLoaderTests
         // a section that is present but incomplete loses that section's own defaults. The loader
         // must still fail with a clear validation error rather than a NullReferenceException.
         var config = DaemonConfigLoader.Normalize(JsonSerializer.Deserialize(
-            """{"schemaVersion":1,"nodeName":"cn1","bird":{}}""",
+            """{"schemaVersion":2,"nodeName":"cn1","bird":{}}""",
             Dn42JsonContext.Default.DaemonConfiguration)!);
 
         var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));
@@ -175,7 +183,7 @@ public sealed class DaemonConfigLoaderTests
     public void PartialNetworkSectionGetsDefaults()
     {
         var config = DaemonConfigLoader.Normalize(JsonSerializer.Deserialize(
-            """{"schemaVersion":1,"nodeName":"cn1","network":{}}""",
+            """{"schemaVersion":2,"nodeName":"cn1","network":{}}""",
             Dn42JsonContext.Default.DaemonConfiguration)!);
 
         Assert.Equal("ifupdown", config.Network.Backend);
@@ -194,8 +202,10 @@ public sealed class DaemonConfigLoaderTests
         var original = new DaemonConfiguration
         {
             NodeName = "cn1",
-            Listen = ["http://127.0.0.1:8787"],
-            AllowedCidrs = ["127.0.0.1/32"],
+            SshAccess = new SshAccessOptions
+            {
+                Principals = [new SshAccessPrincipal { Uid = 1001, Account = "dn42-operator", Role = "Admin" }]
+            },
             Storage = new StorageOptions { Root = "/srv/dn42", KeepGenerations = 4 },
             Bird = new BirdOptions { Enabled = false, Root = "/srv/bird" },
             Network = new NetworkOptions
@@ -217,7 +227,7 @@ public sealed class DaemonConfigLoaderTests
         Assert.False(overridden.Bird.Enabled);
         Assert.Equal("Debug", overridden.Logging.Level);
         Assert.Equal(original.NodeName, overridden.NodeName);
-        Assert.Equal(original.AllowedCidrs, overridden.AllowedCidrs);
+        Assert.Same(original.SshAccess, overridden.SshAccess);
     }
 
     /// <summary>

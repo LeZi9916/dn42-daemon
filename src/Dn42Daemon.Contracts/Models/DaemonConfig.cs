@@ -9,7 +9,7 @@ public sealed class DaemonConfiguration
     /// <summary>
     /// Gets or initializes the schema version of the document.
     /// </summary>
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; set; } = SchemaVersions.DaemonConfig;
 
     /// <summary>
     /// Gets or initializes the node name.
@@ -17,14 +17,9 @@ public sealed class DaemonConfiguration
     public required string NodeName { get; init; }
 
     /// <summary>
-    /// Gets or initializes the HTTP listen addresses.
+    /// Gets or sets the application roles granted to local SSH accounts.
     /// </summary>
-    public List<string> Listen { get; init; } = ["http://127.0.0.1:8787"];
-
-    /// <summary>
-    /// Gets or initializes the CIDRs allowed to access the API.
-    /// </summary>
-    public List<string> AllowedCidrs { get; init; } = ["127.0.0.1/32", "::1/128"];
+    public SshAccessOptions SshAccess { get; set; } = new();
 
     /// <summary>
     /// Gets or initializes the persistent storage options.
@@ -176,49 +171,56 @@ public sealed class NetworkOptions
 }
 
 /// <summary>
-/// Options controlling sessions, request limits and trusted keys.
+/// Options controlling the local API request size and the optional audit signer.
 /// </summary>
 public sealed class SecurityOptions
 {
     /// <summary>
-    /// Gets or initializes the idle session timeout in minutes.
+    /// Gets or sets the maximum local HTTP request body size in bytes.
     /// </summary>
-    public int SessionIdleMinutes { get; init; } = 15;
+    public int MaxBodyBytes { get; set; } = 8_388_608;
 
     /// <summary>
-    /// Gets or initializes the maximum session lifetime in hours.
+    /// Gets or sets the dedicated GPG home directory used for audit anchoring.
     /// </summary>
-    public int SessionMaxHours { get; init; } = 8;
+    public string GpgHome { get; set; } = "gnupg";
 
     /// <summary>
-    /// Gets or initializes the tolerated clock skew in seconds.
+    /// Gets or sets the path to the gpg executable used for audit anchoring.
     /// </summary>
-    public int ClockSkewSeconds { get; init; } = 60;
+    public string GpgBinary { get; set; } = "gpg";
+}
+
+/// <summary>
+/// Configures application access for dedicated SSH login accounts.
+/// </summary>
+public sealed class SshAccessOptions
+{
+    /// <summary>
+    /// Gets or sets the explicitly permitted principals. An empty list denies application access.
+    /// </summary>
+    public List<SshAccessPrincipal> Principals { get; set; } = [];
+}
+
+/// <summary>
+/// Assigns an application role to one Linux account.
+/// </summary>
+public sealed class SshAccessPrincipal
+{
+    /// <summary>
+    /// Gets or initializes the non-root Linux user identifier expected on the local connection.
+    /// </summary>
+    public required uint Uid { get; init; }
 
     /// <summary>
-    /// Gets or initializes the maximum HTTP request body size in bytes.
+    /// Gets or initializes the local account name that must resolve to the configured UID.
     /// </summary>
-    public int MaxBodyBytes { get; init; } = 8_388_608;
+    public required string Account { get; init; }
 
     /// <summary>
-    /// Gets or initializes the directory containing trusted keys.
+    /// Gets or initializes the application role, either ReadOnly or Admin.
     /// </summary>
-    public string TrustedRoot { get; init; } = "trusted";
-
-    /// <summary>
-    /// Gets or initializes the dedicated GPG home directory.
-    /// </summary>
-    public string GpgHome { get; init; } = "gnupg";
-
-    /// <summary>
-    /// Gets or initializes the path to the gpg executable.
-    /// </summary>
-    public string GpgBinary { get; init; } = "gpg";
-
-    /// <summary>
-    /// Gets or initializes the path to the ssh-keygen executable.
-    /// </summary>
-    public string SshKeygenBinary { get; init; } = "ssh-keygen";
+    public required string Role { get; init; }
 }
 
 /// <summary>

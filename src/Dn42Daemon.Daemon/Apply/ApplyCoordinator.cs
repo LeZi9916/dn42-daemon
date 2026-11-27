@@ -1,5 +1,7 @@
 using Dn42Daemon.Contracts.Hashing;
+using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Networking;
 using Dn42Daemon.Core.Networking.Persistence;
@@ -10,6 +12,8 @@ using Dn42Daemon.Core.Tunnels;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace Dn42Daemon.Daemon.Apply;
 
@@ -72,6 +76,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// Manager that tracks operation snapshots and progress.
     /// </summary>
     private readonly OperationManager _operations;
+
+    /// <summary>Stores admission and outcomes of SSH API apply operations across restarts.</summary>
+    private readonly ApiApplyJournal _apiJournal;
     /// <summary>
     /// Time provider used for generation timestamps and timers.
     /// </summary>
@@ -114,6 +121,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         _state = state;
         _processRunner = processRunner;
         _operations = operations;
+        _apiJournal = new ApiApplyJournal(configuration.Storage.Root);
         _logger = logger;
         _time = timeProvider ?? TimeProvider.System;
         _history = new HistoryStore(configuration.Storage.Root);
@@ -193,6 +201,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <exception cref="OperationCanceledException">Startup recovery or reconciliation is canceled.</exception>
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
+        var deployedState = _state.LoadState();
         var restore = await _commitConfirm.RestoreAsync(cancellationToken).ConfigureAwait(false);
         if (restore.Pending is not null)
         {
@@ -208,6 +217,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                     State = _state.LoadState(),
                     Pending = restore.Pending.ToContract()
                 });
+            _ = TrackCommitTimeoutAsync(id);
+        }
+        else if (restore.RolledBackImmediately && deployedState?.Pending is { } expired)
+        {
+            _state.SaveState(WithPending(deployedState, null));
+            UpdateCommitOutcome(expired.OperationId, restore.Outcome ?? CommitConfirmOutcome.Failed);
         }
 
         await RefreshPersistenceAsync(cancellationToken).ConfigureAwait(false);
@@ -288,23 +303,22 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="actor">Actor name recorded for manual reconciliation.</param>
     /// <param name="cancellationToken">Token that cancels the reconcile operation.</param>
     /// <param name="requestId">Optional request identifier recorded in the audit entry for manual reconciliation.</param>
+    /// <param name="authorize">Optional authorization check once the mutation gate is acquired.</param>
+    /// <exception cref="ApplyException">The account was revoked before repair could start.</exception>
     /// <returns>True when at least one resource was repaired; otherwise false.</returns>
     /// <exception cref="OperationCanceledException">The reconcile operation is canceled.</exception>
     public async Task<bool> ReconcileAsync(
         string actor,
         CancellationToken cancellationToken,
-        string? requestId = null)
+        string? requestId = null,
+        Func<bool>? authorize = null)
     {
-        if (_commitConfirm.Pending is not null)
-        {
-            return false;
-        }
-
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            cancellationToken = BeginMutation(authorize, cancellationToken);
             var state = await GetStateWithDriftAsync(cancellationToken).ConfigureAwait(false);
-            if (state is null)
+            if (state is null || state.Pending is not null || _commitConfirm.Pending is not null)
             {
                 return false;
             }
@@ -440,7 +454,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         {
             Timestamp = reconciledAt,
             Actor = actor,
-            AuthMethod = "session",
+            AuthMethod = actor.StartsWith("ssh:", StringComparison.Ordinal) ? "ssh" : "local",
             RequestId = requestId ?? string.Empty,
             OperationId = operationId,
             NodeName = _configuration.NodeName,
@@ -543,7 +557,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(manifest);
         var current = _state.LoadState();
-        ValidateManifest(manifest, current);
+        ValidateManifest(manifest, current, allowDeferredSecrets: true);
         var resolver = new Func<string, byte[]?>(hash =>
             _state.TryGetBlob(hash, out var content)
                 ? content
@@ -569,7 +583,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     public async Task<ValidateResponse> ValidateAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(manifest);
-        ValidateManifest(manifest, _state.LoadState());
+        ValidateManifest(manifest, _state.LoadState(), allowDeferredSecrets: true);
         var blobs = MergeBlobs(manifest, requireAll: true);
         var production = Generate(manifest, blobs, _configuration.Bird.Root);
         if (!_configuration.Bird.Enabled)
@@ -616,23 +630,178 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <exception cref="ArgumentNullException"><paramref name="manifest"/> is null.</exception>
     /// <exception cref="BirdConfigurationException">Bird files cannot be written and the previous configuration cannot be reused.</exception>
     /// <exception cref="OperationCanceledException">The apply operation is canceled.</exception>
-    public async Task<OperationSnapshot> ApplyAsync(
+    public Task<OperationSnapshot> ApplyAsync(
         ApplyManifest manifest,
         string actor,
         CancellationToken cancellationToken)
     {
+        return ApplyCoreAsync(manifest, actor, Guid.NewGuid().ToString("N"), cancellationToken);
+    }
+
+    /// <summary>Admits or retrieves a durable apply attempt from the authenticated management API.</summary>
+    /// <param name="manifest">Desired BIRD and network state.</param>
+    /// <param name="actor">Verified identity submitting the operation.</param>
+    /// <param name="operationId">Stable operation identifier supplied by the client.</param>
+    /// <param name="authorize">Checks that the SSH account still has write access at admission.</param>
+    /// <param name="cancellationToken">Cancels waiting for admission. Accepted operations continue on disconnect.</param>
+    /// <returns>The persisted or newly produced operation result.</returns>
+    /// <exception cref="ApplyException">The operation ID, authorization or manifest is invalid.</exception>
+    /// <exception cref="OperationCanceledException">The request was canceled before admission.</exception>
+    public Task<OperationSnapshot> ApplyFromApiAsync(
+        ApplyManifest manifest,
+        string actor,
+        string operationId,
+        Func<bool> authorize,
+        CancellationToken cancellationToken)
+    {
+        if (!ApiApplyJournal.IsOperationId(operationId))
+        {
+            throw new ApplyException("invalid_operation", "A canonical operation ID is required.");
+        }
+
+        return ApplyCoreAsync(manifest, actor, operationId, cancellationToken, authorize, persist: true);
+    }
+
+    /// <summary>Returns the state of an admitted apply, including outcomes recorded before a restart.</summary>
+    /// <param name="operationId">Operation to retrieve.</param>
+    /// <param name="actor">Verified identity querying the operation.</param>
+    /// <param name="isAdmin">Whether the caller may inspect other accounts' operations.</param>
+    /// <returns>The visible operation snapshot, or null if it is unknown or inaccessible.</returns>
+    public OperationSnapshot? GetOperation(string? operationId, string actor, bool isAdmin)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
+        {
+            return null;
+        }
+
+        var record = _apiJournal.Read(operationId);
+        if (record is null)
+        {
+            return _operations.Get(operationId);
+        }
+
+        return isAdmin || string.Equals(record.Actor, actor, StringComparison.Ordinal)
+            ? ResolveApiOutcome(record)
+            : null;
+    }
+
+    /// <summary>Resolves an apply outcome using current progress, the durable result or committed state.</summary>
+    /// <param name="record">Durable admission record.</param>
+    /// <returns>The best available result for the operation.</returns>
+    private OperationSnapshot ResolveApiOutcome(ApiApplyRecord record)
+    {
+        if ((_operations.Get(record.OperationId) ?? record.Outcome) is { } outcome)
+        {
+            return outcome;
+        }
+
+        var state = _state.LoadState();
+        if (state?.LastApply?.OperationId == record.OperationId)
+        {
+            var awaiting = state.Pending?.OperationId == record.OperationId;
+            return new OperationSnapshot
+            {
+                Id = record.OperationId,
+                StartedAt = record.StartedAt,
+                Progress = 100,
+                State = awaiting ? OperationState.AwaitingConfirmation : OperationState.Succeeded,
+                Result = new ApplyResult
+                {
+                    OperationId = record.OperationId,
+                    Changed = true,
+                    State = state,
+                    Pending = state.Pending
+                }
+            };
+        }
+
+        return new OperationSnapshot
+        {
+            Id = record.OperationId,
+            StartedAt = record.StartedAt,
+            State = OperationState.Failed,
+            Error = "The daemon stopped before recording an outcome. Inspect the node state before submitting a new operation."
+        };
+    }
+
+    /// <summary>Checks cancellation and authorization at the boundary where an operation starts.</summary>
+    /// <param name="cancellationToken">Token for waiting and pre-admission cancellation.</param>
+    /// <param name="authorize">Optional check of the latest SSH account authorization.</param>
+    /// <returns>The token used after admission, independent of the SSH channel for API requests.</returns>
+    /// <exception cref="ApplyException">The SSH account can no longer make changes.</exception>
+    /// <exception cref="OperationCanceledException">The request was canceled before admission.</exception>
+    private static CancellationToken BeginMutation(Func<bool>? authorize, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (authorize is null)
+        {
+            return cancellationToken;
+        }
+
+        if (!authorize())
+        {
+            throw new ApplyException("forbidden", "The SSH account no longer has write access.");
+        }
+
+        return CancellationToken.None;
+    }
+
+    /// <summary>Executes an apply under the shared mutation gate.</summary>
+    /// <param name="manifest">Desired node configuration.</param>
+    /// <param name="actor">Verified account or local operator initiating the change.</param>
+    /// <param name="operationId">Identifier to record in state and history.</param>
+    /// <param name="cancellationToken">Token for waiting or a locally run apply.</param>
+    /// <param name="authorize">Optional check of SSH authorization at admission.</param>
+    /// <param name="persist">Whether the request needs durable deduplication and outcome tracking.</param>
+    /// <returns>The operation snapshot.</returns>
+    /// <exception cref="ApplyException">The operation was rejected or failed.</exception>
+    private async Task<OperationSnapshot> ApplyCoreAsync(
+        ApplyManifest manifest,
+        string actor,
+        string operationId,
+        CancellationToken cancellationToken,
+        Func<bool>? authorize = null,
+        bool persist = false)
+    {
         ArgumentNullException.ThrowIfNull(manifest);
-        var operationId = Guid.NewGuid().ToString("N");
-        LogApplyStarted(_logger, operationId, manifest.NodeName, actor);
-        _operations.Create(operationId, OperationState.Queued);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         List<InterfaceApplyResult>? interfaceResults = null;
         PersistenceSnapshot? persistenceSnapshot = null;
+        ApiApplyRecord? recordToPersist = null;
+        var started = false;
         try
         {
+            cancellationToken = BeginMutation(authorize, cancellationToken);
+            if (persist)
+            {
+                var digest = DigestManifest(manifest);
+                if (_apiJournal.Read(operationId) is { } existing)
+                {
+                    if (!string.Equals(existing.Actor, actor, StringComparison.Ordinal) ||
+                        !string.Equals(existing.RequestDigest, digest, StringComparison.Ordinal))
+                    {
+                        throw new ApplyException("operation_conflict", "The operation ID belongs to a different request.");
+                    }
+
+                    return ResolveApiOutcome(existing);
+                }
+
+                recordToPersist = new ApiApplyRecord
+                {
+                    OperationId = operationId,
+                    Actor = actor,
+                    RequestDigest = digest,
+                    StartedAt = _time.GetUtcNow()
+                };
+                _apiJournal.Write(recordToPersist);
+            }
+
+            LogApplyStarted(_logger, operationId, manifest.NodeName, actor);
+            _operations.Create(operationId, OperationState.Queued);
+            started = true;
             var current = _state.LoadState();
             ValidateManifest(manifest, current);
-            if (_commitConfirm.Pending is not null)
+            if (_commitConfirm.Pending is not null || current?.Pending is not null)
             {
                 throw new ApplyException(
                     "pending_confirmation",
@@ -661,9 +830,10 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                     Changed = false,
                     State = unchangedState
                 };
-                _operations.Update(operationId, OperationState.Succeeded, 100, unchanged);
+                var unchangedOutcome = _operations.Update(operationId, OperationState.Succeeded, 100, unchanged);
+                PersistApiOutcome(recordToPersist, unchangedOutcome);
                 LogApplyCompleted(_logger, operationId, false);
-                return _operations.Get(operationId)!;
+                return unchangedOutcome;
             }
 
             // Block content changes keep the generated bird.conf include list identical, but Bird
@@ -824,7 +994,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             {
                 Timestamp = now,
                 Actor = actor,
-                AuthMethod = "session",
+                AuthMethod = actor.StartsWith("ssh:", StringComparison.Ordinal) ? "ssh" : "local",
                 RequestId = manifest.RequestId,
                 OperationId = operationId,
                 NodeName = _configuration.NodeName,
@@ -843,20 +1013,21 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 State = newState,
                 Pending = pending
             };
-            _operations.Update(
+            var outcome = _operations.Update(
                 operationId,
                 pending is null ? OperationState.Succeeded : OperationState.AwaitingConfirmation,
                 100,
                 result);
+            PersistApiOutcome(recordToPersist, outcome);
             if (pending is null)
             {
                 await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
             }
 
             LogApplyCompleted(_logger, operationId, true);
-            return _operations.Get(operationId)!;
+            return outcome;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (started)
         {
             if (persistenceSnapshot is not null)
             {
@@ -876,12 +1047,50 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             }
 
             LogApplyFailed(_logger, exception, operationId);
-            _operations.Update(operationId, OperationState.Failed, 100, error: exception.Message);
+            var outcome = _operations.Update(operationId, OperationState.Failed, 100,
+                error: exception is ApplyException ? exception.Message : "The apply operation failed. See daemon logs.");
+            PersistApiOutcome(recordToPersist, outcome);
             throw;
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>Hashes a serialized request without retaining its secret-bearing bytes.</summary>
+    /// <param name="manifest">Manifest to fingerprint for request deduplication.</param>
+    /// <returns>Hexadecimal SHA-256 request digest.</returns>
+    private static string DigestManifest(ApplyManifest manifest)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(manifest, Dn42JsonContext.Default.ApplyManifest);
+        try
+        {
+            return ContentHash.Sha256Hex(bytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    /// <summary>Persists an API result after the operation has already completed.</summary>
+    /// <param name="record">Durable admission record, if this was an API operation.</param>
+    /// <param name="outcome">Current terminal or pending result.</param>
+    private void PersistApiOutcome(ApiApplyRecord? record, OperationSnapshot outcome)
+    {
+        if (record is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _apiJournal.Write(record with { Outcome = outcome });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            LogApplyOutcomeWriteFailed(_logger, exception, record.OperationId);
         }
     }
 
@@ -1101,13 +1310,15 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="generation">Generation number to restore.</param>
     /// <param name="actor">Authenticated actor recorded in the new operation.</param>
     /// <param name="cancellationToken">Token passed to the resulting apply operation.</param>
+    /// <param name="authorize">Optional authorization check before the apply starts.</param>
     /// <returns>Snapshot of the generated rollback operation.</returns>
     /// <exception cref="ApplyException">The requested generation is not found.</exception>
     /// <exception cref="OperationCanceledException">The rollback operation is canceled.</exception>
     public async Task<OperationSnapshot> RollbackToGenerationAsync(
         long generation,
         string actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<bool>? authorize = null)
     {
         var record = _state.LoadGeneration(generation)
                      ?? throw new ApplyException("generation_not_found", $"Generation {generation} was not found.");
@@ -1143,7 +1354,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             Resources = record.Resources,
             Blobs = blobs
         };
-        return await ApplyAsync(manifest, actor, cancellationToken).ConfigureAwait(false);
+        return await ApplyCoreAsync(manifest, actor, Guid.NewGuid().ToString("N"), cancellationToken, authorize)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1152,75 +1364,125 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     /// <param name="operationId">Identifier of the pending operation.</param>
     /// <param name="cancellationToken">Token passed to commit-confirm confirmation.</param>
+    /// <param name="authorize">Optional authorization check once the mutation gate is acquired.</param>
     /// <returns>Updated operation snapshot.</returns>
     /// <exception cref="ApplyException">The operation is not found.</exception>
     /// <exception cref="OperationCanceledException">Confirmation is canceled.</exception>
-    public async Task<OperationSnapshot> ConfirmAsync(string operationId, CancellationToken cancellationToken)
+    public Task<OperationSnapshot> ConfirmAsync(
+        string operationId, CancellationToken cancellationToken, Func<bool>? authorize = null)
     {
-        var outcome = await _commitConfirm.ConfirmAsync(operationId, cancellationToken).ConfigureAwait(false);
-        var operation = _operations.Get(operationId)
-            ?? throw new ApplyException("operation_not_found", $"Operation '{operationId}' was not found.");
-
-        if (outcome == CommitConfirmOutcome.Confirmed)
-        {
-            var context = _pendingContexts.TryRemove(operationId, out var pendingContext) ? pendingContext : null;
-            var state = _state.LoadState();
-            if (state is not null)
-            {
-                _state.SaveState(WithPending(state, null));
-            }
-
-            if (context?.CleanupInactiveBackends == true)
-            {
-                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            return _operations.Update(operationId, OperationState.Succeeded, 100, operation.Result);
-        }
-
-        return _operations.Update(
-            operationId,
-            outcome == CommitConfirmOutcome.TimedOut ? OperationState.RolledBack : OperationState.Failed,
-            100,
-            operation.Result,
-            _commitConfirm.LastError);
+        return CompleteCommitAsync(operationId, rollback: false, authorize, cancellationToken);
     }
 
-    /// <summary>
-    /// Cancels a pending commit-confirm operation and restores its saved context.
-    /// Restored context includes network persistence state, the previous Bird configuration, and prior state.
-    /// </summary>
-    /// <param name="operationId">Identifier of the pending operation.</param>
-    /// <param name="cancellationToken">Token passed to rollback operations.</param>
-    /// <returns>Updated operation snapshot marked as rolled back or failed.</returns>
-    /// <exception cref="ApplyException">The operation is not found.</exception>
-    /// <exception cref="OperationCanceledException">Rollback is canceled.</exception>
-    public async Task<OperationSnapshot> RollbackAsync(string operationId, CancellationToken cancellationToken)
+    /// <summary>Cancels a pending change and restores its saved state.</summary>
+    /// <param name="operationId">Identifier of the pending apply.</param>
+    /// <param name="cancellationToken">Token for waiting before the operation starts.</param>
+    /// <param name="authorize">Optional authorization check once the mutation gate is acquired.</param>
+    /// <returns>The operation snapshot after the rollback.</returns>
+    /// <exception cref="ApplyException">The operation is unknown or the caller is unauthorized.</exception>
+    public Task<OperationSnapshot> RollbackAsync(
+        string operationId, CancellationToken cancellationToken, Func<bool>? authorize = null)
     {
-        var outcome = await _commitConfirm.CancelAsync(operationId, cancellationToken).ConfigureAwait(false);
-        var operation = _operations.Get(operationId)
-            ?? throw new ApplyException("operation_not_found", $"Operation '{operationId}' was not found.");
+        return CompleteCommitAsync(operationId, rollback: true, authorize, cancellationToken);
+    }
 
-        var context = _pendingContexts.TryRemove(operationId, out var pendingContext) ? pendingContext : null;
-        if (context is not null)
+    /// <summary>Completes a confirmation or rollback for the matching pending operation.</summary>
+    /// <param name="operationId">Pending operation requested by the caller.</param>
+    /// <param name="rollback">Whether to roll back instead of confirming.</param>
+    /// <param name="cancellationToken">Token that cancels waiting for the mutation gate.</param>
+    /// <param name="authorize">Optional SSH authorization check before any state change.</param>
+    /// <returns>The known or updated operation snapshot.</returns>
+    /// <exception cref="ApplyException">The operation is unknown or the SSH account has been revoked.</exception>
+    private async Task<OperationSnapshot> CompleteCommitAsync(
+        string operationId, bool rollback, Func<bool>? authorize, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(operationId))
         {
-            await RestorePendingContextAsync(context, cancellationToken).ConfigureAwait(false);
+            throw new ApplyException("invalid_operation", "The operation ID is required.");
         }
-        else
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var state = _state.LoadState();
-            if (state is not null)
+            cancellationToken = BeginMutation(authorize, cancellationToken);
+            var operation = GetOperation(operationId, string.Empty, isAdmin: true)
+                ?? throw new ApplyException("operation_not_found", "The operation was not found.");
+            if (_commitConfirm.Pending?.OperationId != operationId)
             {
-                _state.SaveState(WithPending(state, null));
+                return operation;
             }
+
+            var outcome = rollback
+                ? await _commitConfirm.CancelAsync(operationId, cancellationToken).ConfigureAwait(false)
+                : await _commitConfirm.ConfirmAsync(operationId, cancellationToken).ConfigureAwait(false);
+            if (outcome == CommitConfirmOutcome.NotFound)
+            {
+                return operation;
+            }
+
+            await FinishCommitAsync(operationId, outcome, cancellationToken).ConfigureAwait(false);
+            return _operations.Get(operationId)!;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Completes state restoration or confirmation while holding the mutation gate.</summary>
+    /// <param name="operationId">The operation whose commit ended.</param>
+    /// <param name="outcome">Outcome reported by the commit-confirm manager.</param>
+    /// <param name="cancellationToken">Token for post-commit work.</param>
+    /// <returns>A task that completes after updating the operation and state.</returns>
+    private async Task FinishCommitAsync(
+        string operationId, CommitConfirmOutcome outcome, CancellationToken cancellationToken)
+    {
+        _pendingContexts.TryRemove(operationId, out var pending);
+        var state = _state.LoadState();
+        if (outcome != CommitConfirmOutcome.Confirmed && pending is not null)
+        {
+            await RestorePendingContextAsync(pending, cancellationToken).ConfigureAwait(false);
+        }
+        else if (state?.Pending?.OperationId == operationId)
+        {
+            _state.SaveState(WithPending(state, null));
         }
 
-        return _operations.Update(
+        if (outcome == CommitConfirmOutcome.Confirmed && pending?.CleanupInactiveBackends == true)
+        {
+            await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        UpdateCommitOutcome(operationId, outcome);
+    }
+
+    /// <summary>Updates the in-memory and durable status of a completed commit-confirm operation.</summary>
+    /// <param name="operationId">Operation whose confirmation or rollback ended.</param>
+    /// <param name="outcome">Result reported by the commit-confirm manager.</param>
+    private void UpdateCommitOutcome(string operationId, CommitConfirmOutcome outcome)
+    {
+        var state = outcome switch
+        {
+            CommitConfirmOutcome.Confirmed => OperationState.Succeeded,
+            CommitConfirmOutcome.Cancelled or CommitConfirmOutcome.TimedOut => OperationState.RolledBack,
+            _ => OperationState.RollbackFailed
+        };
+
+        var record = _apiJournal.Read(operationId);
+        var previous = _operations.Get(operationId)?.Result ?? record?.Outcome?.Result;
+        var result = previous is null ? null : new ApplyResult
+        {
+            OperationId = operationId,
+            Changed = previous.Changed,
+            State = _state.LoadState()
+        };
+        var snapshot = _operations.Update(
             operationId,
-            outcome == CommitConfirmOutcome.Failed ? OperationState.Failed : OperationState.RolledBack,
+            state,
             100,
-            operation.Result,
-            _commitConfirm.LastError);
+            result,
+            state == OperationState.RollbackFailed ? "The rollback failed. See daemon logs." : null);
+        PersistApiOutcome(record, snapshot);
     }
 
     /// <summary>
@@ -1450,32 +1712,30 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         try
         {
             var outcome = await _commitConfirm.WaitForTimeoutRollbackAsync().ConfigureAwait(false);
-            if (outcome is CommitConfirmOutcome.TimedOut or CommitConfirmOutcome.Cancelled)
+            if (outcome is not (CommitConfirmOutcome.TimedOut or CommitConfirmOutcome.Failed))
             {
-                var context = _pendingContexts.TryRemove(operationId, out var pendingContext) ? pendingContext : null;
-                if (context is not null)
-                {
-                    await RestorePendingContextAsync(context, CancellationToken.None).ConfigureAwait(false);
-                }
-                else
-                {
-                    var state = _state.LoadState();
-                    if (state is not null)
-                    {
-                        _state.SaveState(WithPending(state, null));
-                    }
-                }
+                return;
+            }
 
-                _operations.Update(
-                    operationId,
-                    outcome == CommitConfirmOutcome.TimedOut ? OperationState.RolledBack : OperationState.RollbackFailed,
-                    100,
-                    _operations.Get(operationId)?.Result,
-                    _commitConfirm.LastError);
+            await _gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_pendingContexts.ContainsKey(operationId) || _state.LoadState()?.Pending?.OperationId == operationId)
+                {
+                    await FinishCommitAsync(operationId, outcome, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _gate.Release();
             }
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception exception)
+        {
+            LogApplyFailed(_logger, exception, operationId);
         }
     }
 
@@ -1626,7 +1886,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="manifest">Manifest to validate.</param>
     /// <param name="current">Currently applied state, or null when no state exists.</param>
     /// <exception cref="ApplyException">The manifest schema, node, base generation, or request identifier is invalid.</exception>
-    private void ValidateManifest(ApplyManifest manifest, StateSnapshot? current)
+    /// <param name="allowDeferredSecrets">Whether preflight can defer declared secret values until apply.</param>
+    private void ValidateManifest(ApplyManifest manifest, StateSnapshot? current, bool allowDeferredSecrets = false)
     {
         if (manifest.SchemaVersion != Contracts.SchemaVersions.Manifest)
         {
@@ -1651,7 +1912,13 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             throw new ApplyException("invalid_manifest", "requestId is required.");
         }
 
-        ValidateSecretReferences(manifest);
+        if (manifest.Bird is null || manifest.Resources is null || manifest.Options is null ||
+            manifest.Blobs is null || manifest.SecretValues is null)
+        {
+            throw new ApplyException("invalid_manifest", "The manifest has missing settings or collections.");
+        }
+
+        ValidateSecretReferences(manifest, allowDeferredSecrets);
     }
 
     /// <summary>
@@ -1660,26 +1927,44 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// a half-applied operation.
     /// </summary>
     /// <param name="manifest">Manifest whose tunnel secret references are checked.</param>
+    /// <param name="allowDeferredSecrets">Whether a valid descriptor can stand in for a value during preflight.</param>
     /// <exception cref="ApplyException">A referenced secret is neither declared with a value nor already stored.</exception>
-    private void ValidateSecretReferences(ApplyManifest manifest)
+    private void ValidateSecretReferences(ApplyManifest manifest, bool allowDeferredSecrets)
     {
         var resources = manifest.Resources ?? new DesiredResources();
         var referenced = CollectTunnelSecretReferences(resources.Tunnels);
-        if (referenced.Count == 0)
+        var declared = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var descriptor in resources.Secrets)
         {
-            return;
+            if (descriptor is null ||
+                !PathRules.IsValidBlockId(descriptor.Id) ||
+                descriptor.Sha256 is null ||
+                !ContentHash.IsValidSha256Hex(descriptor.Sha256) ||
+                !declared.TryAdd(descriptor.Id, descriptor.Sha256))
+            {
+                throw new ApplyException("invalid_manifest", "A secret descriptor is invalid or duplicated.");
+            }
         }
 
-        var declared = new HashSet<string>(
-            resources.Secrets.Select(static item => item.Id),
-            StringComparer.Ordinal);
+        foreach (var (id, value) in manifest.SecretValues)
+        {
+            if (!declared.TryGetValue(id, out var digest) ||
+                string.IsNullOrWhiteSpace(value) ||
+                (referenced.Contains(id) && !NetworkRules.IsValidWireGuardKey(value)) ||
+                !string.Equals(ContentHash.Sha256Hex(value), digest, StringComparison.Ordinal))
+            {
+                throw new ApplyException("invalid_manifest", "A submitted secret does not match its declared digest.");
+            }
+        }
+
         foreach (var id in referenced.OrderBy(static item => item, StringComparer.Ordinal))
         {
-            var stored = _state.HasSecret(id);
-            var uploaded = manifest.SecretValues?.ContainsKey(id) == true;
-            if (declared.Contains(id))
+            var stored = _state.TryGetSecret(id, out var storedValue) && NetworkRules.IsValidWireGuardKey(storedValue);
+            var uploaded = manifest.SecretValues.ContainsKey(id);
+            if (declared.TryGetValue(id, out var expected))
             {
-                if (stored || uploaded)
+                if (allowDeferredSecrets || uploaded ||
+                    (stored && string.Equals(ContentHash.Sha256Hex(storedValue), expected, StringComparison.Ordinal)))
                 {
                     continue;
                 }
@@ -2003,4 +2288,10 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         Level = LogLevel.Debug,
         Message = "Apply {OperationId} completed (changed: {Changed}).")]
     private static partial void LogApplyCompleted(ILogger logger, string operationId, bool changed);
+    /// <summary>Logs an apply outcome that could not be written to the durable journal.</summary>
+    /// <param name="logger">Logger receiving the error.</param>
+    /// <param name="exception">Failure reported by the journal.</param>
+    /// <param name="operationId">Identifier of the apply operation.</param>
+    [LoggerMessage(EventId = 119, Level = LogLevel.Error, Message = "Could not persist the result of apply operation {OperationId}.")]
+    private static partial void LogApplyOutcomeWriteFailed(ILogger logger, Exception exception, string operationId);
 }

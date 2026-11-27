@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Project;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace Dn42Daemon.Core.Tests;
@@ -97,10 +98,10 @@ public sealed class ProjectStoreTests
     }
 
     /// <summary>
-    /// Save and load preserves node connection settings and variables.
+    /// Resaving a legacy project drops obsolete PGP settings and preserves other node data.
     /// </summary>
     [Fact]
-    public void SaveAndLoadPreservesNodeConnectionSettingsAndVariables()
+    public void ResavingLegacyNodeDropsPgpSettingsAndPreservesOtherData()
     {
         var root = CreateTempDirectory();
         try
@@ -121,8 +122,6 @@ public sealed class ProjectStoreTests
                         Connection = new NodeConnectionSettings
                         {
                             BaseUrl = "https://daemon.example/",
-                            PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
-                            ClientPgpSecretKeyPath = "/keys/admin.asc",
                             ClientSshPrivateKeyPath = "/keys/id_ed25519",
                             ClientSshPrincipal = "admin@example"
                         },
@@ -136,8 +135,24 @@ public sealed class ProjectStoreTests
             };
 
             ProjectStore.Save(root, snapshot);
-            var loaded = ProjectStore.Load(root);
+            var nodeFile = Path.Combine(ProjectPaths.GetNodePath(root, "cn1"), ProjectPaths.NodeFile);
+            var json = JsonNode.Parse(File.ReadAllText(nodeFile))!.AsObject();
+            var connection = json["connection"]!.AsObject();
+            connection["authenticationMethod"] = "OpenPgp";
+            connection["pinnedPgpFingerprint"] = "0123456789ABCDEF0123456789ABCDEF01234567";
+            connection["pinnedPgpPublicKeyArmored"] = "obsolete public key";
+            connection["clientPgpSecretKeyPath"] = "/keys/admin.asc";
+            File.WriteAllText(nodeFile, json.ToJsonString());
 
+            var loaded = ProjectStore.Load(root);
+            ProjectStore.Save(root, loaded);
+
+            var saved = JsonNode.Parse(File.ReadAllText(nodeFile))!["connection"]!.AsObject();
+            Assert.False(saved.ContainsKey("authenticationMethod"));
+            Assert.False(saved.ContainsKey("pinnedPgpFingerprint"));
+            Assert.False(saved.ContainsKey("pinnedPgpPublicKeyArmored"));
+            Assert.False(saved.ContainsKey("clientPgpSecretKeyPath"));
+            Assert.Equal("/keys/id_ed25519", saved["clientSshPrivateKeyPath"]!.GetValue<string>());
             Assert.Equal("https://daemon.example/", loaded.Nodes["cn1"].Connection!.BaseUrl);
             Assert.Equal("admin@example", loaded.Nodes["cn1"].Connection!.ClientSshPrincipal);
             Assert.Equal("4242420002", loaded.Nodes["cn1"].Variables["PEER_AS"]);

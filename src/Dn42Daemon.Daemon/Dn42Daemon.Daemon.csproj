@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>dn42-daemon</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Dn42Daemon.Contracts\Dn42Daemon.Contracts.csproj" />
     <ProjectReference Include="..\Dn42Daemon.Core\Dn42Daemon.Core.csproj" />

@@ -9,24 +9,19 @@ using System.Globalization;
 namespace Dn42Daemon.Frontend.ViewModels;
 
 /// <summary>
-/// Security and diagnostics page: session identity (versions, pinned vs live fingerprint), trust
-/// entry management, <c>doctor</c>-style checks and the daemon's effective configuration.
+/// Security and diagnostics page: SSH identity, operator permissions, <c>doctor</c>-style checks and the daemon's effective configuration.
 /// </summary>
 public sealed partial class SecurityViewModel : ObservableObject, IDisposable
 {
     /// <summary>
     /// Defines the protocol Version Current constant.
     /// </summary>
-    private const int ProtocolVersionCurrent = ProtocolConstants.Version;
+    private const int ProtocolVersionCurrent = SshApiProtocol.Version;
 
     /// <summary>
     /// Backing field that stores the connection.
     /// </summary>
     private readonly IConnectionService _connection;
-    /// <summary>
-    /// Backing field that stores the dialogs.
-    /// </summary>
-    private readonly IDialogService _dialogs;
     /// <summary>
     /// Backing field that stores the disposed.
     /// </summary>
@@ -54,7 +49,7 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     /// Backing field for the status Text observable property.
     /// </summary>
     [ObservableProperty]
-    private string _statusText = "连接 daemon 后可查看身份、信任库与诊断。";
+    private string _statusText = "连接 daemon 后可查看SSH 身份与诊断。";
 
     /// <summary>
     /// Backing field for the error Text observable property.
@@ -103,7 +98,7 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     /// Backing field for the auth Methods Text observable property.
     /// </summary>
     [ObservableProperty]
-    private string _authMethodsText = "—";
+    private string _actorRoleText = "—";
 
     /// <summary>
     /// Backing field for the pinned Fingerprint Text observable property.
@@ -135,67 +130,6 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     private string _compatibilityText = string.Empty;
-
-    // Trust
-    /// <summary>
-    /// Backing field for the trust Summary observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _trustSummary = "尚未拉取信任条目。";
-
-    /// <summary>
-    /// Backing field for the trust Version Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _trustVersionText = "—";
-
-    /// <summary>
-    /// Backing field for the selected Trust Entry observable property.
-    /// </summary>
-    [ObservableProperty]
-    private TrustEntryRowViewModel? _selectedTrustEntry;
-
-    /// <summary>
-    /// Backing field for the selected Trust Method observable property.
-    /// </summary>
-    [ObservableProperty]
-    private TrustMethodOption _selectedTrustMethod = SecurityOptions.Methods[0];
-
-    /// <summary>
-    /// Backing field for the selected Trust Role observable property.
-    /// </summary>
-    [ObservableProperty]
-    private TrustRoleOption _selectedTrustRole = SecurityOptions.Roles[0];
-
-    /// <summary>
-    /// Backing field for the trust Name observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _trustName = string.Empty;
-
-    /// <summary>
-    /// Backing field for the trust Key Content observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _trustKeyContent = string.Empty;
-
-    /// <summary>
-    /// Backing field for the trust Principal observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _trustPrincipal = string.Empty;
-
-    /// <summary>
-    /// Backing field for the trust Form Hint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _trustFormHint = "PGP：粘贴 armor 公钥（-----BEGIN PGP PUBLIC KEY BLOCK-----）。";
-
-    /// <summary>
-    /// Backing field for the has Trust Entries observable property.
-    /// </summary>
-    [ObservableProperty]
-    private bool _hasTrustEntries;
 
     // Diagnostics
     /// <summary>
@@ -232,43 +166,20 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     /// Initializes a new instance of the SecurityViewModel class.
     /// </summary>
     /// <param name="connection">The connection.</param>
-    /// <param name="dialogs">The dialogs.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public SecurityViewModel(IConnectionService connection, IDialogService dialogs)
+    public SecurityViewModel(IConnectionService connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
-        ArgumentNullException.ThrowIfNull(dialogs);
 
         _connection = connection;
-        _dialogs = dialogs;
         _connection.ConnectionChanged += OnConnectionChanged;
         UpdateConnectionState();
     }
 
     /// <summary>
-    /// Gets or sets the trust Entries.
-    /// </summary>
-    public ObservableCollection<TrustEntryRowViewModel> TrustEntries { get; } = [];
-
-    /// <summary>
     /// Gets or sets the diagnostics.
     /// </summary>
     public ObservableCollection<DiagnosticRowViewModel> Diagnostics { get; } = [];
-
-    /// <summary>
-    /// Gets or sets the roles.
-    /// </summary>
-    public IReadOnlyList<TrustRoleOption> Roles { get; } = SecurityOptions.Roles;
-
-    /// <summary>
-    /// Gets or sets the methods.
-    /// </summary>
-    public IReadOnlyList<TrustMethodOption> Methods { get; } = SecurityOptions.Methods;
-
-    /// <summary>
-    /// Gets a value indicating whether ssh Method is active.
-    /// </summary>
-    public bool IsSshMethod => SelectedTrustMethod?.Method == AuthenticationMethod.Ssh;
 
     /// <summary>
     /// Gets or sets the fingerprint Status Text.
@@ -292,40 +203,19 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Refreshes the async.
     /// </summary>
-    /// <returns>The task.</returns>
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private async Task RefreshAsync()
+    private void Refresh()
     {
-        IsBusy = true;
         ClearError();
-        StatusText = "正在读取身份与信任条目 ...";
-        var errors = new List<string>();
-        try
-        {
-            RefreshIdentity();
-            await RefreshTrustAsync(errors);
-            if (errors.Count == 0)
-            {
-                StatusText = $"已刷新（{DateTime.Now:HH:mm:ss}）。";
-            }
-            else
-            {
-                SetError(string.Join(Environment.NewLine, errors));
-                StatusText = "刷新完成，但部分数据获取失败。";
-            }
-        }
-        finally
-        {
-            IsBusy = false;
-            RefreshCommands();
-        }
+        RefreshIdentity();
+        StatusText = "已刷新 SSH 连接信息。";
     }
 
     /// <summary>
     /// Performs run Diagnostics Async.
     /// </summary>
     /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanRun))]
+    [RelayCommand(CanExecute = nameof(CanRunDiagnostics))]
     private async Task RunDiagnosticsAsync()
     {
         IsBusy = true;
@@ -366,192 +256,6 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Adds the trust Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanSubmitTrust))]
-    private async Task AddTrustAsync()
-    {
-        var name = TrustName.Trim();
-        var key = TrustKeyContent.Trim();
-        if (name.Length == 0)
-        {
-            SetError("请填写信任条目名称。");
-            return;
-        }
-
-        if (key.Length == 0)
-        {
-            SetError(IsSshMethod ? "请粘贴 SSH authorized key 行。" : "请粘贴 OpenPGP 公钥。");
-            return;
-        }
-
-        var request = new TrustAddRequest
-        {
-            Method = IsSshMethod ? "ssh" : "pgp",
-            Name = name,
-            Role = SelectedTrustRole?.Role == TrustRole.ReadOnly ? "readOnly" : "admin",
-            PublicKeyArmored = IsSshMethod ? null : key,
-            SshPublicKey = IsSshMethod ? key : null,
-            Principal = IsSshMethod ? TrustPrincipal.Trim() : null
-        };
-
-        var confirmed = await _dialogs.ConfirmAsync(
-            "修改信任库",
-            $"将添加信任条目“{name}”（{SelectedTrustRole?.Label ?? "Admin"}）。\n\n" +
-            "修改信任库会使其他已建立的会话失效，需要它们重新连接；当前会话会保持可用。",
-            "添加",
-            "取消");
-        if (!confirmed)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        ClearError();
-        StatusText = "正在添加信任条目 ...";
-        try
-        {
-            var response = await _connection.AddTrustEntryAsync(request, CancellationToken.None);
-            if (!response.Success)
-            {
-                SetError("添加信任条目失败：" + DescribeTrustFailure(response.Failure));
-                StatusText = "添加失败。";
-                return;
-            }
-
-            TrustName = string.Empty;
-            TrustKeyContent = string.Empty;
-            TrustPrincipal = string.Empty;
-            StatusText = "已添加信任条目：" + (response.Entry?.Identity ?? name);
-            await RefreshTrustAsync([]);
-        }
-        catch (Exception exception)
-        {
-            SetError("添加信任条目失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "添加失败。";
-        }
-        finally
-        {
-            IsBusy = false;
-            RefreshCommands();
-        }
-    }
-
-    /// <summary>
-    /// Removes the trust Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanRemoveTrust))]
-    private async Task RemoveTrustAsync()
-    {
-        var entry = SelectedTrustEntry;
-        if (entry is null)
-        {
-            return;
-        }
-
-        var confirmed = await _dialogs.ConfirmAsync(
-            "删除信任条目",
-            $"将删除信任条目“{entry.Name}”（{entry.Identity}）。\n\n" +
-            "该身份之后无法建立会话；其他已建立的会话会立即失效。",
-            "删除",
-            "取消");
-        if (!confirmed)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        ClearError();
-        StatusText = "正在删除信任条目 ...";
-        try
-        {
-            var response = await _connection.RemoveTrustEntryAsync(
-                entry.Identity,
-                entry.Entry.Method,
-                CancellationToken.None);
-            if (!response.Success)
-            {
-                SetError("删除信任条目失败：" + DescribeTrustFailure(response.Failure));
-                StatusText = "删除失败。";
-                return;
-            }
-
-            StatusText = "已删除信任条目：" + entry.Identity;
-            await RefreshTrustAsync([]);
-        }
-        catch (Exception exception)
-        {
-            SetError("删除信任条目失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "删除失败。";
-        }
-        finally
-        {
-            IsBusy = false;
-            RefreshCommands();
-        }
-    }
-
-    /// <summary>
-    /// Handles the selected Trust Method Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnSelectedTrustMethodChanged(TrustMethodOption value)
-    {
-        OnPropertyChanged(nameof(IsSshMethod));
-        TrustFormHint = IsSshMethod
-            ? "SSH：粘贴 authorized_keys 行（ssh-ed25519 AAAA... comment），并填写 principal。"
-            : "PGP：粘贴 armor 公钥（-----BEGIN PGP PUBLIC KEY BLOCK-----）。";
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the selected Trust Entry Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnSelectedTrustEntryChanged(TrustEntryRowViewModel? value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the trust Name Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnTrustNameChanged(string value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the trust Key Content Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnTrustKeyContentChanged(string value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the trust Principal Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnTrustPrincipalChanged(string value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the is Connected Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnIsConnectedChanged(bool value)
-    {
-        RefreshCommands();
-    }
-
-    /// <summary>
     /// Handles the is Busy Changed event or notification.
     /// </summary>
     /// <param name="value">The value to assign.</param>
@@ -569,25 +273,11 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
         return IsConnected && !IsBusy;
     }
 
-    /// <summary>
-    /// Determines whether submit Trust.
-    /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanSubmitTrust()
+    /// <summary>Checks whether the connected user can run daemon diagnostics.</summary>
+    /// <returns>Whether the active SSH identity is an administrator.</returns>
+    private bool CanRunDiagnostics()
     {
-        return IsConnected &&
-               !IsBusy &&
-               !string.IsNullOrWhiteSpace(TrustName) &&
-               !string.IsNullOrWhiteSpace(TrustKeyContent);
-    }
-
-    /// <summary>
-    /// Determines whether remove Trust.
-    /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanRemoveTrust()
-    {
-        return IsConnected && !IsBusy && SelectedTrustEntry is not null;
+        return CanRun() && _connection.ActiveIdentity?.Role == TrustRole.Admin;
     }
 
     /// <summary>
@@ -597,8 +287,6 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     {
         RefreshCommand.NotifyCanExecuteChanged();
         RunDiagnosticsCommand.NotifyCanExecuteChanged();
-        AddTrustCommand.NotifyCanExecuteChanged();
-        RemoveTrustCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -614,7 +302,7 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
             DaemonVersionText = "—";
             ApiVersionText = "—";
             ProtocolVersionText = "—";
-            AuthMethodsText = "—";
+            ActorRoleText = "—";
             PinnedFingerprintText = "—";
             LiveFingerprintText = "—";
             FingerprintMatches = false;
@@ -626,17 +314,15 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
         HasIdentity = true;
         NodeNameText = string.IsNullOrWhiteSpace(identity.NodeName) ? "—" : identity.NodeName;
         DaemonVersionText = string.IsNullOrWhiteSpace(identity.DaemonVersion) ? "—" : identity.DaemonVersion;
-        ApiVersionText = string.IsNullOrWhiteSpace(identity.ApiVersion) ? "—" : identity.ApiVersion;
+        ApiVersionText = "v2";
         ProtocolVersionText = identity.ProtocolVersion.ToString(CultureInfo.InvariantCulture);
-        AuthMethodsText = identity.AuthMethods.Count == 0
-            ? "—"
-            : string.Join(" · ", identity.AuthMethods.Select(static method => method == AuthenticationMethod.Ssh ? "SSH" : "OpenPGP"));
+        ActorRoleText = identity.Actor + " · " + (identity.Role == TrustRole.Admin ? "管理员" : "只读");
 
-        var pinned = NormalizeFingerprint(_connection.ActiveProfile?.PinnedPgpFingerprint);
-        var live = NormalizeFingerprint(identity.PgpFingerprint);
-        PinnedFingerprintText = string.IsNullOrWhiteSpace(pinned) ? "—" : ShortenFingerprint(pinned);
-        LiveFingerprintText = string.IsNullOrWhiteSpace(live) ? "—" : ShortenFingerprint(live);
-        FingerprintMatches = pinned.Length > 0 && string.Equals(pinned, live, StringComparison.OrdinalIgnoreCase);
+        var pinned = _connection.ActiveProfile?.SshHostKeyFingerprint ?? string.Empty;
+        var live = _connection.Fingerprint;
+        PinnedFingerprintText = pinned.Length == 0 ? "—" : pinned;
+        LiveFingerprintText = live.Length == 0 ? "—" : live;
+        FingerprintMatches = pinned.Length > 0 && string.Equals(pinned, live, StringComparison.Ordinal);
         OnPropertyChanged(nameof(FingerprintStatusText));
 
         ProtocolMismatch = identity.ProtocolVersion != ProtocolVersionCurrent;
@@ -645,45 +331,9 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
             CompatibilityText =
                 $"daemon 协议版本 {identity.ProtocolVersion.ToString(CultureInfo.InvariantCulture)} 与客户端（{ProtocolVersionCurrent.ToString(CultureInfo.InvariantCulture)}）不一致，请升级较旧的一侧。";
         }
-        else if (!string.Equals(identity.ApiVersion, ProtocolConstants.ApiVersion, StringComparison.Ordinal))
-        {
-            CompatibilityText = "daemon API 版本与客户端不一致：" + identity.ApiVersion;
-        }
         else
         {
             CompatibilityText = "协议与 API 版本一致。";
-        }
-    }
-
-    /// <summary>
-    /// Refreshes the trust Async.
-    /// </summary>
-    /// <param name="errors">The errors.</param>
-    /// <returns>The task.</returns>
-    private async Task RefreshTrustAsync(List<string> errors)
-    {
-        try
-        {
-            var entries = await _connection.GetTrustEntriesAsync(CancellationToken.None);
-            TrustEntries.Clear();
-            foreach (var entry in entries
-                         .OrderByDescending(static entry => entry.Role == TrustRole.Admin)
-                         .ThenBy(static entry => entry.Name, StringComparer.Ordinal))
-            {
-                TrustEntries.Add(new TrustEntryRowViewModel(entry));
-            }
-
-            HasTrustEntries = TrustEntries.Count > 0;
-            var admins = TrustEntries.Count(static row => row.IsAdmin);
-            TrustSummary = TrustEntries.Count == 0
-                ? "信任库为空。"
-                : $"{TrustEntries.Count.ToString(CultureInfo.InvariantCulture)} 条 · 管理员 {admins.ToString(CultureInfo.InvariantCulture)} 条";
-            SelectedTrustEntry ??= TrustEntries.FirstOrDefault();
-        }
-        catch (Exception exception)
-        {
-            errors.Add("信任库：" + ConnectionErrors.Describe(exception));
-            TrustSummary = "信任库不可用：" + ConnectionErrors.Describe(exception);
         }
     }
 
@@ -709,8 +359,6 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
         RefreshIdentity();
         if (!IsConnected)
         {
-            TrustEntries.Clear();
-            HasTrustEntries = false;
             Diagnostics.Clear();
             HasDiagnostics = false;
             DaemonConfigText = string.Empty;
@@ -719,57 +367,6 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
         }
 
         RefreshCommands();
-    }
-
-    /// <summary>
-    /// Performs describe Trust Failure.
-    /// </summary>
-    /// <param name="failure">The optional failure.</param>
-    /// <returns>The string.</returns>
-    private static string DescribeTrustFailure(string? failure)
-    {
-        return failure switch
-        {
-            null or "" => "未知原因",
-            "name_required" => "名称为空",
-            "name_too_long" => "名称过长（最多 64 字符）",
-            "invalid_method" => "认证类型无效",
-            "public_key_required" or "ssh_key_required" => "缺少公钥",
-            "invalid_public_key" => "公钥无法解析",
-            "invalid_principal" => "principal 含非法字符",
-            "principal_required" => "SSH 条目需要 principal",
-            "gpg_unavailable" => "节点上没有可用的 gpg，无法导入 PGP 公钥",
-            "FingerprintMismatch" => "公钥指纹与给定指纹不一致",
-            "DuplicateEntry" => "该身份已存在",
-            "InvalidEntry" => "条目内容无效",
-            "KeyMissing" => "缺少公钥内容",
-            "NotFound" => "条目不存在",
-            _ => failure
-        };
-    }
-
-    /// <summary>
-    /// Performs normalize Fingerprint.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>The string.</returns>
-    private static string NormalizeFingerprint(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value)
-            ? string.Empty
-            : value.Replace(" ", string.Empty, StringComparison.Ordinal)
-                .Replace(":", string.Empty, StringComparison.Ordinal)
-                .ToUpperInvariant();
-    }
-
-    /// <summary>
-    /// Performs shorten Fingerprint.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>The string.</returns>
-    private static string ShortenFingerprint(string value)
-    {
-        return value.Length <= 16 ? value : value[..8] + "…" + value[^8..];
     }
 
     /// <summary>

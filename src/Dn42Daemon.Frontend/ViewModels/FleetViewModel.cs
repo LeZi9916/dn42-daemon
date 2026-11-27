@@ -122,7 +122,8 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         _profiles = profiles;
         _settings = settings;
         _nodeEditor = nodeEditor;
-        Connection = new FleetConnectionViewModel(project, connection, profiles, settings);
+        Connection = new FleetConnectionViewModel(connection, profiles, dialogs);
+        Connection.ProfileChanged += OnLocalProfileChanged;
         _project.NodesChanged += OnNodesChanged;
         _connection.ConnectionChanged += OnConnectionChanged;
         LoadColumnLayout();
@@ -155,6 +156,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         _disposed = true;
         _project.NodesChanged -= OnNodesChanged;
         _connection.ConnectionChanged -= OnConnectionChanged;
+        Connection.ProfileChanged -= OnLocalProfileChanged;
         Connection.Dispose();
     }
 
@@ -397,7 +399,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
                 _connection.IsNodeConnected(nodeName),
                 ConnectNodeAsync,
                 DisconnectNodeAsync,
-                DescribeEndpoint(nodeName, configuration)));
+                DescribeEndpoint(nodeName)));
         }
 
         SelectedNode = Nodes.FirstOrDefault(node => string.Equals(node.Name, previousName, StringComparison.Ordinal)) ?? Nodes.FirstOrDefault();
@@ -420,18 +422,13 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Endpoint shown in the node list. The node's own connection settings win; a legacy
-    /// <c>connections.json</c> profile is used while the project has not migrated to node.json.
+    /// Describes the selected project's locally enrolled SSH endpoint.
     /// </summary>
-    private string DescribeEndpoint(string nodeName, NodeConfiguration configuration)
+    /// <param name="nodeName">The project node name.</param>
+    /// <returns>The SSH endpoint, or an unconfigured label.</returns>
+    private string DescribeEndpoint(string nodeName)
     {
-        if (configuration.Connection is not null)
-        {
-            return NodeEndpoint.Describe(configuration.Connection);
-        }
-
-        var legacy = _profiles.Find(nodeName);
-        return legacy is null ? NodeEndpoint.NotConfigured : NodeEndpoint.Describe(legacy);
+        return _profiles.Find(nodeName) is { } profile ? NodeEndpoint.Describe(profile) : NodeEndpoint.NotConfigured;
     }
 
     /// <summary>
@@ -665,7 +662,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         {
             IsNodeNameTaken = name => _project.Snapshot?.Nodes.ContainsKey(name) == true
         };
-        editor.Load(null, null, null, _settings, _project.Snapshot);
+        editor.Load(null, null, _project.Snapshot, _settings.BirdRoot);
         var result = await _nodeEditor.ShowAsync(editor);
         if (result is null)
         {
@@ -703,13 +700,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         {
             IsNodeNameTaken = name => _project.Snapshot?.Nodes.ContainsKey(name) == true
         };
-        editor.Load(
-            existing,
-            existing.Identity,
-            existing.Connection,
-            _settings,
-            _project.Snapshot,
-            _profiles.Find(existing.Name));
+        editor.Load(existing, existing.Identity, _project.Snapshot, _settings.BirdRoot);
         var result = await _nodeEditor.ShowAsync(editor);
         if (result is null)
         {
@@ -840,6 +831,20 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     private void OnNodesChanged(object? sender, EventArgs e)
     {
         Load(_project.Snapshot);
+    }
+
+    /// <summary>
+    /// Refreshes the selected row after its local endpoint changes.
+    /// </summary>
+    /// <param name="sender">The local SSH profile editor.</param>
+    /// <param name="args">The profile-change notification.</param>
+    private void OnLocalProfileChanged(object? sender, EventArgs args)
+    {
+        if (SelectedNode is { } node)
+        {
+            node.SetEndpoint(DescribeEndpoint(node.Name));
+            ApplyColumnsToNodes();
+        }
     }
 
     /// <summary>

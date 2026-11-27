@@ -1,9 +1,8 @@
 using Dn42Daemon.Contracts.Models;
-using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Admin;
-using Dn42Daemon.Security.Trust;
+using Dn42Daemon.Daemon.Hosting;
 using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests;
@@ -39,8 +38,8 @@ public sealed class DiagnosticsServiceTests
             Assert.Equal(DiagnosticStatus.Warning, bird.Status);
             Assert.Contains("bird.enabled=false", bird.Detail, StringComparison.Ordinal);
 
-            var trust = Check(response, "security.trust");
-            Assert.Equal(DiagnosticStatus.Error, trust.Status);
+            var access = Check(response, "security.sshAccess");
+            Assert.Equal(DiagnosticStatus.Warning, access.Status);
 
             var state = Check(response, "state.applied");
             Assert.Equal(DiagnosticStatus.Warning, state.Status);
@@ -52,11 +51,11 @@ public sealed class DiagnosticsServiceTests
     }
 
     /// <summary>
-    /// Reports trust entries and applied state.
+    /// Reports the effective SSH policy and applied state.
     /// </summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
     [Fact]
-    public async Task ReportsTrustEntriesAndAppliedState()
+    public async Task ReportsSshAccessAndAppliedState()
     {
         var root = CreateTempDirectory();
         try
@@ -70,27 +69,16 @@ public sealed class DiagnosticsServiceTests
                 CurrentGenerationId = "gen-3"
             });
 
-            using var trust = new TrustStore(Path.Combine(root, "trusted"));
-            await trust.LoadAsync(TestContext.Current.CancellationToken);
-            await trust.AddAsync(
-                new TrustEntry
-                {
-                    Name = "admin",
-                    Method = AuthenticationMethod.OpenPgp,
-                    Identity = "pgp:0123456789ABCDEF0123456789ABCDEF01234567",
-                    Role = TrustRole.Admin,
-                    Fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
-                    AddedAt = DateTimeOffset.UnixEpoch
-                },
-                null,
-                TestContext.Current.CancellationToken);
-
-            var service = new DiagnosticsService(configuration, store, trust, CreatePaths(root));
+            var access = new SshAccessPolicy(new SshAccessOptions
+            {
+                Principals = [new SshAccessPrincipal { Uid = 1001, Account = "dn42-operator", Role = "Admin" }]
+            });
+            var service = new DiagnosticsService(configuration, store, access, CreatePaths(root));
             var response = await service.RunAsync(TestContext.Current.CancellationToken);
 
-            var trustCheck = Check(response, "security.trust");
-            Assert.Equal(DiagnosticStatus.Ok, trustCheck.Status);
-            Assert.Contains("管理员 1", trustCheck.Detail, StringComparison.Ordinal);
+            var accessCheck = Check(response, "security.sshAccess");
+            Assert.Equal(DiagnosticStatus.Ok, accessCheck.Status);
+            Assert.Contains("管理员 1", accessCheck.Detail, StringComparison.Ordinal);
 
             var stateCheck = Check(response, "state.applied");
             Assert.Equal(DiagnosticStatus.Ok, stateCheck.Status);

@@ -14,10 +14,9 @@
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "nodeName": "ca1",
-  "listen": ["http://127.0.0.1:8787"],
-  "allowedCidrs": ["127.0.0.1/32", "::1/128"],
+  "sshAccess": { "principals": [] },
   "storage": {
     "root": "/var/lib/dn42-daemon",
     "runtimeDirectory": "/run/dn42-daemon",
@@ -44,14 +43,13 @@
     "ifUpDirectory": "/etc/network/if-up.d"
   },
   "security": {
-    "sessionIdleMinutes": 15,
-    "sessionMaxHours": 8,
-    "clockSkewSeconds": 60,
+
+
+
     "maxBodyBytes": 8388608,
-    "trustedRoot": "trusted",
+
     "gpgHome": "gnupg",
-    "gpgBinary": "gpg",
-    "sshKeygenBinary": "ssh-keygen"
+    "gpgBinary": "gpg"
   },
   "auditAnchor": {
     "enabled": false,
@@ -78,10 +76,9 @@
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `schemaVersion` | `1` | 必须为 `1` |
-| `nodeName` | 必填 | 节点名，`^[a-z0-9][a-z0-9-]{0,31}$`；影响 Bird 块目录与握手 |
-| `listen` | `["http://127.0.0.1:8787"]` | 绝对 `http://` URL 列表；不支持 `https://` |
-| `allowedCidrs` | 回环两项 | 允许的来源 CIDR；非回环监听时**必须非空** |
+| `schemaVersion` | `2` | 守护进程配置版本 |
+| `nodeName` | 必填 | 节点名，`^[a-z0-9][a-z0-9-]{0,31}$`；影响 Bird 块目录与节点探测 |
+| `sshAccess.principals` | `[]` | 本地 SSH 账号映射，每项填写 `uid`、`account`、`role`。角色为 `Admin` 或 `ReadOnly` |
 | `storage.root` | `/var/lib/dn42-daemon` | 状态根目录 |
 | `storage.runtimeDirectory` | `/run/dn42-daemon` | 运行时目录：`control.sock`、隧道临时文件；systemd `RuntimeDirectory` 对应 |
 | `storage.keepGenerations` | `10` | 保留的 generation 数（≥1） |
@@ -98,13 +95,9 @@
 | `network.commitConfirmSeconds` | `120` | 物理接口变更的确认窗口（0–3600） |
 | `network.reconcileSeconds` | `60` | 周期对账间隔（后台 `ReconcileService`；启动时还会执行一次 autostart 恢复） |
 | `network.interfacesFile` / `interfacesDirectory` / `ifUpDirectory` | Debian 默认 | 接口文件与钩子目录（仅 ifupdown 后端使用；原生后端使用固定约定路径） |
-| `security.sessionIdleMinutes` | `15` | 会话空闲超时 |
-| `security.sessionMaxHours` | `8` | 会话最长寿命 |
-| `security.clockSkewSeconds` | `60` | 握手时间容忍 |
 | `security.maxBodyBytes` | `8388608` | 请求体上限（≥1024） |
-| `security.trustedRoot` | `trusted` | 相对 `storage.root` 的信任库目录（`trust.json` + `ssh/`） |
 | `security.gpgHome` | `gnupg` | 相对 `storage.root` 的专用 GNUPGHOME |
-| `security.gpgBinary` / `sshKeygenBinary` | `gpg` / `ssh-keygen` | 可通过绝对路径固定版本 |
+| `security.gpgBinary` | `gpg` | 可通过绝对路径固定版本 |
 | `auditAnchor.enabled` | `false` | 是否周期发布签名审计锚点 |
 | `auditAnchor.endpoint` | 空 | 远端接收 URL（启用时必填，http/https） |
 | `auditAnchor.bearerToken` | `null` | 可选 `Authorization: Bearer`；注意保护 `daemon.json` |
@@ -114,7 +107,7 @@
 | `tools.*` | `ip`/`wg`/`sh`/`ifup`/`ifquery` | 外部工具路径 |
 | `logging.level` | `Information` | 计划级别：`Trace`/`Debug`/`Information`/`Warning`/`Error`/`Critical`/`None`；当前宿主尚未按该值过滤（实现中） |
 
-> `security.gpgHome` 与 `security.trustedRoot` 均按「相对 `storage.root`」解析（已实现；CLI 与守护进程一致）。
+> `security.gpgHome` 是相对于 `storage.root` 的审计签名目录，仅在启用远端审计锚定时使用。
 
 ### 1.2.1 网络持久化后端
 
@@ -138,14 +131,11 @@
 
 `DaemonConfigLoader.Validate` 会拒绝：
 
-- `schemaVersion != 1`；
+- `schemaVersion != 2`；
 - `nodeName` 不匹配节点名规则；
-- `listen` 为空、非绝对 URL、非 `http://`；
-- 存在非回环监听但 `allowedCidrs` 为空；
-- `allowedCidrs` 中有非法 CIDR；
+- 旧 TCP 监听或应用会话配置，非法角色，重复 UID 或账号；
 - `keepGenerations < 1`；
 - `maxBodyBytes < 1024`；
-- `sessionIdleMinutes < 1`、`sessionMaxHours < 1`、`clockSkewSeconds < 0`；
 - `bird.configFile` 不是简单相对文件名；
 - `network.backend` 不是 `ifupdown|systemd-networkd|netplan|networkmanager|runtime-only` 之一；
 - `commitConfirmSeconds` 不在 `0..3600`；
@@ -167,16 +157,10 @@ dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
 dn42-daemon run --config /etc/dn42-daemon/daemon.json --network-backend systemd-networkd
 ```
 
-`init` 创建：`<storage>/{identity,trusted,generations,blobs,secrets,gnupg}`并写出 `daemon.json`（UTF-8 无 BOM）；同时尝试生成节点 PGP 身份（RSA-4096 签名主密钥 + 加密子密钥）并写入 `identity/node.pub.asc`、`identity/node.fingerprint`。`gpg` 不可用时只打印警告。它**不会**创建 `/etc/bird`。
+`init` 创建存储布局与 UTF-8 配置，初始 SSH 账号列表为空。按 [SSH 访问配置](operations.md#25-ssh-访问配置) 登记账号和角色。仅变更 SSH 账号映射时运行：
 
 ```bash
-# 查看节点身份（--export 只输出公钥）
-dn42-daemon identity --config /etc/dn42-daemon/daemon.json
-
-# 信任管理（identity 分别为 pgp:<FPR> / ssh:<principal>）
-dn42-daemon trust add --type pgp --name laptop --role admin --file client.pub.asc \
-  --config /etc/dn42-daemon/daemon.json
-dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
+sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 ```
 
 ### 1.5 配置来源优先级
@@ -253,13 +237,13 @@ dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
 WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端的本地密钥仓库：
 
 ```
-%APPDATA%/Dn42Daemon/secrets/<nodeName>/<secretId>     # 每项一个文件；Unix 0700 目录 / 0600 文件
+%APPDATA%/Dn42Daemon/secrets/projects/<projectScope>/<hostFingerprintScope>/<nodeName>/<secretId>
 ```
 
 - `node.json` 只保存引用（`wireGuard.privateKeyRef`、`peers[].presharedKeyRef`），与 daemon 的 `SecretDescriptor` 一一对应；`secretId` 必须满足块 ID 规则。
-- 推送时客户端从仓库读取值并计算 SHA-256；与节点已有描述符相同则不上传，不同或缺失才写入 `secretValues`。
+- 推送时客户端从仓库读取值并计算 SHA-256。与节点已有描述符相同则不上传。仅在 apply 请求中使用 `secretValues` 提供缺少或变化的值。
 - 节点上不存在、本地也没有值的引用会让生成清单直接失败（`missing_secret`），而不是在改完接口后才发现。
-- 仓库值不会回传也不会显示：界面只显示“已设置/缺失 + sha256 前 8 位”。删除节点或移除隧道后可手工清理对应文件。
+- 仓库值不会回显。Unix 下目录模式为 `0700`，文件模式为 `0600`。旧仓库按节点名保存的密钥需要在验证正确的目标后手动重新录入，程序不会自动迁移。
 
 ---
 
@@ -294,20 +278,6 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
   "variables": {
     "PEER_AS": "4242420002",
     "NODE_LABEL": "edge"
-  },
-  "connection": {
-    "baseUrl": "http://127.0.0.1:8787/",
-    "useSshTunnel": true,
-    "sshHost": "vps.example.com",
-    "sshUser": "dn42",
-    "sshPort": 22,
-    "remotePort": 8787,
-    "authenticationMethod": "Ssh",
-    "pinnedPgpFingerprint": "0123456789ABCDEF0123456789ABCDEF01234567",
-    "pinnedPgpPublicKeyArmored": "",
-    "clientPgpSecretKeyPath": "",
-    "clientSshPrincipal": "admin@example",
-    "clientSshPrivateKeyPath": "/home/user/.ssh/id_ed25519"
   },
   "interfaces": [
     {
@@ -376,22 +346,9 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 
 `variables` 是节点级变量，可在 Peer 字段和 Bird Blocks 中以 `{{NAME}}` 引用。身份类内置变量（如 `OWNIP`、`OWNIPv6`、`INTAS`、`NODE_ID`、`ROUTER_ID`、`NODE_NAME`、`IS_INET_MEMBER`、`ROUTE_ORIGIN_LARGE_COMM`）不再通过独立的身份表单维护：桌面端「节点变量」页把它们作为**身份变量**直接编辑，保存后写回 `identity` 并刷新节点 `node.id` 定义块。`NODE_NAME` 由节点名派生，只读。自定义变量会同步写入节点 `node.id` 的 `define`。
 
-| 字段 | 说明 |
-| --- | --- |
-| `variables` | 自定义变量名值对；名称匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`，值不能包含换行、引号、反斜杠、分号、`#` 或花括号 |
-| `connection.baseUrl` | daemon 的 HTTP 根地址 |
-| `connection.useSshTunnel` / `sshHost` / `sshUser` / `sshPort` / `remotePort` | 可选的 SSH 隧道参数；SSH 主机密钥使用系统 `known_hosts`。端口与主机/用户名只在启用隧道时校验 |
-| `connection.authenticationMethod` | `OpenPgp` 或 `Ssh` |
-| `connection.pinnedPgpFingerprint` | 节点固定的 daemon PGP 指纹；不会从全局设置继承。桌面端允许留空保存，连接解析时会提示缺失 |
-| `connection.pinnedPgpPublicKeyArmored` | 可选的 daemon PGP 公钥，必须与指纹一致 |
-| `connection.clientPgpSecretKeyPath` / `clientSshPrivateKeyPath` | 客户端私钥**路径引用**；留空时继承桌面端设置，不保存私钥内容或口令 |
-| `connection.clientSshPrincipal` | SSH 认证 principal；留空时继承桌面端设置 |
+`variables` 中名称须匹配 `^[A-Za-z_][A-Za-z0-9_]{0,63}$`。值不能包含换行、引号、反斜杠、分号、`#` 或花括号。
 
-桌面端「编辑节点」只维护节点名与 `connection`，连接参数随节点一起保存（没有“是否保存连接参数”的开关）；「连接方式」可选「HTTP 直连」或「SSH 隧道」：HTTP 直连显示节点地址，SSH 隧道显示 SSH 主机、SSH 用户名、SSH 端口与远程 daemon 端口（未选中的字段保留已填写的值，但不参与校验）；客户端身份字段随「认证方式」切换：选「PGP 密钥」时显示固定 PGP 公钥与节点 PGP 私钥路径，选「SSH 密钥」时显示 SSH principal 与节点 SSH 私钥路径（切换后隐藏的字段仍保留已填写的值，但不参与保存校验）；固定 PGP 指纹属于 daemon 身份，两种认证方式下都显示，并在每次连接时校验。编辑尚未配置节点连接的节点时，会从旧的 `connections.json` 预填并在保存后迁移到 `node.json`。
-
-「节点集群」的节点清单可显示节点 endpoint（直连地址或 `user@host:port → 127.0.0.1:remotePort`），并支持列设置与自定义列：自定义列有独立列名，模板可引用节点变量（例如 `{{OWNIP}}`），按节点渲染。列布局保存在桌面端 `settings.json` 的 `NodeListColumns` 中。
-
-「Peer 管理」右侧只读展示所选 Peer 的会话、路由字段与生成的 `protocol bgp` 片段（按当前节点变量渲染）；编辑与 protocol 预览在独立窗口中完成，保存前不会改写配置块。保存项目时，从项目移除的节点目录也会被删除。
+SSH 目标、主机指纹、用户名和凭据引用在桌面端按项目及节点保存在本机。旧项目的 `connection` 字段仅供迁移时核对。重新保存项目时会清除旧认证方式、PGP 指纹、公钥和私钥路径。
 
 ### 3.3 接口（`InterfaceDesired`）
 
@@ -464,7 +421,7 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 
 ## 5. `ApplyManifest`
 
-桌面端/客户端推送给守护进程的完整清单（`/v1/plan`、`/v1/validate`、`/v1/apply` 的请求体）。**已实现**；受保护端点需要会话与加密信封，不能直接用 `curl` 提交。
+桌面端/客户端推送给守护进程的完整清单（`/v2/plan`、`/v2/validate`、`/v2/apply` 的请求体）。**已实现**；请求经 SSH 命令通道传输，服务端按对端 UID 授权。预检仅传密钥描述符。
 
 ```json
 {
@@ -539,7 +496,7 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 | `requestId` | 客户端生成的请求标识，写入审计；不要求与 HTTP `X-Dn42-Request-Id` 一致（后者是响应头） |
 | `bird.blocks` | 该节点视角下的**全部**块描述符（全局 + 节点），含 `scope` |
 | `bird.assets` | 资产描述符（路径必须以 `assets/` 开头） |
-| `blobs` | `sha256 → 内容` 的映射；块大小与哈希会被逐项校验。新增/变化内容随 manifest 提交；已有内容可通过 `/v1/files` 按哈希拉取 |
+| `blobs` | `sha256 → 内容` 的映射；块大小与哈希会被逐项校验。新增/变化内容随 manifest 提交；已有内容可通过 `/v2/files` 按哈希拉取 |
 | `secretValues` | 新增/轮换的 secret 明文；已有 secret 只需在 `resources.secrets` 中给出描述符。桌面端按隧道引用自动生成描述符，并只上传哈希不一致的值 |
 | `resources.secrets` | `{ id, label, sha256 }`；期望隧道引用的每个 `*Ref` 都必须在此声明或已存在于节点 |
 | `options.force` | 预留；daemon 尚未读取（桌面端不暴露） |
@@ -548,14 +505,14 @@ WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端
 
 ### 5.1 校验与执行顺序
 
-`/v1/plan`：
+`/v2/plan`：
 
 1. `schemaVersion == 1`、`nodeName` 与本地节点一致；
 2. `baseGeneration` 与 `state.json` 的 `CurrentGeneration` 相等；
 3. 块 ID/作用域/哈希/大小、合并规则（见 [bird-blocks.md](bird-blocks.md#22-校验失败即中止)）；
 4. 资源差异计算（不写盘），包括 secret 引用检查（引用但既未声明也未存储 → 告警）。
 
-`/v1/apply` 额外执行：
+`/v2/apply` 额外执行：
 
 5. blob 内容 SHA-256/大小校验（缺失时 400 `missing_blob`）；
 6. secret 引用预检（隧道引用的 secret 必须已声明并随本次上传、或已存在；否则 422 `missing_secret`，此时接口尚未改动）；

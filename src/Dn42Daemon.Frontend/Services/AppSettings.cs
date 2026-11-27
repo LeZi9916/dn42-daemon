@@ -1,4 +1,3 @@
-using Dn42Daemon.Contracts.Protocol;
 using System.Text;
 using System.Text.Json;
 
@@ -160,29 +159,6 @@ public sealed class AppSettings
     public string Theme { get; set; } = ThemeSystem;
 
     /// <summary>
-    /// Fallback authentication method used when a node configuration does not define its own
-    /// connection settings and no legacy connection profile exists.
-    /// </summary>
-    public AuthenticationMethod DefaultAuthenticationMethod { get; set; } = AuthenticationMethod.OpenPgp;
-
-    /// <summary>
-    /// Fallback client PGP secret key file path. The file is only read on demand; its contents
-    /// are never persisted here.
-    /// </summary>
-    public string DefaultPgpSecretKeyPath { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Fallback client SSH private key file path. Node connection settings and legacy profiles
-    /// take precedence when they define a path.
-    /// </summary>
-    public string DefaultSshPrivateKeyPath { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Fallback SSH principal used by SSH client identities.
-    /// </summary>
-    public string DefaultSshPrincipal { get; set; } = string.Empty;
-
-    /// <summary>
     /// Persisted width of the node name column in the fleet list. The list is horizontally
     /// scrollable, so this is what keeps names readable on narrow windows.
     /// </summary>
@@ -300,14 +276,6 @@ public sealed class AppSettings
             Theme = ThemeSystem;
         }
 
-        if (!Enum.IsDefined(DefaultAuthenticationMethod))
-        {
-            DefaultAuthenticationMethod = AuthenticationMethod.OpenPgp;
-        }
-
-        DefaultPgpSecretKeyPath = NormalizeOptionalText(DefaultPgpSecretKeyPath);
-        DefaultSshPrivateKeyPath = NormalizeOptionalText(DefaultSshPrivateKeyPath);
-        DefaultSshPrincipal = NormalizeOptionalText(DefaultSshPrincipal);
         NodeListColumns = NormalizeColumns(NodeListColumns);
         NodeListNameColumnWidth = NormalizeNameColumnWidth(NodeListNameColumnWidth);
     }
@@ -406,16 +374,6 @@ public sealed class AppSettings
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// Performs normalize Optional Text.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>The string.</returns>
-    private static string NormalizeOptionalText(string? value)
-    {
-        return value?.Trim() ?? string.Empty;
     }
 
     /// <summary>

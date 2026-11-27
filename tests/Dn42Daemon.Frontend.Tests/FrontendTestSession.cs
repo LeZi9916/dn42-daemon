@@ -37,7 +37,6 @@ internal sealed class FrontendTestSession : IDisposable
         SecretVault = new SecretVault(Path.Combine(_project.Root, "secrets-vault"));
         Connection = new FakeDaemonConnection();
         Connection.SimulateConnected("cn1");
-        ConnectionViewModel = new ConnectionViewModel(Connection, Dialogs, ProfileStore);
         Push = new PushViewModel(Connection, SecretVault);
         Status = new StatusViewModel(Connection, Service, Settings);
         Editor = new BlockEditorViewModel(Service);
@@ -45,9 +44,10 @@ internal sealed class FrontendTestSession : IDisposable
         Variables = new NodeVariablesViewModel(Service);
         Network = new NetworkViewModel(Service, Connection, SecretVault, ResourceEditor, Dialogs);
         Audit = new AuditViewModel(Connection, Dialogs);
-        Security = new SecurityViewModel(Connection, Dialogs);
+        Security = new SecurityViewModel(Connection);
         Fleet = new FleetViewModel(Service, Connection, ProfileStore, Settings, NodeEditorService, Dialogs);
         Fleet.Load(Service.Snapshot);
+        Fleet.SelectedNode = Fleet.Nodes.First(node => node.Name == "cn1");
         Blocks.Load(Service.Snapshot);
         Variables.Load(Service.Snapshot);
         Push.Load(Service.Snapshot);
@@ -85,11 +85,6 @@ internal sealed class FrontendTestSession : IDisposable
     /// Gets the secret vault.
     /// </summary>
     public SecretVault SecretVault { get; }
-
-    /// <summary>
-    /// Gets the connection view model.
-    /// </summary>
-    public ConnectionViewModel ConnectionViewModel { get; }
 
     /// <summary>
     /// Gets the node editor service.
@@ -200,7 +195,6 @@ internal sealed class FrontendTestSession : IDisposable
         Network.Dispose();
         Audit.Dispose();
         Security.Dispose();
-        ConnectionViewModel.Dispose();
         Peers.Dispose();
         Fleet.Dispose();
         _project.Dispose();

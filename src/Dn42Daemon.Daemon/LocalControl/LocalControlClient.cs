@@ -1,3 +1,4 @@
+using Dn42Daemon.Daemon.Hosting;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -35,6 +36,11 @@ public static class LocalControlClient
 
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         await socket.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), cancellationToken).ConfigureAwait(false);
+        if (!LinuxLocalSecurity.TryGetPeerUserId(socket, out var uid) || uid != 0)
+        {
+            throw new IOException("The local control socket peer is not the root daemon.");
+        }
+
         await using var stream = new NetworkStream(socket, ownsSocket: false);
         using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
         using var reader = new StreamReader(stream, new UTF8Encoding(false), leaveOpen: true);

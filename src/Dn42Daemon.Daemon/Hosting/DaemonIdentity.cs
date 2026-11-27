@@ -1,9 +1,7 @@
-using Dn42Daemon.Contracts.Protocol;
-
 namespace Dn42Daemon.Daemon.Hosting;
 
 /// <summary>
-/// Describes the identity and authentication capabilities published by a daemon node.
+/// Describes a daemon node and its optional audit signing identity.
 /// </summary>
 public sealed class DaemonIdentity
 {
@@ -18,17 +16,7 @@ public sealed class DaemonIdentity
     public required string DaemonVersion { get; init; }
 
     /// <summary>
-    /// Gets or initializes the armored PGP fingerprint of the node identity.
+    /// Gets or initializes the PGP fingerprint used only for audit anchor signing.
     /// </summary>
-    public string PgpFingerprint { get; init; } = string.Empty;
-
-    /// <summary>
-    /// Gets or initializes the ASCII-armored PGP public key of the node identity.
-    /// </summary>
-    public string PgpPublicKeyArmored { get; init; } = string.Empty;
-
-    /// <summary>
-    /// Gets or initializes the authentication methods supported by the node.
-    /// </summary>
-    public List<AuthenticationMethod> AuthMethods { get; init; } = [];
+    public string AuditSigningFingerprint { get; init; } = string.Empty;
 }

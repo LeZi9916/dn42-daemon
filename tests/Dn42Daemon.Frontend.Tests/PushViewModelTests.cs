@@ -10,6 +10,59 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class PushViewModelTests
 {
+    /// <summary>A batch stops if the target SSH connection changes after the plan.</summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public async Task BatchDoesNotApplyAfterTheTargetReconnects()
+    {
+        using var session = new FrontendTestSession();
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 1);
+        session.Connection.OnPlanReturned = () => session.Connection.SimulateConnected("cn1");
+
+        await session.Push.BatchPushCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, session.Connection.PlanCount);
+        Assert.Equal(0, session.Connection.ApplyCount);
+        Assert.Contains("批量推送已停止", session.Push.StatusText, StringComparison.Ordinal);
+    }
+
+    /// <summary>Read-only SSH operators can plan without enabling write or validation controls.</summary>
+    [Fact]
+    public void ReadOnlyOperatorCanPlanButCannotValidateOrApply()
+    {
+        using var session = new FrontendTestSession();
+        session.Push.SelectedNodeName = "cn1";
+        session.Connection.Role = Dn42Daemon.Contracts.Protocol.TrustRole.ReadOnly;
+        session.Connection.SimulateConnected("cn1");
+
+        Assert.True(session.Push.PlanCommand.CanExecute(null));
+        Assert.False(session.Push.ValidateCommand.CanExecute(null));
+        Assert.False(session.Push.ApplyCommand.CanExecute(null));
+    }
+
+    /// <summary>
+    /// An interrupted apply shows the operation ID for lookup and is not retried.
+    /// </summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public async Task InterruptedApplyShowsOperationIdWithoutRetry()
+    {
+        using var session = new FrontendTestSession();
+        session.Push.SelectedNodeName = "cn1";
+        const string operationId = "0123456789abcdeffedcba9876543210";
+        session.Connection.Failure = new DaemonClientException("operation_outcome_unknown", "connection lost")
+        {
+            OperationId = operationId
+        };
+
+        await session.Push.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, session.Connection.ApplyCount);
+        Assert.True(session.Push.HasUnknownOperation);
+        Assert.Equal(operationId, session.Push.UnknownOperationId);
+        Assert.Contains(operationId, session.Push.ErrorText, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Pull validate plan and apply refreshes generation.
     /// </summary>

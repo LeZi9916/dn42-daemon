@@ -36,7 +36,7 @@ public sealed class AuditAnchorTests
             {
                 NodeName = "cn1",
                 DaemonVersion = "test",
-                PgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
+                AuditSigningFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
             };
             await using var service = new AuditAnchorService(
                 configuration,
@@ -88,7 +88,7 @@ public sealed class AuditAnchorTests
             {
                 NodeName = "cn1",
                 DaemonVersion = "test",
-                PgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
+                AuditSigningFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
             };
             await using var service = new AuditAnchorService(
                 configuration,

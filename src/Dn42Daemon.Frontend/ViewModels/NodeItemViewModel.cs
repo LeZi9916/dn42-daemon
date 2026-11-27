@@ -24,7 +24,7 @@ public sealed partial class NodeItemViewModel : ObservableObject
     /// <summary>
     /// Backing field that stores the endpoint.
     /// </summary>
-    private readonly string? _endpoint;
+    private string? _endpoint;
 
     /// <summary>
     /// Initializes a new instance of the NodeItemViewModel class.
@@ -190,8 +190,21 @@ public sealed partial class NodeItemViewModel : ObservableObject
     /// </summary>
     public string BlockSummary => $"节点块 {NodeBlockCount} · 协议 {ProtocolCount} · 全局块 {GlobalBlockCount}";
 
-    /// <summary>Daemon endpoint as shown in the node list: direct URL or SSH tunnel target.</summary>
-    public string EndpointLabel => _endpoint ?? NodeEndpoint.Describe(Configuration.Connection);
+    /// <summary>The locally enrolled SSH endpoint shown in the node list.</summary>
+    public string EndpointLabel => _endpoint ?? NodeEndpoint.NotConfigured;
+
+    /// <summary>Updates the node row's displayed local SSH endpoint.</summary>
+    /// <param name="endpoint">The local SSH endpoint label.</param>
+    internal void SetEndpoint(string endpoint)
+    {
+        if (string.Equals(_endpoint, endpoint, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _endpoint = endpoint;
+        OnPropertyChanged(nameof(EndpointLabel));
+    }
 
     /// <summary>
     /// Cells for the configured columns, rendered from this node's identity, counters and

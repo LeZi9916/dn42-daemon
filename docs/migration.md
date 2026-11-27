@@ -4,7 +4,7 @@
 
 新方案：把同一份 `refs/` **导入**为项目块，由守护进程按 generation 生成 `/etc/bird`（仍是同一份 Bird 语义），写盘前用 `bird -p` 校验，并保留 generation 快照供手工恢复。
 
-> **重要现状**：导入与预览、守护进程 `/v1/plan|validate|apply` 与桌面端推送 UI（MVP）均已实现。本文分两阶段：
+> **重要现状**：导入与预览、守护进程 `/v2/plan|validate|apply` 与桌面端推送 UI（MVP）均已实现。本文分两阶段：
 > - **阶段 A（现在可做）**：导入、逐节点预览、差异核对、准备回滚；
 > - **阶段 B（客户端可调用 apply 后）**：使用桌面端（接入后）或 `Dn42Daemon.Client` 完成首次推送、验证、切换。
 >
@@ -221,7 +221,7 @@ sudo mv /etc/bird/conf.d /root/bird-conf.d.removed
 - [ ] `grep '^include' /etc/bird/bird.conf` 全部指向 `/etc/bird/blocks/` 或 `/etc/bird/assets/`；
 - [ ] `sha256sum /etc/bird/bird.conf` 与守护进程 `state.json` 的 `generatedBirdConfHash` 一致；
 - [ ] `/var/lib/dn42-daemon/generations/<n>/bird/` 有完整快照；
-- [ ] `/v1/health` 正常、`journalctl -u dn42-daemon` 无 error；
+- [ ] `/v2/health` 正常、`journalctl -u dn42-daemon` 无 error；
 - [ ] `audit-YYYYMM.jsonl` 有本次 apply 记录；
 - [ ] 旧 updater 已停用（`systemctl list-timers`、`crontab -l` 无残留）；
 - [ ] 网络接口/隧道状态与迁移前一致（`ip -br a`、`wg show`）；
@@ -249,7 +249,7 @@ sudo mv /etc/bird/conf.d /root/bird-conf.d.removed
 
 ```bash
 # API rollback only cancels a pending interface change (encrypted request):
-#   POST /v1/apply/rollback  {"operationId":"<id>"}
+#   POST /v2/apply/rollback  {"operationId":"<id>"}
 # It does NOT restore Bird files. Restore Bird manually from a generation snapshot:
 sudo cp -a /var/lib/dn42-daemon/generations/000041/bird/. /etc/bird/
 sudo birdc configure
@@ -303,3 +303,11 @@ sudo birdc show protocols
 - 安装、升级、排障：[operations.md](operations.md)
 - 配置 schema：[configuration.md](configuration.md)
 - 安全注意事项（尤其停用旧 updater 的原因）：[security.md](security.md)
+
+
+## 从管理 API v1 切换到 SSH
+
+1. 保留项目和节点状态备份，安排节点与桌面端同时切换。
+2. 将 `daemon.json` 的 `schemaVersion` 更新为 `2`，删除 `listen`、`allowedCidrs` 和旧会话、信任库字段，再显式填写 `sshAccess.principals`。旧信任库只用于核对迁移名单。
+3. 按 [SSH 访问配置](operations.md#25-ssh-访问配置) 创建专用账号并独立部署公钥。按安全渠道核验 SSH 主机密钥。应用专用的 PGP 指纹不能转换为 SSH 主机指纹。
+4. 验证至少一条 Admin 管理连接和 root 本地控制通道后再继续其余节点。旧客户端与旧协议不参与回退。

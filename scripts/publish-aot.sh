@@ -186,8 +186,12 @@ for RID in "${RUNTIMES[@]}"; do
         install -m 0644 "${DEST}/SHA256SUMS" "${STAGE}/SHA256SUMS"
         install -m 0755 "${REPO_ROOT}/deploy/install.sh" "${STAGE}/install.sh"
         install -m 0755 "${REPO_ROOT}/deploy/uninstall.sh" "${STAGE}/uninstall.sh"
-        install -d -m 0755 "${STAGE}/systemd"
+        install -d -m 0755 "${STAGE}/systemd" "${STAGE}/sshd" "${STAGE}/networkmanager" "${STAGE}/scripts"
         install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon.service" "${STAGE}/systemd/dn42-daemon.service"
+        install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon-network-persist.service" "${STAGE}/systemd/dn42-daemon-network-persist.service"
+        install -m 0644 "${REPO_ROOT}/deploy/sshd/dn42-daemon.conf" "${STAGE}/sshd/dn42-daemon.conf"
+        install -m 0755 "${REPO_ROOT}/deploy/networkmanager/90-dn42-daemon" "${STAGE}/networkmanager/90-dn42-daemon"
+        install -m 0755 "${REPO_ROOT}/scripts/smoke-test.sh" "${STAGE}/scripts/smoke-test.sh"
         tar -C "$STAGE" -czf "$BUNDLE" .
         rm -rf -- "$STAGE"
         trap - EXIT

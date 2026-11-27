@@ -10,6 +10,28 @@ namespace Dn42Daemon.Frontend.Tests;
 public sealed class MainWindowViewModelTests
 {
     /// <summary>
+    /// Opening a different project closes an existing connection even if the node name is the same.
+    /// </summary>
+    /// <returns>A task representing the test.</returns>
+    [Fact]
+    public async Task SwitchProjectDisconnectsSameNamedNode()
+    {
+        using var session = new FrontendTestSession();
+        using var other = new TemporaryProject();
+        var main = session.CreateMainViewModel();
+        var otherProject = new ProjectService();
+        otherProject.Import(TestPaths.RefsRoot, other.Root);
+        session.Dialogs.FolderResult = other.Root;
+        Assert.True(session.Connection.IsNodeConnected("cn1"));
+
+        await main.OpenProjectCommand.ExecuteAsync(null);
+
+        Assert.Equal(other.Root, session.Service.ProjectRoot);
+        Assert.Contains(main.Fleet.Nodes, node => node.Name == "cn1");
+        Assert.False(session.Connection.IsNodeConnected("cn1"));
+    }
+
+    /// <summary>
     /// Auto load tracks dirty state and saves.
     /// </summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
@@ -102,7 +124,7 @@ public sealed class MainWindowViewModelTests
         Assert.True(main.ShowPushCommand.CanExecute(null));
         Assert.True(main.ShowStatusCommand.CanExecute(null));
 
-        await session.ConnectionViewModel.DisconnectCommand.ExecuteAsync(null);
+        await session.Connection.DisconnectAsync();
 
         Assert.False(main.IsConnected);
         Assert.False(main.ShowPushCommand.CanExecute(null));

@@ -1,5 +1,6 @@
 # ADR-003：Native AOT + 系统 gpg/ssh-keygen 工具链
 
+> 历史设计。管理传输与认证以 [SSH 管理 API](../protocol.md) 为准。
 - 状态：已接受（AOT 配置与工具包装已实现）
 - 日期：2026-11-23
 - 相关：[architecture.md §6](../architecture.md#6-native-aot-约束)、[security.md](../security.md)

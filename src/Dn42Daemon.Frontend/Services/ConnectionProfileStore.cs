@@ -1,3 +1,4 @@
+using Dn42Daemon.Contracts.Hashing;
 using System.Text;
 using System.Text.Json;
 
@@ -12,7 +13,7 @@ public sealed class ConnectionProfileDocument
     /// <summary>
     /// Gets or sets the schema Version.
     /// </summary>
-    public int SchemaVersion { get; init; } = 1;
+    public int SchemaVersion { get; init; } = 2;
 
     /// <summary>
     /// Gets or sets the last Node Name.
@@ -53,6 +54,11 @@ public sealed class ConnectionProfileStore
     private readonly string _storePath;
 
     /// <summary>
+    /// Retrieves the local project directory used to isolate connection records.
+    /// </summary>
+    private readonly Func<string?>? _projectRoot;
+
+    /// <summary>
     /// Initializes a new instance of the ConnectionProfileStore class.
     /// </summary>
     public ConnectionProfileStore()
@@ -63,18 +69,44 @@ public sealed class ConnectionProfileStore
     /// <summary>
     /// Initializes a new instance of the ConnectionProfileStore class.
     /// </summary>
-    /// <param name="storePath">The store Path.</param>
+    /// <param name="storePath">The local settings path.</param>
+    /// <param name="projectRoot">The optional source of the active project directory.</param>
     /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
-    public ConnectionProfileStore(string storePath)
+    public ConnectionProfileStore(string storePath, Func<string?>? projectRoot = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(storePath);
         _storePath = Path.GetFullPath(storePath);
+        _projectRoot = projectRoot;
     }
 
     /// <summary>
     /// Gets or sets the store Path.
     /// </summary>
-    public string StorePath => _storePath;
+    public string StorePath
+    {
+        get
+        {
+            if (_projectRoot is null)
+            {
+                return _storePath;
+            }
+
+            var projectRoot = _projectRoot();
+            var projectKey = projectRoot is null ? "unassigned" : GetProjectScope(projectRoot);
+            return Path.Combine(Path.GetDirectoryName(_storePath)!, "projects", projectKey, Path.GetFileName(_storePath));
+        }
+    }
+
+    /// <summary>
+    /// Returns the local storage scope for a project directory.
+    /// </summary>
+    /// <param name="projectRoot">The project directory.</param>
+    /// <returns>A stable digest of the canonical local path.</returns>
+    internal static string GetProjectScope(string projectRoot)
+    {
+        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectRoot));
+        return ContentHash.Sha256Hex(OperatingSystem.IsWindows() ? normalized.ToUpperInvariant() : normalized);
+    }
 
     /// <summary>
     /// Gets the default Path.
@@ -99,12 +131,13 @@ public sealed class ConnectionProfileStore
     {
         try
         {
-            if (!File.Exists(_storePath))
+            var path = StorePath;
+            if (!File.Exists(path))
             {
                 return new ConnectionProfileDocument();
             }
 
-            var json = File.ReadAllText(_storePath, Encoding.UTF8);
+            var json = File.ReadAllText(path, Encoding.UTF8);
             var document = JsonSerializer.Deserialize<ConnectionProfileDocument>(json, s_jsonOptions);
             if (document is null)
             {
@@ -142,16 +175,17 @@ public sealed class ConnectionProfileStore
     public void Save(ConnectionProfileDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var directory = Path.GetDirectoryName(_storePath);
+        var path = StorePath;
+        var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
         var json = JsonSerializer.Serialize(document, s_jsonOptions);
-        var temporaryPath = _storePath + ".tmp";
+        var temporaryPath = path + ".tmp";
         File.WriteAllText(temporaryPath, json, new UTF8Encoding(false));
-        File.Move(temporaryPath, _storePath, overwrite: true);
+        File.Move(temporaryPath, path, overwrite: true);
     }
 
     /// <summary>
@@ -273,18 +307,12 @@ public sealed class ConnectionProfileStore
         return new ConnectionProfileModel
         {
             NodeName = profile.NodeName?.Trim() ?? string.Empty,
-            BaseUrl = profile.BaseUrl?.Trim() ?? string.Empty,
-            UseSshTunnel = profile.UseSshTunnel,
             SshHost = profile.SshHost?.Trim() ?? string.Empty,
             SshUser = profile.SshUser?.Trim() ?? string.Empty,
             SshPort = profile.SshPort,
-            RemotePort = profile.RemotePort,
-            SshPrincipal = profile.SshPrincipal?.Trim() ?? string.Empty,
+            SshHostKeyFingerprint = profile.SshHostKeyFingerprint?.Trim() ?? string.Empty,
             SshPrivateKeyPath = profile.SshPrivateKeyPath?.Trim() ?? string.Empty,
-            AuthenticationMethod = profile.AuthenticationMethod,
-            PinnedPgpFingerprint = NodeConnectionResolver.NormalizeFingerprintOrEmpty(profile.PinnedPgpFingerprint),
-            PinnedPgpPublicKeyArmored = profile.PinnedPgpPublicKeyArmored?.Trim() ?? string.Empty,
-            AdminSecretKeyPath = profile.AdminSecretKeyPath?.Trim() ?? string.Empty
+            SshAgentKeyFingerprint = profile.SshAgentKeyFingerprint?.Trim() ?? string.Empty
         };
     }
 }

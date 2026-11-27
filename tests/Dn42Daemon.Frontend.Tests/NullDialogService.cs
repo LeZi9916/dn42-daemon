@@ -12,6 +12,9 @@ internal sealed class NullDialogService : IDialogService
     /// </summary>
     public bool ConfirmResult { get; set; }
 
+    /// <summary>The directory selected by the test.</summary>
+    public string? FolderResult { get; set; }
+
     /// <summary>
     /// Performs pick folder async.
     /// </summary>
@@ -20,7 +23,7 @@ internal sealed class NullDialogService : IDialogService
     /// <returns>A task that represents the asynchronous operation.</returns>
     public Task<string?> PickFolderAsync(string title, string? initialPath)
     {
-        return Task.FromResult<string?>(null);
+        return Task.FromResult(FolderResult);
     }
 
     /// <summary>

@@ -2,7 +2,7 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Versioning;
-using Dn42Daemon.Security.Trust;
+using Dn42Daemon.Daemon.Hosting;
 using System.Globalization;
 
 namespace Dn42Daemon.Daemon.Admin;
@@ -23,26 +23,26 @@ public sealed class DiagnosticsService
     /// </summary>
     private readonly StateStore _state;
     /// <summary>
-    /// Optional trust store used to report trust entries and administrator coverage.
+    /// Optional live SSH policy used to report administrator coverage.
     /// </summary>
-    private readonly TrustStore? _trust;
+    private readonly SshAccessPolicy? _access;
     /// <summary>
     /// Conventional paths used for backend-specific checks.
     /// </summary>
     private readonly NetworkBackendPaths _backendPaths;
 
     /// <summary>
-    /// Initializes the diagnostics service with daemon state and optional trust data.
+    /// Initializes the diagnostics service with daemon state and optional live SSH policy.
     /// </summary>
     /// <param name="configuration">Daemon configuration to check.</param>
     /// <param name="state">State store containing applied state.</param>
-    /// <param name="trust">Optional trust store used for trust checks.</param>
+    /// <param name="access">Optional live policy used for SSH access checks.</param>
     /// <param name="backendPaths">Optional backend paths, primarily for tests.</param>
     /// <exception cref="ArgumentNullException">A required configuration or state argument is null.</exception>
     public DiagnosticsService(
         DaemonConfiguration configuration,
         StateStore state,
-        TrustStore? trust = null,
+        SshAccessPolicy? access = null,
         NetworkBackendPaths? backendPaths = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -50,7 +50,7 @@ public sealed class DiagnosticsService
 
         _configuration = configuration;
         _state = state;
-        _trust = trust;
+        _access = access;
         var defaults = NetworkBackendPaths.Default;
         _backendPaths = backendPaths ?? new NetworkBackendPaths
         {
@@ -67,7 +67,7 @@ public sealed class DiagnosticsService
     }
 
     /// <summary>
-    /// Runs all configuration, path, tool, state, trust, and audit-anchor checks.
+    /// Runs all configuration, path, tool, state, SSH access, and audit-anchor checks.
     /// Checks report their own status instead of throwing when a dependency is missing.
     /// </summary>
     /// <param name="cancellationToken">Token checked before the checks are run.</param>
@@ -151,12 +151,15 @@ public sealed class DiagnosticsService
             CheckTool("tools.ip", _configuration.Tools.IpBinary, "安装 iproute2。"),
             CheckTool("tools.wg", _configuration.Tools.WgBinary, "安装 wireguard-tools（创建 WireGuard 隧道时需要）。"),
             CheckTool("tools.sh", _configuration.Tools.ShBinary, "安装 POSIX shell。"),
-            CheckTool("tools.gpg", _configuration.Security.GpgBinary, "安装 GnuPG。"),
-            CheckTool("tools.sshkeygen", _configuration.Security.SshKeygenBinary, "安装 OpenSSH client。"),
-            CheckTrustStore(),
+            CheckSshAccess(),
             CheckAppliedState(),
             CheckAuditAnchor()
         };
+
+        if (_configuration.AuditAnchor.Enabled)
+        {
+            checks.Add(CheckTool("tools.gpg", _configuration.Security.GpgBinary, "远端审计锚定需要 GnuPG。"));
+        }
 
         return Task.FromResult(new DiagnosticsResponse
         {
@@ -433,34 +436,21 @@ public sealed class DiagnosticsService
     }
 
     /// <summary>
-    /// Checks that a trust store exists, has entries, and includes at least one administrator.
+    /// Checks whether the SSH principal policy grants application access to an administrator.
     /// </summary>
-    /// <returns>Ok, Warning, or Error check describing trust coverage.</returns>
-    private DiagnosticCheck CheckTrustStore()
+    /// <returns>Diagnostic status and counts from the effective access policy.</returns>
+    private DiagnosticCheck CheckSshAccess()
     {
-        if (_trust is null)
+        var (principals, administrators) = _access?.GetCounts() ??
+            (_configuration.SshAccess.Principals.Count,
+             _configuration.SshAccess.Principals.Count(principal => principal.Role == "Admin"));
+        var detail = $"账号 {principals.ToString(CultureInfo.InvariantCulture)} · 管理员 {administrators.ToString(CultureInfo.InvariantCulture)}";
+        if (administrators == 0)
         {
-            return Error(
-                "security.trust",
-                "信任库",
-                "未初始化节点身份或信任库未加载。",
-                "在节点上执行 dn42-daemon init（需要 gpg）并添加至少一个管理员信任条目。");
+            return Warning("security.sshAccess", "SSH 应用授权", detail, "配置至少一个 Admin 角色账号并重新加载 SSH 应用授权。");
         }
 
-        var entries = _trust.Entries;
-        var admins = entries.Count(static entry => entry.Role == Contracts.Protocol.TrustRole.Admin);
-        var detail = $"条目 {entries.Count.ToString(CultureInfo.InvariantCulture)} · 管理员 {admins.ToString(CultureInfo.InvariantCulture)} · 版本 {_trust.Version}";
-        if (entries.Count == 0)
-        {
-            return Warning("security.trust", "信任库", detail, "没有任何信任条目，客户端无法建立会话。");
-        }
-
-        if (admins == 0)
-        {
-            return Warning("security.trust", "信任库", detail, "没有 Admin 条目，apply/confirm/rollback 都会返回 403。");
-        }
-
-        return Ok("security.trust", "信任库", detail);
+        return Ok("security.sshAccess", "SSH 应用授权", detail);
     }
 
     /// <summary>

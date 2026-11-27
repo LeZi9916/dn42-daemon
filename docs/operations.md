@@ -7,7 +7,7 @@
 - systemd unit：[deploy/systemd/dn42-daemon.service](../deploy/systemd/dn42-daemon.service)
 - 冒烟测试：[scripts/smoke-test.sh](../scripts/smoke-test.sh)
 
-> 功能状态：`init`（含节点身份生成）、`doctor`、`identity`、`trust`、`version`、`run` 与主要 `/v1` 端点（session/state/files/plan/validate/apply/confirm/rollback/reconcile/history/audit/bird/generations list|get|rollback/network/diagnostics/daemon config/trust）已实现；桌面端连接/推送/运行状态/网络资源/审计与代次/安全与诊断 UI、周期对账、哈希链审计、跨进程限流、失败锁定和多节点批量推送已接入。
+> 管理 API 经系统 OpenSSH 接入。桌面端内嵌 SSH.NET，在节点上配置专用账号、SSH 公钥和应用角色。
 
 ---
 
@@ -17,16 +17,16 @@
 | --- | --- |
 | 系统 | Linux + systemd（Debian/Ubuntu 优先；支持 ifupdown、systemd-networkd、netplan 或 NetworkManager 后端） |
 | 权限 | root（需要写 `/etc/bird`、管理接口/Bird 重载） |
-| 依赖 | `gpg`、`ssh-keygen`、`bird`/`birdc`、`ip`；按后端可选 `ifupdown`（`ifup`/`ifquery`）、`networkctl`、`netplan`、`nmcli`、`wg` |
+| 依赖 | `sshd`、`bird`/`birdc`、`ip`（远端审计锚定可选 `gpg`）；按后端可选 `ifupdown`（`ifup`/`ifquery`）、`networkctl`、`netplan`、`nmcli`、`wg` |
 | 目录 | `/etc/dn42-daemon`、`/var/lib/dn42-daemon`、`/etc/bird` |
-| 端口 | 默认 `127.0.0.1:8787`（仅回环） |
+| 端口 | 节点 SSH 服务端口 |
 
 检查依赖：
 
 ```bash
-command -v gpg ssh-keygen bird birdc ip
+command -v sshd bird birdc ip
 bird --version
-gpg --version | head -n 1
+sshd -V 2>&1 | head -n 1
 systemctl --version | head -n 1
 ```
 
@@ -63,8 +63,6 @@ sudo ./install.sh \
 | `--node-name <name>` | 必填 | 节点名（`^[a-z0-9][a-z0-9-]{0,31}$`） |
 | `--config <path>` | `/etc/dn42-daemon/daemon.json` | 配置路径 |
 | `--storage <dir>` | `/var/lib/dn42-daemon` | 状态目录 |
-| `--listen <url>` | `http://127.0.0.1:8787` | 监听地址（仅 `http://`） |
-| `--allowed-cidr <cidr>` | 回环 | 可重复；直连时必填 |
 | `--backend <name>` | `ifupdown` | 接口后端：`ifupdown`/`systemd-networkd`/`netplan`/`networkmanager`/`runtime-only`；也可写 `--network-backend` |
 | `--dry-run` | — | 只打印动作，不写文件 |
 
@@ -72,14 +70,6 @@ sudo ./install.sh \
 
 ```bash
 sudo ./install.sh --binary ./dn42-daemon --node-name ca1
-```
-
-示例（内网直连 + 来源限制）：
-
-```bash
-sudo ./install.sh --binary ./dn42-daemon --node-name ca1 \
-  --listen http://10.42.0.10:8787 \
-  --allowed-cidr 10.42.0.0/24 --allowed-cidr fd42::/64
 ```
 
 脚本行为：
@@ -91,9 +81,9 @@ sudo ./install.sh --binary ./dn42-daemon --node-name ca1 \
 5. NetworkManager 后端额外安装 `/etc/NetworkManager/dispatcher.d/90-dn42-daemon`；原生后端创建对应配置目录与 `/usr/local/lib/dn42-daemon`；
 6. 配置不存在时执行 `dn42-daemon init --node-name ... --storage ...`；已存在则**不覆盖**（仅提示不一致）；
 7. `systemctl daemon-reload`、`enable`，然后启动或重启；
-8. 打印指纹与后续信任步骤；**不修改防火墙**。
+8. 打印后续的 SSH 部署步骤；**不修改防火墙**。
 
-> `--listen`/`--allowed-cidr`/`--backend` 只在**新生成**配置时写入。已有配置不会被脚本改写，请手工编辑 `daemon.json` 后重启（见 2.4）。
+> `--backend` 只在**新生成**配置时写入。已有配置不会被脚本改写，请手工编辑 `daemon.json` 后重启（见 2.4）。
 
 ### 2.3 首次启动检查
 
@@ -102,14 +92,14 @@ systemctl status dn42-daemon --no-pager
 journalctl -u dn42-daemon -n 50 --no-pager
 sudo /usr/local/bin/dn42-daemon version
 sudo /usr/local/bin/dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
-curl -fsS http://127.0.0.1:8787/v1/health
+sudo /usr/local/bin/dn42-daemon status --config /etc/dn42-daemon/daemon.json
 ```
 
 期望：
 
 - `version` 输出版本号（如 `0.2.0`）；
 - `doctor` 输出 `network backend: <name>`、可能的依赖 warning，以及 `doctor: basic configuration checks passed.`；
-- `health` 返回 `{"status":"ok","version":"0.2.0"}`。
+- 完成 SSH 账号配置后，桌面端能读取节点信息。
 
 ### 2.4 修改配置
 
@@ -121,7 +111,6 @@ sudo systemctl restart dn42-daemon
 
 常见修改：
 
-- 直连监听：`listen` 改为 `http://<内网地址>:8787`，并设置 `allowedCidrs`；
 - 改 Bird 根：`bird.root`（确保目录存在且属主正确）；
 - 保留更少 generation：`storage.keepGenerations`（≥1）；
 - 切换接口后端：`network.backend`，或用启动参数 `--network-backend` 覆盖。
@@ -140,54 +129,41 @@ sudo systemctl restart dn42-daemon
 
 ```bash
 sudo dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
-curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/diagnostics
 ```
 
-6. 如诊断仍有 `network.inactiveFiles`，推送一次当前项目或执行 `POST /v1/reconcile` 触发清理。
+6. 如诊断仍有 `network.inactiveFiles`，推送一次当前项目或执行 `POST /v2/reconcile` 触发清理。
 7. 重启节点验证配置生效；切换前建议在维护窗口执行，并保留 `ifupdown` 旧配置直至确认新后端正常。
 
 > 切换后端不会删除 `/etc/systemd/network`、`/etc/netplan` 或 NetworkManager 连接目录中的**非托管**文件。`--purge` 卸载也不会自动删除网络片段，避免断网。
 
-### 2.5 节点身份与信任（已实现）
+### 2.5 SSH 访问配置
 
-`init` 会在专用 GNUPGHOME 中自动生成节点密钥（RSA-4096 签名主密钥 + RSA-4096 加密子密钥，5 年，空口令），并写出：
+在已有运维会话之外保留 root 本地恢复方式。由节点管理员创建独立的非 root 账号，将它加入 `dn42-ssh` 组，并将相应的 SSH 公钥放在 root 管理的授权文件中。账号需要能执行固定命令的 shell（例如 `/bin/sh`）和 root 管理的非可写 home。账号不得具有 sudo 权限。将授权公钥放在 `/etc/ssh/dn42-authorized-keys/<账号名>`，由 root 管理并允许对应登录账号读取。使用部署包的 OpenSSH 配置片段（安装后位于 `/usr/local/share/dn42-daemon/sshd_config.conf`），在 sshd 全局配置之后包含它，将强制命令和转发限制应用于专用账号组。使用 `sshd -t` 和 `sshd -T -C` 检查实际规则后再重载 SSH 服务。
 
-- `<storage>/identity/node.pub.asc`
-- `<storage>/identity/node.fingerprint`
+在 `daemon.json` 写入实际 UID 与账号名：
 
-检查：
-
-```bash
-sudo dn42-daemon identity --config /etc/dn42-daemon/daemon.json
-curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/identity
+```json
+{
+  "schemaVersion": 2,
+  "nodeName": "ca1",
+  "sshAccess": {
+    "principals": [
+      { "uid": 1101, "account": "dn42-alice", "role": "Admin" },
+      { "uid": 1102, "account": "dn42-monitor", "role": "ReadOnly" }
+    ]
+  }
+}
 ```
 
-若 `init` 时系统没有 `gpg`，会打印警告且不生成身份；安装 `gpg` 后重新执行 `init --force`（只覆盖配置，不会删除状态）即可复用/生成密钥。
-
-登记客户端信任（身份前缀必须与协议一致）：
-
 ```bash
-# OpenPGP 客户端：identity = pgp:<fingerprint>
-sudo dn42-daemon trust add --type pgp --name laptop --role admin \
-  --file client.pub.asc --config /etc/dn42-daemon/daemon.json
-
-# SSH 客户端：identity = ssh:<principal>
-sudo dn42-daemon trust add --type ssh --name alice --role readonly \
-  --principal alice --file ~/.ssh/id_ed25519.pub \
-  --config /etc/dn42-daemon/daemon.json
-
-# 查看 / 移除
-sudo dn42-daemon trust list --config /etc/dn42-daemon/daemon.json
-sudo dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT> \
-  --config /etc/dn42-daemon/daemon.json
+sudo sshd -t
+sudo sshd -T -C user=dn42-alice,host=localhost,addr=127.0.0.1
+sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 ```
 
-- PGP 公钥会自动导入 `<storage>/gnupg`。
-- SSH 公钥保存在 `<storage>/trusted/ssh/`，指纹自动计算。
-- 信任库版本变化会使现有会话失效，需要重新握手。
-- `Admin` 端点：`apply`/`confirm`/`rollback`/`generations/rollback`/`reconcile`/`audit`/`diagnostics`/`daemon/config`/`trust/*`；`ReadOnly` 仍可调用 `plan`/`validate`/`state`/`history`/`bird/*` 等查询端点。
+经可信渠道核对节点实际使用的 SSH 主机密钥指纹。通过本机控制台可用 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` 获取该公钥的指纹。若节点使用了不同的主机密钥，改用生效配置中的路径。桌面端编辑该节点的本地连接配置，填写 SSH 地址、账号、凭据和核验后的 SHA-256 指纹。
 
----
+撤销时先从账号映射移除或降权，执行 `access-reload` 关闭受影响的连接，再修改 sshd 授权公钥并终止该账号的旧 SSH 会话。
 
 ## 3. 日常操作
 
@@ -196,23 +172,21 @@ sudo dn42-daemon trust remove --type pgp --identity pgp:<FINGERPRINT> \
 守护进程侧的 `plan`/`validate`/`apply` 已可用；桌面端「节点集群 → 选择节点 → 连接 → 推送部署」已接入（MVP），节点清单行内和详情区都提供连接/断开按钮。仍可用 `Dn42Daemon.Client`（`DaemonClient`）编写自动化：
 
 ```
-连接（握手）→ GET state（记录 baseGeneration）→ POST plan（审阅差异）
+SSH 连接与 GET /v2/info → POST /v2/state（记录 baseGeneration）→ POST /v2/plan（审阅差异）
 → POST apply → 若进入待确认：在窗口内 POST apply/confirm，否则超时自动回滚
-→ GET operations/get 或 GET history 查看结果
+→ POST /v2/operations/get 或 POST /v2/history 查看结果
 ```
 
-受保护端点必须使用加密信封，**不能**直接用 `curl` 调用：
+请求经授权 SSH 命令通道发送。直接检查健康状态时可在受信任客户端上发送 HTTP/1.1 请求：
 
 ```bash
-# 只有这些明文端点可以用 curl
-curl -fsS http://127.0.0.1:8787/v1/health
-curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/identity
+printf 'GET /v2/health HTTP/1.1\r\nHost: dn42.local\r\nConnection: close\r\n\r\n' | ssh -T dn42-alice@node.example dn42-api-v2
 ```
 
 计划/应用要点：
 
 - manifest 的 `baseGeneration` 必须等于节点当前 generation，否则 409 `generation_conflict`；
-- 块/资产内容必须随 `blobs` 提交；也可先用 `/v1/files` 按已有哈希拉取；
+- 块/资产内容必须随 `blobs` 提交；也可先用 `/v2/files` 按已有哈希拉取；
 - apply 先做 `bird -p` 语法校验，再写接口/隧道/Bird 文件；
 - 仅当 Bird 配置哈希变化时才执行 `birdc configure`；
 - 若存在待确认的网络接口变更，apply 进入 `AwaitingConfirmation`，超时自动执行回滚命令。
@@ -224,27 +198,25 @@ curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/identity
 1. **期望接口**：新增/编辑/移除 physical、dummy、anycast 接口，设置地址、MTU、up/down、autostart、adopt。保存只写入项目内存，点主窗口「保存项目」后落盘。
 2. **期望隧道**：WireGuard/GRE/IPIP；WireGuard 编辑 peer（公钥、endpoint、allowed IPs、keepalive、PSK 引用），并可直接「生成密钥」——私钥写入本地密钥仓库，公钥显示出来供对端配置。
 3. **密钥**：列出被隧道引用的 secret ID 及其状态（本地值与节点一致 / 待上传 / 仅节点有值 / 缺失）。选择条目后输入值即可写入本地仓库（值不回显）；缺失值的引用会让推送在生成清单阶段直接失败。
-4. **实况 / 漂移与对账**：刷新后按 `ip`/`wg` 读数逐项对照（未创建、状态不一致、地址缺失、MTU 不一致、远端多余），并显示 `/v1/state` 的漂移明细与上次对账时间。Admin 可直接「立即对账」触发 `/v1/reconcile`。
+4. **实况 / 漂移与对账**：刷新后按 `ip`/`wg` 读数逐项对照（未创建、状态不一致、地址缺失、MTU 不一致、远端多余），并显示 `/v2/state` 的漂移明细与上次对账时间。Admin 可直接「立即对账」触发 `/v2/reconcile`。
 
 ### 3.1.2 桌面端审计与代次页
 
 - **审计**：选择月份（`yyyyMM`）与条数，显示哈希链校验结果（`chainValid/chainLength/chainError`）、每条的时间/操作者/动作/结果/代次/变更数/哈希前缀。
-- **代次**：列出保存的代次；选中后可「读取块内容」（先 `generations/get` 取描述符，再 `files` 拉取内容）或「以该代次重新应用」（Admin，等价于 `POST /v1/generations/rollback`，会生成新代次）。
+- **代次**：列出保存的代次；选中后可「读取块内容」（先 `generations/get` 取描述符，再 `files` 拉取内容）或「以该代次重新应用」（Admin，等价于 `POST /v2/generations/rollback`，会生成新代次）。
 - 运行状态页历史行的「查看代次」可直接跳到本页并选中对应代次。
 
 ### 3.1.3 桌面端安全与诊断页
 
-- **会话身份**：`/v1/identity` 的节点名、daemon/API/协议版本、认证方式，以及「固定指纹 vs 握手指纹」是否一致；协议版本不一致时显示升级提示。
-- **信任条目**：`/v1/trust/list` 展示 method/role/name/identity/fingerprint/添加时间；「添加」支持 PGP armor 公钥（节点 gpg 导入取指纹）或 SSH authorized key + principal；「删除」需要二次确认。
-- **注意**：信任变更会提升信任库版本，**其他已建立的会话会在下一次请求时失效**（`trust_changed`），当前会话保持可用。
-- **诊断与生效配置**：`/v1/diagnostics` 覆盖存储、Bird、网络后端、工具可用性、信任库、已应用状态与审计锚定；`/v1/daemon/config` 显示路径/开关/限值（不含任何密钥材料）。
+- **SSH 访问**：显示已验证节点、当前账号角色、协议版本和主机指纹。
+- **诊断与生效配置**：`/v2/diagnostics` 覆盖存储、Bird、网络后端、工具可用性、SSH 账号映射、已应用状态与审计锚定；`/v2/daemon/config` 显示路径/开关/限值（不含任何密钥材料）。
 
 ### 3.2 确认与回滚
 
 通过客户端（或未来桌面端）调用：
 
-- 确认：`POST /v1/apply/confirm`，`{"operationId":"<id>"}`
-- 取消/回滚待确认变更：`POST /v1/apply/rollback`，`{"operationId":"<id>"}`
+- 确认：`POST /v2/apply/confirm`，`{"operationId":"<id>"}`
+- 取消/回滚待确认变更：`POST /v2/apply/rollback`，`{"operationId":"<id>"}`
 
 语义（当前实现）：
 
@@ -257,9 +229,8 @@ curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/identity
 ### 3.3 查看状态
 
 ```bash
-# 守护进程存活
-curl -fsS http://127.0.0.1:8787/v1/health
-curl -fsS -H 'X-Dn42-Client: desktop' http://127.0.0.1:8787/v1/identity
+# 守护进程本地状态
+sudo dn42-daemon status --config /etc/dn42-daemon/daemon.json
 
 # Bird 实况（手工）
 birdc show status
@@ -271,7 +242,7 @@ head -n 20 /etc/bird/bird.conf
 sha256sum /etc/bird/bird.conf
 ```
 
-状态快照（`/v1/status`、`/v1/state`）与 Bird 查询端点需要会话；可使用 `DaemonClient` 或桌面端查看。
+状态快照（`/v2/status`、`/v2/state`）与 Bird 查询端点需要授权 SSH 连接；可使用 `DaemonClient` 或桌面端查看。
 
 ---
 
@@ -340,8 +311,6 @@ sudo /usr/local/bin/dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
 | --- | --- |
 | `daemon.json was not found` | 检查路径与 `--config`；unit 中 `ExecStart` 参数 |
 | `Unsupported daemon config schema version` | 配置来自新版本，回退或升级二进制 |
-| `Non-loopback listen URLs require at least one allowed CIDR` | 补 `allowedCidrs` 或改回回环 |
-| `Address already in use` | 端口被占用：`ss -ltnp | grep 8787` |
 | `Storage root does not exist`（doctor） | `install -d -m 0700 /var/lib/dn42-daemon` |
 | systemd `status=226/NAMESPACE` | 检查 `ReadWritePaths` 指向的目录是否存在；unit 用 `-` 前缀可容忍缺失 |
 
@@ -372,10 +341,9 @@ sudo birdc configure
   3. 最后手段：`rm` 掉 `state.json` 让守护进程按空状态启动（会失去历史与回滚点，慎用）。
 - `blobs/` 缺失：`plan` 会报 `Missing blob`；桌面端重新推送内容即可（内容寻址，不冲突）。
 
-### 5.4 身份/信任丢失
+### 5.4 SSH 凭据丢失
 
-- `gnupg/` 丢失：从离线备份恢复；无备份则 `init --force` 重新生成身份（会生成新密钥），并让所有客户端重新核对指纹。
-- 客户端密钥丢失：`dn42-daemon trust remove ...` 移除旧条目，再用新公钥 `trust add`（PGP/SSH 均可）。
+经节点本地控制台撤销原 SSH 账号或公钥，放入新的公钥并按需重新授权。SSH 主机密钥更换后，桌面配置须经带外核验再更新指纹。远端审计签名密钥从其独立备份恢复。
 
 ### 5.5 待确认窗口卡住
 
@@ -436,11 +404,11 @@ jq -c 'select(.result!="succeeded")' /var/lib/dn42-daemon/audit/audit-202611.jso
 jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.jsonl
 ```
 
-另有 `<storage>/history.jsonl`（`0600`）保存面向客户端的 `HistoryEntry`，字段更少（operationId、actor、action、timestamp、result、generation、summary），由 `/v1/history` 返回。
+另有 `<storage>/history.jsonl`（`0600`）保存面向客户端的 `HistoryEntry`，字段更少（operationId、actor、action、timestamp、result、generation、summary），由 `/v2/history` 返回。
 
 字段（`AuditEntry`）：`timestamp`、`actor`、`authMethod`、`requestId`、`operationId`、`nodeName`、`action`、`baseGeneration`、`targetGeneration`、`changedFiles`、`changedResources`、`result`、`durationMilliseconds`、`errorCode`、`previousHash`、`hash`。
 
-`result` 为小写字符串（如 `succeeded`、`awaiting_confirmation`、`rolled_back`）。`hash` 是包含 `previousHash` 的 SHA-256 链值；`POST /v1/audit` 返回 `chainValid`/`chainLength`/`chainError` 供运维校验。只有检测到手工修改单行时链会失效；root 仍可整体重写文件，远端锚定尚未实现。
+`result` 为小写字符串（如 `succeeded`、`awaiting_confirmation`、`rolled_back`）。`hash` 是包含 `previousHash` 的 SHA-256 链值；`POST /v2/audit` 返回 `chainValid`/`chainLength`/`chainError` 供运维校验。只有检测到手工修改单行时链会失效；root 仍可整体重写文件，可启用独立的远端签名锚定。
 
 审计文件权限 `0600`；日志轮转由外部 logrotate/归档负责，守护进程按月分文件、只追加。
 
@@ -465,24 +433,17 @@ jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.js
 
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
-| `curl` 403 `ip_not_allowed` | 来源不是回环，且不在 `allowedCidrs`；或经代理后源地址变化 | 走 SSH 隧道，或把真实来源网段加入 `allowedCidrs` |
-| 400 `client_header_required` | 缺少 `X-Dn42-Client: desktop` | 补头；确认不是浏览器访问 |
+| 403 `access_denied` | Unix 对端 UID 无应用访问权 | 核对专用账号组、UID 与 `sshAccess.principals` |
 | 501 `not_implemented` | 端点尚未实现（版本旧） | 升级二进制；或仅使用已实现端点 |
-| `/v1/identity` 指纹为空 | 节点身份未生成（init 时无 gpg） | 安装 gpg 后 `init --force`，或查看 init 日志 |
-| 握手失败 `untrusted_identity` | `clientIdentity` 未使用 `pgp:<FPR>`/`ssh:<principal>` 前缀，或未登记 | 用 `trust list` 核对身份原文 |
-| 握手失败 `signature_invalid` | 客户端指纹不符、keyring 未导入、时钟偏差 > 60s | 检查信任条目与 `timedatectl` |
-| 401 `session_required` / `counter_rejected` | 缺少 `X-Dn42-Session`；计数器跳号/重放 | 重新握手；客户端计数器必须从 0 严格 +1 |
-| `ssh-keygen` 验签失败 | 命名空间不是 `dn42-daemon`、principal 不匹配、签名对象不一致 | 用 `ssh-keygen -Y sign -n dn42-daemon` 重签；核对规范字节 |
-| `gpg` 无密钥/解密失败 | `GNUPGHOME` 错误、keyring 缺私钥、被 `ProtectHome` 挡住 | 确认 `--homedir` 与目录权限；不要用 `~/.gnupg` |
 | `birdc configure` 失败 | 块内容语法错误、include 路径不存在、Bird 版本不兼容 | 先用 `bird -p -c /etc/bird/bird.conf` 定位；再按 5.2 从快照恢复 |
 | `validation_failed`（apply） | 块内容未通过 `bird -p` | 修正块后重新 plan/apply |
 | 409 `generation_conflict` | `baseGeneration` 过期 | 重新拉取 state 后重算 manifest |
 | 409 `pending_confirmation` | 已有待确认网络变更 | 先 confirm 或 rollback 该操作 |
 | `bird_unavailable` | `birdc` 不可用/超时 | 检查 `birdc show status`、unit 与路径配置 |
 | 生成文件被覆盖/丢失 | 旧 `update_conf_core.sh` 仍在跑 | 停用旧 cron/timer（见 [migration.md](migration.md)） |
-| `systemd` 启动即退出 | 配置非法、端口占用、状态目录不可写 | 看 `journalctl`；核对 `doctor` |
+| `systemd` 启动即退出 | 配置非法、Unix socket 目录或状态目录不可写 | 看 `journalctl`；核对 `doctor` |
 | 文件权限报错 | `ProtectSystem=strict` 下写了未放开的路径 | 在 drop-in 中补 `ReadWritePaths`，或调整 `storage.root` |
-| 内存/句柄增长 | 会话上限 256；若异常增长 | 重启服务；上报复现步骤 |
+| 内存/句柄增长 | 检查 SSH 连接和每账号请求限额 | 重启服务；上报复现步骤 |
 
 ### 7.1 收集诊断信息
 
@@ -496,7 +457,7 @@ jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.js
   ls -la /etc/dn42-daemon /var/lib/dn42-daemon
   ls -la /etc/bird /etc/bird/blocks /etc/bird/assets
   bird --version
-  gpg --version | head -n 1
+  sshd -V 2>&1 | head -n 1
 } > /tmp/dn42-diag.txt 2>&1
 ```
 

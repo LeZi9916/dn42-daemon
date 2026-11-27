@@ -57,49 +57,24 @@ public sealed class HealthResponse
 }
 
 /// <summary>
-/// Response describing the node and its cryptographic identity.
+/// Describes the node and the caller authorized on the SSH channel.
 /// </summary>
-public sealed class IdentityResponse
+public sealed class DaemonInfoResponse
 {
-    /// <summary>
-    /// Gets or initializes the node name reported by the daemon.
-    /// </summary>
+    /// <summary>Gets or initializes the configured node name.</summary>
     public required string NodeName { get; init; }
 
-    /// <summary>
-    /// Gets or initializes the daemon version.
-    /// </summary>
+    /// <summary>Gets or initializes the daemon software version.</summary>
     public required string DaemonVersion { get; init; }
 
-    /// <summary>
-    /// Gets or initializes the session protocol version.
-    /// </summary>
-    public int ProtocolVersion { get; init; } = ProtocolConstants.Version;
+    /// <summary>Gets or initializes the management protocol version.</summary>
+    public required int ProtocolVersion { get; init; }
 
-    /// <summary>
-    /// Gets or initializes the API version string.
-    /// </summary>
-    public required string ApiVersion { get; init; }
+    /// <summary>Gets or initializes the authenticated actor recorded in audit entries.</summary>
+    public required string Actor { get; init; }
 
-    /// <summary>
-    /// Gets or initializes the node's PGP fingerprint.
-    /// </summary>
-    public required string PgpFingerprint { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the node's armored PGP public key.
-    /// </summary>
-    public required string PgpPublicKeyArmored { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the authentication methods accepted by the daemon.
-    /// </summary>
-    public List<AuthenticationMethod> AuthMethods { get; init; } = [];
-
-    /// <summary>
-    /// Gets or initializes the BIRD block schema version.
-    /// </summary>
-    public int BlockSchemaVersion { get; init; } = 1;
+    /// <summary>Gets or initializes the role of the authenticated actor.</summary>
+    public required TrustRole Role { get; init; }
 }
 
 /// <summary>
@@ -227,6 +202,9 @@ public sealed class ValidateResponse
 /// </summary>
 public sealed class ApplyRequest
 {
+    /// <summary>Gets or initializes the stable identifier used to deduplicate this apply attempt.</summary>
+    public string OperationId { get; init; } = string.Empty;
+
     /// <summary>
     /// Gets or initializes the apply manifest.
     /// </summary>
@@ -309,6 +287,9 @@ public sealed class RollbackResponse
 /// </summary>
 public sealed class HistoryRequest
 {
+    /// <summary>Gets or initializes the number of newer entries to skip.</summary>
+    public int Offset { get; init; }
+
     /// <summary>
     /// Gets or initializes the maximum number of items to return.
     /// </summary>
@@ -320,6 +301,9 @@ public sealed class HistoryRequest
 /// </summary>
 public sealed class HistoryResponse
 {
+    /// <summary>Gets or initializes the offset for the next page, when one is available.</summary>
+    public int? NextOffset { get; init; }
+
     /// <summary>
     /// Gets or initializes the operation history entries.
     /// </summary>

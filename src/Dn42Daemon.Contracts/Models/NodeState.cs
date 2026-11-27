@@ -1,4 +1,3 @@
-using Dn42Daemon.Contracts.Protocol;
 using System.Text.Json.Serialization;
 
 namespace Dn42Daemon.Contracts.Models;
@@ -114,8 +113,10 @@ public sealed class NodeIdentity
 }
 
 /// <summary>
-/// Connection and authentication settings for a node.
+/// Legacy project connection metadata retained for migration.
+/// Unrecognized settings from older clients are discarded when the project is saved.
 /// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed class NodeConnectionSettings
 {
     /// <summary>
@@ -149,26 +150,6 @@ public sealed class NodeConnectionSettings
     public int RemotePort { get; init; } = 8787;
 
     /// <summary>
-    /// Gets or initializes the authentication method.
-    /// </summary>
-    public AuthenticationMethod AuthenticationMethod { get; init; } = AuthenticationMethod.OpenPgp;
-
-    /// <summary>
-    /// Gets or initializes the pinned PGP fingerprint of the daemon.
-    /// </summary>
-    public string PinnedPgpFingerprint { get; init; } = string.Empty;
-
-    /// <summary>
-    /// Gets or initializes the pinned armored PGP public key of the daemon.
-    /// </summary>
-    public string PinnedPgpPublicKeyArmored { get; init; } = string.Empty;
-
-    /// <summary>
-    /// Gets or initializes the path to the client's PGP secret key.
-    /// </summary>
-    public string ClientPgpSecretKeyPath { get; init; } = string.Empty;
-
-    /// <summary>
     /// Gets or initializes the client's SSH principal.
     /// </summary>
     public string ClientSshPrincipal { get; init; } = string.Empty;
@@ -200,7 +181,7 @@ public sealed class NodeConfiguration
     public NodeIdentity Identity { get; init; } = new();
 
     /// <summary>
-    /// Gets or initializes the connection settings, if configured.
+    /// Gets or initializes legacy connection metadata, if present in the project.
     /// </summary>
     public NodeConnectionSettings? Connection { get; init; }
 

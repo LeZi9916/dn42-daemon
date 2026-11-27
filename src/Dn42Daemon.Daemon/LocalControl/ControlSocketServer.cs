@@ -1,3 +1,4 @@
+using Dn42Daemon.Daemon.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Net.Sockets;
 using System.Text;
@@ -11,6 +12,16 @@ namespace Dn42Daemon.Daemon.LocalControl;
 /// </summary>
 public sealed partial class ControlSocketServer : IAsyncDisposable
 {
+    /// <summary>
+    /// The maximum size of a local command before its newline delimiter.
+    /// </summary>
+    private const int MaxCommandCharacters = 4096;
+
+    /// <summary>
+    /// The maximum number of concurrent local command handlers.
+    /// </summary>
+    private const int MaxClients = 8;
+
     /// <summary>
     /// The path of the Unix domain socket.
     /// </summary>
@@ -37,6 +48,11 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
     private Socket? _listener;
 
     /// <summary>
+    /// The lock that prevents another daemon from replacing the live control socket.
+    /// </summary>
+    private FileStream? _listenerLock;
+
+    /// <summary>
     /// The accept loop task, or null when the server has not started.
     /// </summary>
     private Task? _acceptTask;
@@ -54,7 +70,7 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
         ILogger<ControlSocketServer> logger)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(socketPath);
-        _socketPath = socketPath;
+        _socketPath = Path.GetFullPath(socketPath);
         _handler = handler;
         _logger = logger;
     }
@@ -72,25 +88,37 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
             return Task.CompletedTask;
         }
 
-        var directory = Path.GetDirectoryName(_socketPath);
-        if (!string.IsNullOrEmpty(directory))
+        cancellationToken.ThrowIfCancellationRequested();
+        var directory = Path.GetDirectoryName(_socketPath)!;
+        if (!Directory.Exists(directory))
         {
-            Directory.CreateDirectory(directory);
+            LinuxLocalSecurity.VerifyRootDirectory(Path.GetDirectoryName(directory)!);
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-
-        if (File.Exists(_socketPath))
+        LinuxLocalSecurity.VerifyRootDirectory(directory);
+        var listenerLock = new FileStream(_socketPath + ".lock", new FileStreamOptions
         {
-            File.Delete(_socketPath);
-        }
-
+            Mode = FileMode.OpenOrCreate,
+            Access = FileAccess.ReadWrite,
+            Share = FileShare.None,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+        });
         var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        listener.Bind(new UnixDomainSocketEndPoint(_socketPath));
-        listener.Listen(16);
-        if (OperatingSystem.IsLinux())
+        try
         {
+            SshApiSocket.RemoveStaleSocket(_socketPath);
+            listener.Bind(new UnixDomainSocketEndPoint(_socketPath));
             File.SetUnixFileMode(_socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            listener.Listen(16);
+        }
+        catch
+        {
+            listener.Dispose();
+            listenerLock.Dispose();
+            throw;
         }
 
+        _listenerLock = listenerLock;
         _listener = listener;
         _acceptTask = Task.Run(() => AcceptLoopAsync(_shutdown.Token), CancellationToken.None);
         return Task.CompletedTask;
@@ -122,15 +150,16 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
             }
         }
 
-        if (File.Exists(_socketPath))
+        try
         {
-            try
+            if (OperatingSystem.IsLinux() && _listenerLock is not null)
             {
-                File.Delete(_socketPath);
+                SshApiSocket.RemoveStaleSocket(_socketPath);
             }
-            catch (IOException)
-            {
-            }
+        }
+        finally
+        {
+            _listenerLock?.Dispose();
         }
 
         _shutdown.Dispose();
@@ -143,28 +172,44 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
     /// <returns>A task that completes when the accept loop ends.</returns>
     private async Task AcceptLoopAsync(CancellationToken cancellationToken)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        var active = new List<Task>(MaxClients);
+        try
         {
-            Socket client;
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                client = await _listener!.AcceptAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (ObjectDisposedException)
-            {
-                break;
-            }
-            catch (SocketException exception)
-            {
-                LogAcceptFailed(_logger, exception);
-                continue;
-            }
+                Socket client;
+                try
+                {
+                    client = await _listener!.AcceptAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (SocketException exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    LogAcceptFailed(_logger, exception);
+                    continue;
+                }
 
-            _ = Task.Run(() => HandleClientAsync(client, cancellationToken), CancellationToken.None);
+                active.RemoveAll(static task => task.IsCompletedSuccessfully);
+                if (active.Count >= MaxClients || !LinuxLocalSecurity.TryGetPeerUserId(client, out var uid) || uid != 0)
+                {
+                    client.Dispose();
+                    continue;
+                }
+
+                active.Add(HandleClientAsync(client, cancellationToken));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (SocketException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            await Task.WhenAll(active).ConfigureAwait(false);
         }
     }
 
@@ -182,7 +227,9 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
 
         try
         {
-            var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            readTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var line = await ReadCommandAsync(reader, readTimeout.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line))
             {
                 return;
@@ -221,7 +268,47 @@ public sealed partial class ControlSocketServer : IAsyncDisposable
             catch (IOException)
             {
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
         }
+    }
+
+    /// <summary>
+    /// Reads the single newline-delimited control message within the command size limit.
+    /// </summary>
+    /// <param name="reader">The reader connected to the local control client.</param>
+    /// <param name="cancellationToken">The read deadline and shutdown token.</param>
+    /// <returns>The complete command or null if the client sent no data.</returns>
+    /// <exception cref="InvalidDataException">The command exceeds the limit or omits its delimiter.</exception>
+    /// <exception cref="OperationCanceledException">A complete command did not arrive before cancellation.</exception>
+    private static async Task<string?> ReadCommandAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        var characters = new char[MaxCommandCharacters + 1];
+        var offset = 0;
+        while (offset < characters.Length)
+        {
+            var read = await reader.ReadAsync(characters.AsMemory(offset), cancellationToken).ConfigureAwait(false);
+            if (read == 0 && offset == 0)
+            {
+                return null;
+            }
+
+            if (read == 0)
+            {
+                break;
+            }
+
+            var newline = Array.IndexOf(characters, '\n', offset, read);
+            if (newline >= 0)
+            {
+                return new string(characters, 0, newline);
+            }
+
+            offset += read;
+        }
+
+        throw new InvalidDataException("The local control command is too large or incomplete.");
     }
 
     /// <summary>

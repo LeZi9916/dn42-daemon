@@ -8,7 +8,6 @@
     <ProjectReference Include="..\Dn42Daemon.Contracts\Dn42Daemon.Contracts.csproj" />
     <ProjectReference Include="..\Dn42Daemon.Core\Dn42Daemon.Core.csproj" />
     <ProjectReference Include="..\Dn42Daemon.Security\Dn42Daemon.Security.csproj" />
-    <ProjectReference Include="..\Dn42Daemon.Security.Pgp\Dn42Daemon.Security.Pgp.csproj" />
     <ProjectReference Include="..\Dn42Daemon.Client\Dn42Daemon.Client.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -2,16 +2,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Contracts;
 using Dn42Daemon.Contracts.Models;
-using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
-using Dn42Daemon.Security.Pgp;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Frontend.ViewModels;
@@ -124,24 +121,18 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     public const int MaxVariableValueLength = BirdVariableRenderer.MaxValueLength;
 
     /// <summary>
-    /// Defines the max Server Name Length constant.
-    /// </summary>
-    private const int MaxServerNameLength = 253;
-
-    /// <summary>
     /// Shared static state for built In Variable Names.
     /// </summary>
     private static readonly string[] s_builtInVariableNames =
         [.. BirdVariableRenderer.BuiltInVariableNames];
 
     /// <summary>
-    /// Backing field that stores the settings.
-    /// </summary>
-    private AppSettings? _settings;
-    /// <summary>
     /// Backing field that stores the existing Configuration.
     /// </summary>
     private NodeConfiguration? _existingConfiguration;
+
+    /// <summary>The Bird configuration root used for previews.</summary>
+    private string _birdRoot = AppSettings.DefaultBirdRoot;
     /// <summary>
     /// Backing field that stores the identity.
     /// </summary>
@@ -171,43 +162,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     /// Gets or sets the variables.
     /// </summary>
     public ObservableCollection<NodeVariableRowViewModel> Variables { get; } = [];
-
-    /// <summary>
-    /// Backing field that stores the authentication Methods.
-    /// </summary>
-    private readonly IReadOnlyList<AuthMethodOption> _authenticationMethods = AuthMethodOption.All;
-
-    /// <summary>
-    /// Backing field that stores the connection Modes.
-    /// </summary>
-    private readonly IReadOnlyList<ConnectionModeOption> _connectionModes = ConnectionModeOption.All;
-
-    /// <summary>
-    /// Gets or sets the authentication Methods.
-    /// </summary>
-    public IReadOnlyList<AuthMethodOption> AuthenticationMethods => _authenticationMethods;
-
-    /// <summary>
-    /// Gets the transports offered by the "连接方式" selector.
-    /// </summary>
-    public IReadOnlyList<ConnectionModeOption> ConnectionModes => _connectionModes;
-
-    /// <summary>
-    /// Selected transport. Kept in sync with <see cref="UseSshTunnel"/>, which stays the field
-    /// that is persisted, so both the selector and the tunnel-only blocks follow one source of
-    /// truth.
-    /// </summary>
-    public ConnectionModeOption SelectedConnectionMode
-    {
-        get => ConnectionModeOption.Find(UseSshTunnel);
-        set
-        {
-            if (value is not null)
-            {
-                UseSshTunnel = value.UseSshTunnel;
-            }
-        }
-    }
 
     /// <summary>
     /// Read-only project state used by the built-in <see cref="BirdPreviewBuilder"/> fallback.
@@ -266,111 +220,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     private string _nodeName = string.Empty;
-
-    /// <summary>
-    /// Backing field for the is Connection Imported observable property.
-    /// </summary>
-    [ObservableProperty]
-    private bool _isConnectionImported;
-
-    /// <summary>
-    /// Backing field for the base Url observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _baseUrl = ConnectionProfileModel.DefaultBaseUrl;
-
-    /// <summary>
-    /// Backing field for the use Ssh Tunnel observable property.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedConnectionMode))]
-    private bool _useSshTunnel;
-
-    /// <summary>
-    /// Backing field for the ssh Host observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _sshHost = string.Empty;
-
-    /// <summary>
-    /// Backing field for the ssh User observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _sshUser = string.Empty;
-
-    /// <summary>
-    /// Backing field for the ssh Port Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _sshPortText = ConnectionProfileModel.DefaultSshPort.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// Backing field for the remote Port Text observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _remotePortText = ConnectionProfileModel.DefaultRemotePort.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>
-    /// Backing field for the selected Auth Method observable property.
-    /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOpenPgp))]
-    [NotifyPropertyChangedFor(nameof(IsSsh))]
-    private AuthMethodOption? _selectedAuthMethod;
-
-    /// <summary>
-    /// Backing field for the pinned Pgp Fingerprint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _pinnedPgpFingerprint = string.Empty;
-
-    /// <summary>
-    /// Backing field for the pinned Pgp Public Key Armored observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _pinnedPgpPublicKeyArmored = string.Empty;
-
-    /// <summary>
-    /// Backing field for the client Pgp Secret Key Path observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _clientPgpSecretKeyPath = string.Empty;
-
-    /// <summary>
-    /// Backing field for the client Ssh Principal observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _clientSshPrincipal = string.Empty;
-
-    /// <summary>
-    /// Backing field for the client Ssh Private Key Path observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _clientSshPrivateKeyPath = string.Empty;
-
-    /// <summary>
-    /// Backing field for the pgp Secret Key Hint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _pgpSecretKeyHint = string.Empty;
-
-    /// <summary>
-    /// Backing field for the ssh Private Key Hint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _sshPrivateKeyHint = string.Empty;
-
-    /// <summary>
-    /// Backing field for the ssh Principal Hint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _sshPrincipalHint = string.Empty;
-
-    /// <summary>
-    /// Backing field for the authentication Hint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _authenticationHint = string.Empty;
 
     /// <summary>
     /// Backing field for the status Message observable property.
@@ -432,16 +281,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     public bool HasVariables => Variables.Count > 0;
 
     /// <summary>
-    /// Gets a value indicating whether open Pgp is active.
-    /// </summary>
-    public bool IsOpenPgp => SelectedAuthMethod?.Method != AuthenticationMethod.Ssh;
-
-    /// <summary>
-    /// Gets a value indicating whether ssh is active.
-    /// </summary>
-    public bool IsSsh => SelectedAuthMethod?.Method == AuthenticationMethod.Ssh;
-
-    /// <summary>
     /// Gets a value indicating whether name Editable is active.
     /// </summary>
     public bool IsNameEditable => Mode == NodeEditorMode.Create;
@@ -477,22 +316,15 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     /// </summary>
     /// <param name="existing">The optional existing.</param>
     /// <param name="identity">The optional identity.</param>
-    /// <param name="connection">The optional connection.</param>
-    /// <param name="settings">The settings.</param>
     /// <param name="snapshot">The optional snapshot.</param>
-    /// <param name="legacyConnection">The optional legacy Connection.</param>
-    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
+    /// <param name="birdRoot">The optional Bird configuration root for previews.</param>
     public void Load(
         NodeConfiguration? existing,
         NodeIdentity? identity,
-        NodeConnectionSettings? connection,
-        AppSettings settings,
         ProjectSnapshot? snapshot = null,
-        ConnectionProfileModel? legacyConnection = null)
+        string? birdRoot = null)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-
-        _settings = settings;
+        _birdRoot = string.IsNullOrWhiteSpace(birdRoot) ? AppSettings.DefaultBirdRoot : birdRoot;
         _existingConfiguration = existing;
         _originalName = existing?.Name ?? string.Empty;
         NodeName = existing?.Name ?? string.Empty;
@@ -502,9 +334,7 @@ public sealed partial class NodeEditorViewModel : ObservableObject
             ?? existing?.Identity
             ?? new NodeIdentity { Source = IdentitySource.Form };
 
-        LoadConnection(connection ?? existing?.Connection, legacyConnection, settings);
         LoadVariables(existing?.Variables, _identity);
-        RefreshHints();
 
         ClearValidationErrors();
         IsPreviewStale = false;
@@ -545,7 +375,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
         }
 
         var variables = BuildVariables(problems);
-        var connection = BuildConnection(problems);
 
         if (problems.Count > 0)
         {
@@ -568,7 +397,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
             SchemaVersion = SchemaVersions.Node,
             Name = name,
             Identity = _identity,
-            Connection = connection,
             Variables = new Dictionary<string, string>(variables, StringComparer.Ordinal),
             Interfaces = interfaces,
             Tunnels = tunnels
@@ -740,83 +568,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Loads the connection.
-    /// </summary>
-    /// <param name="connection">The optional connection.</param>
-    /// <param name="legacyConnection">The optional legacy Connection.</param>
-    /// <param name="settings">The settings.</param>
-    private void LoadConnection(
-        NodeConnectionSettings? connection,
-        ConnectionProfileModel? legacyConnection,
-        AppSettings settings)
-    {
-        IsConnectionImported = false;
-        if (connection is null && legacyConnection is not null)
-        {
-            LoadLegacyConnection(legacyConnection);
-            return;
-        }
-
-        if (connection is null)
-        {
-            BaseUrl = ConnectionProfileModel.DefaultBaseUrl;
-            UseSshTunnel = false;
-            SshHost = string.Empty;
-            SshUser = string.Empty;
-            SshPortText = ConnectionProfileModel.DefaultSshPort.ToString(CultureInfo.InvariantCulture);
-            RemotePortText = ConnectionProfileModel.DefaultRemotePort.ToString(CultureInfo.InvariantCulture);
-            SelectedAuthMethod = AuthMethodOption.Find(settings.DefaultAuthenticationMethod);
-            PinnedPgpFingerprint = string.Empty;
-            PinnedPgpPublicKeyArmored = string.Empty;
-            ClientPgpSecretKeyPath = string.Empty;
-            ClientSshPrincipal = string.Empty;
-            ClientSshPrivateKeyPath = string.Empty;
-            return;
-        }
-
-        BaseUrl = string.IsNullOrWhiteSpace(connection.BaseUrl)
-            ? ConnectionProfileModel.DefaultBaseUrl
-            : connection.BaseUrl;
-        UseSshTunnel = connection.UseSshTunnel;
-        SshHost = connection.SshHost ?? string.Empty;
-        SshUser = connection.SshUser ?? string.Empty;
-        SshPortText = connection.SshPort.ToString(CultureInfo.InvariantCulture);
-        RemotePortText = connection.RemotePort.ToString(CultureInfo.InvariantCulture);
-        SelectedAuthMethod = AuthMethodOption.Find(connection.AuthenticationMethod);
-        PinnedPgpFingerprint = connection.PinnedPgpFingerprint ?? string.Empty;
-        PinnedPgpPublicKeyArmored = connection.PinnedPgpPublicKeyArmored ?? string.Empty;
-        ClientPgpSecretKeyPath = connection.ClientPgpSecretKeyPath ?? string.Empty;
-        ClientSshPrincipal = connection.ClientSshPrincipal ?? string.Empty;
-        ClientSshPrivateKeyPath = connection.ClientSshPrivateKeyPath ?? string.Empty;
-    }
-
-    /// <summary>
-    /// Loads the legacy Connection.
-    /// </summary>
-    /// <param name="legacy">The legacy.</param>
-    private void LoadLegacyConnection(ConnectionProfileModel legacy)
-    {
-        IsConnectionImported = true;
-        BaseUrl = string.IsNullOrWhiteSpace(legacy.BaseUrl)
-            ? ConnectionProfileModel.DefaultBaseUrl
-            : legacy.BaseUrl;
-        UseSshTunnel = legacy.UseSshTunnel;
-        SshHost = legacy.SshHost ?? string.Empty;
-        SshUser = legacy.SshUser ?? string.Empty;
-        SshPortText = (legacy.SshPort > 0 ? legacy.SshPort : ConnectionProfileModel.DefaultSshPort)
-            .ToString(CultureInfo.InvariantCulture);
-        RemotePortText = (legacy.RemotePort > 0 ? legacy.RemotePort : ConnectionProfileModel.DefaultRemotePort)
-            .ToString(CultureInfo.InvariantCulture);
-        SelectedAuthMethod = AuthMethodOption.Find(legacy.AuthenticationMethod);
-        PinnedPgpFingerprint = legacy.PinnedPgpFingerprint ?? string.Empty;
-        PinnedPgpPublicKeyArmored = legacy.PinnedPgpPublicKeyArmored ?? string.Empty;
-        ClientPgpSecretKeyPath = legacy.AdminSecretKeyPath ?? string.Empty;
-        ClientSshPrincipal = legacy.SshPrincipal ?? string.Empty;
-        ClientSshPrivateKeyPath = legacy.SshPrivateKeyPath ?? string.Empty;
-        RefreshHints();
-    }
-
-    /// <summary>
     /// Loads the variables.
     /// </summary>
     /// <param name="existingVariables">The optional existing Variables.</param>
@@ -868,37 +619,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
 
             target[pair.Key] = pair.Value;
         }
-    }
-
-    /// <summary>
-    /// Refreshes the hints.
-    /// </summary>
-    private void RefreshHints()
-    {
-        var settings = _settings;
-        PgpSecretKeyHint = BuildPathHint(
-            settings?.DefaultPgpSecretKeyPath,
-            "留空则继承全局设置中的 PGP 私钥路径。");
-        SshPrivateKeyHint = BuildPathHint(
-            settings?.DefaultSshPrivateKeyPath,
-            "留空则继承全局设置中的 SSH 私钥路径。");
-        SshPrincipalHint = BuildPathHint(
-            settings?.DefaultSshPrincipal,
-            "留空则继承全局设置中的 SSH principal。");
-        var defaultMethod = AuthMethodOption.Find(
-            settings?.DefaultAuthenticationMethod ?? AuthenticationMethod.OpenPgp);
-        AuthenticationHint = "新建节点的默认认证方式：" + defaultMethod.Name + "。";
-    }
-
-    /// <summary>
-    /// Builds the path Hint.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <param name="emptyHint">The empty Hint.</param>
-    /// <returns>The resulting string.</returns>
-    private static string BuildPathHint(string? value, string emptyHint)
-    {
-        return string.IsNullOrWhiteSpace(value) ? emptyHint : "留空则继承：" + value;
     }
 
     /// <summary>
@@ -973,244 +693,6 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Builds the daemon connection settings. The connection is always persisted with the node;
-    /// the SSH tunnel fields are only required (and only validated) when the tunnel is enabled,
-    /// while client key paths and the pinned fingerprint may stay empty and are resolved or
-    /// reported by <see cref="NodeConnectionResolver"/> when connecting. Client identity fields
-    /// are only validated for the selected authentication method, which is also the only method
-    /// whose fields the editor shows; the other method keeps its values without blocking saving.
-    /// </summary>
-    private NodeConnectionSettings BuildConnection(List<string> problems)
-    {
-        var baseUrl = BaseUrl.Trim();
-        if (UseSshTunnel)
-        {
-            // The daemon address is reached through the tunnel, so it is not required.
-            if (baseUrl.Length == 0)
-            {
-                baseUrl = ConnectionProfileModel.DefaultBaseUrl;
-            }
-        }
-        else if (!IsValidBaseUrl(baseUrl))
-        {
-            problems.Add("节点地址格式无效：请输入类似 http://127.0.0.1:8787/ 的 http/https 绝对地址。");
-        }
-
-        var sshPort = UseSshTunnel
-            ? ParsePort(SshPortText, "SSH 端口", problems)
-            : ParsePortOrDefault(SshPortText, ConnectionProfileModel.DefaultSshPort);
-        var remotePort = UseSshTunnel
-            ? ParsePort(RemotePortText, "远程 daemon 端口", problems)
-            : ParsePortOrDefault(RemotePortText, ConnectionProfileModel.DefaultRemotePort);
-
-        var sshHost = SshHost.Trim();
-        var sshUser = SshUser.Trim();
-        if (UseSshTunnel)
-        {
-            if (sshHost.Length == 0)
-            {
-                problems.Add("使用 SSH 隧道时必须填写 SSH 主机。");
-            }
-            else if (!IsValidServerName(sshHost))
-            {
-                problems.Add("SSH 主机格式无效。");
-            }
-
-            if (sshUser.Length == 0)
-            {
-                problems.Add("使用 SSH 隧道时必须填写 SSH 用户名。");
-            }
-            else if (!SshUserRegex().IsMatch(sshUser))
-            {
-                problems.Add("SSH 用户名格式无效：只允许字母、数字、_ . @ + -，最长 64 个字符。");
-            }
-        }
-        else
-        {
-            if (sshHost.Length > 0 && !IsValidServerName(sshHost))
-            {
-                problems.Add("SSH 主机格式无效。");
-            }
-
-            if (sshUser.Length > 0 && !SshUserRegex().IsMatch(sshUser))
-            {
-                problems.Add("SSH 用户名格式无效：只允许字母、数字、_ . @ + -，最长 64 个字符。");
-            }
-        }
-
-        var fingerprint = NormalizeFingerprint(PinnedPgpFingerprint);
-        if (fingerprint.Length > 0 && !FingerprintRegex().IsMatch(fingerprint))
-        {
-            problems.Add("固定 PGP 指纹必须是 40 或 64 位十六进制字符（可含空格或冒号分隔）。");
-        }
-
-        var publicKey = PinnedPgpPublicKeyArmored.Trim();
-        if (publicKey.Length > 0)
-        {
-            try
-            {
-                var material = PgpPublicKeyMaterial.Import(publicKey);
-                var keyFingerprint = NormalizeFingerprint(material.Fingerprint);
-                if (fingerprint.Length > 0 && !string.Equals(keyFingerprint, fingerprint, StringComparison.Ordinal))
-                {
-                    problems.Add(
-                        $"固定 PGP 指纹与公钥不匹配：公钥指纹为 {keyFingerprint}；如需修改固定 PGP 公钥，请选择「PGP 密钥」认证方式。");
-                }
-            }
-            catch (Exception exception)
-            {
-                problems.Add(
-                    "固定 PGP 公钥无法解析（选择「PGP 密钥」认证方式可编辑）：" + exception.Message);
-            }
-        }
-
-        // Only the selected authentication method's client identity is validated, matching
-        // NodeConnectionResolver. The hidden method keeps its values for the next switch.
-        var authenticationMethod = SelectedAuthMethod?.Method ?? AuthenticationMethod.OpenPgp;
-        var pgpSecretKeyPath = ClientPgpSecretKeyPath.Trim();
-        var sshPrivateKeyPath = ClientSshPrivateKeyPath.Trim();
-        var principal = ClientSshPrincipal.Trim();
-        if (authenticationMethod == AuthenticationMethod.OpenPgp)
-        {
-            ValidateOptionalPath(pgpSecretKeyPath, "节点 PGP 私钥路径", problems);
-        }
-        else
-        {
-            ValidateOptionalPath(sshPrivateKeyPath, "节点 SSH 私钥路径", problems);
-            if (principal.Length > 0 && !SshPrincipalRegex().IsMatch(principal))
-            {
-                problems.Add("SSH principal 格式无效：只允许字母、数字、_ . @ + -，最长 128 个字符。");
-            }
-        }
-
-        return new NodeConnectionSettings
-        {
-            BaseUrl = baseUrl,
-            UseSshTunnel = UseSshTunnel,
-            SshHost = sshHost,
-            SshUser = sshUser,
-            SshPort = sshPort,
-            RemotePort = remotePort,
-            AuthenticationMethod = authenticationMethod,
-            PinnedPgpFingerprint = fingerprint,
-            PinnedPgpPublicKeyArmored = publicKey,
-            ClientPgpSecretKeyPath = pgpSecretKeyPath,
-            ClientSshPrincipal = principal,
-            ClientSshPrivateKeyPath = sshPrivateKeyPath
-        };
-    }
-
-    /// <summary>
-    /// Determines whether valid Server Name.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private static bool IsValidServerName(string value)
-    {
-        return value.Length <= MaxServerNameLength &&
-               !value.Any(char.IsWhiteSpace) &&
-               !value.Contains(';') &&
-               !value.Contains('/');
-    }
-
-    /// <summary>
-    /// Performs parse Port.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="label">The label.</param>
-    /// <param name="problems">The problems.</param>
-    /// <returns>The int.</returns>
-    private static int ParsePort(string text, string label, List<string> problems)
-    {
-        if (int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
-            port is > 0 and <= 65535)
-        {
-            return port;
-        }
-
-        problems.Add(label + "必须是 1-65535 之间的整数。");
-        return 0;
-    }
-
-    /// <summary>
-    /// Performs parse Port Or Default.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="fallback">The fallback.</param>
-    /// <returns>The int.</returns>
-    private static int ParsePortOrDefault(string text, int fallback)
-    {
-        return int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) &&
-               port is > 0 and <= 65535
-            ? port
-            : fallback;
-    }
-
-    /// <summary>
-    /// Validates the optional Path.
-    /// </summary>
-    /// <param name="path">The path to the resource.</param>
-    /// <param name="label">The label.</param>
-    /// <param name="problems">The problems.</param>
-    private static void ValidateOptionalPath(string path, string label, List<string> problems)
-    {
-        if (path.Length == 0)
-        {
-            return;
-        }
-
-        if (path.Length > 512)
-        {
-            problems.Add(label + "过长（最多 512 个字符）。");
-            return;
-        }
-
-        if (path.Contains('\0'))
-        {
-            problems.Add(label + "包含无效字符。");
-            return;
-        }
-
-        if (!Path.IsPathRooted(path))
-        {
-            problems.Add(label + "必须是绝对路径。");
-        }
-    }
-
-    /// <summary>
-    /// Determines whether valid Base Url.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private static bool IsValidBaseUrl(string value)
-    {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var address))
-        {
-            return false;
-        }
-
-        return (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps) &&
-               !string.IsNullOrWhiteSpace(address.Host) &&
-               string.IsNullOrEmpty(address.Query) &&
-               string.IsNullOrEmpty(address.Fragment) &&
-               string.IsNullOrEmpty(address.UserInfo);
-    }
-
-    /// <summary>
-    /// Performs normalize Fingerprint.
-    /// </summary>
-    /// <param name="fingerprint">The fingerprint.</param>
-    /// <returns>The string.</returns>
-    private static string NormalizeFingerprint(string fingerprint)
-    {
-        return new string(
-                fingerprint
-                    .Where(static character => !char.IsWhiteSpace(character) && character != ':')
-                    .ToArray())
-            .ToUpperInvariant();
-    }
-
-    /// <summary>
     /// Gets the existing Identity Block Content.
     /// </summary>
     /// <param name="name">The name to use.</param>
@@ -1275,16 +757,13 @@ public sealed partial class NodeEditorViewModel : ObservableObject
             }
         }
 
-        var birdRoot = string.IsNullOrWhiteSpace(_settings?.BirdRoot)
-            ? AppSettings.DefaultBirdRoot
-            : _settings!.BirdRoot;
         var preview = BirdPreviewBuilder.Build(new BirdPreviewRequest
         {
             Snapshot = snapshot,
             NodeName = name,
             Node = result.Configuration,
             DraftBlocks = draftBlocks,
-            BirdRoot = birdRoot
+            BirdRoot = _birdRoot
         });
         if (!preview.Success)
         {
@@ -1360,24 +839,4 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex VariableNameRegex();
 
-    /// <summary>
-    /// Performs fingerprint Regex.
-    /// </summary>
-    /// <returns>The regex.</returns>
-    [GeneratedRegex("^(?:[0-9A-F]{40}|[0-9A-F]{64})$", RegexOptions.CultureInvariant)]
-    private static partial Regex FingerprintRegex();
-
-    /// <summary>
-    /// Performs ssh User Regex.
-    /// </summary>
-    /// <returns>The regex.</returns>
-    [GeneratedRegex("^[A-Za-z0-9._@+-]{1,64}$", RegexOptions.CultureInvariant)]
-    private static partial Regex SshUserRegex();
-
-    /// <summary>
-    /// Performs ssh Principal Regex.
-    /// </summary>
-    /// <returns>The regex.</returns>
-    [GeneratedRegex("^[A-Za-z0-9._@+-]{1,128}$", RegexOptions.CultureInvariant)]
-    private static partial Regex SshPrincipalRegex();
 }

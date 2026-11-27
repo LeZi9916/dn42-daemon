@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
@@ -203,6 +205,14 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _operationError = string.Empty;
 
+    /// <summary>The ID to query if an apply was interrupted after submission.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnknownOperation))]
+    private string _unknownOperationId = string.Empty;
+
+    /// <summary>Gets whether an interrupted apply needs to be checked.</summary>
+    public bool HasUnknownOperation => UnknownOperationId.Length > 0;
+
     /// <summary>
     /// Backing field for the has Operation Error observable property.
     /// </summary>
@@ -401,12 +411,18 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var target = _snapshot;
         IsBusy = true;
         ClearError();
         StatusText = "正在拉取 " + nodeName + " 的远端状态 ...";
         try
         {
             var state = await _connection.GetStateAsync(CancellationToken.None);
+            if (!IsCurrentTarget(target, nodeName))
+            {
+                return;
+            }
+
             _remoteState = state;
             UpdateRemoteState();
             if (state.Pending is not null)
@@ -436,7 +452,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// Validates the async.
     /// </summary>
     /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanPush))]
+    [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ValidateAsync()
     {
         if (!TryBuildManifest(out var build) || build is null)
@@ -537,12 +553,17 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var target = _snapshot;
         IsBusy = true;
         ClearError();
         StatusText = $"正在应用（base generation {build.Manifest.BaseGeneration.ToString(CultureInfo.InvariantCulture)}）...";
         try
         {
             var operation = await _connection.ApplyAsync(build.Manifest, CancellationToken.None);
+            if (!IsCurrentTarget(target, build.Manifest.NodeName))
+            {
+                return;
+            }
             UpdateOperation(operation);
             if (operation.State == OperationState.Failed)
             {
@@ -564,6 +585,15 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             {
                 StopCountdown();
                 await RefreshStateAsync("应用完成");
+            }
+        }
+        catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
+        {
+            if (ReferenceEquals(target, _snapshot))
+            {
+                UnknownOperationId = exception.OperationId ?? string.Empty;
+                SetError(ConnectionErrors.Describe(exception));
+                StatusText = "应用结果待核对。";
             }
         }
         catch (Exception exception)
@@ -590,8 +620,9 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var snapshot = _snapshot;
         var connected = _multiNode.ConnectedNodeNames;
-        var targets = _snapshot.Project.Nodes
+        var targets = snapshot.Project.Nodes
             .Where(node => connected.Contains(node, StringComparer.Ordinal))
             .ToList();
         if (targets.Count == 0)
@@ -610,15 +641,31 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             {
                 try
                 {
+                    var profile = _multiNode.ConnectedProfile(node);
+                    if (!IsBatchTargetCurrent(snapshot, node, profile))
+                    {
+                        return;
+                    }
+
                     StatusText = $"正在批量推送 {node} ...";
                     var state = await _multiNode.GetStateAsync(node, CancellationToken.None);
+                    if (!IsBatchTargetCurrent(snapshot, node, profile))
+                    {
+                        return;
+                    }
+
                     var build = ApplyManifestBuilder.Build(
-                        _snapshot,
+                        snapshot,
                         node,
                         state,
                         _secretVault,
                         BuildOptions());
                     var validation = await _multiNode.ValidateAsync(node, build.Manifest, CancellationToken.None);
+                    if (!IsBatchTargetCurrent(snapshot, node, profile))
+                    {
+                        return;
+                    }
+
                     if (!validation.Valid)
                     {
                         hadFailure = true;
@@ -627,6 +674,11 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
                     }
 
                     var plan = await _multiNode.PlanAsync(node, build.Manifest, CancellationToken.None);
+                    if (!IsBatchTargetCurrent(snapshot, node, profile))
+                    {
+                        return;
+                    }
+
                     if (!plan.Changed)
                     {
                         summary.Add($"{node}: 无变更");
@@ -678,12 +730,19 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
 
         var operationId = _pendingOperationId;
+        var nodeName = _connection.NodeName;
+        var target = _snapshot;
         IsBusy = true;
         ClearError();
         StatusText = "正在提交确认 ...";
         try
         {
             var operation = await _connection.ConfirmAsync(operationId, CancellationToken.None);
+            if (!IsCurrentTarget(target, nodeName))
+            {
+                return;
+            }
+
             UpdateOperation(operation);
             if (operation.State == OperationState.Failed)
             {
@@ -727,12 +786,19 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
 
         var operationId = _pendingOperationId;
+        var nodeName = _connection.NodeName;
+        var target = _snapshot;
         IsBusy = true;
         ClearError();
         StatusText = "正在回滚 ...";
         try
         {
             var operation = await _connection.RollbackAsync(operationId, CancellationToken.None);
+            if (!IsCurrentTarget(target, nodeName))
+            {
+                return;
+            }
+
             UpdateOperation(operation);
             StopCountdown();
             if (operation.State is OperationState.Failed or OperationState.RollbackFailed)
@@ -770,7 +836,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
         }
 
         ResetForNode();
-        RefreshCommands();
+        UpdateConnectionState();
     }
 
     /// <summary>
@@ -809,7 +875,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
     private bool CanApply()
     {
-        return IsConnected && !IsBusy && HasNode && !HasPendingConfirmation;
+        return CanPush() && CanMutateActiveNode();
     }
 
     /// <summary>
@@ -818,7 +884,49 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
     private bool CanConfirmOrRollback()
     {
-        return IsConnected && !IsBusy && HasPendingConfirmation;
+        return IsConnected && !IsBusy && HasPendingConfirmation && CanMutateActiveNode();
+    }
+
+    /// <summary>
+    /// Checks the authorized role for the selected active node.
+    /// </summary>
+    /// <returns>Whether the active connection may change configuration.</returns>
+    private bool CanMutateActiveNode()
+    {
+        return string.Equals(_connection.NodeName, SelectedNodeName, StringComparison.Ordinal) &&
+               _connection is IDaemonQueryConnection { ActiveIdentity.Role: TrustRole.Admin };
+    }
+
+    /// <summary>
+    /// Checks the batch still targets the same local project and SSH connection.
+    /// </summary>
+    /// <param name="snapshot">The project that started the batch.</param>
+    /// <param name="nodeName">The selected target in the batch.</param>
+    /// <param name="profile">The profile instance bound to that node's original connection.</param>
+    /// <returns>Whether another operation may be issued against the target.</returns>
+    private bool IsBatchTargetCurrent(ProjectSnapshot snapshot, string nodeName, ConnectionProfileModel? profile)
+    {
+        if (ReferenceEquals(snapshot, _snapshot) && profile is not null &&
+            ReferenceEquals(profile, _multiNode!.ConnectedProfile(nodeName)))
+        {
+            return true;
+        }
+
+        StatusText = "项目或 SSH 连接已变化，批量推送已停止。";
+        return false;
+    }
+
+    /// <summary>
+    /// Checks that an asynchronously received result still belongs to the selected project node.
+    /// </summary>
+    /// <param name="snapshot">The original project snapshot.</param>
+    /// <param name="nodeName">The original operation target.</param>
+    /// <returns>Whether the result still describes the active target.</returns>
+    private bool IsCurrentTarget(ProjectSnapshot? snapshot, string nodeName)
+    {
+        return ReferenceEquals(snapshot, _snapshot) &&
+               string.Equals(nodeName, SelectedNodeName, StringComparison.Ordinal) &&
+               string.Equals(nodeName, _connection.NodeName, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -850,7 +958,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     /// </summary>
     private void UpdateConnectionState()
     {
-        IsConnected = _connection.IsConnected;
+        IsConnected = _connection.IsConnected && string.Equals(_connection.NodeName, SelectedNodeName, StringComparison.Ordinal);
         ConnectionSummary = IsConnected
             ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
             : "未连接 daemon";
@@ -996,9 +1104,15 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var target = _snapshot;
         try
         {
             var state = await _connection.GetStateAsync(CancellationToken.None);
+            if (!IsCurrentTarget(target, nodeName))
+            {
+                return;
+            }
+
             _remoteState = state;
             UpdateRemoteState();
             StatusText = $"{action}：{nodeName} 当前代次 {state.CurrentGeneration}。";

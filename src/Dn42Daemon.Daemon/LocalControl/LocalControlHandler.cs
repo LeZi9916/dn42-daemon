@@ -23,14 +23,21 @@ public sealed class LocalControlHandler : ILocalControlHandler
     private readonly StateStore _state;
 
     /// <summary>
+    /// Reloads the application access policy when provided by the daemon host.
+    /// </summary>
+    private readonly Func<LocalControlResponse>? _reloadAccess;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="LocalControlHandler"/> class.
     /// </summary>
     /// <param name="apply">The apply coordinator.</param>
     /// <param name="state">The state store.</param>
-    public LocalControlHandler(ApplyCoordinator apply, StateStore state)
+    /// <param name="reloadAccess">An optional callback to reload the daemon access policy.</param>
+    public LocalControlHandler(ApplyCoordinator apply, StateStore state, Func<LocalControlResponse>? reloadAccess = null)
     {
         _apply = apply;
         _state = state;
+        _reloadAccess = reloadAccess;
     }
 
     /// <inheritdoc />
@@ -43,6 +50,7 @@ public sealed class LocalControlHandler : ILocalControlHandler
             return request.Command switch
             {
                 "status" => Status(),
+                "access-reload" when _reloadAccess is not null => _reloadAccess(),
                 "confirm" => await ConfirmAsync(request, cancellationToken).ConfigureAwait(false),
                 "rollback" => await RollbackAsync(request, cancellationToken).ConfigureAwait(false),
                 "reconcile" => new LocalControlResponse
@@ -57,7 +65,7 @@ public sealed class LocalControlHandler : ILocalControlHandler
                 }
             };
         }
-        catch (Exception exception) when (exception is ApplyException or InvalidOperationException)
+        catch (Exception exception) when (exception is ApplyException or InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
             return new LocalControlResponse
             {

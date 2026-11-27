@@ -53,40 +53,83 @@ public sealed class HistoryStore
         }
     }
 
-    /// <summary>
-    /// Reads the history store.
-    /// </summary>
-    /// <param name="limit">The limit.</param>
-    /// <returns>The resulting collection.</returns>
-    public IReadOnlyList<HistoryEntry> Read(int limit)
+    /// <summary>Reads a page of operation history, newest entries first.</summary>
+    /// <param name="limit">Maximum number of entries to return.</param>
+    /// <param name="offset">Number of newer entries to skip.</param>
+    /// <returns>History entries within the requested page.</returns>
+    public IReadOnlyList<HistoryEntry> Read(int limit, int offset = 0)
     {
-        if (limit < 1 || !File.Exists(_path))
+        if (limit < 1 || offset < 0 || !File.Exists(_path))
         {
             return [];
         }
 
+        using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var entries = new List<HistoryEntry>();
-        foreach (var line in File.ReadLines(_path))
+        var buffer = new byte[8192];
+        var line = new List<byte>();
+        var discarded = false;
+        var remaining = stream.Length;
+        while (remaining > 0 && entries.Count < limit)
         {
-            if (string.IsNullOrWhiteSpace(line))
+            var count = (int)Math.Min(buffer.Length, remaining);
+            remaining -= count;
+            stream.Position = remaining;
+            stream.ReadExactly(buffer.AsSpan(0, count));
+            for (var index = count - 1; index >= 0 && entries.Count < limit; index--)
             {
-                continue;
-            }
-
-            try
-            {
-                var entry = JsonSerializer.Deserialize(line, GetTypeInfo<HistoryEntry>());
-                if (entry is not null)
+                var value = buffer[index];
+                if (value == (byte)'\n')
                 {
-                    entries.Add(entry);
+                    ReadLine();
                 }
-            }
-            catch (JsonException)
-            {
+                else if (line.Count < 64 * 1024)
+                {
+                    line.Add(value);
+                }
+                else
+                {
+                    discarded = true;
+                }
             }
         }
 
-        return entries.TakeLast(limit).Reverse().ToList();
+        if (entries.Count < limit)
+        {
+            ReadLine();
+        }
+
+        return entries;
+
+        void ReadLine()
+        {
+            if (!discarded && line.Count > 0)
+            {
+                line.Reverse();
+                try
+                {
+                    var entry = JsonSerializer.Deserialize(
+                        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(line), GetTypeInfo<HistoryEntry>());
+                    if (entry is not null)
+                    {
+                        if (offset > 0)
+                        {
+                            offset--;
+                        }
+                        else
+                        {
+                            entries.Add(entry);
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
+            line.Clear();
+            discarded = false;
+        }
     }
 
     /// <summary>

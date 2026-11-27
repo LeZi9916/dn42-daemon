@@ -34,7 +34,7 @@ public static class SchemaVersions
     /// <summary>
     /// Schema version of the daemon configuration format.
     /// </summary>
-    public const int DaemonConfig = 1;
+    public const int DaemonConfig = 2;
 
     /// <summary>
     /// Schema version of the trust store document format.

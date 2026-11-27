@@ -111,20 +111,46 @@ public sealed class StateStore
     /// <returns>true when the operation succeeds; otherwise, false.</returns>
     public bool TryGetBlob(string sha256, out byte[] content)
     {
+        return TryGetBlob(sha256, int.MaxValue, out content);
+    }
+
+    /// <summary>Reads and verifies a blob whose bytes fit within the supplied limit.</summary>
+    /// <param name="sha256">Expected content digest.</param>
+    /// <param name="maxBytes">Maximum bytes to allocate for blob content.</param>
+    /// <param name="content">Verified content when the blob exists and matches its digest.</param>
+    /// <returns>Whether a verified blob was available.</returns>
+    /// <exception cref="InvalidDataException">The blob is larger than the limit.</exception>
+    public bool TryGetBlob(string sha256, long maxBytes, out byte[] content)
+    {
         content = [];
         if (!ContentHash.IsValidSha256Hex(sha256))
         {
             return false;
         }
 
-        var path = GetBlobPath(sha256);
-        if (!File.Exists(path))
+        try
+        {
+            using var stream = File.OpenRead(GetBlobPath(sha256));
+            var length = stream.Length;
+            if (length > maxBytes || length > int.MaxValue)
+            {
+                throw new InvalidDataException("The blob exceeds the permitted size.");
+            }
+
+            var bytes = new byte[(int)length];
+            stream.ReadExactly(bytes);
+            if (!string.Equals(ContentHash.Sha256Hex(bytes), sha256, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            content = bytes;
+            return true;
+        }
+        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
             return false;
         }
-
-        content = File.ReadAllBytes(path);
-        return string.Equals(ContentHash.Sha256Hex(content), sha256, StringComparison.Ordinal);
     }
 
     /// <summary>

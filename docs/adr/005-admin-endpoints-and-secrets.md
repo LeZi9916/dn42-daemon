@@ -1,5 +1,6 @@
 # ADR 005：把运维操作暴露给桌面端（对账/诊断/配置/信任），以及桌面端密钥的存放方式
 
+> 历史设计。管理传输与认证以 [SSH 管理 API](../protocol.md) 为准。
 - 状态：已接受（`0.2.0` 桌面端能力补齐）
 - 日期：2026-11-25
 - 关联：[security.md](../security.md)、[protocol.md](../protocol.md)、[limitations.md](../limitations.md)

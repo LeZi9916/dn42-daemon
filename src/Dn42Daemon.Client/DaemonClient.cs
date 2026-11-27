@@ -1,304 +1,164 @@
-using Dn42Daemon.Contracts.Encoding;
 using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Protocol;
-using Dn42Daemon.Security.Cryptography;
-using Dn42Daemon.Security.Pgp;
-using Dn42Daemon.Security.Protocol;
+using System.Net;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Client;
 
-/// <summary>
-/// A client for the dn42 daemon protocol, handling handshake, encrypted envelopes and node management calls.
-/// </summary>
+/// <summary>Calls the daemon's HTTP API over authenticated private SSH command channels.</summary>
 public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
 {
-    /// <summary>
-    /// The HTTP client used for requests to the connected node.
-    /// </summary>
-    private HttpClient? _http;
-    /// <summary>
-    /// The SSH tunnel used for the current connection, when enabled.
-    /// </summary>
-    private SshTunnel? _tunnel;
-    /// <summary>
-    /// The negotiated session used to encrypt and authenticate requests.
-    /// </summary>
-    private ClientSession? _session;
-    /// <summary>
-    /// The daemon's public key material, used to verify server signatures.
-    /// </summary>
-    private PgpPublicKeyMaterial? _nodeKey;
-    /// <summary>
-    /// The OpenPGP fingerprint of the connected daemon.
-    /// </summary>
-    private string _nodeFingerprint = string.Empty;
-    /// <summary>
-    /// The name of the connected daemon node.
-    /// </summary>
-    private string _nodeName = string.Empty;
-    /// <summary>
-    /// Tracks whether <see cref="DisposeAsync"/> has already run.
-    /// </summary>
+    /// <summary>The private HTTP authority. It is never resolved or opened on a network socket.</summary>
+    private static readonly Uri s_apiOrigin = new("http://dn42-api.invalid/");
+
+    /// <summary>The timeout for API reads and other short operations.</summary>
+    private static readonly TimeSpan s_requestTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>The timeout for requests with a known operation identifier.</summary>
+    private static readonly TimeSpan s_operationTimeout = TimeSpan.FromMinutes(3);
+
+    /// <summary>Identifies the attempt associated with an HTTP request inside the transport.</summary>
+    private static readonly HttpRequestOptionsKey<DispatchState> s_dispatch = new("Dn42Daemon.Dispatch");
+
+    /// <summary>The factory creating an authenticated SSH transport.</summary>
+    private readonly Func<ClientConnectionProfile, string?, CancellationToken, Task<ISshApiConnection>> _connect;
+
+    /// <summary>Serializes changes to the connection and its ownership.</summary>
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+
+    /// <summary>The verified connection used for daemon operations.</summary>
+    private ActiveConnection? _connection;
+
+    /// <summary>Indicates that the owner disposed the client.</summary>
     private bool _disposed;
 
-    /// <summary>
-    /// Gets a value indicating whether an active session has been established.
-    /// </summary>
-    public bool IsConnected => _session is not null;
+    /// <summary>Initializes a daemon client using the bundled SSH.NET transport.</summary>
+    public DaemonClient() : this(SshApiConnection.ConnectAsync)
+    {
+    }
 
-    /// <summary>
-    /// Gets the name of the connected daemon node.
-    /// </summary>
-    public string NodeName => _nodeName;
+    /// <summary>Initializes a daemon client with a transport factory.</summary>
+    /// <param name="connect">The factory responsible for provisioning authenticated SSH transport.</param>
+    internal DaemonClient(Func<ClientConnectionProfile, string?, CancellationToken, Task<ISshApiConnection>> connect)
+    {
+        _connect = connect;
+    }
 
-    /// <summary>
-    /// Gets the OpenPGP fingerprint of the connected daemon.
-    /// </summary>
-    public string NodeFingerprint => _nodeFingerprint;
+    /// <summary>Gets whether a verified SSH connection is available.</summary>
+    public bool IsConnected
+    {
+        get
+        {
+            return Volatile.Read(ref _connection)?.Ssh.IsConnected == true;
+        }
+    }
 
-    /// <summary>
-    /// Connects to a daemon, verifies its identity and negotiates an encrypted session.
-    /// </summary>
-    /// <param name="profile">The connection settings, including the pinned fingerprint and node name.</param>
-    /// <param name="identity">The client identity used to authenticate and encrypt the session key.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the daemon's identity response.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="profile"/> or <paramref name="identity"/> is null.</exception>
-    /// <exception cref="DaemonClientException">Thrown when the profile is invalid, the daemon identity does not match the pin, or the handshake fails.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public async Task<IdentityResponse> ConnectAsync(
+    /// <inheritdoc/>
+    public string NodeName
+    {
+        get
+        {
+            return Volatile.Read(ref _connection)?.Info.NodeName ?? string.Empty;
+        }
+    }
+
+    /// <summary>Gets the locally pinned and verified SSH host key fingerprint.</summary>
+    public string NodeFingerprint
+    {
+        get
+        {
+            return Volatile.Read(ref _connection)?.HostFingerprint ?? string.Empty;
+        }
+    }
+
+    /// <summary>Connects to the configured SSH host and verifies the daemon identity and API version.</summary>
+    /// <param name="profile">The locally configured endpoint, host key pin, and client credential.</param>
+    /// <param name="passphrase">The transient passphrase for the selected local private key file.</param>
+    /// <param name="cancellationToken">The token used to cancel connecting.</param>
+    /// <returns>The identity and operation role reported by the verified daemon.</returns>
+    /// <exception cref="ArgumentNullException">The profile is null.</exception>
+    /// <exception cref="ObjectDisposedException">The client has been disposed.</exception>
+    /// <exception cref="DaemonClientException">The profile, SSH authentication, or daemon API is invalid.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled connecting.</exception>
+    public async Task<DaemonInfoResponse> ConnectAsync(
         ClientConnectionProfile profile,
-        IClientIdentity identity,
+        string? passphrase,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(identity);
-        await DisconnectAsync().ConfigureAwait(false);
+        ValidateProfile(profile);
 
-        Uri baseAddress;
-        if (profile.UseSshTunnel)
-        {
-            if (string.IsNullOrWhiteSpace(profile.SshHost) || string.IsNullOrWhiteSpace(profile.SshUser))
-            {
-                throw new DaemonClientException("invalid_profile", "SSH tunnel requires host and user.");
-            }
-
-            _tunnel = await SshTunnel.StartAsync(
-                profile.SshHost,
-                profile.SshUser,
-                profile.SshPort,
-                profile.RemotePort,
-                profile.SshIdentityFile,
-                cancellationToken).ConfigureAwait(false);
-            baseAddress = _tunnel.LocalBaseAddress;
-        }
-        else
-        {
-            baseAddress = profile.BaseAddress;
-        }
-
-        _http = new HttpClient
-        {
-            BaseAddress = baseAddress,
-            Timeout = Timeout.InfiniteTimeSpan
-        };
-        _http.DefaultRequestHeaders.Add(ProtocolConstants.ClientHeader, ProtocolConstants.ClientHeaderValue);
-
-        var identityResponse = await GetIdentityAsync(cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(identityResponse.NodeName, profile.NodeName, StringComparison.Ordinal))
-        {
-            throw new DaemonClientException(
-                "node_mismatch",
-                $"Daemon reports node '{identityResponse.NodeName}', expected '{profile.NodeName}'.");
-        }
-
-        if (!string.Equals(identityResponse.PgpFingerprint, profile.PinnedPgpFingerprint, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new DaemonClientException(
-                "fingerprint_mismatch",
-                $"Daemon fingerprint '{identityResponse.PgpFingerprint}' does not match the pinned fingerprint.");
-        }
-
-        _nodeFingerprint = identityResponse.PgpFingerprint;
-        _nodeName = identityResponse.NodeName;
-        var armoredKey = profile.PinnedPgpPublicKeyArmored ?? identityResponse.PgpPublicKeyArmored;
-        _nodeKey = PgpPublicKeyMaterial.Import(armoredKey);
-        if (!string.Equals(_nodeKey.Fingerprint, _nodeFingerprint, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new DaemonClientException("fingerprint_mismatch", "Pinned public key does not match the pinned fingerprint.");
-        }
-
-        var sessionId = RandomNumberGenerator.GetBytes(ProtocolConstants.SessionIdBytes);
-        var clientNonce = RandomNumberGenerator.GetBytes(ProtocolConstants.NonceBytes);
-        var sessionKey = RandomNumberGenerator.GetBytes(ProtocolConstants.SessionKeyBytes);
-        var ephemeral = X25519.GenerateKeyPair();
-        var issuedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var expiresAt = issuedAt + ProtocolConstants.MaxHandshakeLifetimeSeconds;
-        var payload = new SessionKeyPayload
-        {
-            SessionId = sessionId,
-            SessionKey = sessionKey,
-            ClientNonce = clientNonce,
-            ClientIdentity = identity.Identity,
-            IssuedAt = issuedAt,
-            ExpiresAt = expiresAt,
-            NodeName = profile.NodeName
-        };
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload, GetTypeInfo<SessionKeyPayload>());
-        var encryptedSessionKey = await identity.EncryptSessionKeyAsync(
-            payloadBytes,
-            armoredKey,
-            cancellationToken).ConfigureAwait(false);
-
-        var request = new SessionRequest
-        {
-            AuthMethod = identity.Method,
-            ClientIdentity = identity.Identity,
-            SessionId = sessionId,
-            ClientNonce = clientNonce,
-            IssuedAt = issuedAt,
-            ExpiresAt = expiresAt,
-            EncryptedSessionKey = encryptedSessionKey,
-            ClientEphemeralPublicKey = ephemeral.PublicKey
-        };
-        var handshakeBytes = SessionCanonicalizer.BuildHandshakeBytes(request, profile.NodeName);
-        request.Signature = await identity.SignAsync(handshakeBytes, cancellationToken).ConfigureAwait(false);
-
-        var response = await PostJsonAsync<SessionRequest, SessionResponse>(
-            "/v1/session",
-            request,
-            cancellationToken).ConfigureAwait(false);
-        if (!string.Equals(Base64Url.Encode(response.SessionId), Base64Url.Encode(sessionId), StringComparison.Ordinal))
-        {
-            throw new DaemonClientException("session_mismatch", "Server returned a different session id.");
-        }
-
-        if (response.ServerEphemeralPublicKey.Length != X25519.KeyBytes)
-        {
-            throw new DaemonClientException(
-                "forward_secrecy_unavailable",
-                "Server did not return an X25519 ephemeral public key.");
-        }
-
-        var ephemeralSharedSecret = X25519.DeriveSharedSecret(
-            ephemeral.PrivateKey,
-            response.ServerEphemeralPublicKey);
-        var effectiveSessionKey = SessionKeyDerivation.DeriveForwardSecretKey(
-            ephemeralSharedSecret,
-            sessionKey);
-        var transcriptHash = SessionCanonicalizer.ComputeTranscriptHash(handshakeBytes);
-        var expectedHmac = SessionKeyDerivation.ComputeServerConfirmation(effectiveSessionKey, transcriptHash, response.ServerNonce);
-        if (!CryptographicOperations.FixedTimeEquals(expectedHmac, response.Hmac))
-        {
-            throw new DaemonClientException("session_hmac_invalid", "Server confirmation HMAC is invalid.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(response.ServerIdentity) &&
-            response.ServerIdentity.StartsWith("pgp:", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(response.ServerIdentity[4..], _nodeFingerprint, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new DaemonClientException("server_identity_mismatch", "Server identity does not match the pinned fingerprint.");
-        }
-
-        if (response.Signature.Length > 0)
-        {
-            var responseBytes = SessionCanonicalizer.BuildResponseBytes(response, transcriptHash);
-            if (!_nodeKey.VerifyDetached(responseBytes, response.Signature))
-            {
-                throw new DaemonClientException("server_signature_invalid", "Server response signature is invalid.");
-            }
-        }
-
-        _session = new ClientSession
-        {
-            SessionId = sessionId,
-            RequestKey = SessionKeyDerivation.DeriveRequestKey(effectiveSessionKey, transcriptHash),
-            ResponseKey = SessionKeyDerivation.DeriveResponseKey(effectiveSessionKey, transcriptHash)
-        };
-        CryptographicOperations.ZeroMemory(sessionKey);
-        CryptographicOperations.ZeroMemory(effectiveSessionKey);
-        CryptographicOperations.ZeroMemory(ephemeralSharedSecret);
-        CryptographicOperations.ZeroMemory(ephemeral.PrivateKey);
-        return identityResponse;
-    }
-
-    /// <summary>
-    /// Drops the current session, disposes the HTTP client and tears down any SSH tunnel.
-    /// </summary>
-    /// <returns>A task that completes when the connection has been fully released.</returns>
-    public async Task DisconnectAsync()
-    {
-        _session = null;
-        _nodeKey = null;
-        _http?.Dispose();
-        _http = null;
-        if (_tunnel is not null)
-        {
-            await _tunnel.DisposeAsync().ConfigureAwait(false);
-            _tunnel = null;
-        }
-    }
-
-    /// <summary>
-    /// Reads the identity document from the daemon without requiring a session.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the daemon's identity response.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the daemon reports an error or returns an empty response.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public async Task<IdentityResponse> GetIdentityAsync(CancellationToken cancellationToken)
-    {
-        using var response = await GetAsync("/v1/identity", cancellationToken).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
-        return await ReadJsonAsync<IdentityResponse>(response, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Reads <c>/v1/health</c>. Works without a session and without the client header, which makes
-    /// it the cheapest way to check reachability and daemon version before trusting anything else.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the daemon's health response.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the daemon reports an error or returns an empty response.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public async Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken)
-    {
-        using var response = await GetAsync("/v1/health", cancellationToken).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
-        return await ReadJsonAsync<HealthResponse>(response, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Revokes the session on the daemon. The local session is dropped even when the call fails
-    /// (for example because the session already expired), so the client never keeps using a
-    /// session the daemon may have forgotten.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the daemon's acknowledgement.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the daemon reports an error or the client is not connected.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public async Task<AckResponse> LogoutAsync(CancellationToken cancellationToken)
-    {
+        await _lifecycle.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await SendAsync<EmptyRequest, AckResponse>(
-                "/v1/session/logout",
-                new EmptyRequest(),
-                cancellationToken).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            DropConnection();
+            var ssh = await _connect(profile, passphrase, cancellationToken).ConfigureAwait(false);
+            var http = CreateHttpClient(ssh);
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/v2/info");
+                var info = await SendHttpAsync<DaemonInfoResponse>(http, request, cancellationToken).ConfigureAwait(false);
+                if (info.ProtocolVersion != SshApiProtocol.Version)
+                {
+                    throw new DaemonClientException("protocol_mismatch", "The daemon does not support the required SSH API protocol.");
+                }
+
+                if (!string.Equals(info.NodeName, profile.NodeName, StringComparison.Ordinal))
+                {
+                    throw new DaemonClientException("node_mismatch", "The daemon node name does not match the local connection profile.");
+                }
+
+                if (string.IsNullOrWhiteSpace(info.Actor) || !Enum.IsDefined(info.Role))
+                {
+                    throw new DaemonClientException("invalid_response", "The daemon returned invalid account information.");
+                }
+
+                Volatile.Write(ref _connection, new ActiveConnection(ssh, http, info, profile.SshHostKeyFingerprint));
+                return info;
+            }
+            catch
+            {
+                http.Dispose();
+                ssh.Dispose();
+                throw;
+            }
         }
         finally
         {
-            _session = null;
+            _lifecycle.Release();
         }
+    }
+
+    /// <summary>Closes the private HTTP channels and the underlying SSH connection.</summary>
+    /// <returns>A task that completes when the connection is released.</returns>
+    public async Task DisconnectAsync()
+    {
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            DropConnection();
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    /// <summary>Reads the liveness response over the verified SSH connection.</summary>
+    /// <param name="cancellationToken">The token used to cancel the request.</param>
+    /// <returns>The daemon health response.</returns>
+    /// <exception cref="DaemonClientException">The connection or daemon response is invalid.</exception>
+    /// <exception cref="HttpRequestException">The HTTP request failed.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the request.</exception>
+    public async Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken)
+    {
+        var connection = RequireConnection();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/v2/health");
+        return await SendHttpAsync<HealthResponse>(connection.Http, request, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -311,7 +171,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<StateResponse> GetStateAsync(CancellationToken cancellationToken)
     {
-        return SendAsync<StateRequest, StateResponse>("/v1/state", new StateRequest(), cancellationToken);
+        return SendAsync<StateRequest, StateResponse>("/v2/state", new StateRequest(), cancellationToken);
     }
 
     /// <summary>
@@ -325,7 +185,12 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<PlanResponse> PlanAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        return SendAsync<PlanRequest, PlanResponse>("/v1/plan", new PlanRequest { Manifest = manifest }, cancellationToken);
+        var planningManifest = WithoutSecretValues(manifest);
+        return SendAsync<PlanRequest, PlanResponse>(
+            "/v2/plan",
+            new PlanRequest { Manifest = planningManifest },
+            cancellationToken,
+            expectedNode: planningManifest.NodeName);
     }
 
     /// <summary>
@@ -339,7 +204,12 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<ValidateResponse> ValidateAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        return SendAsync<ValidateRequest, ValidateResponse>("/v1/validate", new ValidateRequest { Manifest = manifest }, cancellationToken);
+        var planningManifest = WithoutSecretValues(manifest);
+        return SendAsync<ValidateRequest, ValidateResponse>(
+            "/v2/validate",
+            new ValidateRequest { Manifest = planningManifest },
+            cancellationToken,
+            expectedNode: planningManifest.NodeName);
     }
 
     /// <summary>
@@ -353,7 +223,38 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<ApplyResponse> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        return SendAsync<ApplyRequest, ApplyResponse>("/v1/apply", new ApplyRequest { Manifest = manifest }, cancellationToken);
+        return ApplyAsync(manifest, Guid.NewGuid().ToString("N"), cancellationToken);
+    }
+
+    /// <summary>Applies a manifest using an operation identifier selected before transmission.</summary>
+    /// <param name="manifest">The desired state to apply.</param>
+    /// <param name="operationId">The canonical lowercase GUID for this attempt.</param>
+    /// <param name="cancellationToken">The token used to cancel the request.</param>
+    /// <returns>The recorded operation snapshot.</returns>
+    /// <exception cref="ArgumentException">The operation identifier is invalid.</exception>
+    /// <exception cref="DaemonClientException">The server rejected the request or the operation outcome could not be determined.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled before the request was sent.</exception>
+    public async Task<ApplyResponse> ApplyAsync(ApplyManifest manifest, string operationId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        if (!Guid.TryParseExact(operationId, "N", out var parsed) ||
+            !string.Equals(parsed.ToString("N"), operationId, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The operation identifier must be a lowercase GUID in N format.", nameof(operationId));
+        }
+
+        var response = await SendAsync<ApplyRequest, ApplyResponse>(
+            "/v2/apply",
+            new ApplyRequest { Manifest = manifest, OperationId = operationId },
+            cancellationToken,
+            operationId,
+            manifest.NodeName).ConfigureAwait(false);
+        if (!string.Equals(response.Operation?.Id, operationId, StringComparison.Ordinal))
+        {
+            throw UnknownOutcome(operationId);
+        }
+
+        return response;
     }
 
     /// <summary>
@@ -368,7 +269,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<OperationResponse> GetOperationAsync(string operationId, CancellationToken cancellationToken)
     {
         return SendAsync<OperationRequest, OperationResponse>(
-            "/v1/operations/get",
+            "/v2/operations/get",
             new OperationRequest { OperationId = operationId },
             cancellationToken);
     }
@@ -385,9 +286,10 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<OperationResponse> ConfirmAsync(string operationId, CancellationToken cancellationToken)
     {
         return SendAsync<ConfirmRequest, OperationResponse>(
-            "/v1/apply/confirm",
+            "/v2/apply/confirm",
             new ConfirmRequest { OperationId = operationId },
-            cancellationToken);
+            cancellationToken,
+            operationId);
     }
 
     /// <summary>
@@ -402,9 +304,10 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<RollbackResponse> RollbackAsync(string operationId, CancellationToken cancellationToken)
     {
         return SendAsync<RollbackRequest, RollbackResponse>(
-            "/v1/apply/rollback",
+            "/v2/apply/rollback",
             new RollbackRequest { OperationId = operationId },
-            cancellationToken);
+            cancellationToken,
+            operationId);
     }
 
     /// <summary>
@@ -418,7 +321,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<HistoryResponse> GetHistoryAsync(int limit, CancellationToken cancellationToken)
     {
-        return SendAsync<HistoryRequest, HistoryResponse>("/v1/history", new HistoryRequest { Limit = limit }, cancellationToken);
+        return SendAsync<HistoryRequest, HistoryResponse>("/v2/history", new HistoryRequest { Limit = limit }, cancellationToken);
     }
 
     /// <summary>
@@ -431,7 +334,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<BirdStatusResponse> GetBirdStatusAsync(CancellationToken cancellationToken)
     {
-        return SendAsync<BirdStatusRequest, BirdStatusResponse>("/v1/bird/status", new BirdStatusRequest(), cancellationToken);
+        return SendAsync<BirdStatusRequest, BirdStatusResponse>("/v2/bird/status", new BirdStatusRequest(), cancellationToken);
     }
 
     /// <summary>
@@ -445,7 +348,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<GeneratedBirdConfResponse> GetBirdConfigAsync(CancellationToken cancellationToken)
     {
         return SendAsync<BirdStatusRequest, GeneratedBirdConfResponse>(
-            "/v1/bird/config",
+            "/v2/bird/config",
             new BirdStatusRequest(),
             cancellationToken);
     }
@@ -461,7 +364,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken)
     {
         return SendAsync<StateRequest, NetworkStateResponse>(
-            "/v1/network/state",
+            "/v2/network/state",
             new StateRequest(),
             cancellationToken);
     }
@@ -481,7 +384,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken)
     {
         return SendAsync<FilesRequest, FilesResponse>(
-            "/v1/files",
+            "/v2/files",
             new FilesRequest { Hashes = [.. hashes] },
             cancellationToken);
     }
@@ -502,7 +405,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken)
     {
         return SendAsync<AuditRequest, AuditResponse>(
-            "/v1/audit",
+            "/v2/audit",
             new AuditRequest { Month = month, Limit = limit },
             cancellationToken);
     }
@@ -521,7 +424,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken)
     {
         return SendAsync<RollbackRequest, OperationResponse>(
-            "/v1/generations/rollback",
+            "/v2/generations/rollback",
             new RollbackRequest { Generation = generation },
             cancellationToken);
     }
@@ -542,7 +445,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken)
     {
         return SendAsync<BirdProtocolsRequest, BirdProtocolsResponse>(
-            "/v1/bird/protocols",
+            "/v2/bird/protocols",
             new BirdProtocolsRequest { IncludeAll = includeAll, ProtocolName = protocolName },
             cancellationToken);
     }
@@ -560,7 +463,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         BirdRoutesRequest request,
         CancellationToken cancellationToken)
     {
-        return SendAsync<BirdRoutesRequest, BirdRoutesResponse>("/v1/bird/routes", request, cancellationToken);
+        return SendAsync<BirdRoutesRequest, BirdRoutesResponse>("/v2/bird/routes", request, cancellationToken);
     }
 
     /// <summary>
@@ -576,7 +479,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         BirdRawRequest request,
         CancellationToken cancellationToken)
     {
-        return SendAsync<BirdRawRequest, BirdRawResponse>("/v1/bird/raw", request, cancellationToken);
+        return SendAsync<BirdRawRequest, BirdRawResponse>("/v2/bird/raw", request, cancellationToken);
     }
 
     /// <summary>
@@ -590,7 +493,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<ReconcileResponse> ReconcileAsync(CancellationToken cancellationToken)
     {
         return SendAsync<EmptyRequest, ReconcileResponse>(
-            "/v1/reconcile",
+            "/v2/reconcile",
             new EmptyRequest(),
             cancellationToken);
     }
@@ -607,7 +510,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<GenerationsResponse> GetGenerationsAsync(int limit, CancellationToken cancellationToken)
     {
         return SendAsync<GenerationsRequest, GenerationsResponse>(
-            "/v1/generations/list",
+            "/v2/generations/list",
             new GenerationsRequest { Limit = limit },
             cancellationToken);
     }
@@ -624,7 +527,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<GenerationRecord> GetGenerationAsync(long generation, CancellationToken cancellationToken)
     {
         return SendAsync<GenerationRequest, GenerationRecord>(
-            "/v1/generations/get",
+            "/v2/generations/get",
             new GenerationRequest { Generation = generation },
             cancellationToken);
     }
@@ -640,7 +543,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<DiagnosticsResponse> GetDiagnosticsAsync(CancellationToken cancellationToken)
     {
         return SendAsync<EmptyRequest, DiagnosticsResponse>(
-            "/v1/diagnostics",
+            "/v2/diagnostics",
             new EmptyRequest(),
             cancellationToken);
     }
@@ -656,369 +559,252 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken)
     {
         return SendAsync<EmptyRequest, DaemonConfigView>(
-            "/v1/daemon/config",
+            "/v2/daemon/config",
             new EmptyRequest(),
             cancellationToken);
     }
 
-    /// <summary>
-    /// Lists the daemon's trusted client entries.
-    /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the trust list response.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the client is not connected or the daemon reports an error.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public Task<TrustListResponse> GetTrustEntriesAsync(CancellationToken cancellationToken)
-    {
-        return SendAsync<EmptyRequest, TrustListResponse>(
-            "/v1/trust/list",
-            new EmptyRequest(),
-            cancellationToken);
-    }
-
-    /// <summary>
-    /// Adds a new entry to the daemon's trust list.
-    /// </summary>
-    /// <param name="request">The entry to add.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the mutation result.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the client is not connected or the daemon reports an error.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public Task<TrustMutationResponse> AddTrustEntryAsync(
-        TrustAddRequest request,
-        CancellationToken cancellationToken)
-    {
-        return SendAsync<TrustAddRequest, TrustMutationResponse>("/v1/trust/add", request, cancellationToken);
-    }
-
-    /// <summary>
-    /// Removes an entry from the daemon's trust list.
-    /// </summary>
-    /// <param name="request">The entry to remove.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the mutation result.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the client is not connected or the daemon reports an error.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    public Task<TrustMutationResponse> RemoveTrustEntryAsync(
-        TrustRemoveRequest request,
-        CancellationToken cancellationToken)
-    {
-        return SendAsync<TrustRemoveRequest, TrustMutationResponse>("/v1/trust/remove", request, cancellationToken);
-    }
-
-    /// <summary>
-    /// Disconnects from the daemon and releases all held resources.
-    /// </summary>
-    /// <returns>A value task that completes when cleanup is finished.</returns>
+    /// <summary>Closes the client and releases its transport.</summary>
+    /// <returns>A task that completes after disposal.</returns>
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        await _lifecycle.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return;
+            _disposed = true;
+            DropConnection();
         }
-
-        _disposed = true;
-        await DisconnectAsync().ConfigureAwait(false);
+        finally
+        {
+            _lifecycle.Release();
+        }
     }
 
-    /// <summary>
-    /// Sends an encrypted request envelope and decrypts the daemon's response envelope.
-    /// </summary>
-    /// <typeparam name="TRequest">The type of the request payload.</typeparam>
-    /// <typeparam name="TResponse">The type of the expected response payload.</typeparam>
-    /// <param name="path">The relative API path to post to.</param>
-    /// <param name="request">The request payload to serialize and encrypt.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the decrypted response payload.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the client is not connected, encryption fails, or the daemon reports an error.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    /// <summary>Checks that the SSH endpoint and exactly one credential were provisioned locally.</summary>
+    /// <param name="profile">The settings selected by the caller.</param>
+    /// <exception cref="DaemonClientException">Required settings are missing or invalid.</exception>
+    private static void ValidateProfile(ClientConnectionProfile profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.NodeName) || string.IsNullOrWhiteSpace(profile.SshHost) ||
+            string.IsNullOrWhiteSpace(profile.SshUser) || profile.SshPort is < 1 or > 65535)
+        {
+            throw new DaemonClientException("invalid_profile", "An SSH host, account, port and expected node name are required.");
+        }
+
+        _ = SshApiConnection.ParseFingerprint(profile.SshHostKeyFingerprint);
+        var hasFile = !string.IsNullOrWhiteSpace(profile.SshIdentityFile);
+        var hasAgent = !string.IsNullOrWhiteSpace(profile.SshAgentKeyFingerprint);
+        if (hasFile == hasAgent)
+        {
+            throw new DaemonClientException("invalid_profile", "Select a single SSH private key file or agent identity.");
+        }
+
+        if (hasAgent)
+        {
+            _ = SshApiConnection.ParseFingerprint(profile.SshAgentKeyFingerprint!);
+        }
+    }
+
+    /// <summary>Gets the published connection for a daemon API request.</summary>
+    /// <returns>The verified connection.</returns>
+    /// <exception cref="DaemonClientException">The daemon is disconnected.</exception>
+    private ActiveConnection RequireConnection()
+    {
+        var connection = Volatile.Read(ref _connection);
+        if (connection?.Ssh.IsConnected != true)
+        {
+            throw new DaemonClientException("not_connected", "The SSH client is not connected.");
+        }
+
+        return connection;
+    }
+
+    /// <summary>Clears and disposes the verified connection under the lifecycle lock.</summary>
+    private void DropConnection()
+    {
+        var connection = Interlocked.Exchange(ref _connection, null);
+        if (connection is not null)
+        {
+            connection.Http.Dispose();
+            connection.Ssh.Dispose();
+        }
+    }
+
+    /// <summary>Creates an HTTP client whose only connection path is the private SSH bridge.</summary>
+    /// <param name="ssh">The authenticated transport for opening API channels.</param>
+    /// <returns>An HTTP client that owns its handler.</returns>
+    private static HttpClient CreateHttpClient(ISshApiConnection ssh)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.None,
+            ConnectTimeout = TimeSpan.FromSeconds(15),
+            MaxResponseHeadersLength = 32,
+            UseCookies = false,
+            UseProxy = false,
+            ConnectCallback = async (context, cancellationToken) =>
+            {
+                if (!string.Equals(context.DnsEndPoint.Host, s_apiOrigin.Host, StringComparison.Ordinal) ||
+                    context.DnsEndPoint.Port != s_apiOrigin.Port ||
+                    !context.InitialRequestMessage.Options.TryGetValue(s_dispatch, out var dispatch) ||
+                    !dispatch.TryOpenChannel())
+                {
+                    throw new IOException("The SSH API request cannot be rerouted or retried.");
+                }
+
+                var stream = await ssh.OpenStreamAsync(cancellationToken).ConfigureAwait(false);
+                dispatch.MarkWritable();
+                return stream;
+            }
+        };
+
+        return new HttpClient(handler)
+        {
+            BaseAddress = s_apiOrigin,
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+    }
+
+    /// <summary>Sends a JSON request to the verified daemon.</summary>
+    /// <typeparam name="TRequest">The operation request model.</typeparam>
+    /// <typeparam name="TResponse">The expected operation response model.</typeparam>
+    /// <param name="path">The daemon API path.</param>
+    /// <param name="body">The request payload.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="operationId">An operation identifier to surface if the outcome is uncertain.</param>
+    /// <param name="expectedNode">The manifest target, when the operation sends a manifest.</param>
+    /// <returns>The daemon's operation response.</returns>
+    /// <exception cref="DaemonClientException">The connected node differs from the manifest target or the request fails.</exception>
     private async Task<TResponse> SendAsync<TRequest, TResponse>(
         string path,
-        TRequest request,
-        CancellationToken cancellationToken)
+        TRequest body,
+        CancellationToken cancellationToken,
+        string? operationId = null,
+        string? expectedNode = null)
     {
-        var session = _session
-                      ?? throw new DaemonClientException("not_connected", "The client is not connected.");
-        var requestId = Guid.NewGuid().ToString("N");
-        var counter = session.NextRequestCounter;
-        var plaintext = JsonSerializer.SerializeToUtf8Bytes(request, GetTypeInfo<TRequest>());
-        var encrypted = EnvelopeCrypto.Encrypt(
-            session.RequestKey,
-            EnvelopeDirection.ClientToServer,
-            ProtocolConstants.Version,
-            counter,
-            session.SessionId,
-            "POST",
-            path,
-            requestId,
-            plaintext);
-        if (!encrypted.Success)
+        var connection = RequireConnection();
+        if (expectedNode is not null &&
+            !string.Equals(expectedNode, connection.Info.NodeName, StringComparison.Ordinal))
         {
-            throw new DaemonClientException("encrypt_failed", $"Unable to encrypt request: {encrypted.Failure}.");
+            throw new DaemonClientException("node_mismatch", "The manifest targets a different node.");
         }
 
-        var envelope = new EncryptedEnvelope
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
-            Sid = Base64Url.Encode(session.SessionId),
-            Counter = counter,
-            RequestId = requestId,
-            Ciphertext = encrypted.Ciphertext,
-            Tag = encrypted.Tag
+            Content = CreateJsonContent(body, GetTypeInfo<TRequest>())
         };
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, path)
-        {
-            Content = CreateJsonContent(envelope, GetTypeInfo<EncryptedEnvelope>())
-        };
-        httpRequest.Headers.Add(ProtocolConstants.SessionHeader, Base64Url.Encode(session.SessionId));
-        using var httpResponse = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-        var responseBytes = await ReadResponseBytesAsync(httpResponse, cancellationToken).ConfigureAwait(false);
-        var responseEnvelope = Deserialize<EncryptedEnvelope>(responseBytes);
-
-        if (!httpResponse.IsSuccessStatusCode)
-        {
-            if (responseEnvelope is not null &&
-                string.Equals(responseEnvelope.Sid, Base64Url.Encode(session.SessionId), StringComparison.Ordinal) &&
-                responseEnvelope.Counter == session.NextResponseCounter)
-            {
-                var errorDecrypted = EnvelopeCrypto.Decrypt(
-                    session.ResponseKey,
-                    EnvelopeDirection.ServerToClient,
-                    ProtocolConstants.Version,
-                    responseEnvelope.Counter,
-                    session.SessionId,
-                    "POST",
-                    path,
-                    responseEnvelope.RequestId,
-                    responseEnvelope.Ciphertext,
-                    responseEnvelope.Tag);
-                var statusError = errorDecrypted.Success
-                    ? Deserialize<ErrorResponse>(errorDecrypted.Plaintext)
-                    : null;
-                if (statusError is not null && !string.IsNullOrWhiteSpace(statusError.Code))
-                {
-                    session.NextRequestCounter++;
-                    session.NextResponseCounter++;
-                    throw new DaemonClientException(statusError.Code, statusError.Message);
-                }
-            }
-
-            var plaintextError = Deserialize<ErrorResponse>(responseBytes);
-            if (plaintextError is not null && !string.IsNullOrWhiteSpace(plaintextError.Code))
-            {
-                throw new DaemonClientException(plaintextError.Code, plaintextError.Message);
-            }
-
-            throw new DaemonClientException(
-                "http_error",
-                $"Server returned HTTP {(int)httpResponse.StatusCode} without a decryptable error response.");
-        }
-
-        if (responseEnvelope is null)
-        {
-            throw new DaemonClientException("invalid_response", "Server returned an invalid encrypted envelope.");
-        }
-
-        if (!string.Equals(responseEnvelope.Sid, Base64Url.Encode(session.SessionId), StringComparison.Ordinal) ||
-            responseEnvelope.Counter != session.NextResponseCounter)
-        {
-            throw new DaemonClientException("counter_mismatch", "Server response counter or session id is invalid.");
-        }
-
-        var decrypted = EnvelopeCrypto.Decrypt(
-            session.ResponseKey,
-            EnvelopeDirection.ServerToClient,
-            ProtocolConstants.Version,
-            responseEnvelope.Counter,
-            session.SessionId,
-            "POST",
-            path,
-            responseEnvelope.RequestId,
-            responseEnvelope.Ciphertext,
-            responseEnvelope.Tag);
-        if (!decrypted.Success)
-        {
-            throw new DaemonClientException("decrypt_failed", $"Unable to decrypt response: {decrypted.Failure}.");
-        }
-
-        var encryptedError = Deserialize<ErrorResponse>(decrypted.Plaintext);
-        if (encryptedError is not null && !string.IsNullOrWhiteSpace(encryptedError.Code))
-        {
-            session.NextRequestCounter++;
-            session.NextResponseCounter++;
-            throw new DaemonClientException(encryptedError.Code, encryptedError.Message);
-        }
-
-        session.NextRequestCounter++;
-        session.NextResponseCounter++;
-        return JsonSerializer.Deserialize(decrypted.Plaintext, GetTypeInfo<TResponse>())
-               ?? throw new DaemonClientException("invalid_response", "Server returned an empty response.");
+        return await SendHttpAsync<TResponse>(connection.Http, request, cancellationToken, operationId).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Sends an HTTP GET request to the connected daemon.
-    /// </summary>
-    /// <param name="path">The relative API path to request.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the raw HTTP response.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the HTTP client is not initialized.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private async Task<HttpResponseMessage> GetAsync(string path, CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        return await SendAsync(request, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Sends a prepared HTTP request through the current connection.
-    /// </summary>
-    /// <param name="request">The HTTP request message to send.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the raw HTTP response.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the HTTP client is not initialized.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private async Task<HttpResponseMessage> SendAsync(
+    /// <summary>Sends one HTTP request with fixed transport, deadlines, response bounds and request correlation.</summary>
+    /// <typeparam name="T">The expected response model.</typeparam>
+    /// <param name="http">The client bound to the authenticated SSH connection.</param>
+    /// <param name="request">The request that will use a fresh exec channel.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="operationId">The identifier to return for a write with an unknown outcome.</param>
+    /// <returns>A verified and correlated JSON response.</returns>
+    /// <exception cref="DaemonClientException">The request, response, or operation failed.</exception>
+    /// <exception cref="HttpRequestException">The HTTP transport failed.</exception>
+    /// <exception cref="OperationCanceledException">The request was canceled.</exception>
+    private static async Task<T> SendHttpAsync<T>(
+        HttpClient http,
         HttpRequestMessage request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? operationId = null)
     {
-        var http = _http ?? throw new DaemonClientException("not_connected", "The HTTP client is not initialized.");
-        return await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
+        var dispatch = new DispatchState();
+        request.Options.Set(s_dispatch, dispatch);
+        request.Version = HttpVersion.Version11;
+        request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
+        request.Headers.ConnectionClose = true;
+        var requestId = Guid.NewGuid().ToString("N");
+        request.Headers.Add(SshApiProtocol.RequestIdHeader, requestId);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(operationId is null ? s_requestTimeout : s_operationTimeout);
+        var token = deadline.Token;
+
+        try
+        {
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            if (!response.Headers.TryGetValues(SshApiProtocol.RequestIdHeader, out var echoedIds) ||
+                !echoedIds.SequenceEqual([requestId], StringComparer.Ordinal))
+            {
+                throw new DaemonClientException("invalid_response", "The daemon response did not acknowledge the request identifier.");
+            }
+
+            if (response.Content.Headers.ContentLength > SshApiProtocol.MaxResponseBytes)
+            {
+                throw new DaemonClientException("invalid_response", "The daemon response exceeds the API size limit.");
+            }
+
+            await response.Content.LoadIntoBufferAsync(SshApiProtocol.MaxResponseBytes, token).ConfigureAwait(false);
+            await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                if (operationId is not null && (int)response.StatusCode >= 500)
+                {
+                    throw UnknownOutcome(operationId);
+                }
+
+                var error = await JsonSerializer.DeserializeAsync(stream, GetTypeInfo<ErrorResponse>(), token).ConfigureAwait(false);
+                if (error is null || string.IsNullOrWhiteSpace(error.Code))
+                {
+                    throw new DaemonClientException("invalid_response", "The daemon returned an invalid error response.");
+                }
+
+                throw new DaemonClientException(error.Code, error.Message);
+            }
+
+            return await JsonSerializer.DeserializeAsync(stream, GetTypeInfo<T>(), token).ConfigureAwait(false)
+                   ?? throw new DaemonClientException("invalid_response", "The daemon returned an empty response.");
+        }
+        catch (Exception exception) when (operationId is not null && dispatch.MayHaveSent &&
+            (exception is HttpRequestException or IOException or OperationCanceledException or ObjectDisposedException or JsonException or
+             DaemonClientException { Code: "invalid_response" }))
+        {
+            throw UnknownOutcome(operationId, exception);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new DaemonClientException("request_timeout", "The daemon API request timed out.", exception);
+        }
+        catch (JsonException exception)
+        {
+            throw new DaemonClientException("invalid_response", "The daemon returned invalid JSON.", exception);
+        }
     }
 
-    /// <summary>
-    /// Posts a JSON payload as a plain HTTP request and reads the JSON response.
-    /// </summary>
-    /// <typeparam name="TRequest">The type of the request payload.</typeparam>
-    /// <typeparam name="TResponse">The type of the expected response payload.</typeparam>
-    /// <param name="path">The relative API path to post to.</param>
-    /// <param name="request">The request payload to serialize.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the deserialized response payload.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the daemon reports an error or returns an empty response.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private async Task<TResponse> PostJsonAsync<TRequest, TResponse>(
-        string path,
-        TRequest request,
-        CancellationToken cancellationToken)
+    /// <summary>Creates a consumable error without implying the server rejected an in-flight operation.</summary>
+    /// <param name="operationId">The identifier to query on the same daemon.</param>
+    /// <param name="innerException">The transport or response failure, when present.</param>
+    /// <returns>A client exception conveying an unknown operation outcome.</returns>
+    private static DaemonClientException UnknownOutcome(string operationId, Exception? innerException = null)
     {
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, path)
+        var message = $"The daemon did not confirm the operation outcome. Query operation {operationId} on the same node.";
+        return innerException is null
+            ? new DaemonClientException("operation_outcome_unknown", message) { OperationId = operationId }
+            : new DaemonClientException("operation_outcome_unknown", message, innerException) { OperationId = operationId };
+    }
+
+    /// <summary>Copies a planning manifest without transmitting private tunnel key values.</summary>
+    /// <param name="manifest">The full desired state, including any values intended for Apply.</param>
+    /// <returns>A manifest that keeps public descriptors and omits secret values.</returns>
+    /// <exception cref="ArgumentNullException">The manifest is null.</exception>
+    private static ApplyManifest WithoutSecretValues(ApplyManifest manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        return new ApplyManifest
         {
-            Content = CreateJsonContent(request, GetTypeInfo<TRequest>())
+            SchemaVersion = manifest.SchemaVersion,
+            NodeName = manifest.NodeName,
+            BaseGeneration = manifest.BaseGeneration,
+            RequestId = manifest.RequestId,
+            Bird = manifest.Bird,
+            Resources = manifest.Resources,
+            Blobs = manifest.Blobs,
+            Options = manifest.Options
         };
-        using var response = await SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
-        return await ReadJsonAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Reads an HTTP response body as JSON and deserializes it.
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize the body into.</typeparam>
-    /// <param name="response">The HTTP response to read.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the deserialized response payload.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the response body is empty.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private static async Task<T> ReadJsonAsync<T>(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
-    {
-        var bytes = await ReadResponseBytesAsync(response, cancellationToken).ConfigureAwait(false);
-        return Deserialize<T>(bytes)
-               ?? throw new DaemonClientException("invalid_response", "Server returned an empty JSON response.");
-    }
-
-    /// <summary>
-    /// Copies an HTTP response body into a byte array.
-    /// </summary>
-    /// <param name="response">The HTTP response whose content should be read.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the response body bytes.</returns>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private static async Task<byte[]> ReadResponseBytesAsync(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
-    {
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return buffer.ToArray();
-    }
-
-    /// <summary>
-    /// Deserializes JSON bytes into the requested type, returning the default value on invalid JSON.
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize into.</typeparam>
-    /// <param name="bytes">The UTF-8 JSON bytes to deserialize.</param>
-    /// <returns>The deserialized value, or the default value when the input is empty or invalid.</returns>
-    private static T? Deserialize<T>(ReadOnlySpan<byte> bytes)
-    {
-        if (bytes.Length == 0)
-        {
-            return default;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize(bytes, GetTypeInfo<T>());
-        }
-        catch (JsonException)
-        {
-            return default;
-        }
-    }
-
-    /// <summary>
-    /// Throws a <see cref="DaemonClientException"/> when an HTTP response does not indicate success.
-    /// </summary>
-    /// <param name="response">The HTTP response to inspect.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that completes when the response is successful.</returns>
-    /// <exception cref="DaemonClientException">Thrown when the response status code indicates an error.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private static async Task EnsureSuccessAsync(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
-    {
-        if (response.IsSuccessStatusCode)
-        {
-            return;
-        }
-
-        var error = await TryReadErrorAsync(response, cancellationToken).ConfigureAwait(false);
-        throw new DaemonClientException(
-            error?.Code ?? "http_error",
-            error?.Message ?? $"Server returned HTTP {(int)response.StatusCode}.");
-    }
-
-    /// <summary>
-    /// Attempts to read an error payload from an unsuccessful HTTP response.
-    /// </summary>
-    /// <param name="response">The HTTP response whose body may contain an error payload.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that resolves to the error payload, or null when the body is not valid JSON.</returns>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    private static async Task<ErrorResponse?> TryReadErrorAsync(
-        HttpResponseMessage response,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            return await JsonSerializer.DeserializeAsync(stream, GetTypeInfo<ErrorResponse>(), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     /// <summary>
@@ -1046,5 +832,48 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     {
         return Dn42JsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
                ?? throw new InvalidOperationException($"No JSON type info is registered for {typeof(T).FullName}.");
+    }
+
+    /// <summary>Owns the transport and authenticated metadata of a connected daemon.</summary>
+    /// <param name="Ssh">The authenticated SSH connection.</param>
+    /// <param name="Http">The HTTP client bound to that device.</param>
+    /// <param name="Info">The verified daemon information.</param>
+    /// <param name="HostFingerprint">The locally provisioned and verified SSH fingerprint.</param>
+    private sealed record ActiveConnection(
+        ISshApiConnection Ssh,
+        HttpClient Http,
+        DaemonInfoResponse Info,
+        string HostFingerprint);
+
+    /// <summary>Tracks whether an HTTP request may have been transmitted over its single allowed channel.</summary>
+    private sealed class DispatchState
+    {
+        /// <summary>Indicates that an exec channel has already been attempted.</summary>
+        private int _opened;
+
+        /// <summary>Indicates that HTTP bytes can have reached the verified peer.</summary>
+        private int _writable;
+
+        /// <summary>Gets whether the HTTP handler received a writable channel.</summary>
+        public bool MayHaveSent
+        {
+            get
+            {
+                return Volatile.Read(ref _writable) != 0;
+            }
+        }
+
+        /// <summary>Claims the only channel allowed for this HTTP request.</summary>
+        /// <returns>Whether the request had not previously opened a channel.</returns>
+        public bool TryOpenChannel()
+        {
+            return Interlocked.Exchange(ref _opened, 1) == 0;
+        }
+
+        /// <summary>Records that the handler can start sending bytes.</summary>
+        public void MarkWritable()
+        {
+            Volatile.Write(ref _writable, 1);
+        }
     }
 }

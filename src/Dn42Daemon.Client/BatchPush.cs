@@ -270,11 +270,13 @@ public sealed class BatchPushService
     /// <returns>A failed result item describing the error.</returns>
     private static BatchPushItem Failure(string nodeName, Exception exception)
     {
+        var client = exception as DaemonClientException;
         return new BatchPushItem
         {
             NodeName = nodeName,
             Success = false,
-            ErrorCode = exception is DaemonClientException client ? client.Code : exception.GetType().Name,
+            OperationId = client?.OperationId,
+            ErrorCode = client?.Code ?? exception.GetType().Name,
             ErrorMessage = exception.Message
         };
     }

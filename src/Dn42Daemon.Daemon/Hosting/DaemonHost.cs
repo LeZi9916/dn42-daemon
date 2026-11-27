@@ -10,7 +10,12 @@ using Dn42Daemon.Daemon.LocalControl;
 using Dn42Daemon.Daemon.Versioning;
 using Dn42Daemon.Security.Gpg;
 using Dn42Daemon.Security.Processes;
+using Dn42Daemon.Daemon.Configuration;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -26,17 +31,29 @@ public static partial class DaemonHost
     /// </summary>
     /// <param name="configuration">The daemon configuration.</param>
     /// <param name="identity">The initialized node identity.</param>
+    /// <param name="configPath">The root-owned configuration path used for live access reloads.</param>
     /// <param name="cancellationToken">Token used to stop the daemon.</param>
     /// <returns>A task that completes when the daemon has shut down.</returns>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is null.</exception>
+    /// <exception cref="PlatformNotSupportedException">The operating system is not Linux.</exception>
+    /// <exception cref="IOException">The local API or control socket cannot be secured.</exception>
     public static async Task RunAsync(
         DaemonConfiguration configuration,
         DaemonIdentity identity,
+        string configPath,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(identity);
 
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new PlatformNotSupportedException("The daemon API requires Linux Unix sockets.");
+        }
+
+        var access = new SshAccessPolicy(configuration.SshAccess, LinuxLocalSecurity.ResolveUserId);
+        var (listenerLock, socketGroup) = SshApiSocket.Prepare();
+        using var socketLock = listenerLock;
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
             Args = [],
@@ -50,17 +67,26 @@ public static partial class DaemonHost
             options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ ";
             options.UseUtcTimestamp = true;
         });
-        builder.WebHost.UseUrls([.. configuration.Listen]);
+        builder.WebHost.PreferHostingUrls(false);
         builder.WebHost.ConfigureKestrel(options =>
         {
+            // Discard environment-defined Kestrel endpoints. Only the code-defined Unix listener is allowed.
+            options.Configure(new ConfigurationBuilder().Build());
+            options.ListenUnixSocket(SshApiSocket.Path, listener =>
+            {
+                listener.Protocols = HttpProtocols.Http1;
+                listener.Use(access.AcceptAsync);
+            });
             options.Limits.MaxRequestBodySize = configuration.Security.MaxBodyBytes;
+            options.Limits.MaxConcurrentConnections = 64;
+            options.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+            options.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(30);
             options.AddServerHeader = false;
         });
+        builder.WebHost.UseSockets(options => options.CreateBoundListenSocket = endpoint => SshApiSocket.Bind(endpoint, socketGroup));
 
-        var app = builder.Build();
+        await using var app = builder.Build();
         var stateStore = new StateStore(configuration.Storage.Root);
-        using var securityRuntime = await SecurityRuntime.CreateAsync(configuration, identity, cancellationToken)
-            .ConfigureAwait(false);
         var processRunner = new ProcessRunner();
         var operationManager = new OperationManager();
         await using var applyCoordinator = new ApplyCoordinator(
@@ -82,49 +108,53 @@ public static partial class DaemonHost
             TimeSpan.FromSeconds(5));
         var historyStore = new HistoryStore(configuration.Storage.Root);
         var auditLog = new AuditLog(configuration.Storage.Root);
+        var auditSigner = configuration.AuditAnchor.Enabled
+            ? new GpgService(new ExternalProcessRunner(), new GpgOptions
+            {
+                BinaryPath = configuration.Security.GpgBinary,
+                HomeDirectory = Path.Combine(configuration.Storage.Root, configuration.Security.GpgHome),
+                Timeout = TimeSpan.FromSeconds(30)
+            })
+            : null;
         await using var auditAnchorService = new AuditAnchorService(
             configuration,
             identity,
             auditLog,
-            securityRuntime.Gpg,
+            auditSigner,
             app.Services.GetRequiredService<ILogger<AuditAnchorService>>());
         auditAnchorService.Start();
-        var ipAccessControl = new IpAccessControl(configuration.AllowedCidrs);
-        var diagnostics = new DiagnosticsService(configuration, stateStore, securityRuntime.Trust);
-        TrustAdminService? trustAdmin = null;
-        if (securityRuntime.Trust is not null)
-        {
-            var gpgKeyManager = new GpgKeyManager(
-                new ExternalProcessRunner(),
-                new GpgOptions
-                {
-                    BinaryPath = configuration.Security.GpgBinary,
-                    HomeDirectory = Path.Combine(configuration.Storage.Root, configuration.Security.GpgHome),
-                    Timeout = TimeSpan.FromSeconds(30)
-                });
-            trustAdmin = new TrustAdminService(
-                securityRuntime.Trust,
-                (armored, token) => gpgKeyManager.ImportPublicKeyAsync(armored, token));
-        }
-
-        var router = new ApiRouter(
+        var diagnostics = new DiagnosticsService(configuration, stateStore, access);
+        using var router = new ApiRouter(
             configuration,
             identity,
-            ipAccessControl,
-            securityRuntime.Sessions,
             stateStore,
             applyCoordinator,
             birdStatusReader,
             historyStore,
             auditLog,
             app.Services.GetRequiredService<ILogger<ApiRouter>>(),
-            diagnostics,
-            trustAdmin);
+            access,
+            diagnostics);
 
         var controlSocketPath = Path.Combine(configuration.Storage.RuntimeDirectory, "control.sock");
+        var reloadGate = new object();
         await using var controlServer = new ControlSocketServer(
             controlSocketPath,
-            new LocalControlHandler(applyCoordinator, stateStore),
+            new LocalControlHandler(applyCoordinator, stateStore, () =>
+            {
+                lock (reloadGate)
+                {
+                    var candidate = DaemonConfigLoader.LoadPrivileged(configPath);
+                    access.Replace(candidate.SshAccess);
+                    if (app.Logger.IsEnabled(LogLevel.Information))
+                    {
+                        var (principalCount, _) = access.GetCounts();
+                        LogAccessReloaded(app.Logger, principalCount);
+                    }
+
+                    return new LocalControlResponse { Success = true, Message = "SSH access policy reloaded." };
+                }
+            }),
             app.Services.GetRequiredService<ILogger<ControlSocketServer>>());
         await controlServer.StartAsync(cancellationToken).ConfigureAwait(false);
 
@@ -134,7 +164,7 @@ public static partial class DaemonHost
             app.Logger,
             DaemonVersionInfo.Version,
             configuration.NodeName,
-            configuration.Listen.Count);
+            SshApiSocket.Path);
 
         await app.StartAsync(cancellationToken).ConfigureAwait(false);
         await app.WaitForShutdownAsync(cancellationToken).ConfigureAwait(false);
@@ -146,14 +176,22 @@ public static partial class DaemonHost
     /// <param name="logger">The logger used to write the entry.</param>
     /// <param name="version">The daemon version.</param>
     /// <param name="nodeName">The node name.</param>
-    /// <param name="listenerCount">The number of configured listeners.</param>
+    /// <param name="path">The fixed API socket path.</param>
     [LoggerMessage(
         EventId = 1,
         Level = LogLevel.Information,
-        Message = "dn42-daemon {Version} starting for node {NodeName} with {ListenerCount} listener(s)")]
+        Message = "dn42-daemon {Version} starting for node {NodeName} on Unix socket {Path}")]
     private static partial void LogStarting(
         ILogger logger,
         string version,
         string nodeName,
-        int listenerCount);
+        string path);
+
+    /// <summary>
+    /// Logs successful replacement of the live SSH access policy.
+    /// </summary>
+    /// <param name="logger">The daemon logger.</param>
+    /// <param name="count">The number of authorized accounts in the replacement policy.</param>
+    [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "SSH access policy reloaded with {Count} principal(s)")]
+    private static partial void LogAccessReloaded(ILogger logger, int count);
 }

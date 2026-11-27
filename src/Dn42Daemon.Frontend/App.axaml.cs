@@ -38,8 +38,13 @@ public partial class App : Application
             services.AddSingleton(static _ => AppSettings.Load());
             services.AddSingleton<IProjectService>(static _ => new ProjectService());
             services.AddSingleton<IDialogService>(static _ => new DialogService());
-            services.AddSingleton(static _ => new ConnectionProfileStore());
-            services.AddSingleton<ISecretVault>(static _ => new SecretVault());
+            services.AddSingleton(static provider => new ConnectionProfileStore(
+                ConnectionProfileStore.GetDefaultPath(),
+                () => provider.GetRequiredService<IProjectService>().ProjectRoot));
+            services.AddSingleton<ISecretVault>(static provider => new SecretVault(
+                SecretVault.GetDefaultRoot(),
+                () => provider.GetRequiredService<IProjectService>().ProjectRoot,
+                nodeName => provider.GetRequiredService<ConnectionProfileStore>().Find(nodeName)?.SshHostKeyFingerprint));
             services.AddSingleton(static provider => new ConnectionService(
                 provider.GetRequiredService<ConnectionProfileStore>()));
             services.AddSingleton<IConnectionService>(static provider => provider.GetRequiredService<ConnectionService>());
@@ -90,8 +95,7 @@ public partial class App : Application
                 provider.GetRequiredService<IConnectionService>(),
                 provider.GetRequiredService<IDialogService>()));
             services.AddSingleton(static provider => new SecurityViewModel(
-                provider.GetRequiredService<IConnectionService>(),
-                provider.GetRequiredService<IDialogService>()));
+                provider.GetRequiredService<IConnectionService>()));
             services.AddSingleton(static provider => new MainWindowViewModel(
                 provider.GetRequiredService<IProjectService>(),
                 provider.GetRequiredService<AppSettings>(),

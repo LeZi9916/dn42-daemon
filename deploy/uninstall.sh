@@ -29,6 +29,7 @@ UNIT_PATH="/etc/systemd/system/dn42-daemon.service"
 PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
 NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
 HOOK_SCRIPT_PATH="/usr/local/lib/dn42-daemon/network-persist.sh"
+SSH_CONFIG_SAMPLE="/usr/local/share/dn42-daemon/sshd_config.conf"
 DROPIN_DIR="/etc/systemd/system/dn42-daemon.service.d"
 SERVICE_NAME="dn42-daemon.service"
 PERSIST_SERVICE_NAME="dn42-daemon-network-persist.service"
@@ -215,6 +216,11 @@ fi
 if [[ -f $HOOK_SCRIPT_PATH ]] && grep -q 'Managed by dn42-daemon' "$HOOK_SCRIPT_PATH"; then
     run rm -f -- "$HOOK_SCRIPT_PATH"
 fi
+
+if [[ -f $SSH_CONFIG_SAMPLE ]]; then
+    run rm -f -- "$SSH_CONFIG_SAMPLE"
+fi
+warn "SSH accounts, authorization files, and live sshd rules require separate removal."
 
 log "removing binary"
 if [[ -f $BINARY_PATH ]]; then

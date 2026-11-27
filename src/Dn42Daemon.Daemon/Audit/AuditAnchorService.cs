@@ -137,7 +137,7 @@ public sealed partial class AuditAnchorService : IAsyncDisposable
             return false;
         }
 
-        if (_gpg is null || string.IsNullOrWhiteSpace(_identity.PgpFingerprint))
+        if (_gpg is null || string.IsNullOrWhiteSpace(_identity.AuditSigningFingerprint))
         {
             LogSigningUnavailable(_logger);
             return false;
@@ -162,7 +162,7 @@ public sealed partial class AuditAnchorService : IAsyncDisposable
         var canonical = AuditAnchorCanonicalizer.Build(payload);
         var signature = await _gpg.SignDetachedAsync(
             canonical,
-            _identity.PgpFingerprint,
+            _identity.AuditSigningFingerprint,
             cancellationToken).ConfigureAwait(false);
         if (!signature.Success)
         {
@@ -173,7 +173,7 @@ public sealed partial class AuditAnchorService : IAsyncDisposable
         var document = new AuditAnchorDocument
         {
             Payload = payload,
-            SigningFingerprint = _identity.PgpFingerprint.ToUpperInvariant(),
+            SigningFingerprint = _identity.AuditSigningFingerprint.ToUpperInvariant(),
             Signature = signature.Data
         };
         Directory.CreateDirectory(_anchorDirectory);

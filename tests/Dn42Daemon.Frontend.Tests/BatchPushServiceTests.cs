@@ -45,6 +45,38 @@ public sealed class BatchPushServiceTests
         Assert.Contains(result.Items, static item => item.NodeName == "jp1" && item.ErrorCode == "validation_failed");
     }
 
+    /// <summary>Reports the identifier of an interrupted batch apply to its caller.</summary>
+    /// <returns>The asynchronous batch verification task.</returns>
+    [Fact]
+    public async Task UnknownApplyReportsTheOperationIdentifier()
+    {
+        var operationId = Guid.NewGuid().ToString("N");
+        var failure = new DaemonClientException("operation_outcome_unknown", "Result unknown.")
+        {
+            OperationId = operationId
+        };
+        var target = new BatchPushTarget
+        {
+            NodeName = "cn1",
+            Client = new FakeNodeClient("cn1", applyFailure: failure)
+        };
+
+        var result = await new BatchPushService().PushAsync(
+            [target],
+            static (node, state) => new ApplyManifest
+            {
+                NodeName = node.NodeName,
+                BaseGeneration = state.CurrentGeneration,
+                RequestId = Guid.NewGuid().ToString("N")
+            },
+            TestContext.Current.CancellationToken);
+
+        var item = Assert.Single(result.Items);
+        Assert.False(item.Success);
+        Assert.Equal("operation_outcome_unknown", item.ErrorCode);
+        Assert.Equal(operationId, item.OperationId);
+    }
+
     /// <summary>
     /// Provides the fake node client implementation used by tests.
     /// </summary>
@@ -59,17 +91,22 @@ public sealed class BatchPushServiceTests
         /// </summary>
         private readonly bool _valid;
 
+        /// <summary>The optional failure raised by the fake apply.</summary>
+        private readonly DaemonClientException? _applyFailure;
+
         /// <summary>
         /// Initializes a new instance of the FakeNodeClient class.
         /// </summary>
         /// <param name="nodeName">The node name.</param>
         /// <param name="changed">The changed.</param>
         /// <param name="valid">The valid.</param>
-        public FakeNodeClient(string nodeName, bool changed = true, bool valid = true)
+        /// <param name="applyFailure">The optional apply failure.</param>
+        public FakeNodeClient(string nodeName, bool changed = true, bool valid = true, DaemonClientException? applyFailure = null)
         {
             NodeName = nodeName;
             _changed = changed;
             _valid = valid;
+            _applyFailure = applyFailure;
         }
 
         /// <summary>
@@ -138,6 +175,11 @@ public sealed class BatchPushServiceTests
         public Task<ApplyResponse> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
         {
             Applied = true;
+            if (_applyFailure is not null)
+            {
+                return Task.FromException<ApplyResponse>(_applyFailure);
+            }
+
             return Task.FromResult(new ApplyResponse
             {
                 Operation = new OperationSnapshot

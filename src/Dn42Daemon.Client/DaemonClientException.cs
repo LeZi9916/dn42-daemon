@@ -32,4 +32,7 @@ public sealed class DaemonClientException : Exception
     /// Gets the machine-readable error code associated with this exception.
     /// </summary>
     public string Code { get; }
+
+    /// <summary>Gets the identifier to look up when the outcome of a write could not be determined.</summary>
+    public string? OperationId { get; init; }
 }

@@ -3,9 +3,8 @@ using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Core.Networking.Persistence;
-using System.Net;
+using Dn42Daemon.Daemon.Hosting;
 using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 
 namespace Dn42Daemon.Daemon.Configuration;
 
@@ -32,15 +31,54 @@ public static class DaemonConfigLoader
             throw new FileNotFoundException("daemon.json was not found.", fullPath);
         }
 
-        var text = File.ReadAllText(fullPath);
-        var typeInfo = Dn42JsonContext.Default.GetTypeInfo(typeof(DaemonConfiguration)) as JsonTypeInfo<DaemonConfiguration>
-            ?? throw new InvalidOperationException("DaemonConfiguration JSON type info is missing.");
-        var parsed = JsonSerializer.Deserialize(text, typeInfo)
-            ?? throw new InvalidDataException("Unable to deserialize daemon.json.");
-        var configuration = Normalize(parsed);
+        return Parse(File.ReadAllText(fullPath));
+    }
 
-        Validate(configuration);
-        return configuration;
+    /// <summary>
+    /// Loads the daemon configuration from a root-owned Linux file protected from other writers.
+    /// </summary>
+    /// <param name="path">Path of the configuration file.</param>
+    /// <returns>The validated daemon configuration.</returns>
+    /// <exception cref="IOException">The file or an ancestor directory is insecure or inaccessible.</exception>
+    /// <exception cref="InvalidDataException">The document is invalid or requires migration.</exception>
+    /// <exception cref="PlatformNotSupportedException">The current operating system is not Linux.</exception>
+    public static DaemonConfiguration LoadPrivileged(string path)
+    {
+        using var stream = LinuxLocalSecurity.OpenRootConfiguration(path);
+        using var reader = new StreamReader(stream);
+        return Parse(reader.ReadToEnd());
+    }
+
+    /// <summary>
+    /// Reads the persisted schema version before deserializing the strict configuration DTO.
+    /// </summary>
+    /// <param name="text">The configuration document.</param>
+    /// <returns>The normalized and validated configuration.</returns>
+    /// <exception cref="InvalidDataException">The document is invalid or requires migration.</exception>
+    private static DaemonConfiguration Parse(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("schemaVersion", out var version) ||
+                version.ValueKind != JsonValueKind.Number ||
+                !version.TryGetInt32(out var schemaVersion) || schemaVersion != SchemaVersions.DaemonConfig)
+            {
+                throw new InvalidDataException(
+                    "Migrate daemon.json to schemaVersion 2. Remove listen, allowedCidrs and legacy authentication settings, then configure sshAccess.principals.");
+            }
+
+            var parsed = JsonSerializer.Deserialize(text, Dn42JsonContext.Default.DaemonConfiguration)
+                ?? throw new InvalidDataException("Unable to deserialize daemon.json.");
+            var configuration = Normalize(parsed);
+            Validate(configuration);
+            return configuration;
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("daemon.json contains invalid or unsupported configuration fields.", exception);
+        }
     }
 
     /// <summary>
@@ -66,8 +104,7 @@ public static class DaemonConfigLoader
         {
             SchemaVersion = parsed.SchemaVersion,
             NodeName = parsed.NodeName ?? string.Empty,
-            Listen = parsed.Listen ?? [.. defaults.Listen],
-            AllowedCidrs = parsed.AllowedCidrs ?? [.. defaults.AllowedCidrs],
+            SshAccess = parsed.SshAccess ?? defaults.SshAccess,
             Storage = parsed.Storage ?? defaults.Storage,
             Bird = parsed.Bird ?? defaults.Bird,
             Network = NormalizeNetwork(parsed.Network),
@@ -135,8 +172,7 @@ public static class DaemonConfigLoader
         {
             SchemaVersion = normalized.SchemaVersion,
             NodeName = normalized.NodeName,
-            Listen = [.. normalized.Listen],
-            AllowedCidrs = [.. normalized.AllowedCidrs],
+            SshAccess = normalized.SshAccess,
             Storage = normalized.Storage,
             Bird = normalized.Bird,
             Network = CloneNetwork(normalized.Network, canonical),
@@ -186,54 +222,16 @@ public static class DaemonConfigLoader
             throw new InvalidDataException($"Invalid node name '{configuration.NodeName}'.");
         }
 
-        if (configuration.Listen.Count == 0)
-        {
-            throw new InvalidDataException("At least one listen URL is required.");
-        }
-
-        var hasNonLoopback = false;
-        foreach (var listen in configuration.Listen)
-        {
-            if (!Uri.TryCreate(listen, UriKind.Absolute, out var uri) ||
-                !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException($"Listen URL '{listen}' must be an absolute http:// URL.");
-            }
-
-            if (!IsLoopback(uri.Host))
-            {
-                hasNonLoopback = true;
-            }
-        }
-
-        if (hasNonLoopback && configuration.AllowedCidrs.Count == 0)
-        {
-            throw new InvalidDataException("Non-loopback listen URLs require at least one allowed CIDR.");
-        }
-
-        foreach (var cidr in configuration.AllowedCidrs)
-        {
-            if (!NetworkRules.TryParseCidr(cidr, out _))
-            {
-                throw new InvalidDataException($"Invalid allowed CIDR '{cidr}'.");
-            }
-        }
+        ValidateSshAccess(configuration.SshAccess);
 
         if (configuration.Storage.KeepGenerations < 1)
         {
             throw new InvalidDataException("storage.keepGenerations must be at least 1.");
         }
 
-        if (configuration.Security.MaxBodyBytes < 1024)
+        if (configuration.Security.MaxBodyBytes is < 1024 or > 8_388_608)
         {
-            throw new InvalidDataException("security.maxBodyBytes is too small.");
-        }
-
-        if (configuration.Security.SessionIdleMinutes < 1 ||
-            configuration.Security.SessionMaxHours < 1 ||
-            configuration.Security.ClockSkewSeconds < 0)
-        {
-            throw new InvalidDataException("Invalid session security limits.");
+            throw new InvalidDataException("security.maxBodyBytes must be between 1024 and 8388608.");
         }
 
         if (string.IsNullOrWhiteSpace(configuration.Bird.ConfigFile) ||
@@ -279,17 +277,40 @@ public static class DaemonConfigLoader
     }
 
     /// <summary>
-    /// Determines whether a host string represents a loopback address.
+    /// Rejects malformed role assignments before they can replace an active policy.
     /// </summary>
-    /// <param name="host">The host name or IP address to check.</param>
-    /// <returns><see langword="true"/> when the host is localhost or a loopback IP; otherwise <see langword="false"/>.</returns>
-    public static bool IsLoopback(string host)
+    /// <param name="options">The configured application access policy.</param>
+    /// <exception cref="InvalidDataException">The policy contains an invalid or duplicate principal.</exception>
+    public static void ValidateSshAccess(SshAccessOptions options)
     {
-        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+        if (options?.Principals is null || options.Principals.Count > 256)
         {
-            return true;
+            throw new InvalidDataException("sshAccess.principals must contain at most 256 principals.");
         }
 
-        return IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address);
+        var uids = new HashSet<uint>();
+        var accounts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var principal in options.Principals)
+        {
+            if (principal is null || principal.Uid is 0 or uint.MaxValue ||
+                !IsValidAccount(principal.Account) || principal.Role is not ("ReadOnly" or "Admin") ||
+                !uids.Add(principal.Uid) || !accounts.Add(principal.Account))
+            {
+                throw new InvalidDataException("sshAccess.principals requires distinct non-root UIDs and local account names, with role ReadOnly or Admin.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks an account name against the supported Linux login name format.
+    /// </summary>
+    /// <param name="account">The configured account name.</param>
+    /// <returns>Whether the name can be used in an SSH access principal.</returns>
+    private static bool IsValidAccount(string? account)
+    {
+        return account is { Length: >= 1 and <= 32 } &&
+               (char.IsAsciiLetterLower(account[0]) || account[0] == '_') &&
+               account.All(character => char.IsAsciiLetterLower(character) ||
+                                        char.IsAsciiDigit(character) || character is '_' or '-');
     }
 }

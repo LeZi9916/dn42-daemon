@@ -73,14 +73,14 @@
             <StackPanel Spacing="3">
               <TextBlock Text="协议版本" Classes="statLabel" />
               <TextBlock Text="{Binding ProtocolVersionText}" FontSize="15" FontWeight="SemiBold" Classes="mono" Foreground="{DynamicResource AppTextPrimary}" />
-              <TextBlock Text="客户端 v1" FontSize="10" Classes="subtle" />
+              <TextBlock Text="客户端 v2" FontSize="10" Classes="subtle" />
             </StackPanel>
           </Border>
           <Border Grid.Column="6" Classes="statTile">
             <StackPanel Spacing="3">
-              <TextBlock Text="认证方式" Classes="statLabel" />
-              <TextBlock Text="{Binding AuthMethodsText}" FontSize="13" Classes="mono" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextPrimary}" />
-              <TextBlock Text="来自 /v1/identity" FontSize="10" Classes="subtle" />
+              <TextBlock Text="SSH 操作员与权限" Classes="statLabel" />
+              <TextBlock Text="{Binding ActorRoleText}" FontSize="13" Classes="mono" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextPrimary}" />
+              <TextBlock Text="来自 /v2/info" FontSize="10" Classes="subtle" />
             </StackPanel>
           </Border>
         </Grid>
@@ -109,127 +109,8 @@
       </StackPanel>
     </Border>
 
-    <Grid Grid.Row="6" ColumnDefinitions="1*,16,1*">
+    <Grid Grid.Row="6">
       <Grid RowDefinitions="Auto,12,*">
-        <Border Classes="card flush">
-          <Grid RowDefinitions="Auto,Auto,*">
-            <Grid Margin="16,12" ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="2">
-                <TextBlock Text="信任条目" Classes="cardTitle" />
-                <TextBlock Text="修改信任库会让其他会话失效（trust_changed），当前会话保持可用。" Classes="helper" />
-              </StackPanel>
-              <TextBlock Grid.Column="1" Text="{Binding TrustSummary}" VerticalAlignment="Center" Classes="helper" />
-            </Grid>
-
-            <Border Grid.Row="1" Classes="tableHeader">
-              <Grid ColumnDefinitions="1*,72,88,1.2*,96">
-                <TextBlock Text="名称" Classes="th" />
-                <TextBlock Grid.Column="1" Text="认证" Classes="th" />
-                <TextBlock Grid.Column="2" Text="角色" Classes="th" />
-                <TextBlock Grid.Column="3" Text="身份 / 指纹" Classes="th" />
-                <TextBlock Grid.Column="4" Text="添加时间" Classes="th" />
-              </Grid>
-            </Border>
-
-            <ListBox Grid.Row="2"
-                     Classes="table"
-                     MaxHeight="220"
-                     ItemsSource="{Binding TrustEntries}"
-                     SelectedItem="{Binding SelectedTrustEntry, Mode=TwoWay}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:TrustEntryRowViewModel">
-                  <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
-                    <Grid ColumnDefinitions="1*,72,88,1.2*,96">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextPrimary}" />
-                      <TextBlock Grid.Column="1" Text="{Binding MethodLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
-                      <Border Grid.Column="2"
-                              Classes="chip"
-                              Classes.accent="{Binding IsAdmin}"
-                              HorizontalAlignment="Left"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding RoleLabel}" />
-                      </Border>
-                      <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Identity}" FontSize="11" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Identity}" />
-                        <TextBlock Text="{Binding FingerprintLabel}" FontSize="10" Classes="subtle" ToolTip.Tip="{Binding FullFingerprint}" />
-                      </StackPanel>
-                      <TextBlock Grid.Column="4" Text="{Binding AddedLabel}" FontSize="10" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-          </Grid>
-        </Border>
-
-        <Border Grid.Row="2" Classes="card">
-          <StackPanel Spacing="12">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="2">
-                <TextBlock Text="新增信任条目" Classes="cardTitle" />
-                <TextBlock Text="{Binding TrustFormHint}" Classes="helper" TextWrapping="Wrap" />
-              </StackPanel>
-              <Button Grid.Column="1"
-                      Classes="danger sm"
-                      Command="{Binding RemoveTrustCommand}"
-                      Content="删除选中条目"
-                      VerticalAlignment="Center" />
-            </Grid>
-
-            <Grid ColumnDefinitions="*,12,*">
-              <StackPanel Spacing="4">
-                <TextBlock Text="名称" Classes="label" />
-                <TextBox Text="{Binding TrustName, Mode=TwoWay}" PlaceholderText="dev-laptop" />
-              </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="4">
-                <TextBlock Text="角色" Classes="label" />
-                <ComboBox ItemsSource="{Binding Roles}"
-                          SelectedItem="{Binding SelectedTrustRole, Mode=TwoWay}"
-                          HorizontalAlignment="Stretch">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:TrustRoleOption">
-                      <TextBlock Text="{Binding Label}" FontSize="12" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-              </StackPanel>
-            </Grid>
-
-            <Grid ColumnDefinitions="*,12,*">
-              <StackPanel Spacing="4">
-                <TextBlock Text="认证方式" Classes="label" />
-                <ComboBox ItemsSource="{Binding Methods}"
-                          SelectedItem="{Binding SelectedTrustMethod, Mode=TwoWay}"
-                          HorizontalAlignment="Stretch">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:TrustMethodOption">
-                      <TextBlock Text="{Binding Label}" FontSize="12" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-              </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="4" IsVisible="{Binding IsSshMethod}">
-                <TextBlock Text="SSH principal" Classes="label" />
-                <TextBox Text="{Binding TrustPrincipal, Mode=TwoWay}" PlaceholderText="dev@dn42" />
-              </StackPanel>
-            </Grid>
-
-            <StackPanel Spacing="4">
-              <TextBlock Text="公钥内容" Classes="label" />
-              <TextBox Text="{Binding TrustKeyContent, Mode=TwoWay}"
-                       AcceptsReturn="True"
-                       Height="110"
-                       Classes="mono"
-                       PlaceholderText="粘贴公钥（PGP armor 或 ssh-ed25519 AAAA...）" />
-            </StackPanel>
-
-            <Button Classes="primary" Command="{Binding AddTrustCommand}" Content="添加信任条目" HorizontalAlignment="Left" />
-          </StackPanel>
-        </Border>
-      </Grid>
-
-      <Grid Grid.Column="2" RowDefinitions="Auto,12,*">
         <Border Classes="card flush">
           <Grid RowDefinitions="Auto,Auto,*">
             <Grid Margin="16,12" ColumnDefinitions="*,Auto">
@@ -274,7 +155,7 @@
           <Grid RowDefinitions="Auto,*">
             <StackPanel Spacing="2" Margin="0,0,0,10">
               <TextBlock Text="生效配置" Classes="cardTitle" />
-              <TextBlock Text="来自 /v1/daemon/config（不含任何密钥材料）" Classes="helper" />
+              <TextBlock Text="来自 /v2/daemon/config（不含任何密钥材料）" Classes="helper" />
             </StackPanel>
             <Border Grid.Row="1"
                     Background="{DynamicResource AppCodeBackground}"

@@ -12,15 +12,14 @@ namespace Dn42Daemon.Frontend.Tests;
 public sealed class NodeEditorTests
 {
     /// <summary>
-    /// Create mode builds configuration with default connection.
+    /// The node editor does not embed local connection settings.
     /// </summary>
     [Fact]
-    public void CreateModeBuildsConfigurationWithDefaultConnection()
+    public void CreateModeBuildsConfigurationWithoutEmbeddingConnection()
     {
         using var project = new TemporaryProject();
-        var settings = CreateSettings();
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
+        viewModel.Load(existing: null, identity: null);
         viewModel.NodeName = "zz9";
 
         var built = viewModel.TryBuild(out var result, out var errors);
@@ -31,8 +30,7 @@ public sealed class NodeEditorTests
         Assert.Equal(string.Empty, result.OriginalName);
         Assert.Equal("zz9", result.Configuration.Name);
         Assert.Equal(IdentitySource.Form, result.Configuration.Identity.Source);
-        Assert.NotNull(result.Configuration.Connection);
-        Assert.Equal(ConnectionProfileModel.DefaultBaseUrl, result.Configuration.Connection!.BaseUrl);
+        Assert.Null(result.Configuration.Connection);
         Assert.NotNull(result.IdentityBlockContent);
         Assert.False(string.IsNullOrWhiteSpace(result.IdentityBlockContent));
         Assert.False(viewModel.HasErrors);
@@ -45,9 +43,8 @@ public sealed class NodeEditorTests
     public void ValidationRejectsInvalidNameAndDuplicateName()
     {
         using var project = new TemporaryProject();
-        var settings = CreateSettings();
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
+        viewModel.Load(existing: null, identity: null);
         viewModel.NodeName = "CN1";
 
         Assert.False(viewModel.TryBuild(out _, out var nameErrors));
@@ -62,119 +59,12 @@ public sealed class NodeEditorTests
     }
 
     /// <summary>
-    /// Direct connection validates url fingerprint and key paths.
-    /// </summary>
-    [Fact]
-    public void DirectConnectionValidatesUrlFingerprintAndKeyPaths()
-    {
-        using var project = new TemporaryProject();
-        var settings = CreateSettings();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
-        viewModel.NodeName = "zz9";
-        viewModel.BaseUrl = "ftp://example.com";
-        viewModel.PinnedPgpFingerprint = "xyz";
-        viewModel.ClientPgpSecretKeyPath = "relative/key.asc";
-        viewModel.PinnedPgpPublicKeyArmored = "not a PGP key";
-
-        Assert.False(viewModel.TryBuild(out _, out var errors));
-        Assert.Contains(errors, error => error.Contains("节点地址", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.Contains("PGP 指纹", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.Contains("PGP 公钥", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.Contains("绝对路径", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Tunnel connection validates ports host and user.
-    /// </summary>
-    [Fact]
-    public void TunnelConnectionValidatesPortsHostAndUser()
-    {
-        using var project = new TemporaryProject();
-        var settings = CreateSettings();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
-        viewModel.NodeName = "zz9";
-        viewModel.UseSshTunnel = true;
-        viewModel.SshPortText = "70000";
-        viewModel.RemotePortText = "0";
-
-        Assert.False(viewModel.TryBuild(out _, out var errors));
-        Assert.Contains(errors, error => error.Contains("SSH 端口", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.Contains("远程 daemon 端口", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.Contains("SSH 主机", StringComparison.Ordinal));
-        Assert.Contains(errors, error => error.Contains("SSH 用户名", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Unused ssh port does not block saving when tunnel is disabled.
-    /// </summary>
-    [Fact]
-    public void UnusedSshPortDoesNotBlockSavingWhenTunnelIsDisabled()
-    {
-        using var project = new TemporaryProject();
-        var settings = CreateSettings();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
-        viewModel.NodeName = "zz9";
-        viewModel.SshPortText = "not-a-port";
-        viewModel.RemotePortText = string.Empty;
-
-        Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-        Assert.NotNull(result!.Configuration.Connection);
-        Assert.Equal(ConnectionProfileModel.DefaultSshPort, result.Configuration.Connection!.SshPort);
-        Assert.Equal(ConnectionProfileModel.DefaultRemotePort, result.Configuration.Connection.RemotePort);
-    }
-
-    /// <summary>
-    /// Fingerprint is normalized and blank client keys inherit settings.
-    /// </summary>
-    [Fact]
-    public void FingerprintIsNormalizedAndBlankClientKeysInheritSettings()
-    {
-        using var project = new TemporaryProject();
-        var defaultKeyPath = Path.Combine(project.Root, "keys", "node.asc");
-        var settings = CreateSettings(defaultKeyPath);
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
-        viewModel.NodeName = "zz9";
-        viewModel.PinnedPgpFingerprint = "01:23:45:67:89:ab:cd:ef:01:23:45:67:89:ab:cd:ef:01:23:45:67";
-
-        Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-        Assert.NotNull(result!.Configuration.Connection);
-        Assert.Equal(
-            "0123456789ABCDEF0123456789ABCDEF01234567",
-            result.Configuration.Connection!.PinnedPgpFingerprint);
-        Assert.Equal(string.Empty, result.Configuration.Connection.ClientPgpSecretKeyPath);
-        Assert.Contains(defaultKeyPath, viewModel.PgpSecretKeyHint, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Connection is optional to connect but always persisted.
-    /// </summary>
-    [Fact]
-    public void ConnectionIsOptionalToConnectButAlwaysPersisted()
-    {
-        using var project = new TemporaryProject();
-        var settings = CreateSettings();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, settings);
-        viewModel.NodeName = "zz9";
-        viewModel.SshPrincipalHint = string.Empty;
-
-        Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-        Assert.NotNull(result!.Configuration.Connection);
-        Assert.Equal(string.Empty, result.Configuration.Connection!.PinnedPgpFingerprint);
-    }
-
-    /// <summary>
     /// Editor keeps custom variables and validates them.
     /// </summary>
     [Fact]
     public void EditorKeepsCustomVariablesAndValidatesThem()
     {
         using var project = new TemporaryProject();
-        var settings = CreateSettings();
         var existing = new NodeConfiguration
         {
             Name = "zz9",
@@ -184,7 +74,7 @@ public sealed class NodeEditorTests
             }
         };
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing, existing.Identity, connection: null, settings);
+        viewModel.Load(existing, existing.Identity);
 
         Assert.Contains(
             viewModel.Variables,
@@ -209,47 +99,6 @@ public sealed class NodeEditorTests
     }
 
     /// <summary>
-    /// Legacy connection profile prefills node connection settings.
-    /// </summary>
-    [Fact]
-    public void LegacyConnectionProfilePrefillsNodeConnectionSettings()
-    {
-        using var session = new FrontendTestSession();
-        var existing = session.Service.Snapshot!.Nodes.Values.First();
-        var keyPath = Path.Combine(session.ProjectRoot, "id_ed25519");
-        var legacy = new Dn42Daemon.Frontend.Services.ConnectionProfileModel
-        {
-            NodeName = existing.Name,
-            BaseUrl = "http://127.0.0.1:8787/",
-            UseSshTunnel = true,
-            SshHost = "vps.example.com",
-            SshUser = "dn42",
-            SshPort = 2222,
-            RemotePort = 8787,
-            AuthenticationMethod = Dn42Daemon.Contracts.Protocol.AuthenticationMethod.Ssh,
-            PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
-            SshPrincipal = "admin@example",
-            SshPrivateKeyPath = keyPath
-        };
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(
-            existing,
-            existing.Identity,
-            connection: null,
-            session.Settings,
-            session.Service.Snapshot,
-            legacy);
-
-        Assert.True(viewModel.IsConnectionImported);
-        Assert.Equal("vps.example.com", viewModel.SshHost);
-        Assert.Equal("2222", viewModel.SshPortText);
-        Assert.Equal(keyPath, viewModel.ClientSshPrivateKeyPath);
-        Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-        Assert.NotNull(result!.Configuration.Connection);
-        Assert.Equal("admin@example", result.Configuration.Connection!.ClientSshPrincipal);
-    }
-
-    /// <summary>
     /// Saving node preserves the loaded identity.
     /// </summary>
     [Fact]
@@ -263,15 +112,14 @@ public sealed class NodeEditorTests
         var originalContent = identityBlock.Content;
 
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing, existing.Identity, existing.Connection, CreateSettings(), service.Snapshot);
-        viewModel.BaseUrl = "http://127.0.0.1:9999/";
+        viewModel.Load(existing, existing.Identity, service.Snapshot);
 
         Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
         Assert.Equal(existing.Identity.OwnIpv4, result!.Configuration.Identity.OwnIpv4);
         Assert.Equal(existing.Identity.InternalAsn, result.Configuration.Identity.InternalAsn);
         Assert.Equal(existing.Identity.OwnIpv4, existing.Identity.OwnIpv4);
         Assert.Equal(originalContent, result.IdentityBlockContent);
-        Assert.Equal("http://127.0.0.1:9999/", result.Configuration.Connection!.BaseUrl);
+        Assert.Null(result.Configuration.Connection);
     }
 
     /// <summary>
@@ -432,8 +280,7 @@ public sealed class NodeEditorTests
             Identity = existing.Identity,
             Connection = new NodeConnectionSettings
             {
-                BaseUrl = "http://127.0.0.1:8787/",
-                PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567"
+                BaseUrl = "http://127.0.0.1:8787/"
             }
         });
 
@@ -443,28 +290,19 @@ public sealed class NodeEditorTests
         Assert.NotNull(service.Snapshot.Nodes["cn1"].Connection);
     }
 
-    /// <summary>
-    /// Preview builds bird conf from draft node.
-    /// </summary>
+    /// <summary>The built-in preview includes the node's generated Bird configuration.</summary>
     [Fact]
     public void PreviewBuildsBirdConfFromDraftNode()
     {
         using var project = new TemporaryProject();
         var service = CreateLoadedService(project);
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(
-            existing: null,
-            identity: null,
-            connection: null,
-            CreateSettings(),
-            service.Snapshot);
+        viewModel.Load(null, null, service.Snapshot);
         viewModel.NodeName = "zz9";
 
         viewModel.RefreshPreviewCommand.Execute(null);
 
-        Assert.Contains("node.id", viewModel.BirdConfPreviewText, StringComparison.Ordinal);
-        Assert.Contains("node.id", viewModel.BlocksPreviewText, StringComparison.Ordinal);
-        Assert.NotEqual("尚未生成预览", viewModel.PreviewStatus);
+        Assert.Contains("include", viewModel.BirdConfPreviewText, StringComparison.Ordinal);
         Assert.False(viewModel.IsPreviewStale);
     }
 
@@ -480,8 +318,6 @@ public sealed class NodeEditorTests
         viewModel.Load(
             existing: null,
             identity: null,
-            connection: null,
-            CreateSettings(),
             service.Snapshot);
         viewModel.NodeName = "zz9";
 
@@ -519,128 +355,12 @@ public sealed class NodeEditorTests
         var baseUrlBefore = existing.Connection?.BaseUrl;
 
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing, existing.Identity, existing.Connection, CreateSettings());
-        viewModel.BaseUrl = "http://127.0.0.1:9999/";
+        viewModel.Load(existing, existing.Identity);
 
         Assert.Equal(sourceBefore, existing.Identity.Source);
         Assert.Equal(ownIpBefore, existing.Identity.OwnIpv4);
         Assert.Equal(baseUrlBefore, existing.Connection?.BaseUrl);
         Assert.Equal(NodeEditorMode.Edit, viewModel.Mode);
-    }
-
-    /// <summary>
-    /// Ssh authentication skips validation of hidden pgp credentials.
-    /// </summary>
-    [Fact]
-    public void SshAuthenticationSkipsValidationOfHiddenPgpCredentials()
-    {
-        using var project = new TemporaryProject();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, CreateSettings());
-        viewModel.NodeName = "zz9";
-        viewModel.SelectedAuthMethod = AuthMethodOption.Find(AuthenticationMethod.Ssh);
-        viewModel.ClientPgpSecretKeyPath = "relative/key.asc";
-        viewModel.ClientSshPrincipal = "lezi@dn42";
-        viewModel.ClientSshPrivateKeyPath = Path.Combine(project.Root, "keys", "id_ed25519");
-
-        Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-        var connection = result!.Configuration.Connection!;
-        Assert.Equal(AuthenticationMethod.Ssh, connection.AuthenticationMethod);
-
-        // The value is kept for a later switch back to PGP without blocking this save.
-        Assert.Equal("relative/key.asc", connection.ClientPgpSecretKeyPath);
-        Assert.Equal("lezi@dn42", connection.ClientSshPrincipal);
-
-        // The visible SSH fields are still validated.
-        viewModel.ClientSshPrivateKeyPath = "relative/id_ed25519";
-        Assert.False(viewModel.TryBuild(out _, out var pathErrors));
-        Assert.Contains(pathErrors, error => error.Contains("节点 SSH 私钥路径", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Pgp authentication skips validation of hidden ssh credentials.
-    /// </summary>
-    [Fact]
-    public void PgpAuthenticationSkipsValidationOfHiddenSshCredentials()
-    {
-        using var project = new TemporaryProject();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, CreateSettings());
-        viewModel.NodeName = "zz9";
-        viewModel.SelectedAuthMethod = AuthMethodOption.Find(AuthenticationMethod.OpenPgp);
-        viewModel.ClientSshPrincipal = "not a principal!";
-        viewModel.ClientSshPrivateKeyPath = "relative/id_ed25519";
-        viewModel.ClientPgpSecretKeyPath = Path.Combine(project.Root, "keys", "node.asc");
-
-        Assert.True(viewModel.TryBuild(out var result, out var errors), string.Join(Environment.NewLine, errors));
-        var connection = result!.Configuration.Connection!;
-        Assert.Equal(AuthenticationMethod.OpenPgp, connection.AuthenticationMethod);
-        Assert.Equal("not a principal!", connection.ClientSshPrincipal);
-
-        // PGP credentials are the visible ones here and are still validated.
-        viewModel.ClientPgpSecretKeyPath = "relative/key.asc";
-        Assert.False(viewModel.TryBuild(out _, out var pathErrors));
-        Assert.Contains(pathErrors, error => error.Contains("节点 PGP 私钥路径", StringComparison.Ordinal));
-    }
-
-    /// <summary>
-    /// Connection mode selects http or ssh tunnel.
-    /// </summary>
-    [Fact]
-    public void ConnectionModeSelectsHttpOrSshTunnel()
-    {
-        using var project = new TemporaryProject();
-        var viewModel = new NodeEditorViewModel();
-        viewModel.Load(existing: null, identity: null, connection: null, CreateSettings());
-        viewModel.NodeName = "zz9";
-
-        Assert.False(viewModel.UseSshTunnel);
-        Assert.Equal("HTTP 直连", viewModel.SelectedConnectionMode.Name);
-
-        viewModel.SelectedConnectionMode = ConnectionModeOption.Find(useSshTunnel: true);
-        Assert.True(viewModel.UseSshTunnel);
-        viewModel.SshHost = "vps.example.com";
-        viewModel.SshUser = "dn42";
-
-        Assert.True(viewModel.TryBuild(out var tunnelResult, out var tunnelErrors), string.Join(Environment.NewLine, tunnelErrors));
-        var tunnelConnection = tunnelResult!.Configuration.Connection!;
-        Assert.True(tunnelConnection.UseSshTunnel);
-        Assert.Equal("vps.example.com", tunnelConnection.SshHost);
-        Assert.Equal(ConnectionProfileModel.DefaultBaseUrl, tunnelConnection.BaseUrl);
-
-        // Loading a tunnel node selects the matching connection mode.
-        var reloaded = new NodeEditorViewModel();
-        reloaded.Load(tunnelResult.Configuration, tunnelResult.Configuration.Identity, tunnelConnection, CreateSettings());
-        Assert.True(reloaded.UseSshTunnel);
-        Assert.Equal("SSH 隧道", reloaded.SelectedConnectionMode.Name);
-        Assert.Same(ConnectionModeOption.All[1], reloaded.SelectedConnectionMode);
-
-        // Switching back through the persisted flag keeps the selector in sync.
-        viewModel.UseSshTunnel = false;
-        Assert.Equal("HTTP 直连", viewModel.SelectedConnectionMode.Name);
-        viewModel.BaseUrl = "https://daemon.example.net/";
-
-        Assert.True(viewModel.TryBuild(out var httpResult, out var httpErrors), string.Join(Environment.NewLine, httpErrors));
-        Assert.False(httpResult!.Configuration.Connection!.UseSshTunnel);
-        Assert.Equal("https://daemon.example.net/", httpResult.Configuration.Connection!.BaseUrl);
-    }
-
-    /// <summary>
-    /// Creates settings.
-    /// </summary>
-    /// <param name="pgpSecretKeyPath">The pgp secret key path.</param>
-    /// <returns>The computed result.</returns>
-    private static AppSettings CreateSettings(string? pgpSecretKeyPath = null)
-    {
-        return new AppSettings
-        {
-            ProjectRoot = Path.GetTempPath(),
-            RefsRoot = TestPaths.RefsRoot,
-            DefaultPgpSecretKeyPath = pgpSecretKeyPath ?? string.Empty,
-            DefaultSshPrivateKeyPath = string.Empty,
-            DefaultSshPrincipal = string.Empty,
-            DefaultAuthenticationMethod = AuthenticationMethod.OpenPgp
-        };
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <summary>
     /// Backing field that stores the identities.
     /// </summary>
-    private readonly Dictionary<string, IdentityResponse> _identities = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DaemonInfoResponse> _identities = new(StringComparer.Ordinal);
     /// <summary>
     /// Backing field that stores the unsupported Endpoints.
     /// </summary>
@@ -37,6 +37,17 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// Backing field that stores the disposed.
     /// </summary>
     private bool _disposed;
+
+    /// <summary>
+    /// Invalidates connections that finish after the active project has been changed.
+    /// </summary>
+    private long _connectionEpoch;
+
+    /// <summary>The local project scope that owns the cached connections.</summary>
+    private string? _connectionScope;
+
+    /// <summary>Whether the cached connections belong to the active project.</summary>
+    private bool HasCurrentScope => string.Equals(_connectionScope, _profiles.StorePath, StringComparison.Ordinal);
 
     /// <summary>
     /// Initializes a new instance of the ConnectionService class.
@@ -52,23 +63,23 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <summary>
     /// Gets a value indicating whether connected is active.
     /// </summary>
-    public bool IsConnected => _client?.IsConnected == true;
+    public bool IsConnected => _client is { IsConnected: true } client && IsNodeConnected(client.NodeName);
 
     /// <summary>
     /// Gets or sets the node Name.
     /// </summary>
-    public string NodeName => _client?.NodeName ?? string.Empty;
+    public string NodeName => IsConnected ? _client!.NodeName : string.Empty;
 
     /// <summary>
     /// Gets or sets the fingerprint.
     /// </summary>
-    public string Fingerprint => _client?.NodeFingerprint ?? string.Empty;
+    public string Fingerprint => IsConnected ? _client!.NodeFingerprint : string.Empty;
 
     /// <summary>
     /// Gets or sets the active Identity.
     /// </summary>
-    public IdentityResponse? ActiveIdentity =>
-        _client is null ? null : _identities.GetValueOrDefault(_client.NodeName);
+    public DaemonInfoResponse? ActiveIdentity =>
+        IsConnected ? _identities.GetValueOrDefault(_client!.NodeName) : null;
 
     /// <summary>
     /// Gets or sets the active Profile.
@@ -78,7 +89,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <summary>
     /// Gets or sets the connected Node Names.
     /// </summary>
-    public IReadOnlyList<string> ConnectedNodeNames => [.. _clients.Keys];
+    public IReadOnlyList<string> ConnectedNodeNames => HasCurrentScope ? [.. _clients.Keys.Where(IsNodeConnected)] : [];
 
     /// <summary>
     /// Raised when connection Changed occurs.
@@ -92,29 +103,49 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
     public bool IsNodeConnected(string nodeName)
     {
-        return !string.IsNullOrWhiteSpace(nodeName) && _clients.ContainsKey(nodeName.Trim());
+        if (!HasCurrentScope || string.IsNullOrWhiteSpace(nodeName))
+        {
+            return false;
+        }
+
+        var name = nodeName.Trim();
+        return _clients.TryGetValue(name, out var client) && client.IsConnected &&
+               _nodeProfiles.TryGetValue(name, out var establishedProfile) &&
+               establishedProfile == _profiles.Find(name);
+    }
+
+    /// <inheritdoc />
+    public ConnectionProfileModel? ConnectedProfile(string nodeName)
+    {
+        return IsNodeConnected(nodeName) ? _nodeProfiles.GetValueOrDefault(nodeName.Trim()) : null;
     }
 
     /// <summary>
     /// Performs connect Async.
     /// </summary>
     /// <param name="profile">The profile.</param>
-    /// <param name="identity">The identity.</param>
+    /// <param name="passphrase">The transient SSH private key passphrase.</param>
     /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <param name="persistLegacyProfile">Whether persist Legacy Profile should be applied.</param>
     /// <returns>The task&lt; Identity Response&gt;.</returns>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
-    public async Task<IdentityResponse> ConnectAsync(
+    public async Task<DaemonInfoResponse> ConnectAsync(
         ConnectionProfileModel profile,
-        IClientIdentity identity,
-        CancellationToken cancellationToken,
-        bool persistLegacyProfile = true)
+        string? passphrase,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(identity);
 
-        var nodeName = profile.NodeName?.Trim() ?? string.Empty;
+        var scope = _profiles.StorePath;
+        profile = ReadLocalProfile(profile.NodeName);
+        if (_connectionScope is not null && !HasCurrentScope)
+        {
+            await DisconnectAsync();
+        }
+
+        var epoch = Volatile.Read(ref _connectionEpoch);
+        VerifyConnectionScope(scope, epoch);
+        var nodeName = profile.NodeName;
         if (nodeName.Length == 0)
         {
             throw new ArgumentException("Node name must not be blank.", nameof(profile));
@@ -132,40 +163,33 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
                 ActiveProfile = null;
             }
 
-            await existing.DisposeAsync().ConfigureAwait(false);
+            await existing.DisposeAsync();
         }
 
         var client = new DaemonClient();
         try
         {
-            var identityResponse = await client.ConnectAsync(ToClientProfile(profile), identity, cancellationToken);
+            var identityResponse = await client.ConnectAsync(ToClientProfile(profile), passphrase, cancellationToken);
+            VerifyConnectionScope(scope, epoch);
+            _connectionScope = scope;
             _clients[nodeName] = client;
             _nodeProfiles[nodeName] = profile;
             _identities[nodeName] = identityResponse;
             _unsupportedEndpoints.Remove(nodeName);
             _client = client;
             ActiveProfile = profile;
-            if (persistLegacyProfile)
-            {
-                TrySaveProfile(profile);
-            }
-
             RaiseConnectionChanged();
             return identityResponse;
         }
         catch
         {
-            await client.DisposeAsync().ConfigureAwait(false);
+            await client.DisposeAsync();
             if (_clients.Count == 0)
             {
                 _client = null;
                 ActiveProfile = null;
             }
-            else if (_client is null)
-            {
-                BindActiveNode(_clients.Keys.First());
-            }
-
+            RaiseConnectionChanged();
             throw;
         }
     }
@@ -174,36 +198,31 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// Performs test Async.
     /// </summary>
     /// <param name="profile">The profile.</param>
-    /// <param name="identity">The identity.</param>
+    /// <param name="passphrase">The transient SSH private key passphrase.</param>
     /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <param name="persistLegacyProfile">Whether persist Legacy Profile should be applied.</param>
     /// <returns>The task&lt; Identity Response&gt;.</returns>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public async Task<IdentityResponse> TestAsync(
+    public async Task<DaemonInfoResponse> TestAsync(
         ConnectionProfileModel profile,
-        IClientIdentity identity,
-        CancellationToken cancellationToken,
-        bool persistLegacyProfile = true)
+        string? passphrase,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(identity);
 
+        var scope = _profiles.StorePath;
+        profile = ReadLocalProfile(profile.NodeName);
+        var epoch = Volatile.Read(ref _connectionEpoch);
+        VerifyConnectionScope(scope, epoch);
         var client = new DaemonClient();
         try
         {
-            var identityResponse = await client
-                .ConnectAsync(ToClientProfile(profile), identity, cancellationToken)
-                .ConfigureAwait(false);
-            if (persistLegacyProfile)
-            {
-                TrySaveProfile(profile);
-            }
-
+            var identityResponse = await client.ConnectAsync(ToClientProfile(profile), passphrase, cancellationToken);
+            VerifyConnectionScope(scope, epoch);
             return identityResponse;
         }
         finally
         {
-            await client.DisposeAsync().ConfigureAwait(false);
+            await client.DisposeAsync();
         }
     }
 
@@ -213,6 +232,8 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task.</returns>
     public async Task DisconnectAsync()
     {
+        Interlocked.Increment(ref _connectionEpoch);
+        _connectionScope = null;
         var clients = _clients.Values.ToList();
         _clients.Clear();
         _nodeProfiles.Clear();
@@ -222,8 +243,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         ActiveProfile = null;
         foreach (var client in clients)
         {
-            await LogoutQuietlyAsync(client).ConfigureAwait(false);
-            await client.DisposeAsync().ConfigureAwait(false);
+            await client.DisposeAsync();
         }
 
         RaiseConnectionChanged();
@@ -258,13 +278,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
             ActiveProfile = null;
         }
 
-        await LogoutQuietlyAsync(client).ConfigureAwait(false);
-        await client.DisposeAsync().ConfigureAwait(false);
-
-        if (wasActive)
-        {
-            RebindActiveNode();
-        }
+        await client.DisposeAsync();
 
         RaiseConnectionChanged();
     }
@@ -290,7 +304,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         }
 
         var key = nodeName.Trim();
-        if (!_clients.TryGetValue(key, out var client))
+        if (!IsNodeConnected(key) || !_clients.TryGetValue(key, out var client))
         {
             throw new ArgumentException($"The node '{key}' is not connected.", nameof(nodeName));
         }
@@ -336,7 +350,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Plan Result&gt;.</returns>
     public async Task<PlanResult> PlanAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        var response = await RequireClient().PlanAsync(manifest, cancellationToken).ConfigureAwait(false);
+        var response = await RequireClient(manifest.NodeName).PlanAsync(manifest, cancellationToken).ConfigureAwait(false);
         return response.Plan;
     }
 
@@ -364,7 +378,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Validate Response&gt;.</returns>
     public Task<ValidateResponse> ValidateAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        return RequireClient().ValidateAsync(manifest, cancellationToken);
+        return RequireClient(manifest.NodeName).ValidateAsync(manifest, cancellationToken);
     }
 
     /// <summary>
@@ -390,8 +404,21 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     /// <returns>The task&lt; Operation Snapshot&gt;.</returns>
     public async Task<OperationSnapshot> ApplyAsync(ApplyManifest manifest, CancellationToken cancellationToken)
     {
-        var response = await RequireClient().ApplyAsync(manifest, cancellationToken).ConfigureAwait(false);
-        return response.Operation;
+        var client = RequireClient(manifest.NodeName);
+        try
+        {
+            var response = await client.ApplyAsync(manifest, cancellationToken);
+            return response.Operation;
+        }
+        catch
+        {
+            if (!client.IsConnected)
+            {
+                RaiseConnectionChanged();
+            }
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -406,8 +433,12 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         ApplyManifest manifest,
         CancellationToken cancellationToken)
     {
-        var response = await RequireClient(nodeName).ApplyAsync(manifest, cancellationToken).ConfigureAwait(false);
-        return response.Operation;
+        if (!string.Equals(nodeName, manifest.NodeName, StringComparison.Ordinal))
+        {
+            throw new DaemonClientException("node_mismatch", "The selected node does not match the apply manifest.");
+        }
+
+        return await ApplyAsync(manifest, cancellationToken);
     }
 
     /// <summary>
@@ -697,61 +728,6 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     }
 
     /// <summary>
-    /// Gets the trust Entries Async.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The resulting task&lt; I Read Only List&lt; Trust Entry&gt;&gt;.</returns>
-    public async Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken)
-    {
-        var response = await TrackSupportAsync(
-                DaemonEndpoints.Trust,
-                client => client.GetTrustEntriesAsync(cancellationToken))
-            .ConfigureAwait(false);
-        return response.Entries;
-    }
-
-    /// <summary>
-    /// Adds the trust Entry Async.
-    /// </summary>
-    /// <param name="request">The request.</param>
-    /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The task&lt; Trust Mutation Response&gt;.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public Task<TrustMutationResponse> AddTrustEntryAsync(
-        TrustAddRequest request,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return TrackSupportAsync(
-            DaemonEndpoints.Trust,
-            client => client.AddTrustEntryAsync(request, cancellationToken));
-    }
-
-    /// <summary>
-    /// Removes the trust Entry Async.
-    /// </summary>
-    /// <param name="identity">The identity.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The task&lt; Trust Mutation Response&gt;.</returns>
-    /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
-    public Task<TrustMutationResponse> RemoveTrustEntryAsync(
-        string identity,
-        AuthenticationMethod method,
-        CancellationToken cancellationToken)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(identity);
-        var request = new TrustRemoveRequest
-        {
-            Identity = identity.Trim(),
-            Method = method == AuthenticationMethod.Ssh ? "ssh" : "pgp"
-        };
-        return TrackSupportAsync(
-            DaemonEndpoints.Trust,
-            client => client.RemoveTrustEntryAsync(request, cancellationToken));
-    }
-
-    /// <summary>
     /// Releases the resources used by the object.
     /// </summary>
     public void Dispose()
@@ -762,6 +738,8 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         }
 
         _disposed = true;
+        Interlocked.Increment(ref _connectionEpoch);
+        _connectionScope = null;
         var clients = _clients.Values.ToList();
         _clients.Clear();
         _nodeProfiles.Clear();
@@ -790,7 +768,7 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
         {
             throw new DaemonClientException(
                 "not_implemented",
-                $"The daemon does not implement /v1/{endpointKey}.");
+                $"The daemon does not implement /v2/{endpointKey}.");
         }
 
         try
@@ -822,38 +800,12 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     }
 
     /// <summary>
-    /// Performs logout Quietly Async.
-    /// </summary>
-    /// <param name="client">The client.</param>
-    /// <returns>The task.</returns>
-    /// <exception cref="OperationCanceledException">Thrown when the operation is canceled.</exception>
-    /// <exception cref="HttpRequestException">Thrown when the HTTP request fails.</exception>
-    private static async Task LogoutQuietlyAsync(DaemonClient client)
-    {
-        if (!client.IsConnected)
-        {
-            return;
-        }
-
-        try
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            await client.LogoutAsync(timeout.Token).ConfigureAwait(false);
-        }
-        catch (Exception exception)
-            when (exception is DaemonClientException or HttpRequestException or OperationCanceledException)
-        {
-            // A failed logout still drops the local session; the daemon expires it on its own.
-        }
-    }
-
-    /// <summary>
     /// Performs require Client.
     /// </summary>
     /// <returns>The daemon Client.</returns>
     private DaemonClient RequireClient()
     {
-        return _client ?? throw new DaemonClientException("not_connected", "The client is not connected.");
+        return IsConnected ? _client! : throw new DaemonClientException("not_connected", "The client is not connected.");
     }
 
     /// <summary>
@@ -864,34 +816,36 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     private DaemonClient RequireClient(string nodeName)
     {
         var key = nodeName?.Trim() ?? string.Empty;
-        return _clients.TryGetValue(key, out var client)
+        return IsNodeConnected(key) && _clients.TryGetValue(key, out var client)
             ? client
             : throw new DaemonClientException("not_connected", $"The node '{key}' is not connected.");
     }
 
     /// <summary>
-    /// Performs rebind Active Node.
+    /// Retrieves an independently configured local profile for this project and node.
     /// </summary>
-    private void RebindActiveNode()
+    /// <param name="nodeName">The selected node name.</param>
+    /// <returns>The locally enrolled SSH profile.</returns>
+    /// <exception cref="DaemonClientException">No local SSH profile exists for the node.</exception>
+    private ConnectionProfileModel ReadLocalProfile(string nodeName)
     {
-        if (_clients.Count == 0)
-        {
-            _client = null;
-            ActiveProfile = null;
-            return;
-        }
-
-        BindActiveNode(_clients.Keys.First());
+        return _profiles.Find(nodeName) ??
+            throw new DaemonClientException("ssh_profile_required", "No local SSH profile exists for this project node.");
     }
 
     /// <summary>
-    /// Performs bind Active Node.
+    /// Prevents a completed handshake from being retained by a different local project.
     /// </summary>
-    /// <param name="nodeName">The node Name.</param>
-    private void BindActiveNode(string nodeName)
+    /// <param name="scope">The local profile storage path captured before connection.</param>
+    /// <param name="epoch">The disconnection counter captured before connection.</param>
+    /// <exception cref="DaemonClientException">The project changed during the connection attempt.</exception>
+    private void VerifyConnectionScope(string scope, long epoch)
     {
-        _client = _clients.GetValueOrDefault(nodeName);
-        ActiveProfile = _nodeProfiles.GetValueOrDefault(nodeName);
+        if (epoch != Volatile.Read(ref _connectionEpoch) ||
+            !string.Equals(scope, _profiles.StorePath, StringComparison.Ordinal))
+        {
+            throw new DaemonClientException("project_changed", "The project changed during the SSH connection attempt.");
+        }
     }
 
     /// <summary>
@@ -903,66 +857,22 @@ public sealed class ConnectionService : IConnectionService, IMultiNodeConnection
     }
 
     /// <summary>
-    /// Attempts to save Profile.
-    /// </summary>
-    /// <param name="profile">The profile.</param>
-    /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
-    /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
-    private void TrySaveProfile(ConnectionProfileModel profile)
-    {
-        try
-        {
-            _profiles.SaveProfile(profile);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-    }
-
-    /// <summary>
     /// Performs to Client Profile.
     /// </summary>
     /// <param name="profile">The profile.</param>
     /// <returns>The client Connection Profile.</returns>
     private static ClientConnectionProfile ToClientProfile(ConnectionProfileModel profile)
     {
-        var baseAddress = profile.UseSshTunnel
-            ? new Uri("http://127.0.0.1/")
-            : ParseBaseAddress(profile.BaseUrl);
         return new ClientConnectionProfile
         {
             NodeName = profile.NodeName.Trim(),
-            BaseAddress = baseAddress,
-            UseSshTunnel = profile.UseSshTunnel,
-            SshHost = NullIfBlank(profile.SshHost),
-            SshUser = NullIfBlank(profile.SshUser),
+            SshHost = profile.SshHost.Trim(),
+            SshUser = profile.SshUser.Trim(),
             SshPort = profile.SshPort,
+            SshHostKeyFingerprint = profile.SshHostKeyFingerprint.Trim(),
             SshIdentityFile = NullIfBlank(profile.SshPrivateKeyPath),
-            RemotePort = profile.RemotePort,
-            PinnedPgpFingerprint = profile.PinnedPgpFingerprint.Trim(),
-            PinnedPgpPublicKeyArmored = NullIfBlank(profile.PinnedPgpPublicKeyArmored),
-            AuthenticationMethod = profile.AuthenticationMethod
+            SshAgentKeyFingerprint = NullIfBlank(profile.SshAgentKeyFingerprint)
         };
-    }
-
-    /// <summary>
-    /// Performs parse Base Address.
-    /// </summary>
-    /// <param name="baseUrl">The base Url.</param>
-    /// <returns>The uri.</returns>
-    /// <exception cref="UriFormatException">Thrown when the URI is malformed.</exception>
-    private static Uri ParseBaseAddress(string baseUrl)
-    {
-        if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var address) ||
-            (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new UriFormatException("Base URL must be an absolute http/https URI.");
-        }
-
-        return address;
     }
 
     /// <summary>

@@ -39,56 +39,79 @@
     </Grid>
 
     <Border Grid.Row="2" Classes="section" Padding="12,9" IsVisible="{Binding HasSelection}">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <Border Classes="iconChip">
-            <Path Classes="icon" Data="{StaticResource IconConnection}" />
-          </Border>
-          <StackPanel Spacing="1" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="7">
-              <TextBlock Text="当前节点" Classes="label" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding SelectedNode.Name}"
-                         FontWeight="SemiBold"
-                         Foreground="{DynamicResource AppTextPrimary}"
-                         VerticalAlignment="Center" />
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Classes="iconChip">
+              <Path Classes="icon" Data="{StaticResource IconConnection}" />
+            </Border>
+            <StackPanel Spacing="1" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Text="当前节点" Classes="label" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding SelectedNode.Name}"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppTextPrimary}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="{Binding Connection.AddressText}"
+                         FontSize="10"
+                         TextTrimming="CharacterEllipsis"
+                         MaxWidth="360"
+                         Classes="subtle" />
             </StackPanel>
-            <TextBlock Text="{Binding Connection.AddressText}"
-                       FontSize="10"
-                       TextTrimming="CharacterEllipsis"
-                       MaxWidth="360"
-                       Classes="subtle" />
+            <Border Classes="chip"
+                    Classes.success="{Binding Connection.IsConnected}"
+                    VerticalAlignment="Center">
+              <TextBlock Text="{Binding Connection.ConnectionStateText}" />
+            </Border>
           </StackPanel>
-          <Border Classes="chip"
-                  Classes.success="{Binding Connection.IsConnected}"
-                  VerticalAlignment="Center">
-            <TextBlock Text="{Binding Connection.ConnectionStateText}" />
-          </Border>
-        </StackPanel>
 
-        <TextBlock Grid.Column="1"
-                   Text="{Binding Connection.StatusText}"
-                   Margin="16,0"
-                   VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis"
-                   Classes="helper" />
+          <TextBlock Grid.Column="1"
+                     Text="{Binding Connection.StatusText}"
+                     Margin="16,0"
+                     VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis"
+                     Classes="helper" />
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <TextBox Width="168"
-                   Text="{Binding Connection.Passphrase, Mode=TwoWay}"
-                   PasswordChar="●"
-                   IsVisible="{Binding Connection.IsPgp}"
-                   PlaceholderText="PGP 口令（仅本次连接）" />
-          <Button Classes="primary sm" Command="{Binding Connection.ConnectCommand}">
-            <TextBlock Text="连接" />
-          </Button>
-          <Button Classes="secondary sm" Command="{Binding Connection.TestCommand}">
-            <TextBlock Text="测试" />
-          </Button>
-          <Button Classes="danger sm" Command="{Binding Connection.DisconnectCommand}">
-            <TextBlock Text="断开连接" />
-          </Button>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBox Width="168"
+                     Text="{Binding Connection.Passphrase, Mode=TwoWay}"
+                     PasswordChar="●"
+                     PlaceholderText="SSH 私钥口令（可选）" />
+            <Button Classes="secondary sm" Command="{Binding Connection.EditProfileCommand}" Content="SSH 配置" />
+            <Button Classes="primary sm" Command="{Binding Connection.ConnectCommand}">
+              <TextBlock Text="连接" />
+            </Button>
+            <Button Classes="secondary sm" Command="{Binding Connection.TestCommand}">
+              <TextBlock Text="测试" />
+            </Button>
+            <Button Classes="danger sm" Command="{Binding Connection.DisconnectCommand}">
+              <TextBlock Text="断开连接" />
+            </Button>
+          </StackPanel>
+        </Grid>
+        <StackPanel IsVisible="{Binding Connection.IsEditing}" Spacing="10">
+          <TextBlock Text="SSH 连接配置仅保存在当前项目的本机设置中。请通过独立可信渠道核对主机指纹。" Classes="helper" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="2*,10,2*,10,*">
+            <TextBox Text="{Binding Connection.SshHost}" PlaceholderText="SSH 主机" AutomationProperties.Name="SSH 主机" />
+            <TextBox Grid.Column="2" Text="{Binding Connection.SshUser}" PlaceholderText="SSH 用户" AutomationProperties.Name="SSH 用户" />
+            <TextBox Grid.Column="4" Text="{Binding Connection.SshPortText}" PlaceholderText="22" AutomationProperties.Name="SSH 端口" />
+          </Grid>
+          <TextBox Text="{Binding Connection.SshHostKeyFingerprint}" PlaceholderText="SSH 主机指纹（SHA256:…）" AutomationProperties.Name="SSH 主机指纹" Classes="mono" />
+          <Grid ColumnDefinitions="*,10,*">
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox Text="{Binding Connection.SshPrivateKeyPath}" PlaceholderText="本机私钥路径" AutomationProperties.Name="本机私钥路径" Classes="mono" />
+              <Button Grid.Column="2" Classes="secondary sm" Command="{Binding Connection.BrowsePrivateKeyCommand}" Content="浏览…" />
+            </Grid>
+            <TextBox Grid.Column="2" Text="{Binding Connection.SshAgentKeyFingerprint}" PlaceholderText="或 SSH agent 密钥指纹（SHA256:…）" AutomationProperties.Name="SSH agent 密钥指纹" Classes="mono" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+            <Button Classes="secondary sm" Command="{Binding Connection.CancelProfileCommand}" Content="取消" />
+            <Button Classes="primary sm" Command="{Binding Connection.SaveProfileCommand}" Content="保存本机配置" />
+          </StackPanel>
         </StackPanel>
-      </Grid>
+        <TextBlock IsVisible="{Binding Connection.HasError}" Text="{Binding Connection.ErrorText}" Classes="helper" TextWrapping="Wrap" />
+      </StackPanel>
     </Border>
 
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto">
@@ -544,7 +567,7 @@
                         </Border>
                         <StackPanel Spacing="1" VerticalAlignment="Center">
                           <TextBlock Text="daemon 连接" Classes="sectionTitle" />
-                          <TextBlock Text="{Binding Connection.ConfigurationSourceText}" Classes="helper" />
+                          <TextBlock Text="当前项目的本机 SSH 配置" Classes="helper" />
                         </StackPanel>
                       </StackPanel>
                       <Border Grid.Column="1"
@@ -563,10 +586,11 @@
                                  TextWrapping="Wrap"
                                  Classes="mono" />
 
-                      <TextBlock Grid.Row="1" Text="PGP 指纹" Classes="label" Margin="0,3" />
+                      <TextBlock Grid.Row="1" Text="SSH 主机指纹" Classes="label" Margin="0,3" />
                       <TextBlock Grid.Row="1"
                                  Grid.Column="1"
                                  Text="{Binding Connection.FingerprintText}"
+                                 TextWrapping="Wrap"
                                  Margin="0,3"
                                  Classes="mono" />
 

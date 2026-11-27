@@ -10,60 +10,24 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class NodeListColumnTests
 {
-    /// <summary>
-    /// Endpoint label describes direct tunnel and missing connections.
-    /// </summary>
+    /// <summary>Endpoint reflects only locally enrolled SSH settings.</summary>
     [Fact]
-    public void EndpointLabelDescribesDirectTunnelAndMissingConnections()
-    {
-        var direct = CreateNode(new NodeConfiguration
-        {
-            Name = "direct",
-            Connection = new NodeConnectionSettings
-            {
-                BaseUrl = "http://10.0.0.2:8787/"
-            }
-        });
-        Assert.Equal("http://10.0.0.2:8787/", direct.EndpointLabel);
-
-        var tunnel = CreateNode(new NodeConfiguration
-        {
-            Name = "tunnel",
-            Connection = new NodeConnectionSettings
-            {
-                UseSshTunnel = true,
-                SshHost = "vps.example.com",
-                SshUser = "dn42",
-                SshPort = 2222,
-                RemotePort = 8787
-            }
-        });
-        Assert.Equal("dn42@vps.example.com:2222 → 127.0.0.1:8787", tunnel.EndpointLabel);
-
-        var none = CreateNode(new NodeConfiguration { Name = "none" });
-        Assert.Equal(NodeEndpoint.NotConfigured, none.EndpointLabel);
-    }
-
-    /// <summary>
-    /// Endpoint falls back to the legacy connection profile.
-    /// </summary>
-    [Fact]
-    public void EndpointFallsBackToTheLegacyConnectionProfile()
+    public void EndpointLabelShowsTheLocalSshProfile()
     {
         using var session = new FrontendTestSession();
-        var nodeName = session.Fleet.Nodes
-            .First(node => session.Service.Snapshot!.Nodes[node.Name].Connection is null)
-            .Name;
+        var nodeName = session.Fleet.Nodes.First().Name;
+        Assert.Equal(NodeEndpoint.NotConfigured, session.Fleet.Nodes.First().EndpointLabel);
 
         session.ProfileStore.SaveProfile(new ConnectionProfileModel
         {
             NodeName = nodeName,
-            BaseUrl = "http://198.51.100.20:8787/"
+            SshHost = "2001:db8::11",
+            SshUser = "operator",
+            SshPort = 2222,
+            SshHostKeyFingerprint = FleetConnectionTests.HostPin
         });
         session.Fleet.Load(session.Service.Snapshot);
-
-        var node = session.Fleet.Nodes.Single(candidate => candidate.Name == nodeName);
-        Assert.Equal("http://198.51.100.20:8787/", node.EndpointLabel);
+        Assert.Equal("operator@[2001:db8::11]:2222", session.Fleet.Nodes.First().EndpointLabel);
     }
 
     /// <summary>

@@ -27,6 +27,16 @@ public sealed class SecretVault : ISecretVault
     private readonly object _gate = new();
 
     /// <summary>
+    /// Retrieves the active project path for scoped secret storage.
+    /// </summary>
+    private readonly Func<string?>? _projectRoot;
+
+    /// <summary>
+    /// Retrieves the locally approved host pin for a project node.
+    /// </summary>
+    private readonly Func<string, string?>? _hostFingerprint;
+
+    /// <summary>
     /// Initializes a new instance of the SecretVault class.
     /// </summary>
     public SecretVault()
@@ -35,10 +45,16 @@ public sealed class SecretVault : ISecretVault
     }
 
     /// <summary>Overload for tests and for a portable/roaming profile.</summary>
-    public SecretVault(string rootPath)
+    /// <param name="rootPath">The base local vault directory.</param>
+    /// <param name="projectRoot">The optional source of the current project path.</param>
+    /// <param name="hostFingerprint">The optional lookup of the node’s local SSH pin.</param>
+    /// <exception cref="ArgumentException">The base path is blank or invalid.</exception>
+    public SecretVault(string rootPath, Func<string?>? projectRoot = null, Func<string, string?>? hostFingerprint = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
         RootPath = Path.GetFullPath(rootPath);
+        _projectRoot = projectRoot;
+        _hostFingerprint = hostFingerprint;
     }
 
     /// <summary>
@@ -96,7 +112,7 @@ public sealed class SecretVault : ISecretVault
             return [];
         }
 
-        var directory = Path.Combine(RootPath, nodeName.Trim());
+        var directory = GetNodeDirectory(nodeName.Trim());
         if (!Directory.Exists(directory))
         {
             return [];
@@ -195,7 +211,7 @@ public sealed class SecretVault : ISecretVault
             return;
         }
 
-        var directory = Path.Combine(RootPath, nodeName.Trim());
+        var directory = GetNodeDirectory(nodeName.Trim());
         if (!Directory.Exists(directory))
         {
             return;
@@ -273,7 +289,26 @@ public sealed class SecretVault : ISecretVault
             throw new ArgumentException($"Invalid secret id '{secretId}'.", nameof(secretId));
         }
 
-        return Path.Combine(RootPath, node, id);
+        return Path.Combine(GetNodeDirectory(node), id);
+    }
+
+    /// <summary>
+    /// Determines the directory isolated by local project and approved node host key.
+    /// </summary>
+    /// <param name="node">The validated node name.</param>
+    /// <returns>The directory for the node's secret values.</returns>
+    private string GetNodeDirectory(string node)
+    {
+        if (_projectRoot is null)
+        {
+            return Path.Combine(RootPath, node);
+        }
+
+        var root = _projectRoot();
+        var projectScope = root is null ? "unassigned" : ConnectionProfileStore.GetProjectScope(root);
+        var fingerprint = _hostFingerprint?.Invoke(node);
+        var nodeScope = string.IsNullOrWhiteSpace(fingerprint) ? "unenrolled" : ContentHash.Sha256Hex(fingerprint);
+        return Path.Combine(RootPath, "projects", projectScope, nodeScope, node);
     }
 
     /// <summary>

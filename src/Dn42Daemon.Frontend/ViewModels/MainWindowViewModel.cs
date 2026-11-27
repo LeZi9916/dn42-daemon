@@ -543,7 +543,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         var success = await RunProjectOperationAsync(
-            () => Task.Run(() => _project.Import(refs, target)),
+            async () =>
+            {
+                await _connection.DisconnectAsync();
+                await Task.Run(() => _project.Import(refs, target));
+            },
             $"正在从 {refs} 导入 ...");
         if (!success)
         {
@@ -578,7 +582,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         var success = await RunProjectOperationAsync(
-            () => Task.Run(() => _project.Load(folder)),
+            async () =>
+            {
+                await _connection.DisconnectAsync();
+                await Task.Run(() => _project.Load(folder));
+            },
             "正在打开项目 ...");
         if (!success)
         {
@@ -733,10 +741,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ApplyLoadedProject()
     {
         var snapshot = _project.Snapshot;
+        _fleet.Connection.Load(null);
         IsProjectLoaded = snapshot is not null;
         IsProjectDirty = _project.IsDirty;
         ProjectName = snapshot?.Project.Name ?? "未加载项目";
-        ProjectPath = _project.ProjectRoot ?? "请导入 refs 或打开已有项目";
+        var projectPath = _project.ProjectRoot ?? "请导入 refs 或打开已有项目";
+        if (!string.Equals(ProjectPath, projectPath, StringComparison.Ordinal))
+        {
+            _push.UnknownOperationId = string.Empty;
+        }
+
+        ProjectPath = projectPath;
         _fleet.Load(snapshot);
         _blocks.Load(snapshot);
         _variables.Load(snapshot);

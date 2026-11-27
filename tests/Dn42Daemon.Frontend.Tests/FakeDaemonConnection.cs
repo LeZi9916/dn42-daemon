@@ -8,7 +8,7 @@ namespace Dn42Daemon.Frontend.Tests;
 /// <summary>
 /// Provides the fake daemon connection implementation used by tests.
 /// </summary>
-internal sealed class FakeDaemonConnection : IConnectionService
+internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConnection
 {
     /// <summary>
     /// Stores the _connectedNodeNames value used by tests.
@@ -57,6 +57,12 @@ internal sealed class FakeDaemonConnection : IConnectionService
     /// Gets or sets the failure.
     /// </summary>
     public Exception? Failure { get; set; }
+
+    /// <summary>Runs before the plan is returned to a batch caller.</summary>
+    public Action? OnPlanReturned { get; set; }
+
+    /// <summary>Gets or sets the role reported for the next connected node.</summary>
+    public TrustRole Role { get; set; } = TrustRole.Admin;
 
     /// <summary>
     /// Gets or sets the state.
@@ -181,7 +187,7 @@ internal sealed class FakeDaemonConnection : IConnectionService
     /// </summary>
     /// <param name="nodeName">The node name.</param>
     /// <param name="fingerprint">The fingerprint.</param>
-    public void SimulateConnected(string nodeName, string fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567")
+    public void SimulateConnected(string nodeName, string fingerprint = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
     {
         var key = nodeName.Trim();
         if (!_connectedNodeNames.Contains(key, StringComparer.Ordinal))
@@ -192,7 +198,7 @@ internal sealed class FakeDaemonConnection : IConnectionService
         var profile = new ConnectionProfileModel
         {
             NodeName = key,
-            PinnedPgpFingerprint = fingerprint
+            SshHostKeyFingerprint = fingerprint
         };
         _nodeProfiles[key] = profile;
         _fingerprints[key] = fingerprint;
@@ -200,7 +206,7 @@ internal sealed class FakeDaemonConnection : IConnectionService
         NodeName = key;
         Fingerprint = fingerprint;
         ActiveProfile = profile;
-        ActiveIdentity = CreateIdentity(key, fingerprint);
+        ActiveIdentity = CreateIdentity(key);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -215,19 +221,47 @@ internal sealed class FakeDaemonConnection : IConnectionService
                _connectedNodeNames.Contains(nodeName.Trim(), StringComparer.Ordinal);
     }
 
+    /// <inheritdoc />
+    public Task<StateSnapshot> GetStateAsync(string nodeName, CancellationToken cancellationToken)
+    {
+        return GetStateAsync(cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<PlanResult> PlanAsync(string nodeName, ApplyManifest manifest, CancellationToken cancellationToken)
+    {
+        return PlanAsync(manifest, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<ValidateResponse> ValidateAsync(string nodeName, ApplyManifest manifest, CancellationToken cancellationToken)
+    {
+        return ValidateAsync(manifest, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<OperationSnapshot> ApplyAsync(string nodeName, ApplyManifest manifest, CancellationToken cancellationToken)
+    {
+        return ApplyAsync(manifest, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ConnectionProfileModel? ConnectedProfile(string nodeName)
+    {
+        return _nodeProfiles.GetValueOrDefault(nodeName);
+    }
+
     /// <summary>
     /// Performs connect async.
     /// </summary>
     /// <param name="profile">The profile.</param>
-    /// <param name="identity">The identity.</param>
+    /// <param name="passphrase">The transient SSH passphrase.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <param name="persistLegacyProfile">The persist legacy profile.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<IdentityResponse> ConnectAsync(
+    public Task<DaemonInfoResponse> ConnectAsync(
         ConnectionProfileModel profile,
-        IClientIdentity identity,
-        CancellationToken cancellationToken,
-        bool persistLegacyProfile = true)
+        string? passphrase,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ConnectCount++;
@@ -240,35 +274,33 @@ internal sealed class FakeDaemonConnection : IConnectionService
         }
 
         _nodeProfiles[key] = profile;
-        _fingerprints[key] = profile.PinnedPgpFingerprint;
+        _fingerprints[key] = profile.SshHostKeyFingerprint;
         IsConnected = true;
         NodeName = key;
-        Fingerprint = profile.PinnedPgpFingerprint;
+        Fingerprint = profile.SshHostKeyFingerprint;
         ActiveProfile = profile;
-        ActiveIdentity = CreateIdentity(profile.NodeName, profile.PinnedPgpFingerprint);
+        ActiveIdentity = CreateIdentity(profile.NodeName);
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
-        return Task.FromResult(CreateIdentity(profile.NodeName, profile.PinnedPgpFingerprint));
+        return Task.FromResult(CreateIdentity(profile.NodeName));
     }
 
     /// <summary>
     /// Performs test async.
     /// </summary>
     /// <param name="profile">The profile.</param>
-    /// <param name="identity">The identity.</param>
+    /// <param name="passphrase">The transient SSH passphrase.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <param name="persistLegacyProfile">The persist legacy profile.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<IdentityResponse> TestAsync(
+    public Task<DaemonInfoResponse> TestAsync(
         ConnectionProfileModel profile,
-        IClientIdentity identity,
-        CancellationToken cancellationToken,
-        bool persistLegacyProfile = true)
+        string? passphrase,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         TestCount++;
         ThrowIfFailing();
         ArgumentNullException.ThrowIfNull(profile);
-        return Task.FromResult(CreateIdentity(profile.NodeName, profile.PinnedPgpFingerprint));
+        return Task.FromResult(CreateIdentity(profile.NodeName));
     }
 
     /// <summary>
@@ -347,7 +379,7 @@ internal sealed class FakeDaemonConnection : IConnectionService
         NodeName = key;
         Fingerprint = _fingerprints.GetValueOrDefault(key, string.Empty);
         ActiveProfile = _nodeProfiles.GetValueOrDefault(key);
-        ActiveIdentity = CreateIdentity(key, Fingerprint);
+        ActiveIdentity = CreateIdentity(key);
         IsConnected = true;
         ConnectionChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -377,6 +409,7 @@ internal sealed class FakeDaemonConnection : IConnectionService
         PlanCount++;
         ThrowIfFailing();
         PlannedManifests.Add(manifest);
+        OnPlanReturned?.Invoke();
         return Task.FromResult(Plan);
     }
 
@@ -485,7 +518,7 @@ internal sealed class FakeDaemonConnection : IConnectionService
     /// <summary>
     /// Gets or sets the active identity.
     /// </summary>
-    public IdentityResponse? ActiveIdentity { get; private set; }
+    public DaemonInfoResponse? ActiveIdentity { get; private set; }
 
     /// <summary>
     /// Gets or sets the network state.
@@ -549,16 +582,6 @@ internal sealed class FakeDaemonConnection : IConnectionService
     public DaemonConfigView DaemonConfig { get; set; } = new() { NodeName = "cn1" };
 
     /// <summary>
-    /// Gets the trust entries.
-    /// </summary>
-    public List<TrustEntry> TrustEntries { get; } = [];
-
-    /// <summary>
-    /// Gets or sets the trust mutation.
-    /// </summary>
-    public TrustMutationResponse TrustMutation { get; set; } = new() { Success = true };
-
-    /// <summary>
     /// Gets the operations.
     /// </summary>
     public Dictionary<string, OperationSnapshot> Operations { get; } = new(StringComparer.Ordinal);
@@ -602,11 +625,6 @@ internal sealed class FakeDaemonConnection : IConnectionService
     /// Gets or sets the diagnostics count.
     /// </summary>
     public int DiagnosticsCount { get; private set; }
-
-    /// <summary>
-    /// Gets or sets the trust mutation count.
-    /// </summary>
-    public int TrustMutationCount { get; private set; }
 
     /// <summary>
     /// Gets health async.
@@ -831,64 +849,6 @@ internal sealed class FakeDaemonConnection : IConnectionService
     }
 
     /// <summary>
-    /// Gets trust entries async.
-    /// </summary>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        ThrowIfFailing();
-        return Task.FromResult<IReadOnlyList<TrustEntry>>([.. TrustEntries]);
-    }
-
-    /// <summary>
-    /// Performs add trust entry async.
-    /// </summary>
-    /// <param name="request">The request.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<TrustMutationResponse> AddTrustEntryAsync(
-        TrustAddRequest request,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        TrustMutationCount++;
-        ThrowIfFailing();
-        LastTrustRequest = request;
-        return Task.FromResult(TrustMutation);
-    }
-
-    /// <summary>
-    /// Performs remove trust entry async.
-    /// </summary>
-    /// <param name="identity">The identity.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<TrustMutationResponse> RemoveTrustEntryAsync(
-        string identity,
-        AuthenticationMethod method,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        TrustMutationCount++;
-        ThrowIfFailing();
-        LastRemovedTrustIdentity = identity;
-        return Task.FromResult(TrustMutation);
-    }
-
-    /// <summary>
-    /// Gets or sets the last trust request.
-    /// </summary>
-    public TrustAddRequest? LastTrustRequest { get; private set; }
-
-    /// <summary>
-    /// Gets or sets the last removed trust identity.
-    /// </summary>
-    public string? LastRemovedTrustIdentity { get; private set; }
-
-    /// <summary>
     /// Performs rebind active node.
     /// </summary>
     private void RebindActiveNode()
@@ -955,17 +915,16 @@ internal sealed class FakeDaemonConnection : IConnectionService
     /// Creates identity.
     /// </summary>
     /// <param name="nodeName">The node name.</param>
-    /// <param name="fingerprint">The fingerprint.</param>
     /// <returns>The computed result.</returns>
-    private static IdentityResponse CreateIdentity(string nodeName, string fingerprint)
+    private DaemonInfoResponse CreateIdentity(string nodeName)
     {
-        return new IdentityResponse
+        return new DaemonInfoResponse
         {
             NodeName = nodeName,
             DaemonVersion = "0.1.0-test",
-            ApiVersion = "v1",
-            PgpFingerprint = fingerprint,
-            PgpPublicKeyArmored = "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nZmFrZQ==\n-----END PGP PUBLIC KEY BLOCK-----"
+            ProtocolVersion = 2,
+            Actor = "test-operator",
+            Role = Role
         };
     }
 

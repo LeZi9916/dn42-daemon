@@ -1,4 +1,3 @@
-using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Frontend.Services;
 using System.Text.Json;
 using Xunit;
@@ -11,32 +10,10 @@ namespace Dn42Daemon.Frontend.Tests;
 public sealed class AppSettingsTests
 {
     /// <summary>
-    /// Normalize trims default connection settings and repairs invalid auth method.
+    /// Legacy settings preserve preferences and omit retired authentication fields when saved.
     /// </summary>
     [Fact]
-    public void NormalizeTrimsDefaultConnectionSettingsAndRepairsInvalidAuthMethod()
-    {
-        var settings = new AppSettings
-        {
-            DefaultAuthenticationMethod = (AuthenticationMethod)42,
-            DefaultPgpSecretKeyPath = "  C:\\keys\\admin.asc  ",
-            DefaultSshPrivateKeyPath = "\t",
-            DefaultSshPrincipal = "  lezi@dn42  "
-        };
-
-        settings.Normalize();
-
-        Assert.Equal(AuthenticationMethod.OpenPgp, settings.DefaultAuthenticationMethod);
-        Assert.Equal("C:\\keys\\admin.asc", settings.DefaultPgpSecretKeyPath);
-        Assert.Equal(string.Empty, settings.DefaultSshPrivateKeyPath);
-        Assert.Equal("lezi@dn42", settings.DefaultSshPrincipal);
-    }
-
-    /// <summary>
-    /// Old settings json without default connection fields still loads.
-    /// </summary>
-    [Fact]
-    public void OldSettingsJsonWithoutDefaultConnectionFieldsStillLoads()
+    public void LegacySettingsDropRetiredAuthenticationFields()
     {
         const string json = """
             {
@@ -44,7 +21,9 @@ public sealed class AppSettingsTests
               "RefsRoot": "C:\\refs",
               "BirdRoot": "/etc/bird",
               "AutoLoad": false,
-              "Theme": "Dark"
+              "Theme": "Dark",
+              "DefaultAuthenticationMethod": "OpenPgp",
+              "DefaultPgpSecretKeyPath": "/keys/legacy.asc"
             }
             """;
 
@@ -52,13 +31,13 @@ public sealed class AppSettingsTests
         Assert.NotNull(settings);
         settings!.Normalize();
 
-        Assert.Equal(AuthenticationMethod.OpenPgp, settings.DefaultAuthenticationMethod);
-        Assert.Equal(string.Empty, settings.DefaultPgpSecretKeyPath);
-        Assert.Equal(string.Empty, settings.DefaultSshPrivateKeyPath);
-        Assert.Equal(string.Empty, settings.DefaultSshPrincipal);
         Assert.Equal(AppSettings.ThemeDark, settings.Theme);
         Assert.False(settings.AutoLoad);
         Assert.Empty(settings.NodeListColumns);
+
+        var saved = JsonSerializer.Serialize(settings);
+        Assert.DoesNotContain("DefaultAuthenticationMethod", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("DefaultPgpSecretKeyPath", saved, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -140,31 +119,6 @@ public sealed class AppSettingsTests
         Assert.Equal("节点 IP", column.Header);
         Assert.Equal(180, column.Width);
         Assert.Equal("{{OWNIP}}", column.Template);
-    }
-
-    /// <summary>
-    /// Default connection fields round trip.
-    /// </summary>
-    [Fact]
-    public void DefaultConnectionFieldsRoundTrip()
-    {
-        var settings = new AppSettings
-        {
-            DefaultAuthenticationMethod = AuthenticationMethod.Ssh,
-            DefaultPgpSecretKeyPath = @"C:\keys\admin.asc",
-            DefaultSshPrivateKeyPath = @"C:\keys\id_ed25519",
-            DefaultSshPrincipal = "lezi@dn42"
-        };
-
-        var json = JsonSerializer.Serialize(settings);
-        var loaded = JsonSerializer.Deserialize<AppSettings>(json);
-        Assert.NotNull(loaded);
-        loaded!.Normalize();
-
-        Assert.Equal(AuthenticationMethod.Ssh, loaded.DefaultAuthenticationMethod);
-        Assert.Equal(@"C:\keys\admin.asc", loaded.DefaultPgpSecretKeyPath);
-        Assert.Equal(@"C:\keys\id_ed25519", loaded.DefaultSshPrivateKeyPath);
-        Assert.Equal("lezi@dn42", loaded.DefaultSshPrincipal);
     }
 
     /// <summary>

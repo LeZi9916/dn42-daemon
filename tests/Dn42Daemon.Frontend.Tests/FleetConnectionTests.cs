@@ -1,26 +1,25 @@
 using Dn42Daemon.Contracts.Models;
-using Dn42Daemon.Contracts.Protocol;
-using Dn42Daemon.Frontend.ViewModels;
+using Dn42Daemon.Frontend.Services;
 using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests;
 
-/// <summary>
-/// Contains unit tests for fleet connection.
-/// </summary>
+/// <summary>Exercises local SSH enrollment and the fleet connection entry point.</summary>
 public sealed class FleetConnectionTests
 {
+    /// <summary>A canonical test SSH host key fingerprint.</summary>
+    internal const string HostPin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
     /// <summary>
-    /// Fleet connects and disconnects the selected node.
+    /// Imported settings are ignored and only an explicitly saved local profile enables SSH.
     /// </summary>
-    /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <returns>A task representing the test.</returns>
     [Fact]
-    public async Task FleetConnectsAndDisconnectsTheSelectedNode()
+    public async Task ConnectUsesOnlyTheLocallyEnrolledProfile()
     {
         using var session = new FrontendTestSession();
-        var keyPath = Path.Combine(session.ProjectRoot, "fixture-id-ed25519");
-        await File.WriteAllTextAsync(keyPath, "not-a-real-key");
-        var nodeName = session.Blocks.SelectedNodeName!;
+        await session.Connection.DisconnectAsync();
+        var nodeName = session.Fleet.Nodes.First().Name;
         var existing = session.Service.Snapshot!.Nodes[nodeName];
         session.Service.Snapshot.Nodes[nodeName] = new NodeConfiguration
         {
@@ -28,24 +27,37 @@ public sealed class FleetConnectionTests
             Identity = existing.Identity,
             Connection = new NodeConnectionSettings
             {
-                BaseUrl = "http://127.0.0.1:8787/",
-                AuthenticationMethod = AuthenticationMethod.Ssh,
-                PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
-                ClientSshPrivateKeyPath = keyPath,
-                ClientSshPrincipal = "admin@example"
-            },
-            Variables = new Dictionary<string, string>(StringComparer.Ordinal)
+                UseSshTunnel = true,
+                SshHost = "unapproved.example",
+                SshUser = "operator",
+                ClientSshPrivateKeyPath = "/unapproved/key"
+            }
         };
         session.Fleet.Load(session.Service.Snapshot);
-        session.Fleet.SelectedNode = session.Fleet.Nodes.Single(node => node.Name == nodeName);
+        session.Fleet.SelectedNode = session.Fleet.Nodes.First();
+        var connection = session.Fleet.Connection;
 
-        Assert.True(session.Fleet.Connection.CanConnect, session.Fleet.Connection.ErrorText);
-        await session.Fleet.Connection.ConnectCommand.ExecuteAsync(null);
+        Assert.False(connection.CanConnect);
+        Assert.Equal(NodeEndpoint.NotConfigured, connection.AddressText);
 
-        Assert.True(session.Connection.IsNodeConnected(nodeName));
-        Assert.True(session.Fleet.Connection.IsConnected);
+        connection.EditProfileCommand.Execute(null);
+        connection.SshHost = "approved.example";
+        connection.SshUser = "operator";
+        connection.SshHostKeyFingerprint = "not-a-sha256-fingerprint";
+        connection.SshAgentKeyFingerprint = HostPin;
+        await connection.SaveProfileCommand.ExecuteAsync(null);
+        Assert.True(connection.HasError);
+        Assert.Null(session.ProfileStore.Find(nodeName));
 
-        await session.Fleet.Connection.DisconnectCommand.ExecuteAsync(null);
+        connection.SshHostKeyFingerprint = HostPin;
+        await connection.SaveProfileCommand.ExecuteAsync(null);
+        Assert.True(connection.CanConnect);
+        await connection.ConnectCommand.ExecuteAsync(null);
+        Assert.True(connection.IsConnected);
+        Assert.Equal("approved.example", session.Connection.ActiveProfile!.SshHost);
+        Assert.Equal(HostPin, session.Connection.ActiveProfile.SshAgentKeyFingerprint);
+
+        await connection.DisconnectCommand.ExecuteAsync(null);
         Assert.False(session.Connection.IsNodeConnected(nodeName));
     }
 }

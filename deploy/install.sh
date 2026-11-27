@@ -6,7 +6,7 @@
 # - Installs the hardened systemd unit
 # - Runs `dn42-daemon init` when no configuration exists
 # - Enables and (re)starts the service
-# - Never modifies firewall rules and never deletes /etc/bird
+# - Ships a restricted SSH configuration example for manual installation
 #
 # Usage: sudo ./install.sh --binary ./dn42-daemon --node-name ca1 [options]
 #
@@ -16,16 +16,14 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon.service"
 PERSIST_UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon-network-persist.service"
 NM_DISPATCHER_SOURCE="${SCRIPT_DIR}/networkmanager/90-dn42-daemon"
+SSH_CONFIG_SOURCE="${SCRIPT_DIR}/sshd/dn42-daemon.conf"
 
 BINARY=""
 NODE_NAME=""
 CONFIG_PATH="/etc/dn42-daemon/daemon.json"
 STORAGE_ROOT="/var/lib/dn42-daemon"
-LISTEN="http://127.0.0.1:8787"
 BACKEND="ifupdown"
 DRY_RUN=0
-USER_CIDRS=0
-CIDRS=()
 
 DEFAULT_CONFIG_PATH="/etc/dn42-daemon/daemon.json"
 DEFAULT_STORAGE_ROOT="/var/lib/dn42-daemon"
@@ -35,6 +33,8 @@ NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
 HOOK_DIR="/usr/local/lib/dn42-daemon"
 BINARY_PATH="/usr/local/bin/dn42-daemon"
 DROPIN_DIR="/etc/systemd/system/dn42-daemon.service.d"
+SSH_CONFIG_SAMPLE_DIR="/usr/local/share/dn42-daemon"
+SSH_GROUP="dn42-ssh"
 
 usage() {
     cat <<'EOF'
@@ -50,8 +50,6 @@ Required:
 Options:
   --config <path>        daemon.json path (default /etc/dn42-daemon/daemon.json)
   --storage <dir>        State directory (default /var/lib/dn42-daemon)
-  --listen <url>         Listen URL (default http://127.0.0.1:8787, http only)
-  --allowed-cidr <cidr>  Allowed client CIDR, repeatable (default loopback only)
   --backend <name>       Interface backend: ifupdown, systemd-networkd,
                          netplan, networkmanager or runtime-only (default ifupdown)
   --network-backend <name>  Alias for --backend
@@ -60,10 +58,11 @@ Options:
 
 Notes:
   * Linux + systemd + root are required (except --dry-run).
-  * Requires: gpg, ssh-keygen, bird, birdc, ip.
+  * Requires: OpenSSH server, bird, birdc, ip, and python3.
   * Native backends additionally need networkctl (systemd-networkd),
     netplan (netplan) or nmcli (networkmanager).
-  * Existing configuration is never overwritten.
+  * Existing configuration must already use schemaVersion 2 and is never overwritten.
+  * SSH accounts, keys, and live sshd configuration are managed separately.
   * Firewall rules are NOT modified. /etc/bird is NOT deleted.
 EOF
 }
@@ -141,17 +140,6 @@ while (($# > 0)); do
             STORAGE_ROOT=$2
             shift 2
             ;;
-        --listen)
-            [[ $# -ge 2 ]] || usage_error "--listen requires a value"
-            LISTEN=$2
-            shift 2
-            ;;
-        --allowed-cidr)
-            [[ $# -ge 2 ]] || usage_error "--allowed-cidr requires a value"
-            CIDRS+=("$2")
-            USER_CIDRS=1
-            shift 2
-            ;;
         --backend|--network-backend)
             [[ $# -ge 2 ]] || usage_error "$1 requires a value"
             BACKEND=$2
@@ -174,18 +162,8 @@ done
 [[ -n $BINARY ]] || usage_error "--binary is required"
 [[ -n $NODE_NAME ]] || usage_error "--node-name is required"
 [[ $NODE_NAME =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] || usage_error "invalid node name: ${NODE_NAME}"
-[[ $LISTEN == http://* ]] || usage_error "--listen must be an absolute http:// URL: ${LISTEN}"
 require_absolute "$CONFIG_PATH" config
 require_absolute "$STORAGE_ROOT" storage
-
-if ((${#CIDRS[@]} == 0)); then
-    CIDRS=("127.0.0.1/32" "::1/128")
-fi
-
-case "$LISTEN" in
-    http://127.*|http://localhost*|http://\[::1\]*) NON_LOOPBACK=0 ;;
-    *) NON_LOOPBACK=1 ;;
-esac
 
 BACKEND=$(printf '%s' "$BACKEND" | tr '[:upper:]' '[:lower:]')
 case "$BACKEND" in
@@ -195,11 +173,6 @@ esac
 
 if [[ $BACKEND == "runtime-only" ]]; then
     warn "backend 'runtime-only' does not persist interfaces; state is lost after reboot"
-fi
-
-if (( NON_LOOPBACK )) && (( USER_CIDRS == 0 )); then
-    warn "--listen is not a loopback address but no --allowed-cidr was given;"
-    warn "only loopback clients would be accepted. Add --allowed-cidr <cidr> or use an SSH tunnel."
 fi
 
 # ---------------------------------------------------------------- preflight
@@ -219,8 +192,10 @@ fi
 check_command "systemctl" systemctl
 
 log "checking dependencies"
-check_command "gpg" gpg
-check_command "ssh-keygen" ssh-keygen
+check_command "OpenSSH server" /usr/sbin/sshd sshd
+check_command "python3" python3
+check_command "getent" getent
+check_command "groupadd" /usr/sbin/groupadd groupadd
 check_command "bird" /usr/sbin/bird bird
 check_command "birdc" /usr/sbin/birdc birdc
 check_command "ip" ip /usr/sbin/ip /sbin/ip
@@ -262,8 +237,23 @@ if [[ -f $BINARY ]] && command -v file >/dev/null 2>&1; then
 fi
 [[ -f $UNIT_SOURCE ]] || die "systemd unit not found: ${UNIT_SOURCE}"
 [[ -f $PERSIST_UNIT_SOURCE ]] || die "physical persistence unit not found: ${PERSIST_UNIT_SOURCE}"
+[[ -f $SSH_CONFIG_SOURCE ]] || die "SSH configuration example not found: ${SSH_CONFIG_SOURCE}"
 if [[ $BACKEND == "networkmanager" ]]; then
     [[ -f $NM_DISPATCHER_SOURCE ]] || die "NetworkManager dispatcher not found: ${NM_DISPATCHER_SOURCE}"
+fi
+
+if [[ -e $CONFIG_PATH ]] && (( ! DRY_RUN )); then
+    if ! python3 - "$CONFIG_PATH" <<'CHECK_SCHEMA'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    document = json.load(handle)
+raise SystemExit(0 if isinstance(document, dict) and document.get("schemaVersion") == 2 else 1)
+CHECK_SCHEMA
+    then
+        die "migrate ${CONFIG_PATH} to schemaVersion 2 before installing; see docs/migration.md"
+    fi
 fi
 
 if [[ ! -d /etc/bird ]]; then
@@ -296,8 +286,28 @@ run install -d -m 0755 "$HOOK_DIR"
 
 log "creating directories"
 run install -d -m 0755 /usr/local/bin
-run install -d -m 0700 "$(dirname -- "$CONFIG_PATH")"
+if [[ ! -d $(dirname -- "$CONFIG_PATH") ]]; then
+    run install -d -m 0700 "$(dirname -- "$CONFIG_PATH")"
+fi
 run install -d -m 0700 "$STORAGE_ROOT"
+
+if [[ -f $CONFIG_PATH ]] && (( ! DRY_RUN )); then
+    candidate="$BINARY"
+    if [[ $candidate != /* ]]; then
+        candidate="$PWD/$candidate"
+    fi
+    log "validating the existing configuration with the candidate binary"
+    "$candidate" doctor --config "$CONFIG_PATH" ||
+        die "the candidate rejected ${CONFIG_PATH}; the installed binary was left in place"
+fi
+
+if ! getent group "$SSH_GROUP" >/dev/null 2>&1; then
+    log "creating the SSH API socket group"
+    run groupadd --system "$SSH_GROUP"
+fi
+log "installing the SSH configuration example without changing sshd"
+run install -d -m 0755 "$SSH_CONFIG_SAMPLE_DIR"
+run install -m 0644 "$SSH_CONFIG_SOURCE" "${SSH_CONFIG_SAMPLE_DIR}/sshd_config.conf"
 
 log "installing binary to ${BINARY_PATH}"
 run install -m 0755 "$BINARY" "$BINARY_PATH"
@@ -340,19 +350,12 @@ fi
 
 # ---------------------------------------------------------------- config
 
-patch_config() {
+set_initial_backend() {
     if (( DRY_RUN )); then
-        log "[dry-run] would set listen=${LISTEN} backend=${BACKEND} allowedCidrs=${CIDRS[*]}"
+        log "[dry-run] would set network.backend=${BACKEND}"
         return 0
     fi
-    if ! command -v python3 >/dev/null 2>&1; then
-        warn "python3 not found; leaving listen/allowedCidrs/backend at generated defaults"
-        warn "edit ${CONFIG_PATH} manually: listen=${LISTEN}, backend=${BACKEND}, allowedCidrs=${CIDRS[*]}"
-        return 0
-    fi
-    DN42_LISTEN="$LISTEN" \
     DN42_BACKEND="$BACKEND" \
-    DN42_CIDRS="$(printf '%s\n' "${CIDRS[@]}")" \
     python3 - "$CONFIG_PATH" <<'PY'
 import json
 import os
@@ -362,8 +365,6 @@ path = sys.argv[1]
 with open(path, encoding="utf-8") as handle:
     document = json.load(handle)
 
-document["listen"] = [os.environ["DN42_LISTEN"]]
-document["allowedCidrs"] = [line for line in os.environ["DN42_CIDRS"].splitlines() if line]
 document.setdefault("network", {})["backend"] = os.environ["DN42_BACKEND"]
 
 with open(path, "w", encoding="utf-8", newline="\n") as handle:
@@ -371,7 +372,7 @@ with open(path, "w", encoding="utf-8", newline="\n") as handle:
     handle.write("\n")
 PY
     chmod 0600 "$CONFIG_PATH" 2>/dev/null || true
-    log "updated ${CONFIG_PATH}: listen=${LISTEN}, backend=${BACKEND}"
+    log "updated ${CONFIG_PATH}: backend=${BACKEND}"
 }
 
 if [[ -f $CONFIG_PATH ]]; then
@@ -379,15 +380,15 @@ if [[ -f $CONFIG_PATH ]]; then
     if ! grep -q "\"nodeName\"[[:space:]]*:[[:space:]]*\"${NODE_NAME}\"" "$CONFIG_PATH"; then
         warn "configuration nodeName does not match --node-name '${NODE_NAME}'; check ${CONFIG_PATH}"
     fi
-    if [[ $LISTEN != "http://127.0.0.1:8787" ]] || (( USER_CIDRS )) || [[ $BACKEND != "ifupdown" ]]; then
-        warn "--listen/--allowed-cidr/--backend are only applied when the configuration is created;"
+    if [[ $BACKEND != "ifupdown" ]]; then
+        warn "--backend is only applied when the configuration is created;"
         warn "edit ${CONFIG_PATH} manually and restart the service to change them"
     fi
     warn "existing configuration is used as-is; verify storage.root matches --storage '${STORAGE_ROOT}'"
 else
     log "creating configuration with dn42-daemon init"
     run "$BINARY_PATH" init --node-name "$NODE_NAME" --config "$CONFIG_PATH" --storage "$STORAGE_ROOT"
-    patch_config
+    set_initial_backend
 fi
 
 # ---------------------------------------------------------------- service
@@ -417,12 +418,6 @@ fi
 
 # ---------------------------------------------------------------- summary
 
-FINGERPRINT=""
-FINGERPRINT_FILE="${STORAGE_ROOT}/identity/node.fingerprint"
-if [[ -r $FINGERPRINT_FILE ]]; then
-    FINGERPRINT=$(tr -d '[:space:]' <"$FINGERPRINT_FILE")
-fi
-
 printf '\n'
 log "installation complete"
 printf '  binary   : %s\n' "$BINARY_PATH"
@@ -431,40 +426,23 @@ printf '  storage  : %s\n' "$STORAGE_ROOT"
 printf '  unit     : %s\n' "$UNIT_PATH"
 printf '  persist  : %s\n' "$PERSIST_UNIT_PATH"
 printf '  backend  : %s (requested)\n' "$BACKEND"
-printf '  listen   : %s\n' "$LISTEN"
-printf '  allowed  : %s\n' "${CIDRS[*]}"
-if [[ -n $FINGERPRINT ]]; then
-    printf '  pgp fpr  : %s\n' "$FINGERPRINT"
-else
-    printf '  pgp fpr  : (not generated yet)\n'
-fi
+printf '  SSH API  : %s\n' "/run/dn42-daemon-ssh/api.sock"
+printf '  sshd example : %s\n' "${SSH_CONFIG_SAMPLE_DIR}/sshd_config.conf"
 printf '\n'
 
 cat <<EOF
 Next steps:
-  1. Verify the node identity fingerprint out-of-band before trusting it:
-       sudo cat ${FINGERPRINT_FILE}
-       sudo gpg --homedir ${STORAGE_ROOT}/gnupg --with-colons --fingerprint
-     init generates the node PGP identity (RSA-4096 sign + encr) automatically.
-     If it is missing, ensure gpg is installed and re-run init --force.
+  1. Provision dedicated non-root Unix accounts in the dn42-ssh group.
+     Keep the accounts' homes and authorized-key files root-controlled.
+  2. Review the sshd configuration example, install the relevant Match block
+     and public keys, then run sshd -t before reloading sshd.
+  3. Add each exact UID, account and role in sshAccess.principals in
+     ${CONFIG_PATH}, then reload dn42-daemon.service or run:
+       sudo dn42-daemon access-reload --config ${CONFIG_PATH}
+  4. Verify the node SSH host key out of band and record its SHA256
+     fingerprint in the desktop client's local node profile.
+  5. Check systemctl status dn42-daemon and run scripts/smoke-test.sh.
 
-  2. Add client trust entries (identity prefixes: pgp:<FPR> / ssh:<principal>):
-       sudo dn42-daemon trust add --type pgp --name laptop --role admin \\
-         --file client.pub.asc --config ${CONFIG_PATH}
-       sudo dn42-daemon trust add --type ssh --name alice --role readonly \\
-         --principal alice --file ~/.ssh/id_ed25519.pub --config ${CONFIG_PATH}
-
-  3. Check the daemon:
-       sudo systemctl status dn42-daemon --no-pager
-       sudo journalctl -u dn42-daemon -n 50 --no-pager
-       curl -fsS http://127.0.0.1:8787/v1/health
-
-  4. Remote access (recommended): use an SSH tunnel instead of opening a port:
-       ssh -N -L 8787:127.0.0.1:8787 root@<node>
-
-  5. Firewall rules were NOT changed by this script. If you bound to a
-     non-loopback address, restrict port 8787 to the intended sources yourself.
-
-  6. /etc/bird was not deleted or replaced. Legacy conf.d/templates/peers
-     files are left in place; review them before removing anything.
+This installer leaves the host firewall, live sshd policy and existing Bird
+configuration files in place.
 EOF

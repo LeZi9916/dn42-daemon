@@ -30,27 +30,25 @@ public interface IDaemonConnection
     /// </summary>
     event EventHandler? ConnectionChanged;
 
-    /// <summary>
-    /// Opens a session for <paramref name="profile"/>. When <paramref name="persistLegacyProfile"/>
-    /// is true (the default for the legacy connection page) the profile is also written to
-    /// <c>connections.json</c>. Fleet/node.json callers pass false because node.json is
-    /// authoritative and must not be duplicated into the legacy store.
-    /// </summary>
-    Task<IdentityResponse> ConnectAsync(
+    /// <summary>Opens the locally configured SSH connection for a project node.</summary>
+    /// <param name="profile">The selected local profile.</param>
+    /// <param name="passphrase">The transient SSH private-key passphrase.</param>
+    /// <param name="cancellationToken">Cancels the connection attempt.</param>
+    /// <returns>The authenticated daemon's metadata.</returns>
+    Task<DaemonInfoResponse> ConnectAsync(
         ConnectionProfileModel profile,
-        IClientIdentity identity,
-        CancellationToken cancellationToken,
-        bool persistLegacyProfile = true);
+        string? passphrase,
+        CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Tests a connection without keeping the session. <paramref name="persistLegacyProfile"/>
-    /// has the same meaning as on <see cref="ConnectAsync"/>.
-    /// </summary>
-    Task<IdentityResponse> TestAsync(
+    /// <summary>Tests the locally configured SSH connection without retaining it.</summary>
+    /// <param name="profile">The selected local profile.</param>
+    /// <param name="passphrase">The transient SSH private-key passphrase.</param>
+    /// <param name="cancellationToken">Cancels the connection test.</param>
+    /// <returns>The authenticated daemon's metadata.</returns>
+    Task<DaemonInfoResponse> TestAsync(
         ConnectionProfileModel profile,
-        IClientIdentity identity,
-        CancellationToken cancellationToken,
-        bool persistLegacyProfile = true);
+        string? passphrase,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Performs disconnect Async.
@@ -142,13 +140,12 @@ public interface IDaemonConnection
 public interface IDaemonQueryConnection
 {
     /// <summary>
-    /// Identity returned by the last successful handshake for the active node. Null when no
-    /// session is open. Includes the daemon version, protocol version and advertised auth methods.
+    /// Metadata returned over the active node’s verified SSH connection.
     /// </summary>
-    IdentityResponse? ActiveIdentity { get; }
+    DaemonInfoResponse? ActiveIdentity { get; }
 
     /// <summary>
-    /// Reads <c>/v1/health</c>. Works without a session, so it also serves as a reachability probe.
+    /// Reads node health over the active SSH connection.
     /// </summary>
     Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken);
 
@@ -267,37 +264,12 @@ public interface IDaemonAdminConnection
     /// <returns>The resulting task&lt; Daemon Config View&gt;.</returns>
     Task<DaemonConfigView> GetDaemonConfigAsync(CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Gets the trust Entries Async.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The resulting task&lt; I Read Only List&lt; Trust Entry&gt;&gt;.</returns>
-    Task<IReadOnlyList<TrustEntry>> GetTrustEntriesAsync(CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Adds the trust Entry Async.
-    /// </summary>
-    /// <param name="request">The request.</param>
-    /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The task&lt; Trust Mutation Response&gt;.</returns>
-    Task<TrustMutationResponse> AddTrustEntryAsync(TrustAddRequest request, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Removes the trust Entry Async.
-    /// </summary>
-    /// <param name="identity">The identity.</param>
-    /// <param name="method">The method.</param>
-    /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The task&lt; Trust Mutation Response&gt;.</returns>
-    Task<TrustMutationResponse> RemoveTrustEntryAsync(
-        string identity,
-        AuthenticationMethod method,
-        CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Endpoint keys for <see cref="IDaemonQueryConnection.IsSupported"/>. Values are the path below
-/// <c>/v1/</c> so they line up with the daemon's route table.
+/// <c>/v2/</c> so they line up with the daemon's route table.
 /// </summary>
 public static class DaemonEndpoints
 {
@@ -349,10 +321,6 @@ public static class DaemonEndpoints
     /// Defines the daemon Config constant.
     /// </summary>
     public const string DaemonConfig = "daemon/config";
-    /// <summary>
-    /// Defines the trust constant.
-    /// </summary>
-    public const string Trust = "trust/list";
 }
 
 /// <summary>
@@ -397,6 +365,11 @@ public interface IConnectionService : IDaemonConnection, IDaemonQueryConnection,
 /// </summary>
 public interface IMultiNodeConnection
 {
+    /// <summary>Gets the local profile object bound to the current connection for a node.</summary>
+    /// <param name="nodeName">The target node.</param>
+    /// <returns>The profile for the current connection, or null if the node is disconnected.</returns>
+    ConnectionProfileModel? ConnectedProfile(string nodeName);
+
     /// <summary>
     /// Gets or sets the connected Node Names.
     /// </summary>

@@ -83,6 +83,20 @@ public sealed class CliApplicationTests
     }
 
     /// <summary>
+    /// The SSH bridge rejects arguments that could select a different socket or command.
+    /// </summary>
+    /// <returns>A task that completes after the command is rejected.</returns>
+    [Fact]
+    public async Task BridgeRefusesAdditionalArguments()
+    {
+        var result = await CliApplication.RunAsync(
+            ["ssh-stdio", "--config", "unexpected.json"],
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCodes.Usage, result);
+    }
+
+    /// <summary>
     /// Creates a minimal valid daemon configuration file.
     /// </summary>
     /// <param name="root">Temporary root.</param>
@@ -93,7 +107,7 @@ public sealed class CliApplicationTests
         var json =
             $$"""
             {
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "nodeName": "cn1",
               "storage": {
                 "root": "{{root.Replace("\\", "\\\\", StringComparison.Ordinal)}}",

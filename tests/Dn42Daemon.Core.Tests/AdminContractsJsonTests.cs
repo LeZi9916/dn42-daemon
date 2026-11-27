@@ -97,8 +97,6 @@ public sealed class AdminContractsJsonTests
         var config = new DaemonConfigView
         {
             NodeName = "cn1",
-            Listen = ["http://127.0.0.1:8787"],
-            AllowedCidrs = ["127.0.0.1/32"],
             NetworkBackend = "ifupdown",
             AuditAnchorEnabled = true,
             AuditAnchorEndpoint = "https://anchor.example/"
@@ -110,48 +108,25 @@ public sealed class AdminContractsJsonTests
         Assert.NotNull(configParsed.AuditAnchorEndpoint);
     }
 
-    /// <summary>
-    /// Trust contracts round trip.
-    /// </summary>
+    /// <summary>Round-trips the SSH API node identity, role and version.</summary>
     [Fact]
-    public void TrustContractsRoundTrip()
+    public void DaemonInfoRoundTrips()
     {
-        var entry = new TrustEntry
+        var info = new DaemonInfoResponse
         {
-            Name = "dev",
-            Method = AuthenticationMethod.OpenPgp,
-            Identity = "pgp:0123456789ABCDEF0123456789ABCDEF01234567",
-            Role = TrustRole.Admin,
-            Fingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
-            AddedAt = DateTimeOffset.UnixEpoch
+            NodeName = "cn1",
+            DaemonVersion = "test",
+            ProtocolVersion = SshApiProtocol.Version,
+            Actor = "ssh:dev",
+            Role = TrustRole.Admin
         };
+        var encoded = JsonSerializer.Serialize(info, Dn42JsonContext.Default.DaemonInfoResponse);
+        var decoded = JsonSerializer.Deserialize(encoded, Dn42JsonContext.Default.DaemonInfoResponse);
 
-        var list = new TrustListResponse { Entries = [entry], Version = "v1" };
-        var listJson = JsonSerializer.Serialize(list, Dn42JsonContext.Default.TrustListResponse);
-        var listParsed = JsonSerializer.Deserialize(listJson, Dn42JsonContext.Default.TrustListResponse);
-        var parsedEntry = Assert.Single(listParsed!.Entries);
-        Assert.Equal(TrustRole.Admin, parsedEntry.Role);
-        Assert.Equal("v1", listParsed.Version);
-
-        var add = new TrustAddRequest
-        {
-            Method = "pgp",
-            Name = "dev",
-            Role = "admin",
-            PublicKeyArmored = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
-        };
-        var addJson = JsonSerializer.Serialize(add, Dn42JsonContext.Default.TrustAddRequest);
-        Assert.Contains("\"role\":\"admin\"", addJson, StringComparison.Ordinal);
-
-        var mutation = new TrustMutationResponse { Success = true, Version = "v2", Entry = entry };
-        var mutationJson = JsonSerializer.Serialize(mutation, Dn42JsonContext.Default.TrustMutationResponse);
-        var mutationParsed = JsonSerializer.Deserialize(mutationJson, Dn42JsonContext.Default.TrustMutationResponse);
-        Assert.True(mutationParsed!.Success);
-        Assert.Equal("v2", mutationParsed.Version);
-
-        var remove = new TrustRemoveRequest { Identity = entry.Identity, Method = "pgp" };
-        var removeJson = JsonSerializer.Serialize(remove, Dn42JsonContext.Default.TrustRemoveRequest);
-        Assert.Contains("pgp", removeJson, StringComparison.Ordinal);
+        Assert.NotNull(decoded);
+        Assert.Equal("ssh:dev", decoded.Actor);
+        Assert.Equal(TrustRole.Admin, decoded.Role);
+        Assert.Equal(2, decoded.ProtocolVersion);
     }
 
     /// <summary>

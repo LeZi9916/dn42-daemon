@@ -1,5 +1,6 @@
 # ADR-001：明文 HTTP + 会话握手 + GPG/SSH 认证
 
+> 历史设计。管理传输与认证以 [SSH 管理 API](../protocol.md) 为准。
 - 状态：已接受（已实现）
 - 日期：2026-11-23
 - 相关：[protocol.md](../protocol.md)、[security.md](../security.md)

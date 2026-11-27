@@ -32,7 +32,7 @@ LimitNOFILE=65536
 # State, runtime and log directories are created and owned by systemd.
 StateDirectory=dn42-daemon
 StateDirectoryMode=0700
-RuntimeDirectory=dn42-daemon
+RuntimeDirectory=dn42-daemon dn42-daemon-ssh
 RuntimeDirectoryMode=0750
 LogsDirectory=dn42-daemon
 LogsDirectoryMode=0750

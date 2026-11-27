@@ -1,76 +1,8 @@
 using Dn42Daemon.Contracts.Models;
-using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Frontend.Services;
 using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
-
-/// <summary>One trust entry rendered on the security page.</summary>
-public sealed class TrustEntryRowViewModel
-{
-    /// <summary>
-    /// Initializes a new instance of the TrustEntryRowViewModel class.
-    /// </summary>
-    /// <param name="entry">The entry.</param>
-    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public TrustEntryRowViewModel(TrustEntry entry)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        Entry = entry;
-    }
-
-    /// <summary>
-    /// Gets or sets the entry.
-    /// </summary>
-    public TrustEntry Entry { get; }
-
-    /// <summary>
-    /// Gets or sets the name.
-    /// </summary>
-    public string Name => string.IsNullOrWhiteSpace(Entry.Name) ? "—" : Entry.Name;
-
-    /// <summary>
-    /// Gets or sets the method Label.
-    /// </summary>
-    public string MethodLabel => Entry.Method == AuthenticationMethod.Ssh ? "SSH" : "OpenPGP";
-
-    /// <summary>
-    /// Gets or sets the method Key.
-    /// </summary>
-    public string MethodKey => Entry.Method == AuthenticationMethod.Ssh ? "ssh" : "pgp";
-
-    /// <summary>
-    /// Gets or sets the role Label.
-    /// </summary>
-    public string RoleLabel => Entry.Role == TrustRole.Admin ? "Admin" : "ReadOnly";
-
-    /// <summary>
-    /// Gets a value indicating whether admin is active.
-    /// </summary>
-    public bool IsAdmin => Entry.Role == TrustRole.Admin;
-
-    /// <summary>
-    /// Gets or sets the identity.
-    /// </summary>
-    public string Identity => Entry.Identity;
-
-    /// <summary>
-    /// Gets or sets the fingerprint Label.
-    /// </summary>
-    public string FingerprintLabel => string.IsNullOrWhiteSpace(Entry.Fingerprint)
-        ? "—"
-        : ViewModelFormat.ShortHash(Entry.Fingerprint.Replace(" ", string.Empty, StringComparison.Ordinal), 16);
-
-    /// <summary>
-    /// Gets or sets the full Fingerprint.
-    /// </summary>
-    public string FullFingerprint => string.IsNullOrWhiteSpace(Entry.Fingerprint) ? "—" : Entry.Fingerprint;
-
-    /// <summary>
-    /// Gets or sets the added Label.
-    /// </summary>
-    public string AddedLabel => ViewModelFormat.TimeOrDash(Entry.AddedAt);
-}
 
 /// <summary>One diagnostics check rendered on the security page.</summary>
 public sealed class DiagnosticRowViewModel
@@ -138,92 +70,6 @@ public sealed class DiagnosticRowViewModel
     public bool IsError => Check.Status == DiagnosticStatus.Error;
 }
 
-/// <summary>ComboBox item for the trust role.</summary>
-public sealed class TrustRoleOption
-{
-    /// <summary>
-    /// Initializes a new instance of the TrustRoleOption class.
-    /// </summary>
-    /// <param name="role">The role.</param>
-    /// <param name="label">The label.</param>
-    public TrustRoleOption(TrustRole role, string label)
-    {
-        Role = role;
-        Label = label;
-    }
-
-    /// <summary>
-    /// Gets or sets the role.
-    /// </summary>
-    public TrustRole Role { get; }
-
-    /// <summary>
-    /// Gets the display label for this option.
-    /// </summary>
-    public string Label { get; }
-
-    /// <summary>
-    /// Returns a string representation of the current object.
-    /// </summary>
-    /// <returns>A string representation of the current object.</returns>
-    public override string ToString() => Label;
-}
-
-/// <summary>ComboBox item for the authentication method.</summary>
-public sealed class TrustMethodOption
-{
-    /// <summary>
-    /// Initializes a new instance of the TrustMethodOption class.
-    /// </summary>
-    /// <param name="method">The method.</param>
-    /// <param name="label">The label.</param>
-    public TrustMethodOption(AuthenticationMethod method, string label)
-    {
-        Method = method;
-        Label = label;
-    }
-
-    /// <summary>
-    /// Gets or sets the method.
-    /// </summary>
-    public AuthenticationMethod Method { get; }
-
-    /// <summary>
-    /// Gets the display label for this option.
-    /// </summary>
-    public string Label { get; }
-
-    /// <summary>
-    /// Returns a string representation of the current object.
-    /// </summary>
-    /// <returns>A string representation of the current object.</returns>
-    public override string ToString() => Label;
-}
-
-/// <summary>
-/// Represents security Options.
-/// </summary>
-public static class SecurityOptions
-{
-    /// <summary>
-    /// Gets or sets the roles.
-    /// </summary>
-    public static IReadOnlyList<TrustRoleOption> Roles { get; } =
-    [
-        new TrustRoleOption(TrustRole.Admin, "Admin（可 apply / confirm / 回滚）"),
-        new TrustRoleOption(TrustRole.ReadOnly, "ReadOnly（只读查询）")
-    ];
-
-    /// <summary>
-    /// Gets or sets the methods.
-    /// </summary>
-    public static IReadOnlyList<TrustMethodOption> Methods { get; } =
-    [
-        new TrustMethodOption(AuthenticationMethod.OpenPgp, "OpenPGP 公钥"),
-        new TrustMethodOption(AuthenticationMethod.Ssh, "SSH 公钥 + principal")
-    ];
-}
-
 /// <summary>Formats a <see cref="DaemonConfigView"/> as grouped read-only text.</summary>
 public static class DaemonConfigFormatter
 {
@@ -241,8 +87,6 @@ public static class DaemonConfigFormatter
         builder.AppendLine("[节点]");
         builder.AppendLine("  nodeName        " + view.NodeName);
         builder.AppendLine("  schemaVersion   " + view.SchemaVersion.ToString(CultureInfo.InvariantCulture));
-        builder.AppendLine("  listen          " + string.Join(", ", view.Listen));
-        builder.AppendLine("  allowedCidrs    " + string.Join(", ", view.AllowedCidrs));
         builder.AppendLine();
         builder.AppendLine("[存储]");
         builder.AppendLine("  root            " + view.StorageRoot);
@@ -269,12 +113,7 @@ public static class DaemonConfigFormatter
         builder.AppendLine("  interfaces.d    " + view.InterfacesDirectory);
         builder.AppendLine();
         builder.AppendLine("[安全]");
-        builder.AppendLine("  sessionIdle     " + view.SessionIdleMinutes.ToString(CultureInfo.InvariantCulture) + "min");
-        builder.AppendLine("  sessionMax      " + view.SessionMaxHours.ToString(CultureInfo.InvariantCulture) + "h");
-        builder.AppendLine("  clockSkew       " + view.ClockSkewSeconds.ToString(CultureInfo.InvariantCulture) + "s");
         builder.AppendLine("  maxBodyBytes    " + view.MaxBodyBytes.ToString(CultureInfo.InvariantCulture));
-        builder.AppendLine("  trustedRoot     " + view.TrustedRoot);
-        builder.AppendLine("  gpg / ssh       " + view.GpgBinary + " / " + view.SshKeygenBinary);
         builder.AppendLine();
         builder.AppendLine("[工具与日志]");
         builder.AppendLine("  ip / wg         " + view.IpBinary + " / " + view.WgBinary);

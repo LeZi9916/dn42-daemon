@@ -1,3 +1,4 @@
+using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
@@ -20,20 +21,14 @@ public sealed class FleetNodeTests
         var keyPath = Path.Combine(session.ProjectRoot, "fixture-id-ed25519");
         await File.WriteAllTextAsync(keyPath, "not-a-real-key");
         var nodeName = session.Fleet.Nodes.Last().Name;
-        var existing = session.Service.Snapshot!.Nodes[nodeName];
-        session.Service.Snapshot.Nodes[nodeName] = new NodeConfiguration
+        session.ProfileStore.SaveProfile(new ConnectionProfileModel
         {
-            Name = nodeName,
-            Identity = existing.Identity,
-            Connection = new NodeConnectionSettings
-            {
-                BaseUrl = "http://127.0.0.1:8787/",
-                AuthenticationMethod = Dn42Daemon.Contracts.Protocol.AuthenticationMethod.Ssh,
-                PinnedPgpFingerprint = "0123456789ABCDEF0123456789ABCDEF01234567",
-                ClientSshPrivateKeyPath = keyPath,
-                ClientSshPrincipal = "admin@example"
-            }
-        };
+            NodeName = nodeName,
+            SshHost = "admin.example",
+            SshUser = "dn42",
+            SshHostKeyFingerprint = FleetConnectionTests.HostPin,
+            SshPrivateKeyPath = keyPath
+        });
         session.Fleet.Load(session.Service.Snapshot);
         var row = session.Fleet.Nodes.Single(node => node.Name == nodeName);
 

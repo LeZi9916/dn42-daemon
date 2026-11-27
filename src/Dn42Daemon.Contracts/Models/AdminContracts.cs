@@ -1,5 +1,3 @@
-using Dn42Daemon.Contracts.Protocol;
-
 namespace Dn42Daemon.Contracts.Models;
 
 
@@ -27,7 +25,7 @@ public sealed class ReconcileResponse
 
 /// <summary>
 /// One stored generation. Deliberately only carries metadata: block and asset contents stay on
-/// the node and are fetched through <c>/v1/files</c> when the operator wants to inspect them.
+/// the node and are fetched through <c>/v2/files</c> when the operator wants to inspect them.
 /// </summary>
 public sealed class GenerationSummary
 {
@@ -91,7 +89,7 @@ public sealed class GenerationsResponse
 
 /// <summary>
 /// Requests one generation snapshot. The response is the stored <see cref="GenerationRecord"/>,
-/// which carries block/asset descriptors; contents are fetched separately through <c>/v1/files</c>.
+/// which carries block/asset descriptors; contents are fetched separately through <c>/v2/files</c>.
 /// </summary>
 public sealed class GenerationRequest
 {
@@ -189,16 +187,6 @@ public sealed class DaemonConfigView
     public required string NodeName { get; init; }
 
     /// <summary>
-    /// Gets or initializes the HTTP listen addresses.
-    /// </summary>
-    public List<string> Listen { get; init; } = [];
-
-    /// <summary>
-    /// Gets or initializes the CIDRs allowed to access the API.
-    /// </summary>
-    public List<string> AllowedCidrs { get; init; } = [];
-
-    /// <summary>
     /// Gets or initializes the root directory for persistent state.
     /// </summary>
     public string StorageRoot { get; init; } = string.Empty;
@@ -279,39 +267,14 @@ public sealed class DaemonConfigView
     public string InterfacesDirectory { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets or initializes the idle session timeout in minutes.
-    /// </summary>
-    public int SessionIdleMinutes { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the maximum session lifetime in hours.
-    /// </summary>
-    public int SessionMaxHours { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the tolerated clock skew in seconds.
-    /// </summary>
-    public int ClockSkewSeconds { get; init; }
-
-    /// <summary>
     /// Gets or initializes the maximum HTTP request body size in bytes.
     /// </summary>
     public long MaxBodyBytes { get; init; }
 
     /// <summary>
-    /// Gets or initializes the directory containing trusted keys.
-    /// </summary>
-    public string TrustedRoot { get; init; } = string.Empty;
-
-    /// <summary>
     /// Gets or initializes the path to the gpg executable.
     /// </summary>
     public string GpgBinary { get; init; } = string.Empty;
-
-    /// <summary>
-    /// Gets or initializes the path to the ssh-keygen executable.
-    /// </summary>
-    public string SshKeygenBinary { get; init; } = string.Empty;
 
     /// <summary>
     /// Gets or initializes the path to the ip executable.
@@ -349,105 +312,4 @@ public sealed class DaemonConfigView
 /// </summary>
 public sealed class DaemonConfigRequest
 {
-}
-
-/// <summary>
-/// Response containing all entries in the trust store.
-/// </summary>
-public sealed class TrustListResponse
-{
-    /// <summary>
-    /// Gets or initializes the trust entries.
-    /// </summary>
-    public List<TrustEntry> Entries { get; init; } = [];
-
-    /// <summary>
-    /// Gets or initializes the trust store version.
-    /// </summary>
-    public required string Version { get; init; }
-}
-
-/// <summary>
-/// Adds a trust entry. <see cref="Method"/> is <c>pgp</c> or <c>ssh</c>; PGP entries require an
-/// armored public key (the daemon imports it to derive the fingerprint), SSH entries require a
-/// principal plus an authorized-key line.
-/// </summary>
-public sealed class TrustAddRequest
-{
-    /// <summary>
-    /// Gets or initializes the authentication method.
-    /// </summary>
-    public required string Method { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the display name of the trust entry.
-    /// </summary>
-    public required string Name { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the role granted to the trust entry.
-    /// </summary>
-    public required string Role { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the armored PGP public key for PGP entries.
-    /// </summary>
-    public string? PublicKeyArmored { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the SSH authorized-key line for SSH entries.
-    /// </summary>
-    public string? SshPublicKey { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the SSH principal for SSH entries.
-    /// </summary>
-    public string? Principal { get; init; }
-
-    /// <summary>
-    /// Gets or initializes an optional pinned fingerprint.
-    /// </summary>
-    public string? Fingerprint { get; init; }
-}
-
-/// <summary>
-/// Request to remove an entry from the trust store.
-/// </summary>
-public sealed class TrustRemoveRequest
-{
-    /// <summary>
-    /// Gets or initializes the identity of the trust entry to remove.
-    /// </summary>
-    public required string Identity { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the authentication method of the trust entry to remove.
-    /// </summary>
-    public required string Method { get; init; }
-}
-
-/// <summary>
-/// Response describing the result of a trust store mutation.
-/// </summary>
-public sealed class TrustMutationResponse
-{
-    /// <summary>
-    /// Gets or initializes whether the mutation succeeded.
-    /// </summary>
-    public bool Success { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the resulting trust store version, if available.
-    /// </summary>
-    public string? Version { get; init; }
-
-    /// <summary>
-    /// Gets or initializes the affected trust entry, if available.
-    /// </summary>
-    public TrustEntry? Entry { get; init; }
-
-    /// <summary>
-    /// Gets or initializes a description of the failure, if any.
-    /// </summary>
-    public string? Failure { get; init; }
 }
