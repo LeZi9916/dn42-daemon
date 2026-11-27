@@ -1,10 +1,10 @@
 using Dn42Daemon.Contracts.Models;
-using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Daemon.Api;
 using Dn42Daemon.Daemon.Apply;
+using Dn42Daemon.Daemon.Bird;
 using Dn42Daemon.Daemon.Audit;
 using Dn42Daemon.Daemon.LocalControl;
 using Dn42Daemon.Daemon.Versioning;
@@ -102,11 +102,9 @@ public static partial class DaemonHost
             configuration,
             app.Services.GetRequiredService<ILogger<ReconcileService>>());
         reconcileService.Start();
-        var birdStatusReader = new BirdStatusReader(
-            processRunner,
-            configuration.Bird.Ctl,
-            null,
-            TimeSpan.FromSeconds(5));
+        await using var lookingGlass = new BirdLookingGlass(
+            configuration.Bird, app.Services.GetRequiredService<ILogger<BirdLookingGlass>>());
+        lookingGlass.Start();
         var historyStore = new HistoryStore(configuration.Storage.Root);
         var auditLog = new AuditLog(configuration.Storage.Root);
         var auditSigner = configuration.AuditAnchor.Enabled
@@ -130,7 +128,7 @@ public static partial class DaemonHost
             identity,
             stateStore,
             applyCoordinator,
-            birdStatusReader,
+            lookingGlass,
             historyStore,
             auditLog,
             app.Services.GetRequiredService<ILogger<ApiRouter>>(),

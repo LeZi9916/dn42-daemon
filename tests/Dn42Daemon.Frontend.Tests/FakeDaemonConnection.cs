@@ -112,6 +112,15 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     /// </summary>
     public List<BirdProtocolRow> Protocols { get; } = [];
 
+    /// <summary>Gets or sets freshness metadata for a status read.</summary>
+    public (DateTimeOffset? SampledAt, bool? Stale) StatusMetadata { get; set; }
+
+    /// <summary>Gets or sets freshness metadata for a protocol read.</summary>
+    public (DateTimeOffset? SampledAt, bool? Stale) ProtocolMetadata { get; set; }
+
+    /// <summary>Gets whether the last caller requested verbose protocol details.</summary>
+    public bool RequestedProtocolDetails { get; private set; }
+
     /// <summary>
     /// Gets the history.
     /// </summary>
@@ -478,11 +487,16 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     /// </summary>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<BirdStatusSnapshot> GetBirdStatusAsync(CancellationToken cancellationToken)
+    public Task<BirdStatusResponse> GetBirdStatusAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfFailing();
-        return Task.FromResult(BirdStatus);
+        return Task.FromResult(new BirdStatusResponse
+        {
+            Status = BirdStatus,
+            SampledAt = StatusMetadata.SampledAt,
+            Stale = StatusMetadata.Stale
+        });
     }
 
     /// <summary>
@@ -492,14 +506,20 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     /// <param name="protocolName">The protocol name.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<IReadOnlyList<BirdProtocolRow>> GetBirdProtocolsAsync(
+    public Task<BirdProtocolsResponse> GetBirdProtocolsAsync(
         bool includeAll,
         string? protocolName,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ThrowIfFailing();
-        return Task.FromResult<IReadOnlyList<BirdProtocolRow>>([.. Protocols]);
+        RequestedProtocolDetails = includeAll;
+        return Task.FromResult(new BirdProtocolsResponse
+        {
+            Protocols = [.. Protocols],
+            SampledAt = ProtocolMetadata.SampledAt,
+            Stale = ProtocolMetadata.Stale
+        });
     }
 
     /// <summary>
@@ -529,6 +549,9 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     /// Gets or sets the routes.
     /// </summary>
     public BirdRoutesResponse Routes { get; set; } = new();
+
+    /// <summary>Gets the most recently submitted routing table query.</summary>
+    public BirdRoutesRequest? LastBirdRoutesRequest { get; private set; }
 
     /// <summary>
     /// Gets or sets the raw.
@@ -663,6 +686,7 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     {
         cancellationToken.ThrowIfCancellationRequested();
         RoutesCount++;
+        LastBirdRoutesRequest = request;
         ThrowIfFailing();
         return Task.FromResult(Routes);
     }

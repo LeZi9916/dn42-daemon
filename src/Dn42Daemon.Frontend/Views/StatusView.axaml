@@ -36,10 +36,7 @@
             <Border Classes="iconChip success">
               <Path Classes="icon" Data="{StaticResource IconStatus}" />
             </Border>
-            <StackPanel Spacing="1" VerticalAlignment="Center">
-              <TextBlock Text="BIRD 状态" Classes="cardTitle" />
-              <TextBlock Text="来自 daemon 的实时运行时快照" Classes="helper" />
-            </StackPanel>
+            <TextBlock Text="BIRD Looking Glass" Classes="cardTitle" VerticalAlignment="Center" />
           </StackPanel>
           <TextBlock Grid.Column="1"
                      Text="{Binding StatusText}"
@@ -95,10 +92,13 @@
             <TextBlock Text="上次重载" Classes="label" />
             <TextBlock Text="{Binding LastReconfiguration}" Classes="mono" />
           </StackPanel>
-          <TextBlock Grid.Column="1"
-                     Text="尚未拉取 BIRD 状态。请连接 daemon 后点击“刷新”。"
-                     IsVisible="{Binding !HasBirdStatus}"
-                     Classes="helper" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="采集时间" Classes="label" VerticalAlignment="Center" />
+            <TextBlock x:Name="BirdSampledAtText" Text="{Binding BirdSnapshot.SampledAtText}" Classes="mono" VerticalAlignment="Center" />
+            <Border Classes="chip" Classes.warning="{Binding BirdSnapshot.ShowWarning}">
+              <TextBlock x:Name="BirdFreshnessText" Text="{Binding BirdSnapshot.FreshnessText}" />
+            </Border>
+          </StackPanel>
         </Grid>
 
         <StackPanel Spacing="8" IsVisible="{Binding HasBirdRaw}">
@@ -124,7 +124,7 @@
       </StackPanel>
     </Border>
 
-    <TabControl Grid.Row="6" SelectedIndex="0">
+    <TabControl x:Name="StatusTabs" Grid.Row="6" SelectedIndex="0">
       <TabItem Header="节点状态">
         <Grid RowDefinitions="Auto,12,Auto,12,*" Margin="0,10,0,0">
           <Border Classes="notice warning" Grid.Row="0" IsVisible="{Binding HasStateError}" Margin="0,0,0,12">
@@ -201,37 +201,54 @@
         </Grid>
       </TabItem>
 
-      <TabItem Header="协议">
+      <TabItem x:Name="BirdProtocolsTab" Header="协议与 BGP">
         <Border Classes="card flush" Margin="0,10,0,0">
           <Grid RowDefinitions="Auto,Auto,*">
             <Grid Margin="16,12" ColumnDefinitions="*,Auto">
-              <TextBlock Text="BIRD 协议会话" Classes="cardTitle" />
-              <TextBlock Grid.Column="1" Text="{Binding ProtocolSummary}" VerticalAlignment="Center" Classes="helper" />
+              <StackPanel Spacing="3">
+                <TextBlock Text="BIRD 协议与 BGP 邻居" Classes="cardTitle" />
+                <TextBlock Text="{Binding ProtocolSummary}" Classes="helper" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="采集时间" Classes="label" VerticalAlignment="Center" />
+                <TextBlock x:Name="ProtocolSampledAtText" Text="{Binding ProtocolSnapshot.SampledAtText}" Classes="mono" VerticalAlignment="Center" />
+                <Border Classes="chip" Classes.warning="{Binding ProtocolSnapshot.ShowWarning}">
+                  <TextBlock x:Name="ProtocolFreshnessText" Text="{Binding ProtocolSnapshot.FreshnessText}" />
+                </Border>
+              </StackPanel>
             </Grid>
             <Border Grid.Row="1" Classes="tableHeader">
-              <Grid ColumnDefinitions="132,66,78,88,70,*">
+              <Grid ColumnDefinitions="1.15*,60,84,74,1.65*,112,1.2*" ColumnSpacing="8">
                 <TextBlock Text="名称" Classes="th" />
                 <TextBlock Grid.Column="1" Text="协议" Classes="th" />
-                <TextBlock Grid.Column="2" Text="表" Classes="th" />
-                <TextBlock Grid.Column="3" Text="状态" Classes="th" />
-                <TextBlock Grid.Column="4" Text="Since" Classes="th" />
-                <TextBlock Grid.Column="5" Text="信息" Classes="th" />
+                <TextBlock Grid.Column="2" Text="路由表" Classes="th" />
+                <TextBlock Grid.Column="3" Text="协议状态" Classes="th" />
+                <TextBlock Grid.Column="4" Text="邻居地址 / ASN" Classes="th" />
+                <TextBlock Grid.Column="5" Text="BGP 会话" Classes="th" />
+                <TextBlock Grid.Column="6" Text="信息 / 状态时间" Classes="th" />
               </Grid>
             </Border>
             <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Protocols}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ProtocolRowViewModel">
                   <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
-                    <Grid ColumnDefinitions="132,66,78,88,70,*">
+                    <Grid ColumnDefinitions="1.15*,60,84,74,1.65*,112,1.2*" ColumnSpacing="8">
                       <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AppTextPrimary}" />
                       <TextBlock Grid.Column="1" Text="{Binding Proto}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
-                      <TextBlock Grid.Column="2" Text="{Binding Table}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
+                      <TextBlock Grid.Column="2" Text="{Binding Table}" VerticalAlignment="Center" Classes="mono" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Table}" />
                       <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Ellipse Classes="dot" Width="6" Height="6" Classes.success="{Binding IsUp}" Classes.warning="{Binding IsPending}" Classes.danger="{Binding IsDown}" />
                         <TextBlock Text="{Binding State}" FontSize="12" Foreground="{DynamicResource AppTextSecondary}" />
                       </StackPanel>
-                      <TextBlock Grid.Column="4" Text="{Binding Since}" VerticalAlignment="Center" FontSize="11" Classes="mono" />
-                      <TextBlock Grid.Column="5" Text="{Binding Info}" VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" Classes="muted" ToolTip.Tip="{Binding Info}" />
+                      <StackPanel Grid.Column="4" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding NeighborAddress}" FontSize="11" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NeighborAddress}" />
+                        <TextBlock Text="{Binding NeighborAsn}" IsVisible="{Binding HasNeighborAsn}" FontSize="11" Classes="subtle" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="5" Text="{Binding BgpState}" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding BgpState}" />
+                      <StackPanel Grid.Column="6" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Info}" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Info}" />
+                        <TextBlock Text="{Binding Since}" FontSize="10" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Since}" />
+                      </StackPanel>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -241,23 +258,30 @@
         </Border>
       </TabItem>
 
-      <TabItem Header="路由">
-        <Grid RowDefinitions="Auto,12,*" Margin="0,10,0,0">
+      <TabItem x:Name="BirdRoutesTab" Header="路由">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" Margin="0,10,0,0">
           <Border Classes="section" Padding="12,10">
             <Grid ColumnDefinitions="150,*,110,Auto" VerticalAlignment="Center">
               <StackPanel Spacing="4">
-                <TextBlock Text="路由表" Classes="label" />
-                <TextBox Text="{Binding RouteTable, Mode=TwoWay}" PlaceholderText="master4" />
+                <TextBlock Text="路由表（留空自动）" Classes="label" />
+                <TextBox x:Name="RouteTableInput"
+                         Text="{Binding RouteTable, Mode=TwoWay}"
+                         PlaceholderText="{Binding DefaultRouteTable}"
+                         AutomationProperties.Name="路由表" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
-                <TextBlock Text="前缀（可选）" Classes="label" />
-                <TextBox Text="{Binding RoutePrefix, Mode=TwoWay}" PlaceholderText="172.20.0.0/16" />
+                <TextBlock Text="IPv4 / IPv6 前缀（可选）" Classes="label" />
+                <TextBox x:Name="RoutePrefixInput"
+                         Text="{Binding RoutePrefix, Mode=TwoWay}"
+                         PlaceholderText="172.20.0.0/16 或 fd00::/48"
+                         AutomationProperties.Name="IPv4 或 IPv6 前缀" />
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="4" Margin="12,0,0,0">
                 <TextBlock Text="条数上限" Classes="label" />
                 <TextBox Text="{Binding RouteLimitText, Mode=TwoWay}" PlaceholderText="200" />
               </StackPanel>
-              <Button Grid.Column="3"
+              <Button x:Name="QueryRoutesButton"
+                      Grid.Column="3"
                       Classes="primary"
                       Command="{Binding QueryRoutesCommand}"
                       Margin="12,0,0,0"
@@ -295,11 +319,11 @@
                   <DataTemplate x:DataType="vm:RouteRowViewModel">
                     <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
                       <Grid ColumnDefinitions="1.1*,74,96,60,1.1*,*">
-                        <TextBlock Text="{Binding Prefix}" FontSize="11" Classes="mono" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Prefix}" FontSize="11" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Prefix}" />
                         <TextBlock Grid.Column="1" Text="{Binding Type}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
                         <TextBlock Grid.Column="2" Text="{Binding Since}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
                         <TextBlock Grid.Column="3" Text="{Binding Metric}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
-                        <TextBlock Grid.Column="4" Text="{Binding NextHop}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="4" Text="{Binding NextHop}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NextHop}" />
                         <StackPanel Grid.Column="5" Spacing="1" VerticalAlignment="Center">
                           <TextBlock Text="{Binding AsPath}" FontSize="11" Classes="mono" TextTrimming="CharacterEllipsis" />
                           <TextBlock Text="{Binding Communities}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />

@@ -30,6 +30,16 @@
 
 `/plan` 和 `/validate` 接受包含密钥引用及 SHA-256 摘要的 manifest。仅 `/apply` 接受 `secretValues`，并检查值与描述符摘要。客户端为每次 apply、代次回滚和手动对账生成 `operationId`，分别与 `manifest`、`generation` 或空的业务载荷一起提交。同一账号用相同 ID 和内容重复提交会获得已记录的结果。相同 ID 的内容变化会返回冲突。连接中断后，先用 `/operations/get` 查询原 ID。守护进程重启时，如果无法确认已受理操作的结果，会在操作记录中明确提示核对节点状态。
 
+## BIRD Looking Glass
+
+`/v2/bird/status`、`/v2/bird/protocols` 与 `/v2/bird/raw` 的 `Status`、`Protocols`、`ProtocolsAll`、`ProtocolDetail` 命令从同一份定时快照读取。协议列表接受 `includeAll` 和精确匹配的 `protocolName`。
+
+请求头 `X-Dn42-Bird-Details: 1` 启用兼容扩展字段。快照响应包含 UTC `sampledAt` 和 `stale`。启用 `includeAll` 时，BGP 行还包含 BIRD 已报告的 `neighborAddress`、`neighborAsn` 和 `bgpState`。该请求头也会为管理员的 `/v2/daemon/config` 响应增加 `birdQuerySocketPath` 和 `birdQueryRefreshSeconds`。省略请求头可沿用旧版 JSON 响应格式。
+
+刷新失败后，最近成功的快照仍可读取，扩展响应将返回 `stale: true`。启动时没有快照或最新快照已超过 5 分钟时，返回 `503 bird_unavailable`。
+
+`/v2/bird/routes` 按 `table` 实时查询。可选的 IPv4 或 IPv6 CIDR `prefix` 使用 BIRD 的 `show route for` 转发查找语义。合法查询没有匹配结果时返回空列表。路由行上限 `limit` 为 1–1000，默认 200。`/v2/bird/raw` 的 `Routes`、`RouteFor`、`Interfaces`、`Memory` 命令同样实时执行。实时查询的 BIRD 响应读取上限为 1 MiB，截断时返回 `truncated: true`。实时查询的连接正忙时返回 `429 bird_query_busy`。
+
 节点安装、换钥及恢复流程见 [运维手册](operations.md)。
 
 收到 `RecoveryRequired` 时，守护进程保留恢复记录并暂停新写入和自动对账。已受理操作的 ID 不会因重连改变。结果查询不重发原请求。达到持久回执预算时，新写入返回 `503 operation_journal_full`，已有 ID 的查询和去重继续工作。

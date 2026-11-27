@@ -5,6 +5,7 @@ using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Daemon.Hosting;
+using System.Text;
 using System.Text.Json;
 
 namespace Dn42Daemon.Daemon.Configuration;
@@ -256,6 +257,20 @@ public static class DaemonConfigLoader
         {
             throw new InvalidDataException(
                 "Enabled BIRD validation requires absolute bird.root and bird.binary paths and a timeout of 1 to 300 seconds.");
+        }
+
+        // Linux filesystem Unix sockets allow 107 bytes plus a terminating NUL.
+        if (string.IsNullOrWhiteSpace(bird.QuerySocketPath) ||
+            !bird.QuerySocketPath.StartsWith('/') ||
+            bird.QuerySocketPath.Any(char.IsControl) ||
+            Encoding.UTF8.GetByteCount(bird.QuerySocketPath) > 107)
+        {
+            throw new InvalidDataException("bird.querySocketPath must be an absolute Unix socket path of at most 107 UTF-8 bytes.");
+        }
+
+        if (bird.QueryRefreshSeconds is < 5 or > 60)
+        {
+            throw new InvalidDataException("bird.queryRefreshSeconds must be between 5 and 60.");
         }
 
         if (bird.AllowedNodeIncludes is null ||

@@ -231,6 +231,12 @@ public sealed class DaemonConfigView
     /// </summary>
     public string BirdCtl { get; init; } = string.Empty;
 
+    /// <summary>Gets the effective read-only BIRD Unix socket path, when requested.</summary>
+    public string? BirdQuerySocketPath { get; init; }
+
+    /// <summary>Gets the effective BIRD snapshot refresh interval in seconds, when requested.</summary>
+    public int? BirdQueryRefreshSeconds { get; init; }
+
     /// <summary>
     /// Gets or initializes the root directory for BIRD configuration files.
     /// </summary>

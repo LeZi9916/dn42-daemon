@@ -11,6 +11,8 @@ if sudo test -e /run/dn42-daemon-ssh/api.sock; then
 fi
 
 source_binary=$(realpath "$1")
+bird_binary=${DN42_SMOKE_BIRD:-/usr/sbin/bird}
+bird_client=${DN42_SMOKE_BIRDC:-/usr/sbin/birdc}
 client_directory=$(mktemp -d)
 fixture=$(sudo mktemp -d /run/dn42-ssh-ci.XXXXXXXX)
 suffix=${fixture##*.}
@@ -25,12 +27,12 @@ cleanup() {
     local result=$?
     set +e
     if (( result != 0 )); then
-        sudo cat "$fixture/daemon.log" "$fixture/sshd.log" 2>/dev/null
+        sudo cat "$fixture/daemon.log" "$fixture/sshd.log" "$fixture/bird.log" 2>/dev/null
     fi
     if [[ -S $control_socket ]]; then
         ssh -F /dev/null -S "$control_socket" -O exit -p "$port" "$account@127.0.0.1" >/dev/null 2>&1
     fi
-    for pidfile in "$fixture/sshd.pid" "$fixture/sshd_legacy.pid" "$fixture/daemon.pid"; do
+    for pidfile in "$fixture/sshd.pid" "$fixture/sshd_legacy.pid" "$fixture/daemon.pid" "$fixture/bird.pid"; do
         if sudo test -f "$pidfile"; then
             sudo kill -TERM "$(sudo cat "$pidfile")" 2>/dev/null
         fi
@@ -75,6 +77,44 @@ esac
 SSH_FIXTURE
 sudo chmod 0755 "$fixture/ssh-fixture"
 
+# The BIRD fixture keeps documentation prefixes in its own tables without a kernel protocol.
+sudo tee "$fixture/bird.conf" >/dev/null <<'BIRD'
+router id 192.0.2.42;
+protocol device {}
+protocol bgp test_peer {
+    disabled;
+    local as 64512;
+    neighbor 192.0.2.249 as 64513;
+    ipv4 { import none; export none; };
+}
+protocol static test_v4 {
+    ipv4;
+    route 192.0.2.0/24 blackhole {
+        bgp_next_hop = 192.0.2.1;
+        bgp_path.prepend(64512);
+        bgp_community.add((64512,1));
+        bgp_large_community.add((64512, 2, 3));
+    };
+}
+protocol static test_v6 {
+    ipv6;
+    route 2001:db8::/32 blackhole;
+}
+BIRD
+
+start_test_bird() {
+    sudo "$bird_binary" -f -c "$fixture/bird.conf" -s "$fixture/bird.ctl" -P "$fixture/bird.pid" 2>&1 |
+        sudo tee "$fixture/bird.log" >/dev/null &
+    for attempt in {1..50}; do
+        if sudo test -S "$fixture/bird.ctl"; then
+            return 0
+        fi
+        sleep 0.2
+    done
+    return 1
+}
+start_test_bird
+
 config="$fixture/daemon.json"
 sudo "$fixture/dn42-daemon" init --node-name ci-ssh --config "$config" --storage "$fixture/state"
 sudo python3 - "$config" "$fixture" "$account" "$(id -u "$account")" <<'CONFIGURE'
@@ -88,6 +128,8 @@ with open(path, encoding="utf-8") as handle:
 config["storage"]["runtimeDirectory"] = directory + "/control"
 config["network"]["backend"] = "runtime-only"
 config["bird"]["enabled"] = False
+config["bird"]["querySocketPath"] = directory + "/bird.ctl"
+config["bird"]["queryRefreshSeconds"] = 5
 config["sshAccess"]["principals"] = [{"uid": int(user_id), "account": account, "role": "ReadOnly"}]
 
 with open(path, "w", encoding="utf-8") as handle:
@@ -144,7 +186,7 @@ fi
 pin=$(ssh-keygen -lf "$client_directory/host.pub" -E sha256 | awk '{print $2}')
 DN42_SSH_SMOKE_PUBLIC_PIN="$pin" DN42_SSH_SMOKE_USER="$account" \
     DN42_SSH_SMOKE_KEY="$client_directory/client" DN42_SSH_SMOKE_PORT="$port" \
-    DN42_SSH_SMOKE_LEGACY_PORT="$legacy_port" \
+    DN42_SSH_SMOKE_LEGACY_PORT="$legacy_port" DN42_SSH_SMOKE_BIRD_QUERIES=1 \
     dotnet test tests/Dn42Daemon.Frontend.Tests -c Release --nologo \
         --filter 'FullyQualifiedName~ManagedSshAgainstOpenSsh|FullyQualifiedName~SshReceiveIntegrationTests'
 
@@ -165,6 +207,67 @@ request_info() {
     printf 'GET /v2/info HTTP/1.1\r\nHost: dn42.local\r\nConnection: close\r\n\r\n' |
         timeout 10 ssh "${ssh_options[@]}" -T -S "$1" "$destination" dn42-api-v2
 }
+
+request_bird() {
+    local endpoint=$1 payload=$2
+    printf 'POST /v2/bird/%s HTTP/1.0\r\nHost: dn42.local\r\nContent-Type: application/json\r\nX-Dn42-Bird-Details: 1\r\nContent-Length: %d\r\n\r\n%s' \
+        "$endpoint" "${#payload}" "$payload" |
+        timeout 10 ssh "${ssh_options[@]}" -T -S "$control_socket" "$destination" dn42-api-v2
+}
+
+assert_bird_response() {
+    local endpoint=$1 payload=$2
+    shift 2
+    request_bird "$endpoint" "$payload" >"$client_directory/bird-response"
+    python3 - "$client_directory/bird-response" "$@" <<'BIRD_ASSERT'
+import json
+import pathlib
+import sys
+
+headers, _, body = pathlib.Path(sys.argv[1]).read_bytes().partition(b"\r\n\r\n")
+assert headers.splitlines()[0].split()[1] == b"200", (headers, body)
+data = json.loads(body)
+for path, expected in zip(sys.argv[2::2], sys.argv[3::2], strict=True):
+    value = data
+    for part in path.split("."):
+        value = value[int(part) if part.isdecimal() else part]
+    assert value == json.loads(expected), (path, value, expected)
+BIRD_ASSERT
+}
+
+assert_bird_response status '{}' status.routerId '"192.0.2.42"' stale false
+assert_bird_response protocols '{"includeAll":true,"protocolName":"test_peer"}' \
+    protocols.0.neighborAddress '"192.0.2.249"' protocols.0.neighborAsn 64513 protocols.0.bgpState '"Down"'
+assert_bird_response routes '{"table":"master4","prefix":"192.0.2.42/32"}' \
+    routes.0.prefix '"192.0.2.0/24"' routes.0.asPath '"64512"' routes.0.nextHop '"192.0.2.1"' \
+    routes.0.communities '"(64512,1) (64512, 2, 3)"'
+assert_bird_response routes '{"table":"master6","prefix":"2001:db8::42/128"}' routes.0.prefix '"2001:db8::/32"'
+
+sudo "$bird_client" -s "$fixture/bird.ctl" configure >/dev/null
+assert_bird_response routes '{"table":"master4"}' routes.0.type '"blackhole"'
+
+sudo kill -TERM "$(sudo cat "$fixture/bird.pid")"
+for attempt in {1..50}; do
+    if ! sudo test -S "$fixture/bird.ctl"; then
+        break
+    fi
+    sleep 0.2
+done
+! sudo test -S "$fixture/bird.ctl"
+# Let the localhost-only collector observe the stopped daemon.
+sleep 6
+assert_bird_response status '{}' stale true
+start_test_bird
+for attempt in {1..50}; do
+    if request_bird status '{}' | grep -q '"stale":false'; then
+        break
+    fi
+    sleep 0.2
+done
+assert_bird_response status '{}' stale false
+# The first live request may discover the closed session; subsequent requests reconnect.
+request_bird routes '{"table":"master6"}' >/dev/null
+assert_bird_response routes '{"table":"master6"}' routes.0.prefix '"2001:db8::/32"'
 
 before_revocation=$(request_info "$control_socket")
 grep -q '^HTTP/1.1 200 ' <<<"$before_revocation"

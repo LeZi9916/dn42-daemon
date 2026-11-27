@@ -362,6 +362,12 @@ public sealed class BirdStatusResponse
     /// Gets or initializes the BIRD status snapshot.
     /// </summary>
     public required BirdStatusSnapshot Status { get; init; }
+
+    /// <summary>Gets the UTC completion time of the sample, when requested and available.</summary>
+    public DateTimeOffset? SampledAt { get; init; }
+
+    /// <summary>Gets whether a more recent refresh failed, when snapshot metadata was requested.</summary>
+    public bool? Stale { get; init; }
 }
 
 /// <summary>
@@ -398,6 +404,15 @@ public sealed class BirdProtocolRow
     /// Gets or initializes additional protocol information.
     /// </summary>
     public string Info { get; init; } = string.Empty;
+
+    /// <summary>Gets the BGP neighbor address, including its interface scope if present.</summary>
+    public string? NeighborAddress { get; init; }
+
+    /// <summary>Gets the BGP neighbor autonomous system number when reported by BIRD.</summary>
+    public uint? NeighborAsn { get; init; }
+
+    /// <summary>Gets the BGP session state when reported by BIRD.</summary>
+    public string? BgpState { get; init; }
 }
 
 /// <summary>
@@ -430,6 +445,12 @@ public sealed class BirdProtocolsResponse
     /// Gets or initializes the raw command output.
     /// </summary>
     public string Raw { get; init; } = string.Empty;
+
+    /// <summary>Gets the UTC completion time of the sample, when requested and available.</summary>
+    public DateTimeOffset? SampledAt { get; init; }
+
+    /// <summary>Gets whether a more recent refresh failed, when snapshot metadata was requested.</summary>
+    public bool? Stale { get; init; }
 }
 
 /// <summary>
@@ -550,6 +571,12 @@ public sealed class BirdRawResponse
     /// Gets or initializes whether the output was truncated.
     /// </summary>
     public bool Truncated { get; init; }
+
+    /// <summary>Gets the UTC completion time of the sample, when requested and available.</summary>
+    public DateTimeOffset? SampledAt { get; init; }
+
+    /// <summary>Gets whether a more recent refresh failed, when snapshot metadata was requested.</summary>
+    public bool? Stale { get; init; }
 }
 
 /// <summary>

@@ -27,6 +27,8 @@
     "enabled": true,
     "binary": "/usr/sbin/bird",
     "ctl": "/usr/sbin/birdc",
+    "querySocketPath": "/run/bird/bird.ctl",
+    "queryRefreshSeconds": 15,
     "root": "/etc/bird",
     "configFile": "bird.conf",
     "allowedNodeIncludes": [],
@@ -87,7 +89,9 @@
 | `storage.maxTotalBytes` | `536870912` | 状态目录容量上限（字段保留，清理策略实现中） |
 | `bird.enabled` | `true` | `false` 时跳过 `bird -p` 校验与 Bird 文件写入/重载（接口/隧道仍执行） |
 | `bird.binary` | `/usr/sbin/bird` | `bird -p` 预检查用的二进制 |
-| `bird.ctl` | `/usr/sbin/birdc` | `birdc configure` / Bird 查询用 |
+| `bird.ctl` | `/usr/sbin/birdc` | 执行 `birdc configure` 的二进制 |
+| `bird.querySocketPath` | `/run/bird/bird.ctl` | Looking Glass 只读查询使用的 BIRD Unix socket，使用自定义路径时填写绝对路径 |
+| `bird.queryRefreshSeconds` | `15` | BIRD 状态和协议快照的刷新间隔，允许 5–60 秒 |
 | `bird.root` | `/etc/bird` | Bird 配置根；生成文件都限制在此目录内 |
 | `bird.configFile` | `bird.conf` | 生成的 include-only 配置文件名（简单文件名，不含 `/`） |
 | `bird.allowedNodeIncludes` | `[]` | 允许由节点单独维护的外部文件绝对路径列表，逐个登记，不能使用通配符 |

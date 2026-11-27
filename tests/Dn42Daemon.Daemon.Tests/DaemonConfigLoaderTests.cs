@@ -2,6 +2,7 @@ using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Daemon.Configuration;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Xunit;
 
@@ -117,6 +118,50 @@ public sealed class DaemonConfigLoaderTests
         finally
         {
             Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
+    }
+
+    /// <summary>Loads existing BIRD configuration without requiring the new query fields.</summary>
+    [Fact]
+    public void ExistingBirdSectionGetsBatchedQueryDefaults()
+    {
+        var document = JsonSerializer.SerializeToNode(new DaemonConfiguration { NodeName = "cn1" },
+            Dn42JsonContext.Default.DaemonConfiguration)!;
+        var bird = document["bird"]!.AsObject();
+        Assert.True(bird.Remove("querySocketPath"));
+        Assert.True(bird.Remove("queryRefreshSeconds"));
+        var configuration = JsonSerializer.Deserialize(document, Dn42JsonContext.Default.DaemonConfiguration)!;
+        DaemonConfigLoader.Validate(configuration);
+        Assert.Equal("/run/bird/bird.ctl", configuration.Bird.QuerySocketPath);
+        Assert.Equal(15, configuration.Bird.QueryRefreshSeconds);
+    }
+
+    /// <summary>Validates a configured query endpoint and refresh rate before startup.</summary>
+    /// <param name="socketPath">The administrator's configured socket path.</param>
+    /// <param name="seconds">The refresh interval in seconds.</param>
+    /// <param name="expectedError">The invalid field, or null for a valid configuration.</param>
+    [Theory]
+    [InlineData("/run/custombird/query.ctl", 5, null)]
+    [InlineData("/run/custombird/query.ctl", 60, null)]
+    [InlineData("bird.ctl", 15, "querySocketPath")]
+    [InlineData("/run/bird\0.ctl", 15, "querySocketPath")]
+    [InlineData("/run/bird.ctl", 4, "queryRefreshSeconds")]
+    [InlineData("/run/bird.ctl", 61, "queryRefreshSeconds")]
+    public void ValidatesBirdQueryOptions(string socketPath, int seconds, string? expectedError)
+    {
+        var configuration = new DaemonConfiguration
+        {
+            NodeName = "cn1",
+            Bird = new BirdOptions { QuerySocketPath = socketPath, QueryRefreshSeconds = seconds }
+        };
+        if (expectedError is null)
+        {
+            DaemonConfigLoader.Validate(configuration);
+        }
+        else
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(configuration));
+            Assert.Contains(expectedError, exception.Message, StringComparison.Ordinal);
         }
     }
 

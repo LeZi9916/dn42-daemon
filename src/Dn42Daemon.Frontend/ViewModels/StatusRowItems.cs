@@ -1,4 +1,5 @@
 using Dn42Daemon.Contracts.Models;
+using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
@@ -68,6 +69,18 @@ public sealed class ProtocolRowViewModel
     /// </summary>
     public string Info => ValueOrDash(_row.Info);
 
+    /// <summary>Gets the neighbor address reported by BIRD, including its IPv6 scope if present.</summary>
+    public string NeighborAddress => ValueOrDash(_row.NeighborAddress);
+
+    /// <summary>Gets the reported BGP neighbor ASN with the AS prefix.</summary>
+    public string NeighborAsn => _row.NeighborAsn is { } asn ? $"AS{asn.ToString(CultureInfo.InvariantCulture)}" : "—";
+
+    /// <summary>Gets whether the daemon provided a neighbor ASN.</summary>
+    public bool HasNeighborAsn => _row.NeighborAsn.HasValue;
+
+    /// <summary>Gets the BGP session state reported by BIRD.</summary>
+    public string BgpState => ValueOrDash(_row.BgpState);
+
     /// <summary>
     /// Performs value Or Dash.
     /// </summary>
@@ -90,6 +103,34 @@ public sealed class ProtocolRowViewModel
                 state.Equals("connect", StringComparison.OrdinalIgnoreCase) ||
                 state.Equals("idle", StringComparison.OrdinalIgnoreCase) ||
                 state.Equals("open", StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>Presentation of the daemon's freshness report for one BIRD snapshot.</summary>
+/// <param name="SampledAt">UTC collection time reported by the daemon.</param>
+/// <param name="FreshnessText">The last reported freshness or current read failure.</param>
+/// <param name="ShowWarning">Whether the page should emphasize the freshness state.</param>
+public sealed record BirdSnapshotViewModel(DateTimeOffset? SampledAt, string FreshnessText, bool ShowWarning = false)
+{
+    /// <summary>Gets the initial presentation before a snapshot has been read.</summary>
+    public static BirdSnapshotViewModel Empty { get; } = new(null, "尚未拉取");
+
+    /// <summary>Gets the collection time in UTC with an explicit time zone.</summary>
+    public string SampledAtText =>
+        SampledAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "—";
+
+    /// <summary>Creates the display for a successful snapshot read, including legacy daemon responses.</summary>
+    /// <param name="sampledAt">UTC collection time, when the daemon provides it.</param>
+    /// <param name="stale">Whether the daemon has failed to update the snapshot since it was collected.</param>
+    /// <returns>The freshness display for the response.</returns>
+    public static BirdSnapshotViewModel FromResponse(DateTimeOffset? sampledAt, bool? stale)
+    {
+        return stale switch
+        {
+            true => new BirdSnapshotViewModel(sampledAt, "已过时 · 最新采集失败", ShowWarning: true),
+            false => new BirdSnapshotViewModel(sampledAt, "有效"),
+            null => new BirdSnapshotViewModel(sampledAt, "新鲜度未知")
+        };
     }
 }
 

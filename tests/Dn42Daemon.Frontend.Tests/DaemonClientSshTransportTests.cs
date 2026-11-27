@@ -240,6 +240,18 @@ public sealed class DaemonClientSshTransportTests
         Assert.Equal("ok", (await client.GetHealthAsync(timeout.Token)).Status);
         await client.GetStateAsync(timeout.Token);
 
+        if (Environment.GetEnvironmentVariable("DN42_SSH_SMOKE_BIRD_QUERIES") == "1")
+        {
+            var status = await client.GetBirdStatusAsync(timeout.Token);
+            Assert.Equal("192.0.2.42", status.Status.RouterId);
+            Assert.NotNull(status.SampledAt);
+            Assert.False(status.Stale);
+
+            var protocols = await client.GetBirdProtocolsAsync(includeAll: true, "test_peer", timeout.Token);
+            Assert.NotNull(protocols.SampledAt);
+            Assert.Equal(64513U, Assert.Single(protocols.Protocols).NeighborAsn);
+        }
+
         var failure = await Assert.ThrowsAsync<DaemonClientException>(() => client.ValidateAsync(Manifest("ci-ssh"), timeout.Token));
         Assert.Equal("forbidden", failure.Code);
 

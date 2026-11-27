@@ -5,6 +5,7 @@ using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Daemon.Apply;
+using Dn42Daemon.Daemon.Bird;
 using Dn42Daemon.Daemon.Hosting;
 using Dn42Daemon.Daemon.Versioning;
 using Microsoft.AspNetCore.Http;
@@ -33,7 +34,7 @@ public sealed partial class ApiRouter : IDisposable
     private readonly ApplyCoordinator _apply;
 
     /// <summary>Reads BIRD runtime data.</summary>
-    private readonly BirdStatusReader _bird;
+    private readonly BirdLookingGlass _bird;
 
     /// <summary>Stores the operation history.</summary>
     private readonly HistoryStore _history;
@@ -87,7 +88,7 @@ public sealed partial class ApiRouter : IDisposable
         DaemonIdentity identity,
         StateStore stateStore,
         ApplyCoordinator apply,
-        BirdStatusReader bird,
+        BirdLookingGlass bird,
         HistoryStore history,
         AuditLog audit,
         ILogger<ApiRouter> logger,
@@ -147,6 +148,8 @@ public sealed partial class ApiRouter : IDisposable
 
         var path = context.Request.Path.Value ?? string.Empty;
         var method = context.Request.Method;
+        var includeBirdDetails = string.Equals(context.Request.Headers[SshApiProtocol.BirdDetailsHeader].ToString(), "1",
+            StringComparison.Ordinal);
         try
         {
             if (string.Equals(path, "/v2/health", StringComparison.Ordinal) && HttpMethods.IsGet(method))
@@ -376,7 +379,7 @@ public sealed partial class ApiRouter : IDisposable
                     return;
                 }
 
-                var view = DaemonConfigProjection.Create(_configuration);
+                var view = DaemonConfigProjection.Create(_configuration, includeBirdDetails);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, view).ConfigureAwait(false);
                 return;
             }
@@ -553,7 +556,7 @@ public sealed partial class ApiRouter : IDisposable
                     return;
                 }
 
-                var status = await _bird.ReadStatusAsync(context.RequestAborted).ConfigureAwait(false);
+                var status = _bird.ReadStatus(includeBirdDetails);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, status).ConfigureAwait(false);
                 return;
             }
@@ -566,8 +569,7 @@ public sealed partial class ApiRouter : IDisposable
                     return;
                 }
 
-                var protocols = await _bird.ReadProtocolsAsync(request.IncludeAll, request.ProtocolName, context.RequestAborted)
-                    .ConfigureAwait(false);
+                var protocols = _bird.ReadProtocols(request, includeBirdDetails);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, protocols).ConfigureAwait(false);
                 return;
             }
@@ -593,7 +595,7 @@ public sealed partial class ApiRouter : IDisposable
                     return;
                 }
 
-                var raw = await _bird.ReadRawAsync(request, context.RequestAborted).ConfigureAwait(false);
+                var raw = await _bird.ReadRawAsync(request, includeBirdDetails, context.RequestAborted).ConfigureAwait(false);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, raw).ConfigureAwait(false);
                 return;
             }
@@ -630,6 +632,11 @@ public sealed partial class ApiRouter : IDisposable
         {
             await WriteErrorAsync(context, StatusCodes.Status413PayloadTooLarge, "body_too_large",
                 "Request body is too large.", requestId).ConfigureAwait(false);
+        }
+        catch (BirdQueryBusyException exception)
+        {
+            await WriteErrorAsync(context, StatusCodes.Status429TooManyRequests, "bird_query_busy",
+                exception.Message, requestId).ConfigureAwait(false);
         }
         catch (BirdCommandException exception)
         {

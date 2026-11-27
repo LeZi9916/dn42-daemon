@@ -336,7 +336,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
     public Task<BirdStatusResponse> GetBirdStatusAsync(CancellationToken cancellationToken)
     {
-        return SendAsync<BirdStatusRequest, BirdStatusResponse>("/v2/bird/status", new BirdStatusRequest(), cancellationToken);
+        return SendAsync<BirdStatusRequest, BirdStatusResponse>(
+            "/v2/bird/status", new BirdStatusRequest(), cancellationToken, includeBirdDetails: true);
     }
 
     /// <summary>
@@ -466,7 +467,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         return SendAsync<BirdProtocolsRequest, BirdProtocolsResponse>(
             "/v2/bird/protocols",
             new BirdProtocolsRequest { IncludeAll = includeAll, ProtocolName = protocolName },
-            cancellationToken);
+            cancellationToken,
+            includeBirdDetails: true);
     }
 
     /// <summary>
@@ -498,7 +500,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         BirdRawRequest request,
         CancellationToken cancellationToken)
     {
-        return SendAsync<BirdRawRequest, BirdRawResponse>("/v2/bird/raw", request, cancellationToken);
+        return SendAsync<BirdRawRequest, BirdRawResponse>(
+            "/v2/bird/raw", request, cancellationToken, includeBirdDetails: true);
     }
 
     /// <summary>
@@ -595,7 +598,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         return SendAsync<EmptyRequest, DaemonConfigView>(
             "/v2/daemon/config",
             new EmptyRequest(),
-            cancellationToken);
+            cancellationToken,
+            includeBirdDetails: true);
     }
 
     /// <summary>Closes the client and releases its transport.</summary>
@@ -708,6 +712,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <param name="cancellationToken">The caller's cancellation token.</param>
     /// <param name="operationId">An operation identifier to surface if the outcome is uncertain.</param>
     /// <param name="expectedNode">The manifest target, when the operation sends a manifest.</param>
+    /// <param name="includeBirdDetails">Whether the request accepts extended BIRD response fields.</param>
     /// <returns>The daemon's operation response.</returns>
     /// <exception cref="DaemonClientException">The connected node differs from the manifest target or the request fails.</exception>
     private async Task<TResponse> SendAsync<TRequest, TResponse>(
@@ -715,7 +720,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         TRequest body,
         CancellationToken cancellationToken,
         string? operationId = null,
-        string? expectedNode = null)
+        string? expectedNode = null,
+        bool includeBirdDetails = false)
     {
         var connection = RequireConnection();
         if (expectedNode is not null &&
@@ -728,6 +734,11 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         {
             Content = CreateJsonContent(body, GetTypeInfo<TRequest>())
         };
+        if (includeBirdDetails)
+        {
+            request.Headers.Add(SshApiProtocol.BirdDetailsHeader, "1");
+        }
+
         return await SendHttpAsync<TResponse>(connection.Http, request, cancellationToken, operationId).ConfigureAwait(false);
     }
 

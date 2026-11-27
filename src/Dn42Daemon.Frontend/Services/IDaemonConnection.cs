@@ -107,8 +107,8 @@ public interface IDaemonConnection
     /// Gets the bird Status Async.
     /// </summary>
     /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The resulting task&lt; Bird Status Snapshot&gt;.</returns>
-    Task<BirdStatusSnapshot> GetBirdStatusAsync(CancellationToken cancellationToken);
+    /// <returns>The BIRD status response, including any snapshot metadata.</returns>
+    Task<BirdStatusResponse> GetBirdStatusAsync(CancellationToken cancellationToken);
 
     /// <summary>
     /// Gets the bird Protocols Async.
@@ -116,8 +116,8 @@ public interface IDaemonConnection
     /// <param name="includeAll">Whether include All should be applied.</param>
     /// <param name="protocolName">The optional protocol Name.</param>
     /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The resulting task&lt; I Read Only List&lt; Bird Protocol Row&gt;&gt;.</returns>
-    Task<IReadOnlyList<BirdProtocolRow>> GetBirdProtocolsAsync(
+    /// <returns>The BIRD protocol response, including any snapshot metadata.</returns>
+    Task<BirdProtocolsResponse> GetBirdProtocolsAsync(
         bool includeAll,
         string? protocolName,
         CancellationToken cancellationToken);

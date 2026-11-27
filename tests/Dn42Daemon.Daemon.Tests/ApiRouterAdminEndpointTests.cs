@@ -7,6 +7,7 @@ using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Api;
 using Dn42Daemon.Daemon.Apply;
+using Dn42Daemon.Daemon.Bird;
 using Dn42Daemon.Daemon.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,6 +34,155 @@ public sealed class ApiRouterAdminEndpointTests
         await harness.Router.HandleAsync(request);
 
         Assert.Equal(StatusCodes.Status403Forbidden, request.Response.StatusCode);
+    }
+
+    /// <summary>Checks both authorized roles and strict older clients against the BIRD snapshot endpoints.</summary>
+    /// <param name="role">Authorized SSH role receiving the API responses.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory(Skip = "The fixture requires Linux or macOS Unix sockets.", SkipUnless = nameof(BirdLookingGlassTests.SupportsUnixSockets),
+        SkipType = typeof(BirdLookingGlassTests))]
+    [InlineData("ReadOnly")]
+    [InlineData("Admin")]
+    public async Task AuthorizedBirdReadsShareOneSnapshotAndPreserveTheOldJsonShape(string role)
+    {
+        using var test = BirdLookingGlassTests.TestDeadline();
+        using var server = new BirdTestSocket();
+        await using var harness = new Harness(role, birdOptions: new BirdOptions { Enabled = false, QuerySocketPath = server.Path });
+
+        var cold = Harness.CreateRequest("/v2/bird/status", new BirdStatusRequest());
+        await harness.Router.HandleAsync(cold);
+        Assert.Equal(503, cold.Response.StatusCode);
+        var denied = Harness.CreateRequest("/v2/bird/protocols", new BirdProtocolsRequest(), uid: 1002);
+        denied.Request.Headers[SshApiProtocol.BirdDetailsHeader] = "1";
+        await harness.Router.HandleAsync(denied);
+        Assert.Equal(403, denied.Response.StatusCode);
+        Assert.False(server.HasPendingConnection);
+
+        harness.LookingGlass.Start();
+        using var collector = await server.AcceptAsync(test.Token);
+        await BirdLookingGlassTests.AuthorizeAsync(collector, test.Token);
+        await BirdLookingGlassTests.SupplySnapshotAsync(collector, "192.0.2.10", test.Token);
+        while (!SnapshotAvailable(harness.LookingGlass))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(10), test.Token);
+        }
+
+        var status = Harness.CreateRequest("/v2/bird/status", new BirdStatusRequest());
+        var protocols = Harness.CreateRequest("/v2/bird/protocols",
+            new BirdProtocolsRequest { ProtocolName = "test_peer", IncludeAll = true });
+        var raw = Harness.CreateRequest("/v2/bird/raw",
+            new BirdRawRequest { Command = BirdCommandKind.ProtocolDetail, Argument = "test_peer" });
+        var legacy = Harness.CreateRequest("/v2/bird/protocols", new BirdProtocolsRequest { IncludeAll = true });
+        status.Request.Headers[SshApiProtocol.BirdDetailsHeader] = "1";
+        protocols.Request.Headers[SshApiProtocol.BirdDetailsHeader] = "1";
+        raw.Request.Headers[SshApiProtocol.BirdDetailsHeader] = "1";
+
+        await Task.WhenAll(harness.Router.HandleAsync(status), harness.Router.HandleAsync(protocols),
+            harness.Router.HandleAsync(raw), harness.Router.HandleAsync(legacy)).WaitAsync(test.Token);
+
+        using var statusJson = ReadResponse(status);
+        using var protocolJson = ReadResponse(protocols);
+        using var rawJson = ReadResponse(raw);
+        using var legacyJson = ReadResponse(legacy);
+        var sample = statusJson.RootElement.GetProperty("sampledAt").GetDateTimeOffset();
+        Assert.Equal(TimeSpan.Zero, sample.Offset);
+        Assert.Equal(sample, protocolJson.RootElement.GetProperty("sampledAt").GetDateTimeOffset());
+        Assert.Equal(sample, rawJson.RootElement.GetProperty("sampledAt").GetDateTimeOffset());
+        Assert.False(rawJson.RootElement.GetProperty("stale").GetBoolean());
+        var peer = Assert.Single(protocolJson.RootElement.GetProperty("protocols").EnumerateArray());
+        Assert.Equal("fe80::1%wg0", peer.GetProperty("neighborAddress").GetString());
+        Assert.Equal(4242421234U, peer.GetProperty("neighborAsn").GetUInt32());
+        Assert.Equal("Established", peer.GetProperty("bgpState").GetString());
+        Assert.Equal("Established", peer.GetProperty("info").GetString());
+        Assert.DoesNotContain("device1", rawJson.RootElement.GetProperty("raw").GetString(), StringComparison.Ordinal);
+        Assert.False(legacyJson.RootElement.TryGetProperty("sampledAt", out _));
+        Assert.False(legacyJson.RootElement.GetProperty("protocols")[0].TryGetProperty("neighborAsn", out _));
+        Assert.False(collector.HasInput);
+        Assert.False(server.HasPendingConnection);
+    }
+
+    /// <summary>Verifies that a busy live query gives HTTP 429 without blocking the collector.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact(Skip = "The fixture requires Linux or macOS Unix sockets.", SkipUnless = nameof(BirdLookingGlassTests.SupportsUnixSockets),
+        SkipType = typeof(BirdLookingGlassTests))]
+    public async Task SlowRouteQueryDoesNotBlockTheCollector()
+    {
+        using var test = BirdLookingGlassTests.TestDeadline();
+        using var server = new BirdTestSocket();
+        await using var harness = new Harness(birdOptions: new BirdOptions { Enabled = false, QuerySocketPath = server.Path });
+        var route = Harness.CreateRequest("/v2/bird/routes", new BirdRoutesRequest());
+        var pending = harness.Router.HandleAsync(route);
+        using var live = await server.AcceptAsync(test.Token);
+        await BirdLookingGlassTests.AuthorizeAsync(live, test.Token);
+        Assert.Equal("show route table 'master4' all", await live.ReadAsync(test.Token));
+
+        var busy = Harness.CreateRequest("/v2/bird/routes", new BirdRoutesRequest());
+        await harness.Router.HandleAsync(busy);
+        Assert.Equal(429, busy.Response.StatusCode);
+
+        var refresh = harness.LookingGlass.RefreshAsync(test.Token);
+        using var collector = await server.AcceptAsync(test.Token);
+        await BirdLookingGlassTests.AuthorizeAsync(collector, test.Token);
+        await BirdLookingGlassTests.SupplySnapshotAsync(collector, "192.0.2.11", test.Token);
+        await refresh;
+        Assert.False(pending.IsCompleted);
+
+        var status = Harness.CreateRequest("/v2/bird/status", new BirdStatusRequest());
+        await harness.Router.HandleAsync(status);
+        using var statusJson = ReadResponse(status);
+        Assert.Equal("192.0.2.11", statusJson.RootElement.GetProperty("status").GetProperty("routerId").GetString());
+        await live.SendAsync("0000 \n", test.Token);
+        await pending.WaitAsync(test.Token);
+        Assert.Equal(200, route.Response.StatusCode);
+    }
+
+    /// <summary>Checks whether the immediate startup collection has been published.</summary>
+    /// <param name="lookingGlass">The fixture's background collector.</param>
+    /// <returns>Whether a snapshot is available.</returns>
+    private static bool SnapshotAvailable(BirdLookingGlass lookingGlass)
+    {
+        try
+        {
+            _ = lookingGlass.ReadStatus(includeDetails: true);
+            return true;
+        }
+        catch (BirdCommandException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Reads a successful JSON response from an in-memory request exchange.</summary>
+    /// <param name="request">The completed request and response.</param>
+    /// <returns>The JSON response document.</returns>
+    /// <exception cref="JsonException">The response body is not valid JSON.</exception>
+    private static JsonDocument ReadResponse(DefaultHttpContext request)
+    {
+        Assert.Equal(200, request.Response.StatusCode);
+        request.Response.Body.Position = 0;
+        return JsonDocument.Parse(request.Response.Body);
+    }
+
+    /// <summary>Shows the effective query options to an administrator that accepts the extended format.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task DaemonConfigReportsTheEffectiveBirdOptionsOnOptIn()
+    {
+        const string socketPath = "/run/custom-bird/lg.ctl";
+        await using var harness = new Harness("Admin",
+            birdOptions: new BirdOptions { Enabled = false, QuerySocketPath = socketPath, QueryRefreshSeconds = 30 });
+        var request = Harness.CreateRequest("/v2/daemon/config");
+        request.Request.Headers[SshApiProtocol.BirdDetailsHeader] = "1";
+        await harness.Router.HandleAsync(request);
+        using var config = ReadResponse(request);
+        Assert.Equal(socketPath, config.RootElement.GetProperty("birdQuerySocketPath").GetString());
+        Assert.Equal(30, config.RootElement.GetProperty("birdQueryRefreshSeconds").GetInt32());
+
+        request = Harness.CreateRequest("/v2/daemon/config");
+        await harness.Router.HandleAsync(request);
+        using var legacy = ReadResponse(request);
+        Assert.False(legacy.RootElement.TryGetProperty("birdQuerySocketPath", out _));
+        Assert.False(legacy.RootElement.TryGetProperty("birdQueryRefreshSeconds", out _));
     }
 
     /// <summary>Checks the node metadata is built from the current role and trusted Unix peer.</summary>
@@ -440,7 +590,8 @@ public sealed class ApiRouterAdminEndpointTests
         /// <summary>Creates a router with one trusted Unix peer.</summary>
         /// <param name="role">Role granted to the test account.</param>
         /// <param name="root">Optional existing state directory for restart tests.</param>
-        public Harness(string role = "ReadOnly", string? root = null)
+        /// <param name="birdOptions">Optional BIRD configuration supplied by a socket fixture.</param>
+        public Harness(string role = "ReadOnly", string? root = null, BirdOptions? birdOptions = null)
         {
             _ownsRoot = root is null;
             Root = root ?? Path.Combine(Path.GetTempPath(), $"dn42-api-tests-{Guid.NewGuid():N}");
@@ -449,7 +600,7 @@ public sealed class ApiRouterAdminEndpointTests
             {
                 NodeName = "cn1",
                 Storage = new StorageOptions { Root = Root, RuntimeDirectory = Path.Combine(Root, "run") },
-                Bird = new BirdOptions { Enabled = false, Root = Path.Combine(Root, "bird") },
+                Bird = birdOptions ?? new BirdOptions { Enabled = false, Root = Path.Combine(Root, "bird") },
                 Network = new NetworkOptions { Backend = "runtime-only" }
             };
             Access = new SshAccessPolicy(new SshAccessOptions
@@ -461,9 +612,10 @@ public sealed class ApiRouterAdminEndpointTests
             var runner = new NoopProcessRunner();
             Coordinator = new ApplyCoordinator(
                 configuration, State, runner, new OperationManager(), NullLogger<ApplyCoordinator>.Instance);
+            LookingGlass = new BirdLookingGlass(configuration.Bird, NullLogger<BirdLookingGlass>.Instance);
             Router = new ApiRouter(
                 configuration, new DaemonIdentity { NodeName = "cn1", DaemonVersion = "test" }, State,
-                Coordinator, new BirdStatusReader(runner, "birdc", null, TimeSpan.FromSeconds(1)),
+                Coordinator, LookingGlass,
                 History, new AuditLog(Root), NullLogger<ApiRouter>.Instance, Access);
         }
 
@@ -472,6 +624,9 @@ public sealed class ApiRouterAdminEndpointTests
 
         /// <summary>Gets the router under test.</summary>
         public ApiRouter Router { get; }
+
+        /// <summary>Gets the BIRD service used by the fixture.</summary>
+        public BirdLookingGlass LookingGlass { get; }
 
         /// <summary>Gets the current peer authorization policy.</summary>
         public SshAccessPolicy Access { get; }
@@ -514,6 +669,7 @@ public sealed class ApiRouterAdminEndpointTests
         public async ValueTask DisposeAsync()
         {
             Router.Dispose();
+            await LookingGlass.DisposeAsync();
             await Coordinator.DisposeAsync();
             if (_ownsRoot)
             {

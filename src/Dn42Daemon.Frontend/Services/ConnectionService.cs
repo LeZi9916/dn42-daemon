@@ -483,11 +483,10 @@ public sealed partial class ConnectionService : IConnectionService, IMultiNodeCo
     /// Gets the bird Status Async.
     /// </summary>
     /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The resulting task&lt; Bird Status Snapshot&gt;.</returns>
-    public async Task<BirdStatusSnapshot> GetBirdStatusAsync(CancellationToken cancellationToken)
+    /// <returns>The BIRD status response, including any snapshot metadata.</returns>
+    public Task<BirdStatusResponse> GetBirdStatusAsync(CancellationToken cancellationToken)
     {
-        var response = await RequireClient().GetBirdStatusAsync(cancellationToken).ConfigureAwait(false);
-        return response.Status;
+        return RequireClient().GetBirdStatusAsync(cancellationToken);
     }
 
     /// <summary>
@@ -496,16 +495,13 @@ public sealed partial class ConnectionService : IConnectionService, IMultiNodeCo
     /// <param name="includeAll">Whether include All should be applied.</param>
     /// <param name="protocolName">The optional protocol Name.</param>
     /// <param name="cancellationToken">The cancellation Token.</param>
-    /// <returns>The resulting task&lt; I Read Only List&lt; Bird Protocol Row&gt;&gt;.</returns>
-    public async Task<IReadOnlyList<BirdProtocolRow>> GetBirdProtocolsAsync(
+    /// <returns>The BIRD protocol response, including any snapshot metadata.</returns>
+    public Task<BirdProtocolsResponse> GetBirdProtocolsAsync(
         bool includeAll,
         string? protocolName,
         CancellationToken cancellationToken)
     {
-        var response = await RequireClient()
-            .GetBirdProtocolsAsync(includeAll, protocolName, cancellationToken)
-            .ConfigureAwait(false);
-        return response.Protocols;
+        return RequireClient().GetBirdProtocolsAsync(includeAll, protocolName, cancellationToken);
     }
 
     /// <summary>

@@ -103,6 +103,12 @@ public sealed class BirdOptions
     /// </summary>
     public string Ctl { get; init; } = "/usr/sbin/birdc";
 
+    /// <summary>Gets or sets the BIRD Unix socket used for read-only queries.</summary>
+    public string QuerySocketPath { get; set; } = "/run/bird/bird.ctl";
+
+    /// <summary>Gets or sets the interval between scheduled snapshot refreshes, in seconds.</summary>
+    public int QueryRefreshSeconds { get; set; } = 15;
+
     /// <summary>
     /// Gets or initializes the root directory.
     /// </summary>

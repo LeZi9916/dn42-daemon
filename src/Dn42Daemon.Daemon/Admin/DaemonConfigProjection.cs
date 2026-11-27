@@ -14,9 +14,10 @@ public static class DaemonConfigProjection
     /// Secrets such as the audit anchor bearer token are excluded from the projection.
     /// </summary>
     /// <param name="configuration">Daemon configuration to project.</param>
+    /// <param name="includeBirdDetails">Whether the caller accepts read-only BIRD configuration fields.</param>
     /// <returns>Read-only view containing paths, limits, and feature toggles.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="configuration"/> is null.</exception>
-    public static DaemonConfigView Create(DaemonConfiguration configuration)
+    public static DaemonConfigView Create(DaemonConfiguration configuration, bool includeBirdDetails = true)
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
@@ -31,6 +32,8 @@ public static class DaemonConfigProjection
             BirdEnabled = configuration.Bird.Enabled,
             BirdBinary = configuration.Bird.Binary,
             BirdCtl = configuration.Bird.Ctl,
+            BirdQuerySocketPath = includeBirdDetails ? configuration.Bird.QuerySocketPath : null,
+            BirdQueryRefreshSeconds = includeBirdDetails ? configuration.Bird.QueryRefreshSeconds : null,
             BirdRoot = configuration.Bird.Root,
             BirdConfigFile = configuration.Bird.ConfigFile,
             BirdReloadTimeoutSeconds = configuration.Bird.ReloadTimeoutSeconds,

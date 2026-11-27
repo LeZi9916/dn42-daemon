@@ -455,7 +455,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
                 includeAll: true,
                 protocolName: null,
                 CancellationToken.None);
-            var byName = protocols
+            var byName = protocols.Protocols
                 .Where(static protocol => string.IsNullOrWhiteSpace(protocol.Proto) ||
                     string.Equals(protocol.Proto, "BGP", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(static protocol => protocol.Name, StringComparer.Ordinal)

@@ -241,7 +241,9 @@ head -n 20 /etc/bird/bird.conf
 sha256sum /etc/bird/bird.conf
 ```
 
-状态快照（`/v2/status`、`/v2/state`）与 Bird 查询端点需要授权 SSH 连接；可使用 `DaemonClient` 或桌面端查看。
+状态快照（`/v2/status`、`/v2/state`）与 BIRD Looking Glass 查询需要已授权的 SSH 连接，可使用 `DaemonClient` 或桌面端查看。
+
+升级后，daemon 会自动从 `/run/bird/bird.ctl` 采集 BIRD 状态与邻居，IPv4 和 IPv6 路由由用户按需查询。BIRD 使用自定义 socket 时，在 `daemon.json` 设置 `bird.querySocketPath` 后重启 daemon。可用 `sudo birdc -r -s /path/to/bird.ctl show status` 验证指定 socket。采集失败、恢复与快照过期均会写入 daemon 日志。
 
 ---
 
@@ -442,7 +444,8 @@ jq -c 'select(.actor|test("laptop"))' /var/lib/dn42-daemon/audit/audit-202611.js
 | `validation_failed`（apply） | 块内容未通过 `bird -p` | 修正块后重新 plan/apply |
 | 409 `generation_conflict` | `baseGeneration` 过期 | 重新拉取 state 后重算 manifest |
 | 409 `pending_confirmation` | 已有待确认网络变更 | 先 confirm 或 rollback 该操作 |
-| `bird_unavailable` | `birdc` 不可用/超时 | 检查 `birdc show status`、unit 与路径配置 |
+| `bird_unavailable` | BIRD 查询失败，或快照尚未生成或已过期 | 检查 daemon 日志、BIRD 服务及 `bird.querySocketPath` |
+| `bird_query_busy` | 已有实时 BIRD 查询进行中 | 等待当前查询结束后重试 |
 | 生成文件被覆盖/丢失 | 旧 `update_conf_core.sh` 仍在跑 | 停用旧 cron/timer（见 [migration.md](migration.md)） |
 | `systemd` 启动即退出 | 配置非法、Unix socket 目录或状态目录不可写 | 看 `journalctl`；核对 `doctor` |
 | 文件权限报错 | `ProtectSystem=strict` 下写了未放开的路径 | 在 drop-in 中补 `ReadWritePaths`，或调整 `storage.root` |

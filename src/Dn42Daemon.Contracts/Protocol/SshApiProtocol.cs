@@ -14,6 +14,9 @@ public static class SshApiProtocol
     /// <summary>Gets the header carrying the daemon-generated request identifier.</summary>
     public const string RequestIdHeader = "X-Dn42-Request-Id";
 
+    /// <summary>Gets the opt-in header accepting additional BIRD response fields.</summary>
+    public const string BirdDetailsHeader = "X-Dn42-Bird-Details";
+
     /// <summary>Gets the maximum encoded response size supported by the desktop client.</summary>
     public const int MaxResponseBytes = 16 * 1024 * 1024;
 }

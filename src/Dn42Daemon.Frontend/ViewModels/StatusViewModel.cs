@@ -1,10 +1,12 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Net.Sockets;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
@@ -31,6 +33,9 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     /// Backing field that stores the disposed.
     /// </summary>
     private bool _disposed;
+
+    /// <summary>Verified connection that owns the BIRD data displayed on the page.</summary>
+    private DaemonInfoResponse? _birdIdentity;
 
     /// <summary>
     /// Backing field for the is Connected observable property.
@@ -73,6 +78,14 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     private bool _hasBirdStatus;
+
+    /// <summary>Freshness of the displayed BIRD status.</summary>
+    [ObservableProperty]
+    private BirdSnapshotViewModel _birdSnapshot = BirdSnapshotViewModel.Empty;
+
+    /// <summary>Freshness of the displayed protocol and BGP neighbor rows.</summary>
+    [ObservableProperty]
+    private BirdSnapshotViewModel _protocolSnapshot = BirdSnapshotViewModel.Empty;
 
     /// <summary>
     /// Backing field for the bird Version observable property.
@@ -218,12 +231,13 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     /// Backing field for the route Table observable property.
     /// </summary>
     [ObservableProperty]
-    private string _routeTable = "master4";
+    private string _routeTable = string.Empty;
 
     /// <summary>
     /// Backing field for the route Prefix observable property.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DefaultRouteTable))]
     private string _routePrefix = string.Empty;
 
     /// <summary>
@@ -393,6 +407,11 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     /// </summary>
     public ObservableCollection<RouteRowViewModel> Routes { get; } = [];
 
+    /// <summary>Gets the built-in table used when the operator leaves the table blank.</summary>
+    public string DefaultRouteTable =>
+        NetworkRules.TryParseCidr(RoutePrefix?.Trim(), out var network) &&
+        network.BaseAddress.AddressFamily == AddressFamily.InterNetworkV6 ? "master6" : "master4";
+
     /// <summary>
     /// Gets or sets the drift.
     /// </summary>
@@ -443,12 +462,18 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
 
         IsBusy = true;
         var errors = new List<string>();
+        var identity = _connection.ActiveIdentity;
         StatusText = "正在刷新运行状态 ...";
         try
         {
             await RefreshStateAsync();
-            await RefreshBirdStatusAsync(errors);
-            await RefreshProtocolsAsync(errors);
+            await RefreshBirdStatusAsync(errors, identity);
+            await RefreshProtocolsAsync(errors, identity);
+            if (!IsCurrentBirdConnection(identity))
+            {
+                return;
+            }
+
             await RefreshHistoryAsync(errors);
 
             if (errors.Count == 0)
@@ -476,17 +501,25 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRunQuery))]
     private async Task QueryRoutesAsync()
     {
-        var table = RouteTable.Trim();
-        if (!PathRules.IsValidBlockId(table))
+        var prefix = RoutePrefix?.Trim() ?? string.Empty;
+        var hasPrefix = NetworkRules.TryParseCidr(prefix, out var network);
+        if (prefix.Length > 0 && !hasPrefix)
         {
-            SetError("路由表名无效：只允许小写字母、数字、点、下划线或连字符。");
+            SetError("前缀无效。请输入 IPv4 或 IPv6 CIDR，例如 172.20.0.0/16 或 fd00::/48。");
             return;
         }
 
-        var prefix = RoutePrefix.Trim();
-        if (prefix.Length > 0 && !NetworkRules.TryParseCidr(prefix, out _))
+        var defaultTable = hasPrefix && network.BaseAddress.AddressFamily == AddressFamily.InterNetworkV6 ? "master6" : "master4";
+        var table = string.IsNullOrWhiteSpace(RouteTable) ? defaultTable : RouteTable.Trim();
+        if (!PathRules.IsValidBlockId(table) || table.Any(char.IsControl))
         {
-            SetError("前缀无效：请输入 CIDR，例如 172.20.0.0/16。");
+            SetError("路由表名无效。请输入由小写字母、数字、点、下划线或连字符组成的表名。");
+            return;
+        }
+
+        if (hasPrefix && table is ("master4" or "master6") && table != defaultTable)
+        {
+            SetError($"前缀与 {table} 的地址族不匹配。请选择 {defaultTable} 或清空路由表以自动选择。");
             return;
         }
 
@@ -498,6 +531,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
 
         IsBusy = true;
         ClearError();
+        var identity = _connection.ActiveIdentity;
         StatusText = "正在查询路由 ...";
         try
         {
@@ -505,10 +539,15 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
                 new BirdRoutesRequest
                 {
                     Table = table,
-                    Prefix = prefix.Length == 0 ? null : prefix,
+                    Prefix = hasPrefix ? prefix : null,
                     Limit = limit
                 },
                 CancellationToken.None);
+            if (!IsCurrentBirdConnection(identity))
+            {
+                return;
+            }
+
             Routes.Clear();
             foreach (var row in response.Routes)
             {
@@ -518,15 +557,19 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
             HasRoutes = true;
             RouteTruncated = response.Truncated;
             RouteRaw = response.Raw;
+            var query = hasPrefix ? $"{table} · {prefix}" : table;
             RouteSummary = response.Truncated
-                ? $"返回 {response.Routes.Count} 条（已截断，缩小前缀或降低 limit 可看全）"
-                : $"返回 {response.Routes.Count} 条";
+                ? $"{query} · 返回 {response.Routes.Count} 条（已截断）"
+                : $"{query} · 返回 {response.Routes.Count} 条";
             StatusText = "路由查询完成。";
         }
         catch (Exception exception)
         {
-            SetError("查询路由失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "查询路由失败，已保留上次结果。";
+            if (IsCurrentBirdConnection(identity))
+            {
+                SetError("查询路由失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "查询路由失败，已保留上次结果。";
+            }
         }
         finally
         {
@@ -817,16 +860,26 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>
-    /// Refreshes the bird Status Async.
-    /// </summary>
-    /// <param name="errors">The errors.</param>
-    /// <returns>The task.</returns>
-    private async Task RefreshBirdStatusAsync(List<string> errors)
+    /// <summary>Refreshes the router status and its snapshot metadata.</summary>
+    /// <param name="errors">Refresh errors displayed on the page.</param>
+    /// <param name="identity">Verified connection active when the refresh began.</param>
+    /// <returns>A task that completes when this part of the refresh finishes.</returns>
+    private async Task RefreshBirdStatusAsync(List<string> errors, DaemonInfoResponse? identity)
     {
+        if (!IsCurrentBirdConnection(identity))
+        {
+            return;
+        }
+
         try
         {
-            var status = await _connection.GetBirdStatusAsync(CancellationToken.None);
+            var response = await _connection.GetBirdStatusAsync(CancellationToken.None);
+            if (!IsCurrentBirdConnection(identity))
+            {
+                return;
+            }
+
+            var status = response.Status;
             BirdVersion = ValueOrDash(status.Version);
             RouterId = ValueOrDash(status.RouterId);
             ServerTime = ValueOrDash(status.ServerTime);
@@ -834,40 +887,60 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
             Uptime = ValueOrDash(status.Uptime);
             BirdRaw = status.Raw;
             HasBirdRaw = !string.IsNullOrWhiteSpace(status.Raw);
+            BirdSnapshot = BirdSnapshotViewModel.FromResponse(response.SampledAt, response.Stale);
             HasBirdStatus = true;
         }
         catch (Exception exception)
         {
-            errors.Add("BIRD 状态：" + ConnectionErrors.Describe(exception));
+            if (IsCurrentBirdConnection(identity))
+            {
+                BirdSnapshot = MarkSnapshotReadFailure(BirdSnapshot, exception);
+                errors.Add("BIRD 状态：" + ConnectionErrors.Describe(exception));
+            }
         }
     }
 
-    /// <summary>
-    /// Refreshes the protocols Async.
-    /// </summary>
-    /// <param name="errors">The errors.</param>
-    /// <returns>The task.</returns>
-    private async Task RefreshProtocolsAsync(List<string> errors)
+    /// <summary>Refreshes protocols with structured BGP details and snapshot metadata.</summary>
+    /// <param name="errors">Refresh errors displayed on the page.</param>
+    /// <param name="identity">Verified connection active when the refresh began.</param>
+    /// <returns>A task that completes when this part of the refresh finishes.</returns>
+    private async Task RefreshProtocolsAsync(List<string> errors, DaemonInfoResponse? identity)
     {
+        if (!IsCurrentBirdConnection(identity))
+        {
+            return;
+        }
+
         try
         {
-            var protocols = await _connection.GetBirdProtocolsAsync(
-                includeAll: false,
+            var response = await _connection.GetBirdProtocolsAsync(
+                includeAll: true,
                 protocolName: null,
                 CancellationToken.None);
+            if (!IsCurrentBirdConnection(identity))
+            {
+                return;
+            }
+
+            var protocols = response.Protocols;
             Protocols.Clear();
             foreach (var protocol in protocols)
             {
                 Protocols.Add(new ProtocolRowViewModel(protocol));
             }
 
+            ProtocolSnapshot = BirdSnapshotViewModel.FromResponse(response.SampledAt, response.Stale);
             ProtocolSummary = protocols.Count == 0
                 ? "BIRD 未返回协议。"
                 : $"{protocols.Count} 个协议 · 其中 {protocols.Count(static protocol => string.Equals(protocol.State, "up", StringComparison.OrdinalIgnoreCase))} 个 up";
         }
         catch (Exception exception)
         {
-            errors.Add("协议列表：" + ConnectionErrors.Describe(exception));
+            if (IsCurrentBirdConnection(identity))
+            {
+                ProtocolSnapshot = MarkSnapshotReadFailure(ProtocolSnapshot, exception);
+                errors.Add("协议列表：" + ConnectionErrors.Describe(exception));
+            }
         }
     }
 
@@ -925,6 +998,15 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     private void UpdateConnectionState()
     {
         IsConnected = _connection.IsConnected;
+        var identity = _connection.ActiveIdentity;
+        if (!ReferenceEquals(_birdIdentity, identity))
+        {
+            _birdIdentity = identity;
+            ClearBirdData();
+            ClearError();
+            StatusText = "请刷新以查看当前节点的运行状态。";
+        }
+
         ConnectionSummary = IsConnected
             ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
             : "未连接 daemon";
@@ -935,6 +1017,51 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
         }
 
         RefreshCommands();
+    }
+
+    /// <summary>Checks whether a BIRD request still belongs to the active verified connection.</summary>
+    /// <param name="identity">Connection identity captured by the request.</param>
+    /// <returns>Whether the request can still update this node's display.</returns>
+    private bool IsCurrentBirdConnection(DaemonInfoResponse? identity)
+    {
+        return IsConnected && ReferenceEquals(identity, _connection.ActiveIdentity);
+    }
+
+    /// <summary>Marks previously displayed data as unconfirmed after a failed read.</summary>
+    /// <param name="snapshot">The previously displayed snapshot data.</param>
+    /// <param name="failure">The error encountered while reading the snapshot.</param>
+    /// <returns>The previous collection time with the current read failure status.</returns>
+    private static BirdSnapshotViewModel MarkSnapshotReadFailure(BirdSnapshotViewModel snapshot, Exception failure)
+    {
+        return snapshot with
+        {
+            FreshnessText = failure is DaemonClientException { Code: "bird_unavailable" }
+                ? "快照不可用（可能已过期）"
+                : "刷新失败 · 新鲜度未知",
+            ShowWarning = true
+        };
+    }
+
+    /// <summary>Clears the BIRD data from the previously selected node.</summary>
+    private void ClearBirdData()
+    {
+        BirdSnapshot = BirdSnapshotViewModel.Empty;
+        ProtocolSnapshot = BirdSnapshotViewModel.Empty;
+        HasBirdStatus = false;
+        BirdVersion = "—";
+        RouterId = "—";
+        ServerTime = "—";
+        LastReconfiguration = "—";
+        Uptime = "—";
+        BirdRaw = string.Empty;
+        HasBirdRaw = false;
+        Protocols.Clear();
+        ProtocolSummary = "尚未拉取协议。";
+        Routes.Clear();
+        HasRoutes = false;
+        RouteSummary = "尚未查询路由。";
+        RouteRaw = string.Empty;
+        RouteTruncated = false;
     }
 
     /// <summary>
