@@ -154,7 +154,9 @@ internal sealed class BirdConfigColorizer : DocumentColorizingTransformer
     }
 
     /// <summary>
-    /// Performs resolve.
+    /// Resolves a theme brush by key using the current theme variant. Avalonia's parameterless
+    /// <c>TryFindResource</c> does not search <c>ThemeDictionaries</c>, so the variant must be
+    /// passed explicitly; otherwise dark mode silently falls back to the light palette.
     /// </summary>
     /// <param name="key">The key.</param>
     /// <param name="fallback">The fallback.</param>
@@ -162,12 +164,17 @@ internal sealed class BirdConfigColorizer : DocumentColorizingTransformer
     /// <returns>The i Brush.</returns>
     private static IBrush Resolve(string key, string fallback, string? darkFallback = null)
     {
-        if (Application.Current?.TryFindResource(key, out var value) == true && value is IBrush brush)
+        var app = Application.Current;
+        var variant = app?.ActualThemeVariant;
+        if (app is not null &&
+            variant is not null &&
+            app.TryFindResource(key, variant, out var value) &&
+            value is IBrush brush)
         {
             return brush;
         }
 
-        var isDark = Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+        var isDark = variant == ThemeVariant.Dark;
         var color = isDark && darkFallback is not null ? darkFallback : fallback;
         return new SolidColorBrush(Color.Parse(color));
     }
