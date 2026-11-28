@@ -547,75 +547,53 @@ public sealed class ApplyCoordinatorTests
         }
     }
 
-    /// <summary>
-    /// Drift compares the installed tree with the generation snapshot, so a block descriptor
-    /// hash that no longer matches the installed block after include rewriting is not drift.
-    /// </summary>
-    /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <summary>Checks drift against the installed standalone configuration after node include expansion.</summary>
+    /// <returns>A task that completes after verifying drift and repair of the generated file.</returns>
     [Fact]
     public async Task DriftIgnoresDescriptorHashRewrittenByIncludeCapture()
     {
         var root = CreateTempDirectory();
         try
         {
+            var token = TestContext.Current.CancellationToken;
             var configuration = CreateConfiguration(root, birdEnabled: true);
+            var include = Path.Combine(root, "node-input.conf");
+            configuration.Bird.AllowedNodeIncludes.Add(include);
+            await File.WriteAllTextAsync(include, "define LOCAL_AS = 64512;\n", token);
+
             var store = new StateStore(root);
-            var coordinator = new ApplyCoordinator(
+            await using var coordinator = new ApplyCoordinator(
                 configuration,
                 store,
                 new NoopProcessRunner(),
                 new OperationManager(),
                 NullLogger<ApplyCoordinator>.Instance);
+            var manifest = CreateManifest(0, $"include \"{include}\";\ndefine EFFECTIVE_AS = LOCAL_AS;\n");
 
-            var content = System.Text.Encoding.UTF8.GetBytes("protocol rip RIP_LOCAL {}\n");
-            var hash = ContentHash.Sha256Hex(content);
-            var manifest = new ApplyManifest
-            {
-                NodeName = "cn1",
-                BaseGeneration = 0,
-                RequestId = Guid.NewGuid().ToString("N"),
-                Bird = new BirdDesiredState
-                {
-                    Blocks =
-                    [
-                        new BirdBlockDescriptor
-                        {
-                            Id = "node.peer.local",
-                            Scope = BirdBlockScope.Node,
-                            Kind = BirdBlockKind.Peer,
-                            Order = 330,
-                            Sha256 = hash,
-                            Size = content.LongLength
-                        }
-                    ]
-                },
-                Resources = new DesiredResources(),
-                Blobs = new Dictionary<string, byte[]> { [hash] = content }
-            };
-
-            var operation = await coordinator.ApplyAsync(manifest, "admin", TestContext.Current.CancellationToken);
+            var operation = await coordinator.ApplyAsync(manifest, "admin", token);
             Assert.Equal(OperationState.Succeeded, operation.State);
+            var state = Assert.IsType<StateSnapshot>(store.LoadState());
+            var sourceHash = Assert.Single(manifest.Blobs).Key;
+            Assert.Equal(sourceHash, Assert.Single(state.Blocks).Sha256);
 
-            // Simulate a captured node include: the recorded descriptor hash stays the uploaded
-            // content while the installed block holds the rewritten include.
-            var replaced = ContentHash.Sha256Hex(System.Text.Encoding.UTF8.GetBytes("captured include"));
-            var statePath = Path.Combine(store.Root, "state.json");
-            var stateText = File.ReadAllText(statePath);
-            Assert.Contains(hash, stateText, StringComparison.Ordinal);
-            File.WriteAllText(statePath, stateText.Replace(hash, replaced, StringComparison.Ordinal));
+            var configPath = Path.Combine(configuration.Bird.Root, configuration.Bird.ConfigFile);
+            var installed = await File.ReadAllTextAsync(configPath, token);
+            Assert.Contains("define LOCAL_AS = 64512;", installed, StringComparison.Ordinal);
+            Assert.NotEqual(sourceHash, ContentHash.Sha256Hex(installed));
 
-            var drift = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
-            Assert.NotNull(drift);
+            File.Delete(include);
+            var drift = Assert.IsType<StateSnapshot>(await coordinator.GetStateWithDriftAsync(token));
             Assert.Empty(drift.Drift);
+            Assert.False(await coordinator.ReconcileAsync("test", token));
 
-            var repaired = await coordinator.ReconcileAsync("test", TestContext.Current.CancellationToken);
-            Assert.False(repaired);
+            File.Delete(configPath);
+            var missing = Assert.IsType<StateSnapshot>(await coordinator.GetStateWithDriftAsync(token));
+            var missingFile = Assert.Single(missing.Drift);
+            Assert.Equal("missing_file", missingFile.Kind);
+            Assert.Equal(configuration.Bird.ConfigFile, missingFile.Target);
 
-            File.Delete(Path.Combine(configuration.Bird.Root, "blocks", "nodes", "cn1", "node.peer.local.conf"));
-            var missing = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
-            Assert.NotNull(missing);
-            Assert.Contains(missing.Drift, static item => string.Equals(item.Kind, "missing_file", StringComparison.Ordinal));
-            await coordinator.DisposeAsync();
+            Assert.True(await coordinator.ReconcileAsync("test", token));
+            Assert.Equal(installed, await File.ReadAllTextAsync(configPath, token));
         }
         finally
         {
