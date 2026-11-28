@@ -122,6 +122,11 @@
               </StackPanel>
             </Grid>
 
+            <StackPanel Spacing="5">
+              <TextBlock Text="FwMark（出站数据包标记，留空关闭）" Classes="label" />
+              <TextBox Text="{Binding FwMarkText, Mode=TwoWay}" PlaceholderText="0xca6c" Classes="mono" />
+            </StackPanel>
+
             <TextBlock Text="{Binding SecretHint}" Classes="helper" TextWrapping="Wrap" />
 
             <Border Classes="divider" />

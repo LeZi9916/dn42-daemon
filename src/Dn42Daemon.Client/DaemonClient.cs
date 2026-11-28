@@ -370,7 +370,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
             "/v2/network/state",
             new StateRequest(),
             cancellationToken,
-            detailsHeader: SshApiProtocol.NetworkDetailsHeader);
+            detailsHeader: SshApiProtocol.NetworkDetailsHeader,
+            additionalDetailsHeader: SshApiProtocol.NetworkWireGuardDetailsHeader);
     }
 
     /// <summary>
@@ -714,6 +715,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <param name="operationId">An operation identifier to surface if the outcome is uncertain.</param>
     /// <param name="expectedNode">The manifest target, when the operation sends a manifest.</param>
     /// <param name="detailsHeader">The header used to request extended response fields, if any.</param>
+    /// <param name="additionalDetailsHeader">An additional header for newer extended response fields.</param>
     /// <returns>The daemon's operation response.</returns>
     /// <exception cref="DaemonClientException">The connected node differs from the manifest target or the request fails.</exception>
     private async Task<TResponse> SendAsync<TRequest, TResponse>(
@@ -722,7 +724,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken,
         string? operationId = null,
         string? expectedNode = null,
-        string? detailsHeader = null)
+        string? detailsHeader = null,
+        string? additionalDetailsHeader = null)
     {
         var connection = RequireConnection();
         if (expectedNode is not null &&
@@ -738,6 +741,11 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         if (detailsHeader is not null)
         {
             request.Headers.Add(detailsHeader, "1");
+        }
+
+        if (additionalDetailsHeader is not null)
+        {
+            request.Headers.Add(additionalDetailsHeader, "1");
         }
 
         return await SendHttpAsync<TResponse>(connection.Http, request, cancellationToken, operationId).ConfigureAwait(false);

@@ -596,7 +596,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     }
 
     /// <summary>
-    /// Determines whether a live tunnel matches its desired presence, administrative state, MTU, and addresses.
+    /// Determines whether a live tunnel matches its desired link settings and WireGuard firewall mark.
     /// </summary>
     /// <param name="live">Observed tunnel state, or null when the tunnel does not exist.</param>
     /// <param name="desired">Desired tunnel state.</param>
@@ -609,6 +609,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         }
 
         if (desired.Mtu is { } mtu && live.Mtu != mtu)
+        {
+            return false;
+        }
+
+        if (desired.WireGuard is { } wireGuard &&
+            (live.WireGuardFwMark ?? 0) != (wireGuard.FwMark ?? 0))
         {
             return false;
         }
@@ -1292,12 +1298,14 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     /// <param name="cancellationToken">Token passed to interface and tunnel readers.</param>
     /// <param name="includeDetails">Whether to discover unmanaged tunnels and expose extended fields.</param>
+    /// <param name="includeWireGuardDetails">Whether the detailed client supports WireGuard firewall marks.</param>
     /// <returns>Response containing live interface and tunnel states.</returns>
     /// <exception cref="NetworkManagementException">The interface inventory cannot be read.</exception>
     /// <exception cref="OperationCanceledException">A network read is canceled.</exception>
     public async Task<NetworkStateResponse> GetNetworkStateAsync(
         CancellationToken cancellationToken,
-        bool includeDetails = false)
+        bool includeDetails = false,
+        bool includeWireGuardDetails = false)
     {
         var state = _state.LoadState();
         var interfaces = await _interfaces.ReadAllAsync(
@@ -1332,7 +1340,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 live = new TunnelLiveState { Name = name, Kind = kind, Exists = false };
             }
 
-            tunnels.Add(includeDetails ? live : ToLegacyTunnelState(live));
+            tunnels.Add(FormatTunnelState(live, includeDetails, includeWireGuardDetails));
         }
 
         if (includeDetails)
@@ -1363,11 +1371,18 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         };
     }
 
-    /// <summary>Formats a tunnel observation for clients that expect the original v2 JSON contract.</summary>
+    /// <summary>Formats a tunnel observation with the fields supported by the requesting client.</summary>
     /// <param name="live">The complete tunnel observation.</param>
-    /// <returns>The fields supported by older v2 clients.</returns>
-    private static TunnelLiveState ToLegacyTunnelState(TunnelLiveState live)
+    /// <param name="includeDetails">Whether to expose the detailed inventory fields.</param>
+    /// <param name="includeWireGuardDetails">Whether to expose WireGuard firewall marks.</param>
+    /// <returns>The client-compatible tunnel observation.</returns>
+    private static TunnelLiveState FormatTunnelState(TunnelLiveState live, bool includeDetails, bool includeWireGuardDetails)
     {
+        if (includeDetails && (includeWireGuardDetails || live.WireGuardFwMark is null))
+        {
+            return live;
+        }
+
         return new TunnelLiveState
         {
             Name = live.Name,
@@ -1376,7 +1391,15 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             Up = live.Up,
             Mtu = live.Mtu,
             Addresses = live.Addresses,
-            Peers = [.. live.Peers.Select(static peer => new WireGuardPeerState
+            LocalEndpoint = includeDetails ? live.LocalEndpoint : null,
+            RemoteEndpoint = includeDetails ? live.RemoteEndpoint : null,
+            Ttl = includeDetails ? live.Ttl : null,
+            UnderlayInterface = includeDetails ? live.UnderlayInterface : null,
+            GreKey = includeDetails ? live.GreKey : null,
+            HasUnsupportedOptions = includeDetails && (live.HasUnsupportedOptions || live.WireGuardFwMark is not null),
+            WireGuardPublicKey = includeDetails ? live.WireGuardPublicKey : null,
+            WireGuardListenPort = includeDetails ? live.WireGuardListenPort : null,
+            Peers = includeDetails ? live.Peers : [.. live.Peers.Select(static peer => new WireGuardPeerState
             {
                 PublicKey = peer.PublicKey,
                 Endpoint = peer.Endpoint,

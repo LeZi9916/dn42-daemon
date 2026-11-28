@@ -3,6 +3,16 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.NetworkView"
              x:DataType="vm:NetworkViewModel">
+  <UserControl.Styles>
+    <Style Selector="CheckBox.networkSelection">
+      <Setter Property="Width" Value="28" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </UserControl.Styles>
+
   <Grid Classes="workspace" RowDefinitions="Auto,12,*">
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel Spacing="5">
@@ -105,10 +115,10 @@
 
                   <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
                                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel MinWidth="580">
+                    <StackPanel MinWidth="680" Width="{Binding $parent[ScrollViewer].Viewport.Width}">
                       <Border Classes="tableHeader">
-                        <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
-                          <TextBlock Text="接口" Classes="th" />
+                        <Grid ColumnDefinitions="128,84,70,*,132,92">
+                          <TextBlock Text="接口" Classes="th" Margin="28,0,0,0" />
                           <TextBlock Grid.Column="1" Text="类型" Classes="th" />
                           <TextBlock Grid.Column="2" Text="状态" Classes="th" />
                           <TextBlock Grid.Column="3" Text="地址" Classes="th" />
@@ -121,13 +131,15 @@
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:InterfaceRowViewModel">
                             <Border Classes="tableRow">
-                              <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
+                              <Grid ColumnDefinitions="128,84,70,*,132,92">
                                 <Grid ColumnDefinitions="28,*">
-                                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="0" MinWidth="0"
-                                            VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                                  <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
                                   <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}"
                                                FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding Name}"
                                                Foreground="{DynamicResource AppTextPrimary}" />
                                     <TextBlock Text="{Binding FlagsLabel}" FontSize="10" Classes="subtle" />
                                   </StackPanel>
@@ -192,10 +204,10 @@
 
                   <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
                                 HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel MinWidth="580">
+                    <StackPanel MinWidth="680" Width="{Binding $parent[ScrollViewer].Viewport.Width}">
                       <Border Classes="tableHeader">
-                        <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
-                          <TextBlock Text="隧道" Classes="th" />
+                        <Grid ColumnDefinitions="128,84,70,*,132,92">
+                          <TextBlock Text="隧道" Classes="th" Margin="28,0,0,0" />
                           <TextBlock Grid.Column="1" Text="类型" Classes="th" />
                           <TextBlock Grid.Column="2" Text="状态" Classes="th" />
                           <TextBlock Grid.Column="3" Text="端点" Classes="th" />
@@ -208,19 +220,24 @@
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:TunnelRowViewModel">
                             <Border Classes="tableRow">
-                              <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
+                              <Grid ColumnDefinitions="128,84,70,*,132,92">
                                 <Grid ColumnDefinitions="28,*">
-                                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="0" MinWidth="0"
-                                            VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                                  <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
                                   <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}"
                                                FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding Name}"
                                                Foreground="{DynamicResource AppTextPrimary}" />
                                     <TextBlock Text="{Binding AddressSummary}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
                                   </StackPanel>
                                 </Grid>
                                 <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
-                                <TextBlock Grid.Column="2" Text="{Binding DesiredStateLabel}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
+                                <Border Grid.Column="2" Classes="chip" HorizontalAlignment="Left"
+                                        Classes.success="{Binding IsDesiredUp}" Classes.danger="{Binding IsDesiredDown}">
+                                  <TextBlock Text="{Binding DesiredStateLabel}" />
+                                </Border>
                                 <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
                                   <TextBlock Text="{Binding EndpointSummary}"
                                              FontSize="11"
@@ -385,7 +402,7 @@
                     <Path Classes="icon" Data="{StaticResource IconGlobe}" />
                   </Border>
                   <StackPanel Spacing="1" VerticalAlignment="Center">
-                    <TextBlock Text="节点实况" Classes="cardTitle" />
+                    <TextBlock Text="接口实况" Classes="cardTitle" />
                     <TextBlock Text="来自 /v2/network/state（ip + wg 查询）" Classes="helper" />
                   </StackPanel>
                 </StackPanel>
@@ -396,59 +413,65 @@
                            TextTrimming="CharacterEllipsis"
                            Classes="helper" />
                 <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ItemSpacing="6" LineSpacing="6">
-                  <Button Classes="secondary sm" Content="全选可导入资源" Command="{Binding SelectLiveCommand}" />
-                  <Button Classes="ghost sm" Content="取消选择" Command="{Binding ClearLiveSelectionCommand}" />
-                  <Button Classes="primary sm" Content="批量导入项目" Command="{Binding ImportSelectedCommand}" />
+                  <Button Classes="secondary sm" Content="全选可导入接口" Command="{Binding SelectLiveCommand}"
+                          CommandParameter="{x:Static vm:LiveResourceKind.Interface}" />
+                  <Button Classes="ghost sm" Content="取消选择" Command="{Binding ClearLiveSelectionCommand}"
+                          CommandParameter="{x:Static vm:LiveResourceKind.Interface}" />
+                  <Button Classes="primary sm" Content="批量导入项目" Command="{Binding ImportSelectedCommand}"
+                          CommandParameter="{x:Static vm:LiveResourceKind.Interface}" />
                 </WrapPanel>
               </Grid>
 
-              <Border Grid.Row="1" Classes="tableHeader">
-                <Grid ColumnDefinitions="1.1*,84,64,60,1.2*,1*,114">
-                  <TextBlock Text="接口" Classes="th" />
-                  <TextBlock Grid.Column="1" Text="类型" Classes="th" />
-                  <TextBlock Grid.Column="2" Text="状态" Classes="th" />
-                  <TextBlock Grid.Column="3" Text="MTU" Classes="th" />
-                  <TextBlock Grid.Column="4" Text="地址" Classes="th" />
-                  <TextBlock Grid.Column="5" Text="来源" Classes="th" />
-                  <TextBlock Grid.Column="6" Text="操作" Classes="th" />
-                </Grid>
-              </Border>
+              <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
+                            HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel MinWidth="720" Width="{Binding $parent[ScrollViewer].Viewport.Width}">
+                  <Border Classes="tableHeader">
+                    <Grid ColumnDefinitions="136,84,64,60,*,88,114">
+                      <TextBlock Text="接口" Classes="th" Margin="28,0,0,0" />
+                      <TextBlock Grid.Column="1" Text="类型" Classes="th" />
+                      <TextBlock Grid.Column="2" Text="状态" Classes="th" />
+                      <TextBlock Grid.Column="3" Text="MTU" Classes="th" />
+                      <TextBlock Grid.Column="4" Text="地址" Classes="th" />
+                      <TextBlock Grid.Column="5" Text="来源" Classes="th" />
+                      <TextBlock Grid.Column="6" Text="操作" Classes="th" />
+                    </Grid>
+                  </Border>
 
-              <ItemsControl x:Name="LiveInterfacesList" Grid.Row="2" ItemsSource="{Binding LiveInterfaces}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:LiveInterfaceRowViewModel">
-                    <Border Padding="16,7"
-                            BorderBrush="{DynamicResource AppDividerBrush}"
-                            BorderThickness="0,0,0,1">
-                      <Grid ColumnDefinitions="1.1*,84,64,60,1.2*,1*,114">
-                        <Grid ColumnDefinitions="28,*">
-                          <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
-                                    Padding="0" MinWidth="0" VerticalAlignment="Center"
-                                    AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
-                          <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />
-                        </Grid>
-                        <TextBlock Grid.Column="1" Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
-                        <Border Grid.Column="2" Classes="chip" HorizontalAlignment="Left"
-                                Classes.success="{Binding IsUp}" Classes.danger="{Binding IsDown}">
-                          <TextBlock Text="{Binding StateLabel}" />
+                  <ItemsControl x:Name="LiveInterfacesList" ItemsSource="{Binding LiveInterfaces}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LiveInterfaceRowViewModel">
+                        <Border Classes="tableRow">
+                          <Grid ColumnDefinitions="136,84,64,60,*,88,114">
+                            <Grid ColumnDefinitions="28,*">
+                              <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
+                                        ToolTip.Tip="{Binding ImportIssue}" ToolTip.ShowOnDisabled="True"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Foreground="{DynamicResource AppTextPrimary}" />
+                            </Grid>
+                            <TextBlock Grid.Column="1" Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
+                            <Border Grid.Column="2" Classes="chip" HorizontalAlignment="Left"
+                                    Classes.success="{Binding IsUp}" Classes.danger="{Binding IsDown}">
+                              <TextBlock Text="{Binding StateLabel}" />
+                            </Border>
+                            <TextBlock Grid.Column="3" Text="{Binding MtuLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
+                            <TextBlock Grid.Column="4" Text="{Binding AddressSummary}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ManagedAddressSummary}" />
+                            <TextBlock Grid.Column="5" Text="{Binding OriginLabel}" FontSize="11" VerticalAlignment="Center" Classes="subtle" />
+                            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" ToolTip.Tip="{Binding ImportIssue}">
+                              <Button Classes="ghost sm" Content="详情" CommandParameter="{Binding}"
+                                      Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ShowInterfaceDetailsCommand}" />
+                              <Button Classes="secondary sm" Content="导入" CommandParameter="{Binding}"
+                                      Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ImportLiveResourceCommand}" />
+                            </StackPanel>
+                          </Grid>
                         </Border>
-                        <TextBlock Grid.Column="3" Text="{Binding MtuLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
-                        <TextBlock Grid.Column="4" Text="{Binding AddressSummary}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ManagedAddressSummary}" />
-                        <TextBlock Grid.Column="5" Text="{Binding OriginLabel}" FontSize="11" VerticalAlignment="Center" Classes="subtle" />
-                        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding ImportIssue}">
-                          <Button Classes="ghost sm" Content="详情" CommandParameter="{Binding}"
-                                  Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ShowInterfaceDetailsCommand}" />
-                          <Button Classes="secondary sm" Content="导入" CommandParameter="{Binding}"
-                                  Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ImportLiveResourceCommand}" />
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Grid.Row="2" Classes="listEmpty"
-                         Text="暂无实况接口。"
-                         IsVisible="{Binding !#LiveInterfacesList.ItemCount}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="listEmpty"
+                             Text="暂无实况接口。"
+                             IsVisible="{Binding !#LiveInterfacesList.ItemCount}" />
+                </StackPanel>
+              </ScrollViewer>
 
               <Border Grid.Row="3" Classes="divider" />
             </Grid>
@@ -456,79 +479,97 @@
 
           <Border Classes="card flush">
             <Grid RowDefinitions="Auto,Auto,*">
-              <Grid Margin="16,14" ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="2">
-                  <TextBlock Text="实况隧道" Classes="cardTitle" />
-                  <TextBlock Text="WireGuard peer 握手与流量来自 wg show" Classes="helper" />
+              <Grid Margin="16,14" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <Border Classes="iconChip">
+                    <Path Classes="icon" Data="{StaticResource IconPeers}" />
+                  </Border>
+                  <StackPanel Spacing="1" VerticalAlignment="Center">
+                    <TextBlock Text="隧道实况" Classes="cardTitle" />
+                    <TextBlock Text="WireGuard peer 握手与流量来自 wg show" Classes="helper" />
+                  </StackPanel>
                 </StackPanel>
+                <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ItemSpacing="6" LineSpacing="6">
+                  <Button Classes="secondary sm" Content="全选可导入隧道" Command="{Binding SelectLiveCommand}"
+                          CommandParameter="{x:Static vm:LiveResourceKind.Tunnel}" />
+                  <Button Classes="ghost sm" Content="取消选择" Command="{Binding ClearLiveSelectionCommand}"
+                          CommandParameter="{x:Static vm:LiveResourceKind.Tunnel}" />
+                  <Button Classes="primary sm" Content="批量导入项目" Command="{Binding ImportSelectedCommand}"
+                          CommandParameter="{x:Static vm:LiveResourceKind.Tunnel}" />
+                </WrapPanel>
               </Grid>
 
-              <Border Grid.Row="1" Classes="tableHeader">
-                <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*,114">
-                  <TextBlock Text="链路" Classes="th" />
-                  <TextBlock Grid.Column="1" Text="类型" Classes="th" />
-                  <TextBlock Grid.Column="2" Text="状态" Classes="th" />
-                  <TextBlock Grid.Column="3" Text="MTU" Classes="th" />
-                  <TextBlock Grid.Column="4" Text="地址" Classes="th" />
-                  <TextBlock Grid.Column="5" Text="来源" Classes="th" />
-                  <TextBlock Grid.Column="6" Text="操作" Classes="th" />
-                </Grid>
-              </Border>
+              <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
+                            HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel MinWidth="720" Width="{Binding $parent[ScrollViewer].Viewport.Width}">
+                  <Border Classes="tableHeader">
+                    <Grid ColumnDefinitions="136,84,64,60,*,88,114">
+                      <TextBlock Text="链路" Classes="th" Margin="28,0,0,0" />
+                      <TextBlock Grid.Column="1" Text="类型" Classes="th" />
+                      <TextBlock Grid.Column="2" Text="状态" Classes="th" />
+                      <TextBlock Grid.Column="3" Text="MTU" Classes="th" />
+                      <TextBlock Grid.Column="4" Text="地址" Classes="th" />
+                      <TextBlock Grid.Column="5" Text="来源" Classes="th" />
+                      <TextBlock Grid.Column="6" Text="操作" Classes="th" />
+                    </Grid>
+                  </Border>
 
-              <ItemsControl x:Name="LiveTunnelsList" Grid.Row="2" ItemsSource="{Binding LiveTunnels}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:LiveTunnelRowViewModel">
-                    <Border Classes="tableRow">
-                      <StackPanel Spacing="6">
-                        <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*,114">
-                          <Grid ColumnDefinitions="28,*">
-                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
-                                      Padding="0" MinWidth="0" VerticalAlignment="Center"
-                                      AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />
-                          </Grid>
-                          <TextBlock Grid.Column="1" Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
-                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <Ellipse Classes="dot" Width="6" Height="6" Classes.success="{Binding !HasIssue}" Classes.danger="{Binding HasIssue}" />
-                            <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource AppTextSecondary}" />
-                          </StackPanel>
-                          <TextBlock Grid.Column="3" Text="{Binding MtuLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
-                          <TextBlock Grid.Column="4" Text="{Binding AddressSummary}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="5" Text="{Binding OriginLabel}" FontSize="11" VerticalAlignment="Center" Classes="subtle" />
-                          <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding ImportIssue}">
-                            <Button Classes="ghost sm" Content="详情" CommandParameter="{Binding}"
-                                    Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ShowTunnelDetailsCommand}" />
-                            <Button Classes="secondary sm" Content="导入" CommandParameter="{Binding}"
-                                    Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ImportLiveResourceCommand}" />
-                          </StackPanel>
-                        </Grid>
-
-                        <ItemsControl ItemsSource="{Binding Peers}" IsVisible="{Binding HasPeers}">
-                          <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:WireGuardPeerRowViewModel">
-                              <Grid ColumnDefinitions="150,1.1*,130,1.3*" Margin="0,2,0,0">
-                                <TextBlock Text="{Binding PublicKeyLabel}"
-                                           FontSize="10"
-                                           Classes="mono"
-                                           ToolTip.Tip="{Binding PublicKey}" />
-                                <TextBlock Grid.Column="1" Text="{Binding EndpointLabel}" FontSize="10" Classes="mono" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="2" Text="{Binding HandshakeLabel, StringFormat='握手 {0}'}" FontSize="10" Classes="subtle" />
-                                <TextBlock Grid.Column="3" Text="{Binding TransferLabel}" FontSize="10" Classes="subtle" />
+                  <ItemsControl x:Name="LiveTunnelsList" ItemsSource="{Binding LiveTunnels}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LiveTunnelRowViewModel">
+                        <Border Classes="tableRow">
+                          <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="136,84,64,60,*,88,114">
+                              <Grid ColumnDefinitions="28,*">
+                                <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
+                                          ToolTip.Tip="{Binding ImportIssue}" ToolTip.ShowOnDisabled="True"
+                                          AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Foreground="{DynamicResource AppTextPrimary}" />
                               </Grid>
-                            </DataTemplate>
-                          </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="节点未回报 WireGuard 对端。"
-                                   Classes="helper"
-                                   IsVisible="{Binding HasNoWireGuardPeers}" />
-                      </StackPanel>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Grid.Row="2" Classes="listEmpty"
-                         Text="暂无实况隧道。"
-                         IsVisible="{Binding !#LiveTunnelsList.ItemCount}" />
+                              <TextBlock Grid.Column="1" Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
+                              <Border Grid.Column="2" Classes="chip" HorizontalAlignment="Left"
+                                      Classes.success="{Binding IsUp}" Classes.danger="{Binding IsDown}">
+                                <TextBlock Text="{Binding StateLabel}" />
+                              </Border>
+                              <TextBlock Grid.Column="3" Text="{Binding MtuLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
+                              <TextBlock Grid.Column="4" Text="{Binding AddressSummary}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="5" Text="{Binding OriginLabel}" FontSize="11" VerticalAlignment="Center" Classes="subtle" />
+                              <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" ToolTip.Tip="{Binding ImportIssue}">
+                                <Button Classes="ghost sm" Content="详情" CommandParameter="{Binding}"
+                                        Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ShowTunnelDetailsCommand}" />
+                                <Button Classes="secondary sm" Content="导入" CommandParameter="{Binding}"
+                                        Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ImportLiveResourceCommand}" />
+                              </StackPanel>
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding Peers}" IsVisible="{Binding HasPeers}" Margin="28,0,0,0">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WireGuardPeerRowViewModel">
+                                  <Grid ColumnDefinitions="150,1.1*,130,1.3*" Margin="0,2,0,0">
+                                    <TextBlock Text="{Binding PublicKeyLabel}"
+                                               FontSize="10"
+                                               Classes="mono"
+                                               ToolTip.Tip="{Binding PublicKey}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding EndpointLabel}" FontSize="10" Classes="mono" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding HandshakeLabel, StringFormat='握手 {0}'}" FontSize="10" Classes="subtle" />
+                                    <TextBlock Grid.Column="3" Text="{Binding TransferLabel}" FontSize="10" Classes="subtle" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="节点未回报 WireGuard 对端。"
+                                       Classes="helper" Margin="28,0,0,0"
+                                       IsVisible="{Binding HasNoWireGuardPeers}" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="listEmpty"
+                             Text="暂无实况隧道。"
+                             IsVisible="{Binding !#LiveTunnelsList.ItemCount}" />
+                </StackPanel>
+              </ScrollViewer>
             </Grid>
           </Border>
         </StackPanel>

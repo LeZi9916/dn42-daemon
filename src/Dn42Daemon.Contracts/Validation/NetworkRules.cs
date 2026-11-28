@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
@@ -62,6 +63,27 @@ public static class NetworkRules
     public static bool IsValidPort(int? port)
     {
         return port is null or (>= 1 and <= 65535);
+    }
+
+    /// <summary>Parses a WireGuard firewall mark in decimal, hexadecimal, or the disabled form.</summary>
+    /// <param name="value">The text to parse.</param>
+    /// <param name="mark">The parsed mark, with zero representing the disabled state.</param>
+    /// <returns>Whether the value is a supported firewall mark.</returns>
+    public static bool TryParseWireGuardFwMark(ReadOnlySpan<char> value, out uint mark)
+    {
+        value = value.Trim();
+        if (value.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            mark = 0;
+            return true;
+        }
+
+        if (value.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            return uint.TryParse(value[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out mark);
+        }
+
+        return uint.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out mark);
     }
 
     /// <summary>

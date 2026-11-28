@@ -20,6 +20,9 @@ public static class SshApiProtocol
     /// <summary>Opts in to detailed interface and tunnel inventory fields.</summary>
     public const string NetworkDetailsHeader = "X-Dn42-Network-Details";
 
+    /// <summary>Opts in to receiving WireGuard firewall marks in the detailed inventory.</summary>
+    public const string NetworkWireGuardDetailsHeader = "X-Dn42-Network-WireGuard-Details";
+
     /// <summary>Gets the maximum encoded response size supported by the desktop client.</summary>
     public const int MaxResponseBytes = 16 * 1024 * 1024;
 }

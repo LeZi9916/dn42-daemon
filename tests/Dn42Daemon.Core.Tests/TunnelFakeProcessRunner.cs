@@ -233,12 +233,14 @@ internal sealed class TunnelFakeProcessRunner : IProcessRunner
     /// <param name="privateKey">The private key.</param>
     /// <param name="publicKey">The public key.</param>
     /// <param name="listenPort">The listen port.</param>
+    /// <param name="mark">The firewall mark as reported by wg.</param>
     /// <param name="peers">The collection of peers.</param>
     /// <returns>The resulting string.</returns>
     public static string WireGuardDump(
         string privateKey,
         string publicKey,
         int listenPort,
+        string mark,
         params string[] peers)
     {
         var builder = new StringBuilder();
@@ -247,7 +249,9 @@ internal sealed class TunnelFakeProcessRunner : IProcessRunner
             .Append(publicKey)
             .Append('\t')
             .Append(listenPort.ToString(CultureInfo.InvariantCulture))
-            .Append("\t off\n");
+            .Append('\t')
+            .Append(mark)
+            .Append('\n');
         foreach (var peer in peers)
         {
             builder.Append(peer).Append('\n');

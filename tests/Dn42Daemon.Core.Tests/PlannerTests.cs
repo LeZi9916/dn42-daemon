@@ -126,6 +126,32 @@ public sealed class PlannerTests
             static warning => warning.Contains("AllowDangerous is not set", StringComparison.Ordinal));
     }
 
+    /// <summary>Checks that a firewall-mark-only change updates the existing tunnel.</summary>
+    /// <param name="before">The current mark, if configured.</param>
+    /// <param name="after">The requested mark, if configured.</param>
+    /// <param name="changed">Whether the two settings differ on the node.</param>
+    [Theory]
+    [InlineData(null, 51820u, true)]
+    [InlineData(51820u, null, true)]
+    [InlineData(51820u, 51820u, false)]
+    [InlineData(null, 0u, false)]
+    public void WireGuardTunnelPlanTracksFirewallMark(uint? before, uint? after, bool changed)
+    {
+        var current = PlannerTestData.State(resources: new DesiredResources
+        {
+            Tunnels = [PlannerTestData.WireGuardTunnel("wg0", "wg0", settings: new WireGuardSettings { FwMark = before })]
+        });
+        var manifest = PlannerTestData.Manifest(resources: new DesiredResources
+        {
+            Tunnels = [PlannerTestData.WireGuardTunnel("wg0", "wg0", settings: new WireGuardSettings { FwMark = after })]
+        });
+
+        var plan = DesiredStatePlanner.Plan(current, manifest);
+
+        Assert.Equal(changed, plan.Changed);
+        Assert.Equal(changed, plan.Operations.Any(static operation => operation.Kind == PlanOperationKind.TunnelUpdate));
+    }
+
     /// <summary>
     /// Resource changes produce create update and delete operations.
     /// </summary>

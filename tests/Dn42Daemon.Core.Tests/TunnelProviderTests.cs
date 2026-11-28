@@ -83,6 +83,7 @@ public sealed class TunnelProviderTests
             WireGuard = new WireGuardSettings
             {
                 ListenPort = 51820,
+                FwMark = uint.MaxValue,
                 PrivateKeyRef = "wg_private",
                 Peers =
                 [
@@ -119,6 +120,7 @@ public sealed class TunnelProviderTests
         Assert.True(configExistedDuringSetconf);
         Assert.NotNull(capturedPath);
         Assert.NotNull(capturedConfig);
+        Assert.Contains("FwMark = 4294967295", capturedConfig!, StringComparison.Ordinal);
         Assert.Contains("PrivateKey = " + privateKey, capturedConfig!, StringComparison.Ordinal);
         Assert.Contains("PresharedKey = " + presharedKey, capturedConfig!, StringComparison.Ordinal);
         Assert.Contains("ListenPort = 51820", capturedConfig!, StringComparison.Ordinal);
@@ -581,9 +583,18 @@ public sealed class TunnelProviderTests
     /// <summary>
     /// Read returns wire guard live state.
     /// </summary>
-    /// <returns>A task that represents the asynchronous operation.</returns>
-    [Fact]
-    public async Task ReadReturnsWireGuardLiveState()
+    /// <param name="markText">The firewall mark returned by the WireGuard dump.</param>
+    /// <param name="expectedMark">The active mark, or zero when disabled or unreadable.</param>
+    /// <param name="unsupported">Whether the dump mark could not be parsed.</param>
+    /// <returns>The asynchronous verification task.</returns>
+    [Theory]
+    [InlineData("off", 0u, false)]
+    [InlineData("0x00000000", 0u, false)]
+    [InlineData("0xca6c", 51820u, false)]
+    [InlineData("4294967295", uint.MaxValue, false)]
+    [InlineData("4294967296", 0u, true)]
+    [InlineData("0xinvalid", 0u, true)]
+    public async Task ReadReturnsWireGuardLiveState(string markText, uint expectedMark, bool unsupported)
     {
         using var directory = new TunnelTestDirectory();
         var privateKey = TunnelFakeProcessRunner.Key(5);
@@ -617,6 +628,7 @@ public sealed class TunnelProviderTests
                         privateKey,
                         publicKey,
                         51820,
+                        markText,
                         TunnelFakeProcessRunner.WireGuardPeerDump(
                             peerKey,
                             "198.51.100.7:51820",
@@ -644,6 +656,8 @@ public sealed class TunnelProviderTests
         Assert.True(state.Up);
         Assert.Equal(1420, state.Mtu);
         Assert.Equal(s_expectedAddresses, state.Addresses);
+        Assert.Equal(expectedMark == 0 ? (uint?)null : expectedMark, state.WireGuardFwMark);
+        Assert.Equal(unsupported, state.HasUnsupportedOptions);
 
         var peer = Assert.Single(state.Peers);
         Assert.Equal(peerKey, peer.PublicKey);

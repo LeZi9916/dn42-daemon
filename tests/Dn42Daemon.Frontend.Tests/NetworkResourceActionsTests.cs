@@ -1,4 +1,5 @@
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests;
@@ -40,7 +41,7 @@ public sealed class NetworkResourceActionsTests
                 new TunnelLiveState
                 {
                     Name = "wg0", Exists = true, Kind = TunnelKind.WireGuard, Up = true, Mtu = 1420,
-                    Addresses = ["2001:db8::1/64", "fe80::3/64"], WireGuardListenPort = 51820,
+                    Addresses = ["2001:db8::1/64", "fe80::3/64"], WireGuardListenPort = 51820, WireGuardFwMark = 0xca6c,
                     Peers =
                     [
                         new WireGuardPeerState
@@ -94,6 +95,7 @@ public sealed class NetworkResourceActionsTests
         Assert.True(wireGuard.AdoptExisting);
         Assert.Equal(["2001:db8::1/64"], wireGuard.Addresses);
         Assert.Equal(51820, wireGuard.WireGuard!.ListenPort);
+        Assert.Equal(0xca6cu, wireGuard.WireGuard.FwMark);
         var peer = Assert.Single(wireGuard.WireGuard.Peers);
         Assert.Equal(25, peer.PersistentKeepalive);
         Assert.Equal(["fd00::/8"], peer.AllowedIps);
@@ -111,6 +113,43 @@ public sealed class NetworkResourceActionsTests
         session.Service.Load(session.Service.ProjectRoot!);
         Assert.Equal(3, session.Service.Snapshot!.Nodes["cn1"].Interfaces.Count);
         Assert.Equal(2, session.Service.Snapshot.Nodes["cn1"].Tunnels.Count);
+        var saved = Assert.Single(session.Service.Snapshot.Nodes["cn1"].Tunnels, item => item.Name == "wg0");
+        Assert.Equal(0xca6cu, saved.WireGuard!.FwMark);
+    }
+
+    /// <summary>Checks that the editor retains an imported mark and parses edited values.</summary>
+    /// <param name="text">The text entered for the WireGuard firewall mark.</param>
+    /// <param name="expectedMark">The resulting mark, if enabled.</param>
+    /// <param name="valid">Whether the text is accepted by the editor.</param>
+    [Theory]
+    [InlineData("0xffffffff", uint.MaxValue, true)]
+    [InlineData("51820", 51820u, true)]
+    [InlineData("off", null, true)]
+    [InlineData("", null, true)]
+    [InlineData("4294967296", null, false)]
+    public void WireGuardTunnelEditorPreservesAndValidatesFirewallMark(string text, uint? expectedMark, bool valid)
+    {
+        var existing = new TunnelDesired
+        {
+            Id = "wg0",
+            Name = "wg0",
+            Kind = TunnelKind.WireGuard,
+            WireGuard = new WireGuardSettings { PrivateKeyRef = "wg0-key", FwMark = 0xca6c }
+        };
+        var editor = new TunnelEditorViewModel();
+        editor.Load(existing, static _ => false, vault: null, nodeName: "cn1");
+        Assert.Equal("0xca6c", editor.FwMarkText);
+        Assert.Equal(0xca6cu, editor.TryBuild(out _)?.WireGuard?.FwMark);
+
+        editor.FwMarkText = text;
+        var result = editor.TryBuild(out var ok);
+
+        Assert.Equal(valid, ok);
+        Assert.Equal(expectedMark, result?.WireGuard?.FwMark);
+        if (!valid)
+        {
+            Assert.Contains("FwMark", editor.ProblemText, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>Checks that a legacy managed tunnel can be imported with its existing secret references.</summary>

@@ -43,7 +43,7 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             return null;
         }
 
-        var (publicKey, port, unsupported, peers, _) = await ReadConfigurationAsync(name, cancellationToken).ConfigureAwait(false);
+        var (publicKey, port, fwMark, unsupported, peers, _) = await ReadConfigurationAsync(name, cancellationToken).ConfigureAwait(false);
         return new TunnelLiveState
         {
             Name = state.Name,
@@ -54,6 +54,7 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             Addresses = state.Addresses,
             WireGuardPublicKey = publicKey,
             WireGuardListenPort = port,
+            WireGuardFwMark = fwMark,
             HasUnsupportedOptions = unsupported,
             Peers = peers
         };
@@ -68,9 +69,10 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             return false;
         }
 
-        var (_, port, unsupported, peers, secretsMatch) =
+        var (_, port, fwMark, unsupported, peers, secretsMatch) =
             await ReadConfigurationAsync(link.Name, cancellationToken, settings, resolveSecret).ConfigureAwait(false);
-        if (!secretsMatch || unsupported || port != (settings.ListenPort ?? 0) || peers.Count != settings.Peers.Count)
+        if (!secretsMatch || unsupported || port != (settings.ListenPort ?? 0) ||
+            (fwMark ?? 0) != (settings.FwMark ?? 0) || peers.Count != settings.Peers.Count)
         {
             return false;
         }
@@ -273,6 +275,13 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
                 .Append('\n');
         }
 
+        if (settings.FwMark is { } fwMark)
+        {
+            builder.Append("FwMark = ")
+                .Append(fwMark.ToString(CultureInfo.InvariantCulture))
+                .Append('\n');
+        }
+
         foreach (var peer in (settings.Peers ?? []).OrderBy(static peer => peer.PublicKey, StringComparer.Ordinal))
         {
             builder.Append('\n');
@@ -388,14 +397,14 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
     /// <param name="expected">The desired settings, when verifying key values for adoption.</param>
     /// <param name="resolveSecret">Resolves desired key references when verification is requested.</param>
     /// <returns>Public settings, a null port for incomplete data, and the result of any key verification.</returns>
-    private async Task<(string? PublicKey, int? Port, bool Unsupported, List<WireGuardPeerState> Peers, bool SecretsMatch)>
+    private async Task<(string? PublicKey, int? Port, uint? FwMark, bool Unsupported, List<WireGuardPeerState> Peers, bool SecretsMatch)>
         ReadConfigurationAsync(string name, CancellationToken cancellationToken,
             WireGuardSettings? expected = null, Func<string, string?>? resolveSecret = null)
     {
         var result = await RunWgAsync(["show", name, "dump"], cancellationToken).ConfigureAwait(false);
         if (result.TimedOut || result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
         {
-            return (null, null, false, [], false);
+            return (null, null, null, false, [], false);
         }
 
         var lines = result.StandardOutput.Split(
@@ -403,11 +412,20 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var header = lines[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var publicKey = header.Length >= 2 ? NormalizeNone(header[1]) : null;
-        int? port = header.Length >= 4 && !result.OutputTruncated &&
-                    int.TryParse(header[2], NumberStyles.None, CultureInfo.InvariantCulture, out var listenPort)
+        int? port = header.Length == 4 && !result.OutputTruncated &&
+                    ushort.TryParse(header[2], NumberStyles.None, CultureInfo.InvariantCulture, out var listenPort)
             ? listenPort
             : null;
-        var unsupported = header.Length >= 4 && header[3] is not ("off" or "0" or "0x0");
+        var unsupported = false;
+        uint? fwMark = null;
+        if (header.Length == 4)
+        {
+            unsupported = !NetworkRules.TryParseWireGuardFwMark(header[3], out var mark);
+            if (!unsupported && mark != 0)
+            {
+                fwMark = mark;
+            }
+        }
         var secretsMatch = expected?.PrivateKeyRef is { } privateKey && resolveSecret is not null &&
                            port is not null && MatchesKey(header[0], resolveSecret(privateKey));
         var expectedPeers = expected?.Peers.ToDictionary(static peer => peer.PublicKey, StringComparer.Ordinal);
@@ -450,7 +468,7 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             });
         }
 
-        return (publicKey, port, unsupported, peers, secretsMatch);
+        return (publicKey, port, fwMark, unsupported, peers, secretsMatch);
     }
 
     /// <summary>Compares a kernel key with the proposed key without exposing either value.</summary>

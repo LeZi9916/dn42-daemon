@@ -67,47 +67,65 @@ public sealed partial class NetworkViewModel
         }
     }
 
-    /// <summary>Checks whether eligible live rows can be selected.</summary>
-    /// <returns>Whether the current inventory contains any importable resource.</returns>
-    private bool CanSelectLive()
+    /// <summary>Gets the live rows in the requested batch operation.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
+    /// <returns>The rows in scope.</returns>
+    private IEnumerable<LiveResourceRowViewModel> GetLiveRows(LiveResourceKind? kind)
     {
-        return CanImportLive() && LiveRows.Any(static row => row.CanImport);
+        return kind switch
+        {
+            LiveResourceKind.Interface => LiveInterfaces,
+            LiveResourceKind.Tunnel => LiveTunnels,
+            _ => LiveRows
+        };
     }
 
-    /// <summary>Selects every importable interface and tunnel on the current node.</summary>
-    [RelayCommand(CanExecute = nameof(CanSelectLive))]
-    private void SelectLive()
+    /// <summary>Checks whether eligible live rows can be selected.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
+    /// <returns>Whether the inventory in scope contains any importable resource.</returns>
+    private bool CanSelectLive(LiveResourceKind? kind)
     {
-        foreach (var row in LiveRows)
+        return CanImportLive() && GetLiveRows(kind).Any(static row => row.CanImport);
+    }
+
+    /// <summary>Selects every importable row in the requested inventory.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
+    [RelayCommand(CanExecute = nameof(CanSelectLive))]
+    private void SelectLive(LiveResourceKind? kind)
+    {
+        foreach (var row in GetLiveRows(kind))
         {
             row.IsSelected = row.CanImport;
         }
     }
 
-    /// <summary>Checks whether any importable rows are selected.</summary>
+    /// <summary>Checks whether any importable rows in scope are selected.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
     /// <returns>Whether the selection can be staged in the project.</returns>
-    private bool CanImportSelected()
+    private bool CanImportSelected(LiveResourceKind? kind)
     {
-        return CanImportLive() && LiveRows.Any(static row => row.CanImport && row.IsSelected);
+        return CanImportLive() && GetLiveRows(kind).Any(static row => row.CanImport && row.IsSelected);
     }
 
-    /// <summary>Clears the live resource selection.</summary>
+    /// <summary>Clears the live resource selection in scope.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
     [RelayCommand(CanExecute = nameof(CanImportSelected))]
-    private void ClearLiveSelection()
+    private void ClearLiveSelection(LiveResourceKind? kind)
     {
-        foreach (var row in LiveRows)
+        foreach (var row in GetLiveRows(kind))
         {
             row.IsSelected = false;
         }
     }
 
-    /// <summary>Stages the selected live interfaces and tunnels in one project update.</summary>
+    /// <summary>Stages the selected live resources in one project update.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
     [RelayCommand(CanExecute = nameof(CanImportSelected))]
-    private void ImportSelected()
+    private void ImportSelected(LiveResourceKind? kind)
     {
-        if (CanImportSelected())
+        if (CanImportSelected(kind))
         {
-            ImportLiveResources([.. LiveRows.Where(static row => row.CanImport && row.IsSelected)]);
+            ImportLiveResources([.. GetLiveRows(kind).Where(static row => row.CanImport && row.IsSelected)]);
         }
     }
 
@@ -229,11 +247,17 @@ public sealed partial class NetworkViewModel
 
         if (state.HasUnsupportedOptions)
         {
-            return "隧道使用了项目无法表示的设置。";
+            return state.Kind == TunnelKind.WireGuard
+                ? "无法读取 WireGuard FwMark，请检查节点配置并升级 daemon 后刷新实况。"
+                : "隧道使用了项目无法表示的设置。";
         }
 
         var applied = FindAppliedTunnel(state);
         var draft = LiveResourceImport.CreateTunnel(state, applied, "import");
+        if (state.Kind == TunnelKind.WireGuard && draft.WireGuard is null)
+        {
+            return "未取得完整 WireGuard 配置，请刷新实况或检查节点上的 wg。";
+        }
         var problems = NetworkResourceValidator.ValidateTunnels([draft]);
         return problems.Count > 0 ? problems[0] : null;
     }

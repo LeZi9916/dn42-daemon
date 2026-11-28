@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -49,20 +51,33 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
-    /// <summary>Checks colors for desired and live interface states in both desktop themes.</summary>
+    /// <summary>Checks status colors and table alignment in both desktop themes.</summary>
     /// <param name="dark">Whether to use the dark theme.</param>
-    /// <returns>The rendered color verification task.</returns>
+    /// <param name="width">The window width used to render the tables.</param>
+    /// <returns>The rendered layout verification task.</returns>
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InterfaceStatusColorFollowsUpAndDownInsteadOfManagement(bool dark)
+    [InlineData(false, 900)]
+    [InlineData(true, 1440)]
+    public async Task NetworkTablesAlignAndColorStatusByAdministrativeState(bool dark, int width)
     {
         using var session = new FrontendTestSession();
         session.Service.UpdateNodeResources("cn1",
             [
                 new InterfaceDesired { Id = "state-up", Name = "state-up", Kind = InterfaceKind.Dummy, DesiredState = DesiredPresence.Up },
                 new InterfaceDesired { Id = "state-down", Name = "state-down", Kind = InterfaceKind.Dummy, DesiredState = DesiredPresence.Down }
-            ], []);
+            ],
+            [
+                new TunnelDesired
+                {
+                    Id = "wg-up", Name = "wg-up", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                    WireGuard = new WireGuardSettings { PrivateKeyRef = "wg-up-key" }
+                },
+                new TunnelDesired
+                {
+                    Id = "wg-down", Name = "wg-down", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Down,
+                    WireGuard = new WireGuardSettings { PrivateKeyRef = "wg-down-key" }
+                }
+            ]);
         session.Network.Load(session.Service.Snapshot);
         session.Network.SelectedNodeName = "cn1";
         session.Connection.State = FakeDaemonConnection.CreateState("cn1", 5);
@@ -73,6 +88,12 @@ public sealed class NetworkViewLayoutTests
                 new NetworkInterfaceState { Name = "unmanaged-up", Kind = InterfaceKind.Physical, Exists = true, Up = true },
                 new NetworkInterfaceState { Name = "state-down", Kind = InterfaceKind.Dummy, Exists = true, Up = false },
                 new NetworkInterfaceState { Name = "missing", Kind = InterfaceKind.Dummy, Exists = false, Up = false }
+            ],
+            Tunnels =
+            [
+                new TunnelLiveState { Name = "wg-unmanaged", Kind = TunnelKind.WireGuard, Exists = true, Up = true, WireGuardListenPort = 51820 },
+                new TunnelLiveState { Name = "wg-down", Kind = TunnelKind.WireGuard, Exists = true, WireGuardListenPort = 51820 },
+                new TunnelLiveState { Name = "wg-missing", Kind = TunnelKind.WireGuard }
             ]
         };
         await session.Network.RefreshCommand.ExecuteAsync(null);
@@ -81,7 +102,7 @@ public sealed class NetworkViewLayoutTests
         var window = new Window
         {
             Content = view,
-            Width = 1440,
+            Width = width,
             Height = 900,
             RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
         };
@@ -106,6 +127,16 @@ public sealed class NetworkViewLayoutTests
             Assert.Equal(StatusColor(desiredUp), StatusColor(liveUp));
             Assert.Equal(StatusColor(desiredDown), StatusColor(liveDown));
             Assert.NotEqual(StatusColor(liveUp), StatusColor(liveDown));
+            Assert.Equal(StatusColor(desiredUp), StatusColor(GetStatusChip<TunnelRowViewModel>(view, "up")));
+            Assert.Equal(StatusColor(desiredDown), StatusColor(GetStatusChip<TunnelRowViewModel>(view, "down")));
+            Assert.Equal(StatusColor(liveUp), StatusColor(GetStatusChip<LiveTunnelRowViewModel>(view, "up")));
+            Assert.Equal(StatusColor(liveDown), StatusColor(GetStatusChip<LiveTunnelRowViewModel>(view, "down")));
+            Assert.Equal(StatusColor(missing), StatusColor(GetStatusChip<LiveTunnelRowViewModel>(view, "不存在")));
+
+            AssertColumnsAlign(view, "DesiredInterfacesList");
+            AssertColumnsAlign(view, "DesiredTunnelsList");
+            AssertColumnsAlign(view, "LiveInterfacesList");
+            AssertColumnsAlign(view, "LiveTunnelsList");
         }
         finally
         {
@@ -113,13 +144,24 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
-    /// <summary>Verifies buttons in both live row templates and their full detail content.</summary>
+    /// <summary>Verifies pointer selection, table-specific batch commands, and live resource details.</summary>
     /// <returns>The asynchronous layout test.</returns>
     [AvaloniaFact]
     public async Task LiveDetailButtonsOpenDetailsAndCheckboxesSelectResources()
     {
         using var session = new FrontendTestSession();
+        using var main = session.CreateMainViewModel();
+        session.Fleet.SelectedNode = session.Fleet.Nodes.Single(static node => node.Name == "cn1");
         session.Network.SelectedNodeName = "cn1";
+        session.Service.UpdateNodeResources("cn1",
+            [new InterfaceDesired { Id = "dummy-existing", Name = "dummy-existing", Kind = InterfaceKind.Dummy }],
+            [
+                new TunnelDesired
+                {
+                    Id = "wg-existing", Name = "wg-existing", Kind = TunnelKind.WireGuard,
+                    WireGuard = new WireGuardSettings { PrivateKeyRef = "wg-existing-key" }
+                }
+            ]);
         session.Connection.State = FakeDaemonConnection.CreateState("cn1", 0);
         session.Connection.NetworkState = new NetworkStateResponse
         {
@@ -130,7 +172,7 @@ public sealed class NetworkViewLayoutTests
             }],
             Tunnels = [new TunnelLiveState
             {
-                Name = "wg0", Kind = TunnelKind.WireGuard, Exists = true, WireGuardListenPort = 51820,
+                Name = "wg0", Kind = TunnelKind.WireGuard, Exists = true, WireGuardListenPort = 51820, WireGuardFwMark = 0xca6c,
                 Peers = [new WireGuardPeerState
                 {
                     PublicKey = Convert.ToBase64String(new byte[32]), HasPresharedKey = false,
@@ -163,21 +205,50 @@ public sealed class NetworkViewLayoutTests
             tunnelButton.Command!.Execute(tunnelButton.CommandParameter);
             details = Assert.IsType<NetworkResourceDetailsViewModel>(session.ResourceEditor.Details);
             Assert.Contains("wg0", details.Title, StringComparison.Ordinal);
+            Assert.Contains(new NetworkDetailField("FwMark", "0xca6c"), details.Protocol);
             var peer = Assert.Single(details.Peers);
             Assert.Contains(new NetworkDetailField("AllowedIPs", "2001:db8::/64"), peer.Fields);
             Assert.Contains(new NetworkDetailField("最近握手", "2026-05-01T08:00:00Z"), peer.Fields);
             Assert.Contains(new NetworkDetailField("发送", "5,678 字节"), peer.Fields);
 
-            var checkBox = Assert.Single(view.GetVisualDescendants().OfType<CheckBox>(),
-                item => item.DataContext is LiveInterfaceRowViewModel);
-            checkBox.IsChecked = true;
-            Assert.True(Assert.Single(session.Network.LiveInterfaces).IsSelected);
-            var import = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
-                button => Equals(button.Content, "批量导入项目"));
-            Assert.True(import.IsEnabled);
-            Assert.Same(session.Network.ImportSelectedCommand, import.Command);
-            import.Command!.Execute(null);
-            Assert.Equal("dummy0", Assert.Single(session.Network.Interfaces).Name);
+            var checkBoxes = view.GetVisualDescendants().OfType<CheckBox>()
+                .Where(static item => item.DataContext is NetworkResourceRowViewModel).ToArray();
+            Assert.Equal(4, checkBoxes.Length);
+            foreach (var row in checkBoxes)
+            {
+                Click(window, row);
+                Assert.True(Assert.IsAssignableFrom<NetworkResourceRowViewModel>(row.DataContext).IsSelected);
+            }
+
+            Assert.True(session.Network.DisableSelectedDesiredCommand.CanExecute(null));
+            var interfaceImport = GetBatchButton(view, LiveResourceKind.Interface, "批量导入项目");
+            var tunnelImport = GetBatchButton(view, LiveResourceKind.Tunnel, "批量导入项目");
+            Assert.True(interfaceImport.IsEffectivelyEnabled);
+            Assert.True(tunnelImport.IsEffectivelyEnabled);
+            var clearTunnels = GetBatchButton(view, LiveResourceKind.Tunnel, "取消选择");
+            Assert.True(clearTunnels.IsEffectivelyEnabled);
+            Click(window, clearTunnels);
+            Assert.False(Assert.Single(session.Network.LiveTunnels).IsSelected);
+            Assert.True(interfaceImport.IsEffectivelyEnabled);
+            Assert.False(tunnelImport.IsEffectivelyEnabled);
+            Click(window, GetBatchButton(view, LiveResourceKind.Tunnel, "全选可导入隧道"));
+            Assert.True(tunnelImport.IsEffectivelyEnabled);
+
+            Click(window, tunnelImport);
+            Assert.Contains(session.Network.Tunnels, static row => row.Name == "wg0");
+            Assert.DoesNotContain(session.Network.Interfaces, static row => row.Name == "dummy0");
+            Assert.False(session.Network.HasError, session.Network.ErrorText);
+            Assert.True(session.Network.IsLiveLoaded);
+            Assert.Equal("cn1", session.Network.SelectedNodeName);
+            var liveInterface = Assert.Single(session.Network.LiveInterfaces);
+            Assert.True(liveInterface.CanImport, liveInterface.ImportIssue);
+            Assert.True(liveInterface.IsSelected);
+            Assert.True(interfaceImport.Command!.CanExecute(interfaceImport.CommandParameter));
+            Assert.True(interfaceImport.IsEffectivelyEnabled);
+            Assert.False(tunnelImport.IsEffectivelyEnabled);
+            Click(window, interfaceImport);
+            Assert.Contains(session.Network.Interfaces, static row => row.Name == "dummy0");
+            Assert.False(interfaceImport.IsEffectivelyEnabled);
         }
         finally
         {
@@ -185,7 +256,58 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
-    /// <summary>Locates the chip for a specific interface state in the chosen table.</summary>
+    /// <summary>Checks that row and header columns share their actual widths.</summary>
+    /// <param name="view">The network view.</param>
+    /// <param name="listName">The name of the table's items control.</param>
+    private static void AssertColumnsAlign(NetworkView view, string listName)
+    {
+        var list = Assert.IsType<ItemsControl>(view.FindControl<ItemsControl>(listName));
+        var container = Assert.IsType<StackPanel>(list.Parent);
+        var header = Assert.IsType<Grid>(container.Children.OfType<Border>().Single().Child);
+        var rows = list.GetVisualDescendants().OfType<Border>().Where(static cell => cell.Classes.Contains("tableRow"));
+        Assert.NotEmpty(rows);
+        foreach (var row in rows)
+        {
+            var cells = row.GetVisualDescendants().OfType<Grid>()
+                .First(grid => grid.ColumnDefinitions.Count == header.ColumnDefinitions.Count);
+            Assert.Equal(header.ColumnDefinitions.Select(static column => column.ActualWidth),
+                cells.ColumnDefinitions.Select(static column => column.ActualWidth));
+        }
+    }
+
+    /// <summary>Finds a batch button in one live resource table.</summary>
+    /// <param name="view">The network view.</param>
+    /// <param name="kind">The table that owns the button.</param>
+    /// <param name="label">The text displayed by the button.</param>
+    /// <returns>The matching batch button.</returns>
+    private static Button GetBatchButton(NetworkView view, LiveResourceKind kind, string label)
+    {
+        return Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+            button => Equals(button.CommandParameter, kind) && Equals(button.Content, label));
+    }
+
+    /// <summary>Brings a table control into view and clicks it using a simulated mouse.</summary>
+    /// <param name="window">The window hosting the network view.</param>
+    /// <param name="control">The control to click.</param>
+    private static void Click(Window window, Control control)
+    {
+        var scroller = control.GetVisualAncestors().OfType<ScrollViewer>().Last();
+        var position = control.TranslatePoint(default, scroller);
+        Assert.NotNull(position);
+        scroller.Offset = new Vector(scroller.Offset.X, scroller.Offset.Y + position.Value.Y - (scroller.Viewport.Height / 2));
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+        Assert.NotNull(point);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        Dispatcher.UIThread.RunJobs();
+        window.MouseMove(point.Value, RawInputModifiers.None);
+        window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>Locates the chip for a specific resource state in the chosen table.</summary>
     /// <typeparam name="TRow">The view model type of the table row.</typeparam>
     /// <param name="view">The layout that contains the interface tables.</param>
     /// <param name="label">The state label.</param>

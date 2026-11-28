@@ -747,6 +747,9 @@ public sealed class TunnelLiveState
     /// <summary>Gets the WireGuard listen port, or null when the configuration could not be read.</summary>
     public int? WireGuardListenPort { get; init; }
 
+    /// <summary>Gets the active WireGuard outgoing packet firewall mark, if present.</summary>
+    public uint? WireGuardFwMark { get; init; }
+
     /// <summary>
     /// Gets or initializes the observed WireGuard peer states.
     /// </summary>

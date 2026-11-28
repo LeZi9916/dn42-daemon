@@ -3,6 +3,16 @@ using Dn42Daemon.Contracts.Models;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
+/// <summary>Identifies the live inventory table that initiated a batch operation.</summary>
+public enum LiveResourceKind
+{
+    /// <summary>The live interface table.</summary>
+    Interface,
+
+    /// <summary>The live tunnel table.</summary>
+    Tunnel
+}
+
 /// <summary>ComboBox item for <see cref="InterfaceKind"/>.</summary>
 public sealed class InterfaceKindOption
 {

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -105,6 +106,10 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     private string _listenPortText = string.Empty;
+
+    /// <summary>Tracks the WireGuard outgoing packet mark entered in the editor.</summary>
+    [ObservableProperty]
+    private string _fwMarkText = string.Empty;
 
     /// <summary>
     /// Backing field for the private Key Ref observable property.
@@ -268,6 +273,7 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
             AutoStart = true;
             AdoptExisting = false;
             ListenPortText = string.Empty;
+            FwMarkText = string.Empty;
             PrivateKeyRef = TunnelId + "-key";
             LocalAddress = string.Empty;
             RemoteAddress = string.Empty;
@@ -289,6 +295,7 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
             AutoStart = existing.AutoStart;
             AdoptExisting = existing.AdoptExisting;
             ListenPortText = existing.WireGuard?.ListenPort?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+            FwMarkText = existing.WireGuard?.FwMark is > 0 and var mark ? $"0x{mark:x}" : string.Empty;
             PrivateKeyRef = existing.WireGuard?.PrivateKeyRef ?? string.Empty;
             LocalAddress = existing.Gre?.Local ?? existing.IpIp?.Local ?? string.Empty;
             RemoteAddress = existing.Gre?.Remote ?? existing.IpIp?.Remote ?? string.Empty;
@@ -566,9 +573,16 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
     private WireGuardSettings BuildWireGuard(List<string> problems)
     {
         var listenPort = ParseOptionalInt(ListenPortText, "监听端口", problems);
+        var mark = 0u;
+        if (!string.IsNullOrWhiteSpace(FwMarkText) && !NetworkRules.TryParseWireGuardFwMark(FwMarkText, out mark))
+        {
+            problems.Add("FwMark 必须是 32 位无符号整数，可用十进制、0x 十六进制或 off。");
+        }
+
         return new WireGuardSettings
         {
             ListenPort = listenPort,
+            FwMark = mark == 0 ? null : mark,
             PrivateKeyRef = string.IsNullOrWhiteSpace(PrivateKeyRef) ? null : PrivateKeyRef.Trim(),
             Peers = [.. Peers.Select(static peer => peer.ToModel())]
         };

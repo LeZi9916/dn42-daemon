@@ -116,6 +116,7 @@ internal static class LiveResourceImport
         return new WireGuardSettings
         {
             ListenPort = port == 0 ? null : port,
+            FwMark = live.WireGuardFwMark,
             PrivateKeyRef = id + "-private",
             Peers = [.. live.Peers.Select((peer, index) => new WireGuardPeer
             {

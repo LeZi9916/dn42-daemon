@@ -149,13 +149,28 @@ public sealed class ApiRouterAdminEndpointTests
             var wg = legacy.GetProperty("tunnels")[0];
             Assert.Equal("wg0", wg.GetProperty("name").GetString());
             Assert.False(wg.TryGetProperty("wireGuardListenPort", out _));
+            Assert.False(wg.TryGetProperty("wireGuardFwMark", out _));
             Assert.False(wg.TryGetProperty("hasUnsupportedOptions", out _));
             Assert.False(wg.GetProperty("peers")[0].TryGetProperty("hasPresharedKey", out _));
             Assert.False(legacy.GetProperty("interfaces")[0].TryGetProperty("linkKind", out _));
         }
 
+        var previousClient = Harness.CreateRequest("/v2/network/state", new StateRequest());
+        previousClient.Request.Headers[SshApiProtocol.NetworkDetailsHeader] = "1";
+        await harness.Router.HandleAsync(previousClient);
+        Assert.Equal(StatusCodes.Status200OK, previousClient.Response.StatusCode);
+        previousClient.Response.Body.Position = 0;
+        using (var response = await JsonDocument.ParseAsync(previousClient.Response.Body))
+        {
+            var wg = response.RootElement.GetProperty("tunnels").EnumerateArray()
+                .Single(static tunnel => tunnel.GetProperty("name").GetString() == "wg0");
+            Assert.False(wg.TryGetProperty("wireGuardFwMark", out _));
+            Assert.True(wg.GetProperty("hasUnsupportedOptions").GetBoolean());
+        }
+
         var request = Harness.CreateRequest("/v2/network/state", new StateRequest());
         request.Request.Headers[SshApiProtocol.NetworkDetailsHeader] = "1";
+        request.Request.Headers[SshApiProtocol.NetworkWireGuardDetailsHeader] = "1";
         await harness.Router.HandleAsync(request);
         Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
         request.Response.Body.Position = 0;
@@ -181,6 +196,8 @@ public sealed class ApiRouterAdminEndpointTests
         Assert.False(tunnels["missing0"].Exists);
         var wireGuard = tunnels["wg0"];
         Assert.Equal(51820, wireGuard.WireGuardListenPort);
+        Assert.Equal(0xca6cu, wireGuard.WireGuardFwMark);
+        Assert.False(wireGuard.HasUnsupportedOptions);
         Assert.Equal("test-public-key", wireGuard.WireGuardPublicKey);
         var peer = Assert.Single(wireGuard.Peers);
         Assert.True(peer.HasPresharedKey);
@@ -1017,7 +1034,7 @@ public sealed class ApiRouterAdminEndpointTests
                 case ["show", "wg0", "dump"]:
                     return Task.FromResult(new ProcessResult
                     {
-                        StandardOutput = "test-private-key\ttest-public-key\t51820\toff\n" +
+                        StandardOutput = "test-private-key\ttest-public-key\t51820\t0xca6c\n" +
                                          "test-peer-public\ttest-peer-psk\t192.0.2.2:51820\tfd00::/8\t0\t12\t34\t25\n"
                     });
                 default:

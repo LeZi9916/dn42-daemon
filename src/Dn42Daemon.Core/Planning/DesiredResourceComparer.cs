@@ -285,6 +285,7 @@ public static class DesiredResourceComparer
         var rightSettings = right ?? new WireGuardSettings();
 
         if (leftSettings.ListenPort != rightSettings.ListenPort ||
+            (leftSettings.FwMark ?? 0) != (rightSettings.FwMark ?? 0) ||
             !string.Equals(leftSettings.PrivateKeyRef, rightSettings.PrivateKeyRef, StringComparison.Ordinal))
         {
             return false;

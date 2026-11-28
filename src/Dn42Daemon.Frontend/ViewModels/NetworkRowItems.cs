@@ -271,6 +271,12 @@ public sealed partial class TunnelRowViewModel : NetworkResourceRowViewModel
         _ => Desired.DesiredState.ToString()
     };
 
+    /// <summary>Gets whether the tunnel is configured to be up.</summary>
+    public bool IsDesiredUp => Desired.DesiredState == DesiredPresence.Up;
+
+    /// <summary>Gets whether the tunnel is configured to be down.</summary>
+    public bool IsDesiredDown => Desired.DesiredState == DesiredPresence.Down;
+
     /// <summary>
     /// Gets or sets the mtu Label.
     /// </summary>
@@ -594,11 +600,10 @@ public sealed class LiveTunnelRowViewModel : LiveResourceRowViewModel
             TunnelKind.IpIp => "IPIP",
             _ => state.Kind.ToString()
         };
-        StateLabel = state.Exists ? (state.Up ? "up" : "down") : "不存在";
+        StateLabel = IsUp ? "up" : IsDown ? "down" : "不存在";
         MtuLabel = state.Mtu is { } mtu ? mtu.ToString(CultureInfo.InvariantCulture) : ViewModelFormat.Dash;
         AddressSummary = ViewModelFormat.JoinOrDash(state.Addresses);
         OriginLabel = isManaged ? "期望中" : "仅节点";
-        HasIssue = !isManaged || !state.Exists;
         Peers = [.. state.Peers.Select(static peer => new WireGuardPeerRowViewModel(peer))];
     }
 
@@ -643,10 +648,11 @@ public sealed class LiveTunnelRowViewModel : LiveResourceRowViewModel
     /// </summary>
     public string OriginLabel { get; }
 
-    /// <summary>
-    /// Gets a value indicating whether issue is available.
-    /// </summary>
-    public bool HasIssue { get; }
+    /// <summary>Gets whether the tunnel exists and is administratively up.</summary>
+    public bool IsUp => State.Exists && State.Up;
+
+    /// <summary>Gets whether the tunnel exists and is administratively down.</summary>
+    public bool IsDown => State.Exists && !State.Up;
 
     /// <summary>
     /// Gets or sets the peers.

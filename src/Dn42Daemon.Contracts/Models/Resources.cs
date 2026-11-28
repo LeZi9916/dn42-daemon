@@ -158,6 +158,9 @@ public sealed class WireGuardSettings
     /// </summary>
     public int? ListenPort { get; init; }
 
+    /// <summary>Gets the outgoing packet firewall mark, or null when disabled.</summary>
+    public uint? FwMark { get; init; }
+
     /// <summary>
     /// Gets or initializes the reference to the private key secret, if set.
     /// </summary>

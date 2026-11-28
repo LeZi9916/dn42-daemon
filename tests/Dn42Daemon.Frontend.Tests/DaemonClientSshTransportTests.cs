@@ -54,7 +54,12 @@ public sealed class DaemonClientSshTransportTests
                   "addresses": ["192.0.2.10/24"], "managedAddresses": []
                 }
               ],
-              "tunnels": []
+              "tunnels": [
+                {
+                  "name": "wg0", "kind": "WireGuard", "exists": true, "up": true,
+                  "wireGuardListenPort": 51820, "wireGuardFwMark": 51820, "addresses": [], "peers": []
+                }
+              ]
             }
             """;
         using var ssh = new ScriptedSshConnection(request =>
@@ -68,6 +73,8 @@ public sealed class DaemonClientSshTransportTests
         var request = Assert.Single(ssh.Requests.Skip(1));
         Assert.Equal("POST /v2/network/state HTTP/1.1", request.RequestLine);
         Assert.Equal("1", request.Headers[SshApiProtocol.NetworkDetailsHeader]);
+        Assert.Equal("1", request.Headers[SshApiProtocol.NetworkWireGuardDetailsHeader]);
+        Assert.Equal(51820u, Assert.Single(state.Tunnels).WireGuardFwMark);
         Assert.Equal("{}", request.Body);
         var device = Assert.Single(state.Interfaces);
         Assert.Equal("eth0", device.Name);

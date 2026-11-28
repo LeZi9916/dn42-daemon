@@ -65,11 +65,11 @@ public sealed partial class FleetViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     private double _viewportWidth = double.NaN;
 
-    /// <summary>
-    /// Backing field for the selected Node observable property.
-    /// </summary>
-    [ObservableProperty]
+    /// <summary>Tracks the selected fleet row.</summary>
     private NodeItemViewModel? _selectedNode;
+
+    /// <summary>Suppresses selection resets sent by the table during a node list rebuild.</summary>
+    private bool _rebuildingNodes;
 
     /// <summary>
     /// Backing field for the summary observable property.
@@ -163,6 +163,26 @@ public sealed partial class FleetViewModel : WorkspaceViewModel, IDisposable
     /// Gets or sets the nodes.
     /// </summary>
     public ObservableCollection<NodeItemViewModel> Nodes { get; } = [];
+
+    /// <summary>Gets or sets the selected node and updates the active connection.</summary>
+    public NodeItemViewModel? SelectedNode
+    {
+        get => _selectedNode;
+        set
+        {
+            if (_rebuildingNodes || ReferenceEquals(_selectedNode, value))
+            {
+                return;
+            }
+
+            OnPropertyChanging();
+            _selectedNode = value;
+            OnPropertyChanged(nameof(HasSelection));
+            Connection.Load(value);
+            DeleteNodeCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged();
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether selection is available.
@@ -361,12 +381,10 @@ public sealed partial class FleetViewModel : WorkspaceViewModel, IDisposable
     /// <param name="snapshot">The optional snapshot.</param>
     public void Load(ProjectSnapshot? snapshot)
     {
-        var previousName = SelectedNode?.Name;
-        SelectedNode = null;
-        Nodes.Clear();
-
         if (snapshot is null)
         {
+            SelectedNode = null;
+            Nodes.Clear();
             Summary = "尚未加载项目。";
             AddNodeCommand.NotifyCanExecuteChanged();
             EditNodeCommand.NotifyCanExecuteChanged();
@@ -374,37 +392,46 @@ public sealed partial class FleetViewModel : WorkspaceViewModel, IDisposable
             return;
         }
 
-        foreach (var nodeName in snapshot.Project.Nodes)
+        var previousName = SelectedNode?.Name;
+        _rebuildingNodes = true;
+        try
         {
-            if (!snapshot.Nodes.TryGetValue(nodeName, out var configuration))
+            Nodes.Clear();
+            foreach (var nodeName in snapshot.Project.Nodes)
             {
-                continue;
-            }
+                if (!snapshot.Nodes.TryGetValue(nodeName, out var configuration))
+                {
+                    continue;
+                }
 
-            var identity = configuration.Identity ?? new NodeIdentity();
-            var nodeBlockCount = 0;
-            var protocolCount = 0;
-            if (snapshot.NodeBlocks.TryGetValue(nodeName, out var nodeBlocks))
-            {
-                nodeBlockCount = nodeBlocks.Blocks.Count;
-                protocolCount = nodeBlocks.Blocks.Count(static block => block.Kind == BirdBlockKind.Protocol);
-            }
+                var identity = configuration.Identity ?? new NodeIdentity();
+                var nodeBlockCount = 0;
+                var protocolCount = 0;
+                if (snapshot.NodeBlocks.TryGetValue(nodeName, out var nodeBlocks))
+                {
+                    nodeBlockCount = nodeBlocks.Blocks.Count;
+                    protocolCount = nodeBlocks.Blocks.Count(static block => block.Kind == BirdBlockKind.Protocol);
+                }
 
-            Nodes.Add(new NodeItemViewModel(
-                nodeName,
-                configuration,
-                identity,
-                nodeBlockCount,
-                protocolCount,
-                snapshot.GlobalBlocks.Blocks.Count,
-                _connection.IsNodeConnected(nodeName),
-                ConnectNodeAsync,
-                DisconnectNodeAsync,
-                DescribeEndpoint(nodeName)));
+                Nodes.Add(new NodeItemViewModel(
+                    nodeName,
+                    configuration,
+                    identity,
+                    nodeBlockCount,
+                    protocolCount,
+                    snapshot.GlobalBlocks.Blocks.Count,
+                    _connection.IsNodeConnected(nodeName),
+                    ConnectNodeAsync,
+                    DisconnectNodeAsync,
+                    DescribeEndpoint(nodeName)));
+            }
+        }
+        finally
+        {
+            _rebuildingNodes = false;
         }
 
         SelectedNode = Nodes.FirstOrDefault(node => string.Equals(node.Name, previousName, StringComparison.Ordinal)) ?? Nodes.FirstOrDefault();
-        Connection.Load(SelectedNode);
         ApplyColumnsToNodes();
         RefreshNodeConnectionStates();
         Summary = $"{Nodes.Count} 个节点 · {snapshot.GlobalBlocks.Blocks.Count} 个全局块 · {snapshot.Assets.Count} 个资产";
@@ -885,16 +912,5 @@ public sealed partial class FleetViewModel : WorkspaceViewModel, IDisposable
         {
             node.IsConnected = _connection.IsNodeConnected(node.Name);
         }
-    }
-
-    /// <summary>
-    /// Handles the selected Node Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnSelectedNodeChanged(NodeItemViewModel? value)
-    {
-        OnPropertyChanged(nameof(HasSelection));
-        Connection.Load(value);
-        DeleteNodeCommand.NotifyCanExecuteChanged();
     }
 }

@@ -257,6 +257,7 @@ public sealed class ApplyRecoveryTests
         Assert.False(File.Exists(fixture.JournalPath));
         if (kind == TunnelKind.WireGuard)
         {
+            Assert.Equal(0xca6cu, applied.WireGuard!.FwMark);
             Assert.True(fixture.Store.TryGetSecret("adopt-private", out var privateKey));
             Assert.Equal(s_privateKey, privateKey);
         }
@@ -273,6 +274,7 @@ public sealed class ApplyRecoveryTests
     [InlineData(TunnelKind.WireGuard, "private")]
     [InlineData(TunnelKind.WireGuard, "psk")]
     [InlineData(TunnelKind.WireGuard, "endpoint")]
+    [InlineData(TunnelKind.WireGuard, "fwmark")]
     [InlineData(TunnelKind.Gre, "read-failed")]
     [InlineData(TunnelKind.Gre, "no-opt-in")]
     public async Task AdoptionRejectsDifferencesBeforeWriting(TunnelKind kind, string difference)
@@ -389,6 +391,7 @@ public sealed class ApplyRecoveryTests
             WireGuard = kind == TunnelKind.WireGuard ? new WireGuardSettings
             {
                 ListenPort = 51820,
+                FwMark = difference == "fwmark" ? null : 0xca6cu,
                 PrivateKeyRef = "adopt-private",
                 Peers =
                 [
@@ -619,7 +622,7 @@ public sealed class ApplyRecoveryTests
                 case ["show", "wg0", "dump"]:
                     return Task.FromResult(new ProcessResult
                     {
-                        StandardOutput = $"{s_privateKey}\tfixture-public\t51820\toff\n" +
+                        StandardOutput = $"{s_privateKey}\tfixture-public\t51820\t0xca6c\n" +
                                          $"{s_peerPublicKey}\t{s_peerPsk}\t192.0.2.2:51820\tfd00::/8\t0\t0\t0\t25\n"
                     });
                 case ["link", "del" or "set" or "add", "dev", "gre42" or "ipip42" or "wg0", ..]:

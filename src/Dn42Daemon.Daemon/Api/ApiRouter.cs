@@ -546,7 +546,10 @@ public sealed partial class ApiRouter : IDisposable
 
                 var includeDetails = string.Equals(
                     context.Request.Headers[SshApiProtocol.NetworkDetailsHeader].ToString(), "1", StringComparison.Ordinal);
-                var network = await _apply.GetNetworkStateAsync(context.RequestAborted, includeDetails).ConfigureAwait(false);
+                var includeWireGuardDetails = string.Equals(
+                    context.Request.Headers[SshApiProtocol.NetworkWireGuardDetailsHeader].ToString(), "1", StringComparison.Ordinal);
+                var network = await _apply.GetNetworkStateAsync(context.RequestAborted, includeDetails, includeWireGuardDetails)
+                    .ConfigureAwait(false);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, network).ConfigureAwait(false);
                 return;
             }

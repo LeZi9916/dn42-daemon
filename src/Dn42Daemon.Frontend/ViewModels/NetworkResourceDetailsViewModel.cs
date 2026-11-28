@@ -107,6 +107,7 @@ public sealed class NetworkResourceDetailsViewModel
         {
             protocol.Add(Field("接口公钥", state.WireGuardPublicKey));
             protocol.Add(Field("监听端口", state.WireGuardListenPort?.ToString(CultureInfo.InvariantCulture)));
+            protocol.Add(Field("FwMark", state.WireGuardFwMark is { } mark ? $"0x{mark:x}" : null));
         }
         else
         {
