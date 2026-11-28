@@ -541,7 +541,7 @@
                   </Border>
                   <StackPanel Spacing="1" VerticalAlignment="Center">
                     <TextBlock Text="操作详情" Classes="cardTitle" />
-                    <TextBlock Text="来自 /v1/operations/get" Classes="helper" />
+                    <TextBlock Text="来自 /v2/operations/get" Classes="helper" />
                   </StackPanel>
                 </StackPanel>
                 <TextBox Text="{Binding OperationDetail}"

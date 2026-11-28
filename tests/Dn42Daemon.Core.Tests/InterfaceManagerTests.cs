@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Networking;
+using Dn42Daemon.Core.Process;
 using Xunit;
 
 namespace Dn42Daemon.Core.Tests;
@@ -74,6 +75,72 @@ public sealed class InterfaceManagerTests
             () => manager.ReadAsync(InterfaceStates.DummyDesired(DummyName, 1420)));
 
         Assert.Contains("Operation not permitted", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Verifies that an empty device list retains the missing state of a declared interface.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Fact]
+    public async Task ReadAllAsyncReportsMissingInterfacesFromAnEmptyInventory()
+    {
+        var runner = new InterfaceScriptedProcessRunner(_ => InterfaceScriptedProcessRunner.Ok("[]"));
+        var manager = new InterfaceManager(runner);
+
+        var state = Assert.Single(await manager.ReadAllAsync([InterfaceStates.DummyDesired(DummyName, 1420)]));
+
+        Assert.False(state.Exists);
+        Assert.Equal(DummyName, state.Name);
+        Assert.Equal(InterfaceKind.Dummy, state.Kind);
+        Assert.Single(runner.Calls);
+    }
+
+    /// <summary>
+    /// Verifies that a failed or incomplete command cannot be treated as an empty inventory.
+    /// </summary>
+    /// <param name="exitCode">The exit code returned by the ip executable.</param>
+    /// <param name="timedOut">Whether the query exceeded its deadline.</param>
+    /// <param name="truncated">Whether the command output was truncated.</param>
+    /// <param name="expectedMessage">The message identifying the failure.</param>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Theory]
+    [InlineData(1, false, false, "exit code 1")]
+    [InlineData(0, true, false, "Timed out")]
+    [InlineData(0, false, true, "truncated")]
+    public async Task ReadAllAsyncRejectsFailedQueries(
+        int exitCode, bool timedOut, bool truncated, string expectedMessage)
+    {
+        var runner = new InterfaceScriptedProcessRunner(_ => new ProcessResult
+        {
+            ExitCode = exitCode,
+            TimedOut = timedOut,
+            OutputTruncated = truncated,
+            StandardOutput = "[]"
+        });
+        var manager = new InterfaceManager(runner);
+
+        var failure = await Assert.ThrowsAsync<NetworkManagementException>(() => manager.ReadAllAsync([]));
+
+        Assert.Contains(expectedMessage, failure.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Verifies that invalid inventory output is reported as a query failure.
+    /// </summary>
+    /// <param name="output">The malformed command output.</param>
+    /// <returns>A task that represents the asynchronous test.</returns>
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[null]")]
+    [InlineData("[{}]")]
+    [InlineData("""[{"ifname":"eth0"},{"ifname":"eth0"}]""")]
+    public async Task ReadAllAsyncRejectsInvalidInventory(string output)
+    {
+        var runner = new InterfaceScriptedProcessRunner(_ => InterfaceScriptedProcessRunner.Ok(output));
+        var manager = new InterfaceManager(runner);
+
+        await Assert.ThrowsAsync<NetworkManagementException>(() => manager.ReadAllAsync([]));
     }
 
     /// <summary>

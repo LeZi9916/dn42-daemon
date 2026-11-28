@@ -662,7 +662,7 @@ public sealed class WireGuardPeerRowViewModel
     public string AllowedIpsLabel { get; }
 }
 
-/// <summary>One drift item reported by <c>/v1/state</c>.</summary>
+/// <summary>One drift item reported by <c>/v2/state</c>.</summary>
 public sealed class DriftRowViewModel
 {
     /// <summary>

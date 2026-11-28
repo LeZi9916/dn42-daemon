@@ -357,7 +357,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     }
 
     /// <summary>
-    /// Reads the daemon's view of the managed network state.
+    /// Reads the node's interface inventory and the state of configured tunnels.
     /// </summary>
     /// <param name="cancellationToken">A token used to cancel the operation.</param>
     /// <returns>A task that resolves to the network state response.</returns>

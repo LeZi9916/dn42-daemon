@@ -139,7 +139,7 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
     /// Backing field for the generation Content Summary observable property.
     /// </summary>
     [ObservableProperty]
-    private string _generationContentSummary = "选择代次后可查看该代次的块内容（/v1/files）。";
+    private string _generationContentSummary = "选择代次后可查看该代次的块内容（/v2/files）。";
 
     /// <summary>
     /// Initializes a new instance of the AuditViewModel class.
@@ -400,8 +400,8 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
         GenerationDetail = string.Empty;
         GenerationFiles.Clear();
         GenerationContentSummary = value is null
-            ? "选择代次后可查看该代次的块内容（/v1/files）。"
-            : "点击“读取块内容”后通过 /v1/files 拉取该代次的块与资产。";
+            ? "选择代次后可查看该代次的块内容（/v2/files）。"
+            : "点击“读取块内容”后通过 /v2/files 拉取该代次的块与资产。";
         RefreshCommands();
     }
 

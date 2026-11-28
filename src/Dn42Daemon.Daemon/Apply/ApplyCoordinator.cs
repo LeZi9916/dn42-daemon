@@ -1345,24 +1345,23 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     }
 
     /// <summary>
-    /// Reads the live state of interfaces and tunnels declared in the applied configuration.
+    /// Reads all kernel interfaces, along with the state of declared interfaces and tunnels.
     /// </summary>
     /// <param name="cancellationToken">Token passed to interface and tunnel readers.</param>
     /// <returns>Response containing live interface and tunnel states.</returns>
+    /// <exception cref="NetworkManagementException">The interface inventory cannot be read.</exception>
     /// <exception cref="OperationCanceledException">A network read is canceled.</exception>
     public async Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken)
     {
         var state = _state.LoadState();
-        var interfaces = new List<NetworkInterfaceState>();
+        var interfaces = await _interfaces.ReadAllAsync(
+            state?.Resources.Interfaces ?? [],
+            new InterfaceApplyContext { IpExecutablePath = _configuration.Tools.IpBinary },
+            cancellationToken).ConfigureAwait(false);
+
         var tunnels = new List<TunnelLiveState>();
         if (state is not null)
         {
-            foreach (var desired in state.Resources.Interfaces)
-            {
-                var live = await _interfaces.ReadAsync(desired, null, cancellationToken).ConfigureAwait(false);
-                interfaces.Add(live);
-            }
-
             foreach (var desired in state.Resources.Tunnels)
             {
                 if (desired.DesiredState == DesiredPresence.Absent)

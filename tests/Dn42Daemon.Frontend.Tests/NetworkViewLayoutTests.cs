@@ -15,10 +15,10 @@ namespace Dn42Daemon.Frontend.Tests;
 public sealed class NetworkViewLayoutTests
 {
     /// <summary>
-    /// Ensures the live-state card uses bounded Auto rows instead of a stray star row.
+    /// Checks the live-state card presents the current endpoint and keeps its rows bounded.
     /// </summary>
     [AvaloniaFact]
-    public void LiveStateCardUsesAutoRows()
+    public void LiveStateCardShowsTheEndpointAndUsesAutoRows()
     {
         using var session = new FrontendTestSession();
         var main = session.CreateMainViewModel();
@@ -37,6 +37,8 @@ public sealed class NetworkViewLayoutTests
             Assert.NotNull(grid);
             Assert.Equal(4, grid!.RowDefinitions.Count);
             Assert.Equal(GridLength.Auto, grid.RowDefinitions[3].Height);
+            Assert.Contains(grid.GetVisualDescendants().OfType<TextBlock>(),
+                static block => block.Text?.Contains("/v2/network/state", StringComparison.Ordinal) == true);
         }
         finally
         {

@@ -69,12 +69,7 @@ public sealed class InterfaceManager
                 throw new NetworkManagementException($"Unable to read interface '{desired.Name}': {error}");
             }
 
-            return new NetworkInterfaceState
-            {
-                Name = desired.Name,
-                Kind = desired.Kind,
-                Exists = false
-            };
+            return IpStateParser.CreateMissingState(desired);
         }
 
         var addresses = await RunIpAsync(context, IpCommandBuilder.ShowAddress(desired.Name), cancellationToken)
@@ -86,6 +81,46 @@ public sealed class InterfaceManager
         }
 
         return IpStateParser.Parse(desired, link.StandardOutput, addresses.StandardOutput);
+    }
+
+    /// <summary>
+    /// Reads the kernel's interface inventory and includes configured interfaces that are missing.
+    /// </summary>
+    /// <param name="desiredInterfaces">The applied interface declarations used to resolve address ownership.</param>
+    /// <param name="context">The options for the ip executable and timeout.</param>
+    /// <param name="cancellationToken">The token that cancels the inventory query.</param>
+    /// <returns>A task containing the interface states by device name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="desiredInterfaces"/> is null.</exception>
+    /// <exception cref="ArgumentException">The declarations contain duplicate device names.</exception>
+    /// <exception cref="NetworkManagementException">The ip command fails or returns invalid output.</exception>
+    /// <exception cref="OperationCanceledException">The inventory query is canceled.</exception>
+    public async Task<List<NetworkInterfaceState>> ReadAllAsync(
+        IReadOnlyList<InterfaceDesired> desiredInterfaces,
+        InterfaceApplyContext? context = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(desiredInterfaces);
+        context ??= InterfaceApplyContext.Default;
+
+        var result = await RunIpAsync(context, ["-j", "-d", "addr", "show"], cancellationToken)
+            .ConfigureAwait(false);
+        if (result.TimedOut)
+        {
+            throw new NetworkManagementException("Timed out while reading network interfaces.");
+        }
+
+        if (result.OutputTruncated)
+        {
+            throw new NetworkManagementException("The network interface query output was truncated.");
+        }
+
+        if (result.ExitCode != 0)
+        {
+            throw new NetworkManagementException(
+                $"The network interface query failed (exit code {result.ExitCode.ToString(CultureInfo.InvariantCulture)}).");
+        }
+
+        return IpStateParser.ParseAll(result.StandardOutput, desiredInterfaces);
     }
 
     /// <summary>

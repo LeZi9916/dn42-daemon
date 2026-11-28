@@ -11,7 +11,6 @@ namespace Dn42Daemon.Core.Networking;
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     WriteIndented = true)]
 [JsonSerializable(typeof(List<IpLinkShowEntry>))]
-[JsonSerializable(typeof(List<IpAddressShowEntry>))]
 [JsonSerializable(typeof(CommitConfirmDocument))]
 [JsonSerializable(typeof(NetworkSnapshot))]
 [JsonSerializable(typeof(NetworkInterfaceSnapshot))]

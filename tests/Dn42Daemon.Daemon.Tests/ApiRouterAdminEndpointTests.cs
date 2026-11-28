@@ -36,6 +36,87 @@ public sealed class ApiRouterAdminEndpointTests
         Assert.Equal(StatusCodes.Status403Forbidden, request.Response.StatusCode);
     }
 
+    /// <summary>Checks kernel interface discovery before and after the first apply.</summary>
+    /// <param name="hasAppliedState">Whether to seed stored interface declarations.</param>
+    /// <returns>The asynchronous endpoint test.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NetworkStateIncludesDeviceInterfaces(bool hasAppliedState)
+    {
+        var runner = new InterfaceInventoryProcessRunner();
+        await using var harness = new Harness(
+            runner: runner,
+            tools: new ToolOptions { IpBinary = InterfaceInventoryProcessRunner.Executable });
+        if (hasAppliedState)
+        {
+            harness.State.SaveState(new StateSnapshot
+            {
+                NodeName = "cn1",
+                CurrentGeneration = 1,
+                CurrentGenerationId = "generation",
+                Resources = new DesiredResources
+                {
+                    Interfaces =
+                    [
+                        new InterfaceDesired
+                        {
+                            Id = "wan",
+                            Name = "eth0",
+                            Kind = InterfaceKind.Physical,
+                            Addresses = [new InterfaceAddress { Cidr = "192.0.2.10/24" }]
+                        },
+                        new InterfaceDesired { Id = "anycast", Name = "anycast0", Kind = InterfaceKind.Anycast },
+                        new InterfaceDesired { Id = "missing", Name = "missing0", Kind = InterfaceKind.Dummy }
+                    ]
+                }
+            });
+        }
+
+        var request = Harness.CreateRequest("/v2/network/state", new StateRequest());
+        await harness.Router.HandleAsync(request);
+
+        Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
+        request.Response.Body.Position = 0;
+        var network = await JsonSerializer.DeserializeAsync(
+            request.Response.Body, Dn42JsonContext.Default.NetworkStateResponse, TestContext.Current.CancellationToken);
+        Assert.NotNull(network);
+        Assert.Equal(1, runner.Calls);
+        Assert.Empty(network.Tunnels);
+
+        var devices = network.Interfaces.ToDictionary(static item => item.Name, StringComparer.Ordinal);
+        Assert.Equal(hasAppliedState ? 4 : 3, devices.Count);
+
+        var ethernet = devices["eth0"];
+        Assert.True(ethernet.Exists);
+        Assert.True(ethernet.Up);
+        Assert.Equal(InterfaceKind.Physical, ethernet.Kind);
+        Assert.Equal(1500, ethernet.Mtu);
+        Assert.Equal(["192.0.2.10/24", "2001:db8::10/64", "fe80::10/64"], ethernet.Addresses);
+
+        var anycast = devices["anycast0"];
+        Assert.True(anycast.Exists);
+        Assert.False(anycast.Up);
+        Assert.Equal(InterfaceKind.Dummy, devices["dummy0"].Kind);
+        Assert.Equal(["192.0.2.12/32"], devices["dummy0"].Addresses);
+        Assert.Empty(devices["dummy0"].ManagedAddresses);
+
+        if (hasAppliedState)
+        {
+            Assert.Equal(["192.0.2.10/24"], ethernet.ManagedAddresses);
+            Assert.Equal(InterfaceKind.Anycast, anycast.Kind);
+            Assert.Equal(["192.0.2.11/32"], anycast.ManagedAddresses);
+            Assert.False(devices["missing0"].Exists);
+            Assert.Equal(InterfaceKind.Dummy, devices["missing0"].Kind);
+        }
+        else
+        {
+            Assert.Empty(ethernet.ManagedAddresses);
+            Assert.Equal(InterfaceKind.Dummy, anycast.Kind);
+            Assert.Empty(anycast.ManagedAddresses);
+        }
+    }
+
     /// <summary>Checks both authorized roles and strict older clients against the BIRD snapshot endpoints.</summary>
     /// <param name="role">Authorized SSH role receiving the API responses.</param>
     /// <returns>The asynchronous test.</returns>
@@ -591,7 +672,14 @@ public sealed class ApiRouterAdminEndpointTests
         /// <param name="role">Role granted to the test account.</param>
         /// <param name="root">Optional existing state directory for restart tests.</param>
         /// <param name="birdOptions">Optional BIRD configuration supplied by a socket fixture.</param>
-        public Harness(string role = "ReadOnly", string? root = null, BirdOptions? birdOptions = null)
+        /// <param name="runner">Optional process runner supplying command output.</param>
+        /// <param name="tools">Optional executable paths for daemon commands.</param>
+        public Harness(
+            string role = "ReadOnly",
+            string? root = null,
+            BirdOptions? birdOptions = null,
+            IProcessRunner? runner = null,
+            ToolOptions? tools = null)
         {
             _ownsRoot = root is null;
             Root = root ?? Path.Combine(Path.GetTempPath(), $"dn42-api-tests-{Guid.NewGuid():N}");
@@ -601,6 +689,7 @@ public sealed class ApiRouterAdminEndpointTests
                 NodeName = "cn1",
                 Storage = new StorageOptions { Root = Root, RuntimeDirectory = Path.Combine(Root, "run") },
                 Bird = birdOptions ?? new BirdOptions { Enabled = false, Root = Path.Combine(Root, "bird") },
+                Tools = tools ?? new ToolOptions(),
                 Network = new NetworkOptions { Backend = "runtime-only" }
             };
             Access = new SshAccessPolicy(new SshAccessOptions
@@ -609,9 +698,9 @@ public sealed class ApiRouterAdminEndpointTests
             });
             State = new StateStore(Root);
             History = new HistoryStore(Root);
-            var runner = new NoopProcessRunner();
             Coordinator = new ApplyCoordinator(
-                configuration, State, runner, new OperationManager(), NullLogger<ApplyCoordinator>.Instance);
+                configuration, State, runner ?? new NoopProcessRunner(), new OperationManager(),
+                NullLogger<ApplyCoordinator>.Instance);
             LookingGlass = new BirdLookingGlass(configuration.Bird, NullLogger<BirdLookingGlass>.Instance);
             Router = new ApiRouter(
                 configuration, new DaemonIdentity { NodeName = "cn1", DaemonVersion = "test" }, State,
@@ -675,6 +764,58 @@ public sealed class ApiRouterAdminEndpointTests
             {
                 Directory.Delete(Root, recursive: true);
             }
+        }
+    }
+
+    /// <summary>Emulates the configured ip executable for an interface inventory query.</summary>
+    private sealed class InterfaceInventoryProcessRunner : IProcessRunner
+    {
+        /// <summary>Gets the executable name configured in the daemon options.</summary>
+        public const string Executable = "/test/sbin/ip";
+
+        /// <summary>Gets the number of inventory queries issued by the endpoint.</summary>
+        public int Calls { get; private set; }
+
+        /// <inheritdoc />
+        public Task<ProcessResult> RunAsync(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            TimeSpan timeout,
+            string? workingDirectory,
+            CancellationToken cancellationToken)
+        {
+            Calls++;
+            Assert.Equal(Executable, fileName);
+            Assert.Equal(["-j", "-d", "addr", "show"], arguments);
+
+            return Task.FromResult(new ProcessResult
+            {
+                StandardOutput = """
+                    [
+                      {
+                        "ifindex": 2, "ifname": "eth0", "mtu": 1500,
+                        "flags": ["BROADCAST", "UP"], "operstate": "DOWN",
+                        "addr_info": [
+                          { "family": "inet", "local": "192.0.2.10", "prefixlen": 24 },
+                          { "family": "inet6", "local": "2001:db8::10", "prefixlen": 64 },
+                          { "family": "inet6", "local": "fe80::10", "prefixlen": 64 }
+                        ]
+                      },
+                      {
+                        "ifindex": 3, "ifname": "anycast0", "mtu": 1420,
+                        "flags": ["BROADCAST", "NOARP"],
+                        "linkinfo": { "info_kind": "dummy" },
+                        "addr_info": [{ "family": "inet", "local": "192.0.2.11", "prefixlen": 32 }]
+                      },
+                      {
+                        "ifindex": 4, "ifname": "dummy0", "mtu": 1500,
+                        "flags": ["BROADCAST", "NOARP", "UP"],
+                        "linkinfo": { "info_kind": "dummy" },
+                        "addr_info": [{ "family": "inet", "local": "192.0.2.12", "prefixlen": 32 }]
+                      }
+                    ]
+                    """
+            });
         }
     }
 

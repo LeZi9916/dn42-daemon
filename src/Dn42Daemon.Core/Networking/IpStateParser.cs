@@ -5,19 +5,19 @@ using System.Text.Json;
 namespace Dn42Daemon.Core.Networking;
 
 /// <summary>
-/// Parses the JSON emitted by <c>ip -j link show</c> and <c>ip -j addr show</c> into a
-/// <see cref="NetworkInterfaceState"/>.
+/// Parses interface state from the JSON emitted by <c>ip link</c> and <c>ip addr</c>.
 /// </summary>
 internal static class IpStateParser
 {
     /// <summary>
-    /// Parses the ip state parser.
+    /// Parses the result of separate link and address queries for a configured interface.
     /// </summary>
-    /// <param name="desired">The desired.</param>
-    /// <param name="linkJson">The link json.</param>
-    /// <param name="addressJson">The address json.</param>
-    /// <returns>The result of the operation.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    /// <param name="desired">The interface declaration used to resolve kind and address ownership.</param>
+    /// <param name="linkJson">The JSON output of the link query.</param>
+    /// <param name="addressJson">The JSON output of the address query.</param>
+    /// <returns>The live interface state or a state indicating that the interface is missing.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="desired"/> is null.</exception>
+    /// <exception cref="NetworkManagementException">The command output contains invalid JSON.</exception>
     public static NetworkInterfaceState Parse(
         InterfaceDesired desired,
         string? linkJson,
@@ -25,31 +25,96 @@ internal static class IpStateParser
     {
         ArgumentNullException.ThrowIfNull(desired);
 
-        var links = Deserialize(linkJson, NetworkingJsonContext.Default.ListIpLinkShowEntry);
-        if (links.Count == 0)
+        var link = Deserialize(linkJson)?.FirstOrDefault();
+        if (link is null)
         {
-            return new NetworkInterfaceState
-            {
-                Name = desired.Name,
-                Kind = desired.Kind,
-                Exists = false
-            };
+            return CreateMissingState(desired);
         }
 
-        var link = links[0];
-        var kind = ResolveKind(desired, link);
-        var addresses = ParseAddresses(addressJson);
-        var managed = ComputeManagedAddresses(desired, kind, addresses);
+        var addressEntry = Deserialize(addressJson)?.FirstOrDefault();
+        return CreateLiveState(desired.Name, link, addressEntry?.AddressInfo, desired);
+    }
 
+    /// <summary>
+    /// Reads all kernel interfaces and adds a missing state for each absent configured interface.
+    /// </summary>
+    /// <param name="json">The JSON output of the detailed address query.</param>
+    /// <param name="desiredInterfaces">The interface declarations from the applied configuration.</param>
+    /// <returns>One interface state per device name.</returns>
+    /// <exception cref="ArgumentException">The declarations contain duplicate interface names.</exception>
+    /// <exception cref="NetworkManagementException">The output is invalid or contains missing or duplicate device names.</exception>
+    public static List<NetworkInterfaceState> ParseAll(string json, IReadOnlyList<InterfaceDesired> desiredInterfaces)
+    {
+        var links = Deserialize(json)
+            ?? throw new NetworkManagementException("The 'ip' JSON output does not contain an interface array.");
+        var desiredByName = desiredInterfaces.ToDictionary(static item => item.Name, StringComparer.Ordinal);
+        var states = new Dictionary<string, NetworkInterfaceState>(StringComparer.Ordinal);
+
+        foreach (var link in links)
+        {
+            if (link?.IfName is not { Length: > 0 } name)
+            {
+                throw new NetworkManagementException("The 'ip' JSON output contains an interface without a name.");
+            }
+
+            var live = CreateLiveState(name, link, link.AddressInfo, desiredByName.GetValueOrDefault(name));
+            if (!states.TryAdd(name, live))
+            {
+                throw new NetworkManagementException("The 'ip' JSON output contains duplicate interface names.");
+            }
+        }
+
+        foreach (var desired in desiredByName.Values)
+        {
+            if (!states.ContainsKey(desired.Name))
+            {
+                states.Add(desired.Name, CreateMissingState(desired));
+            }
+        }
+
+        return [.. states.Values];
+    }
+
+    /// <summary>
+    /// Builds a state for a configured interface that is missing from the node.
+    /// </summary>
+    /// <param name="desired">The declaration of the missing interface.</param>
+    /// <returns>The missing interface state with its configured name and kind.</returns>
+    public static NetworkInterfaceState CreateMissingState(InterfaceDesired desired)
+    {
         return new NetworkInterfaceState
         {
             Name = desired.Name,
+            Kind = desired.Kind,
+            Exists = false
+        };
+    }
+
+    /// <summary>
+    /// Builds the live state for a kernel interface and resolves any configured address ownership.
+    /// </summary>
+    /// <param name="name">The interface name.</param>
+    /// <param name="link">The kernel link details.</param>
+    /// <param name="addressInfo">The address entries reported for the interface.</param>
+    /// <param name="desired">The matching declaration, if the interface is configured.</param>
+    /// <returns>The observed interface state.</returns>
+    private static NetworkInterfaceState CreateLiveState(
+        string name,
+        IpLinkShowEntry link,
+        List<IpAddressInfoEntry>? addressInfo,
+        InterfaceDesired? desired)
+    {
+        var kind = ResolveKind(link, desired);
+        var addresses = ParseAddresses(addressInfo);
+        return new NetworkInterfaceState
+        {
+            Name = name,
             Kind = kind,
             Exists = true,
             Up = IsUp(link.Flags),
             Mtu = link.Mtu,
             Addresses = addresses,
-            ManagedAddresses = managed
+            ManagedAddresses = desired is null ? [] : ComputeManagedAddresses(desired, kind, addresses)
         };
     }
 
@@ -119,38 +184,32 @@ internal static class IpStateParser
     }
 
     /// <summary>
-    /// Resolves the kind.
+    /// Resolves the interface kind from the kernel link and its optional declaration.
     /// </summary>
-    /// <param name="desired">The desired.</param>
-    /// <param name="link">The link.</param>
-    /// <returns>The result of the operation.</returns>
-    private static InterfaceKind ResolveKind(InterfaceDesired desired, IpLinkShowEntry link)
+    /// <param name="link">The kernel link details.</param>
+    /// <param name="desired">The optional declaration that distinguishes anycast from dummy.</param>
+    /// <returns>The interface kind supported by the API.</returns>
+    private static InterfaceKind ResolveKind(IpLinkShowEntry link, InterfaceDesired? desired)
     {
         var infoKind = link.LinkInfo?.InfoKind;
         if (string.Equals(infoKind, "dummy", StringComparison.OrdinalIgnoreCase))
         {
-            return desired.Kind == InterfaceKind.Anycast ? InterfaceKind.Anycast : InterfaceKind.Dummy;
+            return desired?.Kind == InterfaceKind.Anycast ? InterfaceKind.Anycast : InterfaceKind.Dummy;
         }
 
         return InterfaceKind.Physical;
     }
 
     /// <summary>
-    /// Parses the addresses.
+    /// Normalizes and deduplicates the IPv4 and IPv6 addresses for one interface.
     /// </summary>
-    /// <param name="addressJson">The address json.</param>
-    /// <returns>The resulting collection.</returns>
-    private static List<string> ParseAddresses(string? addressJson)
+    /// <param name="addressInfo">The address entries reported by the kernel.</param>
+    /// <returns>Sorted interface addresses in CIDR notation.</returns>
+    private static List<string> ParseAddresses(List<IpAddressInfoEntry>? addressInfo)
     {
-        var entries = Deserialize(addressJson, NetworkingJsonContext.Default.ListIpAddressShowEntry);
         var result = new List<string>();
-        if (entries.Count == 0)
-        {
-            return result;
-        }
-
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var info in entries[0].AddressInfo ?? [])
+        foreach (var info in addressInfo ?? [])
         {
             if (info.PrefixLength is not int prefixLength ||
                 prefixLength < 0 ||
@@ -182,23 +241,21 @@ internal static class IpStateParser
     }
 
     /// <summary>
-    /// Performs the deserialize operation.
+    /// Deserializes a JSON array of interfaces using source-generated metadata.
     /// </summary>
-    /// <param name="json">The json.</param>
-    /// <param name="typeInfo">The type info.</param>
-    /// <exception cref="NetworkManagementException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-    private static List<T> Deserialize<T>(
-        string? json,
-        System.Text.Json.Serialization.Metadata.JsonTypeInfo<List<T>> typeInfo)
+    /// <param name="json">The command output.</param>
+    /// <returns>The decoded entries, or null when no array was emitted.</returns>
+    /// <exception cref="NetworkManagementException">The command output contains invalid JSON.</exception>
+    private static List<IpLinkShowEntry>? Deserialize(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            return [];
+            return null;
         }
 
         try
         {
-            return JsonSerializer.Deserialize(json, typeInfo) ?? [];
+            return JsonSerializer.Deserialize(json, NetworkingJsonContext.Default.ListIpLinkShowEntry);
         }
         catch (JsonException exception)
         {

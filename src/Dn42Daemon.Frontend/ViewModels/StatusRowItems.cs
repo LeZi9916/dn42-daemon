@@ -249,7 +249,7 @@ public sealed class HistoryRowViewModel
     public string SummaryLabel => string.IsNullOrWhiteSpace(Summary) ? "—" : Summary;
 }
 
-/// <summary>One route table row from <c>/v1/bird/routes</c>.</summary>
+/// <summary>One route table row from <c>/v2/bird/routes</c>.</summary>
 public sealed class RouteRowViewModel
 {
     /// <summary>

@@ -5,7 +5,7 @@ using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
-/// <summary>One hash-chained audit entry from <c>/v1/audit</c>.</summary>
+/// <summary>One hash-chained audit entry from <c>/v2/audit</c>.</summary>
 public sealed class AuditRowViewModel
 {
     /// <summary>
@@ -121,7 +121,7 @@ public sealed class AuditRowViewModel
     public string? ErrorCode => Entry.ErrorCode;
 }
 
-/// <summary>One stored generation from <c>/v1/generations/list</c>.</summary>
+/// <summary>One stored generation from <c>/v2/generations/list</c>.</summary>
 public sealed class GenerationRowViewModel
 {
     /// <summary>

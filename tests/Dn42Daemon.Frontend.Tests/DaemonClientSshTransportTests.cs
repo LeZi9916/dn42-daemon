@@ -41,6 +41,40 @@ public sealed class DaemonClientSshTransportTests
         Assert.False(request.Headers.ContainsKey("Cookie"));
     }
 
+    /// <summary>Verifies that the desktop client requests the v2 inventory and reads an undeclared interface.</summary>
+    /// <returns>The transport verification task.</returns>
+    [Fact]
+    public async Task NetworkStateUsesTheV2Endpoint()
+    {
+        const string networkState = """
+            {
+              "interfaces": [
+                {
+                  "name": "eth0", "kind": "Physical", "exists": true, "up": true, "mtu": 1500,
+                  "addresses": ["192.0.2.10/24"], "managedAddresses": []
+                }
+              ],
+              "tunnels": []
+            }
+            """;
+        using var ssh = new ScriptedSshConnection(request =>
+            request.RequestLine.StartsWith("GET ", StringComparison.Ordinal) ? request.Json(Info) : request.Json(networkState));
+        await using var client = CreateClient(ssh);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await client.ConnectAsync(Profile(), null, cancellationToken);
+
+        var state = await client.GetNetworkStateAsync(cancellationToken);
+
+        var request = Assert.Single(ssh.Requests.Skip(1));
+        Assert.Equal("POST /v2/network/state HTTP/1.1", request.RequestLine);
+        Assert.Equal("{}", request.Body);
+        var device = Assert.Single(state.Interfaces);
+        Assert.Equal("eth0", device.Name);
+        Assert.True(device.Exists);
+        Assert.Equal(["192.0.2.10/24"], device.Addresses);
+        Assert.Empty(device.ManagedAddresses);
+    }
+
     /// <summary>Verifies that invalid pins are rejected before opening a channel.</summary>
     /// <param name="pin">An incorrectly formatted fingerprint.</param>
     /// <returns>The transport verification task.</returns>
