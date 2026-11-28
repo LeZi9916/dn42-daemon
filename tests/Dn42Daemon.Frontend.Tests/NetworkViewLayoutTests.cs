@@ -256,6 +256,55 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
+    /// <summary>Checks that a full WireGuard handshake timestamp and transfer counters fit in separate columns.</summary>
+    /// <param name="width">The width of the test window.</param>
+    [AvaloniaTheory]
+    [InlineData(680)]
+    [InlineData(1440)]
+    public void LivePeerHandshakeAndTransferFitWithoutOverlapping(int width)
+    {
+        using var session = new FrontendTestSession();
+        var tunnel = new LiveTunnelRowViewModel(new TunnelLiveState
+        {
+            Name = "wg0",
+            Kind = TunnelKind.WireGuard,
+            Exists = true,
+            Peers =
+            [
+                new WireGuardPeerState
+                {
+                    PublicKey = Convert.ToBase64String(new byte[32]),
+                    Endpoint = "[2001:db8::1234:5678:abcd:ef01]:51820",
+                    LatestHandshake = "2026-05-01T08:00:00.0000000Z",
+                    TransferRx = long.MaxValue,
+                    TransferTx = long.MaxValue
+                }
+            ]
+        }, isManaged: false);
+        session.Network.LiveTunnels.Add(tunnel);
+        var peer = Assert.Single(tunnel.Peers);
+        var view = new NetworkView { DataContext = session.Network };
+        var window = new Window { Content = view, Width = width, Height = 900 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var labels = view.GetVisualDescendants().OfType<TextBlock>()
+                .Where(label => ReferenceEquals(label.DataContext, peer)).ToArray();
+            var handshake = Assert.Single(labels, label => label.Text == $"握手 {peer.HandshakeLabel}");
+            var transfer = Assert.Single(labels, label => label.Text == peer.TransferLabel);
+            Assert.InRange(handshake.TextLayout.Width, 1, handshake.Bounds.Width);
+            Assert.InRange(transfer.TextLayout.Width, 1, transfer.Bounds.Width);
+            Assert.True(handshake.Bounds.Right < transfer.Bounds.Left);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Checks resource selection throughout each checkbox target in the main window.</summary>
     /// <param name="dark">Whether to render the dark theme.</param>
     /// <param name="width">The width of the main window.</param>

@@ -545,14 +545,14 @@
                             <ItemsControl ItemsSource="{Binding Peers}" IsVisible="{Binding HasPeers}" Margin="28,0,0,0">
                               <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:WireGuardPeerRowViewModel">
-                                  <Grid ColumnDefinitions="150,1.1*,130,1.3*" Margin="0,2,0,0">
+                                  <Grid ColumnDefinitions="150,*,1.4*,1.3*" ColumnSpacing="8" Margin="0,2,0,0">
                                     <TextBlock Text="{Binding PublicKeyLabel}"
                                                FontSize="10"
                                                Classes="mono"
                                                ToolTip.Tip="{Binding PublicKey}" />
                                     <TextBlock Grid.Column="1" Text="{Binding EndpointLabel}" FontSize="10" Classes="mono" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="2" Text="{Binding HandshakeLabel, StringFormat='握手 {0}'}" FontSize="10" Classes="subtle" />
-                                    <TextBlock Grid.Column="3" Text="{Binding TransferLabel}" FontSize="10" Classes="subtle" />
+                                    <TextBlock Grid.Column="2" Text="{Binding HandshakeLabel, StringFormat='握手 {0}'}" FontSize="10" Classes="subtle" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="3" Text="{Binding TransferLabel}" FontSize="10" Classes="subtle" TextWrapping="Wrap" />
                                   </Grid>
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
