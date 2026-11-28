@@ -1,0 +1,16 @@
+--- a/src/Renci.SshNet/PrivateKeyFile.PKCS8.cs
++++ b/src/Renci.SshNet/PrivateKeyFile.PKCS8.cs
+@@ -40,7 +40,12 @@
+                 if (_encrypted)
+                 {
+                     var encryptedPrivateKeyInfo = EncryptedPrivateKeyInfo.GetInstance(_data);
+-                    privateKeyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(_passPhrase?.ToCharArray(), encryptedPrivateKeyInfo);
++                    if (_passPhrase is null)
++                    {
++                        throw new SshPassPhraseNullOrEmptyException("Private key is encrypted but passphrase is missing.");
++                    }
++
++                    privateKeyInfo = PrivateKeyInfoFactory.CreatePrivateKeyInfo(_passPhrase.ToCharArray(), encryptedPrivateKeyInfo);
+                 }
+                 else
+                 {

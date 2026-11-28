@@ -3,10 +3,9 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.StatusView"
              x:DataType="vm:StatusViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,12,Auto,12,*">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,Auto,12,*">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · RUNTIME" Classes="eyebrow" />
         <TextBlock Text="运行状态" Classes="pageTitle" />
         <TextBlock Text="{Binding ConnectionSummary}" Classes="pageSubtitle" />
       </StackPanel>
@@ -18,18 +17,7 @@
       </Button>
     </Grid>
 
-    <Border Grid.Row="2" Classes="notice danger" IsVisible="{Binding HasError}">
-      <StackPanel Spacing="5">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Path Classes="icon sm" Data="{StaticResource IconError}" Stroke="{DynamicResource AppDanger}" />
-          <TextBlock Text="操作出错" Classes="noticeTitle" />
-        </StackPanel>
-        <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
-        <TextBlock Text="已保留上次成功获取的数据。请检查连接后重试。" Classes="helper" />
-      </StackPanel>
-    </Border>
-
-    <Border Grid.Row="4" Classes="card" VerticalAlignment="Top">
+    <Border Grid.Row="2" Classes="card" VerticalAlignment="Top">
       <StackPanel Spacing="14">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="10">
@@ -38,12 +26,6 @@
             </Border>
             <TextBlock Text="BIRD Looking Glass" Classes="cardTitle" VerticalAlignment="Center" />
           </StackPanel>
-          <TextBlock Grid.Column="1"
-                     Text="{Binding StatusText}"
-                     MaxWidth="420"
-                     VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis"
-                     Classes="helper" />
         </Grid>
 
         <Grid ColumnDefinitions="*,12,*,12,*,12,*">
@@ -124,7 +106,7 @@
       </StackPanel>
     </Border>
 
-    <TabControl x:Name="StatusTabs" Grid.Row="6" SelectedIndex="0">
+    <TabControl x:Name="StatusTabs" Grid.Row="4" SelectedIndex="0">
       <TabItem Header="节点状态">
         <Grid RowDefinitions="Auto,12,Auto,12,*" Margin="0,10,0,0">
           <Border Classes="notice warning" Grid.Row="0" IsVisible="{Binding HasStateError}" Margin="0,0,0,12">
@@ -261,7 +243,7 @@
       <TabItem x:Name="BirdRoutesTab" Header="路由">
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10" Margin="0,10,0,0">
           <Border Classes="section" Padding="12,10">
-            <Grid ColumnDefinitions="150,*,110,Auto" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="150,*,110,Auto" VerticalAlignment="Center">
               <StackPanel Spacing="4">
                 <TextBlock Text="路由表（留空自动）" Classes="label" />
                 <TextBox x:Name="RouteTableInput"
@@ -287,6 +269,10 @@
                       Margin="12,0,0,0"
                       VerticalAlignment="Bottom"
                       Content="查询路由" />
+              <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Margin="0,6,0,0"
+                         IsVisible="{Binding HasRoutesInputError}"
+                         Text="{Binding RoutesInputError}" TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppDanger}" />
             </Grid>
           </Border>
 
@@ -351,7 +337,7 @@
       <TabItem Header="高级查询">
         <Grid RowDefinitions="Auto,12,*" Margin="0,10,0,0">
           <Border Classes="section" Padding="12,10">
-            <Grid ColumnDefinitions="240,*,Auto" VerticalAlignment="Bottom">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="240,*,Auto" VerticalAlignment="Bottom">
               <StackPanel Spacing="4">
                 <TextBlock Text="只读命令" Classes="label" />
                 <ComboBox ItemsSource="{Binding RawCommands}"
@@ -375,6 +361,10 @@
                       Command="{Binding RunRawCommand}"
                       Margin="12,0,0,0"
                       Content="执行" />
+              <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="0,6,0,0"
+                         IsVisible="{Binding HasRawCommandInputError}"
+                         Text="{Binding RawCommandInputError}" TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppDanger}" />
             </Grid>
           </Border>
 
@@ -461,7 +451,7 @@
       <TabItem Header="历史与操作">
         <Grid RowDefinitions="Auto,12,*" Margin="0,10,0,0">
           <Border Classes="section" Padding="12,10">
-            <Grid ColumnDefinitions="*,110,Auto" VerticalAlignment="Bottom">
+            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,110,Auto" VerticalAlignment="Bottom">
               <StackPanel Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding HistorySummary}" Classes="label" />
                 <TextBlock Text="选中历史行后把 operationId 复制到右侧可查询操作详情。"
@@ -477,6 +467,10 @@
                       Command="{Binding LookupOperationCommand}"
                       Margin="12,0,0,0"
                       Content="查询操作" />
+              <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Margin="0,6,0,0"
+                         IsVisible="{Binding HasOperationInputError}"
+                         Text="{Binding OperationInputError}" TextWrapping="Wrap"
+                         Foreground="{DynamicResource AppDanger}" />
             </Grid>
           </Border>
 

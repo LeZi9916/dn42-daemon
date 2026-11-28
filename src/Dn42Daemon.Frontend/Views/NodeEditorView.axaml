@@ -4,127 +4,187 @@
              x:Class="Dn42Daemon.Frontend.Views.NodeEditorView"
              x:DataType="vm:NodeEditorViewModel">
   <Grid RowDefinitions="Auto,*,Auto" Margin="{StaticResource PagePadding}">
-    <!-- Header -->
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,16">
-      <StackPanel Spacing="4">
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <TextBlock Text="{Binding Title}"
-                     FontSize="20"
-                     FontWeight="SemiBold"
-                     Foreground="{DynamicResource AppTextPrimary}" />
-          <Border Classes="chip accent" VerticalAlignment="Center">
-            <TextBlock Text="{Binding ModeLabel}" />
-          </Border>
-        </StackPanel>
-        <TextBlock Text="SSH 连接在节点集群页面保存到本机；节点身份在“节点变量”页维护。"
-                   Classes="helper" />
-      </StackPanel>
-    </Grid>
+    <TextBlock Text="{Binding Title}" Classes="pageTitle" Margin="0,0,0,12" />
 
-    <!-- Form and preview -->
-    <Grid Grid.Row="1" ColumnDefinitions="500,18,*">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="12">
-          <!-- Basic info -->
-          <Border Classes="section">
-            <StackPanel Spacing="10">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Border Classes="iconChip">
-                  <Path Classes="icon" Data="{StaticResource IconFleet}" />
-                </Border>
-                <StackPanel Spacing="1" VerticalAlignment="Center">
-                  <TextBlock Text="节点名称" Classes="cardTitle" />
-                  <TextBlock Text="名称用于节点目录与项目节点列表，创建后不可修改。" Classes="helper" />
+    <TabControl Grid.Row="1"
+                SelectedIndex="{Binding SelectedEditorTab, Mode=TwoWay}"
+                IsEnabled="{Binding !IsSaving}"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+      <TabItem Header="节点与配置预览"
+               HorizontalContentAlignment="Stretch"
+               VerticalContentAlignment="Stretch">
+        <!-- Form and preview -->
+        <Grid ColumnDefinitions="0.85*,16,1.15*" Margin="0,10,0,0">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="12">
+              <!-- Basic info -->
+              <Border Classes="section">
+                <StackPanel Spacing="10">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border Classes="iconChip">
+                      <Path Classes="icon" Data="{StaticResource IconFleet}" />
+                    </Border>
+                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                      <TextBlock Text="节点名称" Classes="cardTitle" />
+                      <TextBlock Text="名称用于节点目录与项目节点列表，创建后不可修改。" Classes="helper" />
+                    </StackPanel>
+                  </StackPanel>
+
+                  <TextBox Text="{Binding NodeName, Mode=TwoWay}"
+                           IsReadOnly="{Binding !IsNameEditable}"
+                           PlaceholderText="例如 cn1"
+                           AutomationProperties.Name="节点名称" />
+                  <TextBlock Text="规则：小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符，最长 32 个字符。"
+                             Classes="helper" />
                 </StackPanel>
-              </StackPanel>
+              </Border>
 
-              <TextBox Text="{Binding NodeName, Mode=TwoWay}"
-                       IsReadOnly="{Binding !IsNameEditable}"
-                       PlaceholderText="例如 cn1"
-                       AutomationProperties.Name="节点名称" />
-              <TextBlock Text="规则：小写字母或数字开头，仅含小写字母、数字、点、下划线或连字符，最长 32 个字符。"
-                         Classes="helper" />
+              <Border Classes="notice">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                  <Path Classes="icon sm" Data="{StaticResource IconTerminal}" />
+                  <TextBlock Text="节点身份与自定义变量都在侧边栏的“节点变量”页面维护；存节点时会保留已有变量。"
+                             Classes="noticeBody"
+                             TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
             </StackPanel>
-          </Border>
+          </ScrollViewer>
 
-          <Border Classes="notice">
-            <StackPanel Orientation="Horizontal" Spacing="9">
-              <Path Classes="icon sm" Data="{StaticResource IconTerminal}" />
-              <TextBlock Text="节点身份与自定义变量都在侧边栏的“节点变量”页面维护；存节点时会保留已有变量。"
-                         Classes="noticeBody"
-                         TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
+          <!-- Preview -->
+          <Border Grid.Column="2" Classes="card flush">
+            <Grid RowDefinitions="Auto,*">
+              <Border Classes="tableHeader">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="配置预览" Classes="cardTitle" />
+                      <Border Classes="chip warning" IsVisible="{Binding IsPreviewStale}">
+                        <TextBlock Text="预览已过期" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding PreviewStatus}" Classes="helper" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Classes="ghost sm"
+                          Command="{Binding RefreshPreviewCommand}"
+                          VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
+                      <TextBlock Text="刷新预览" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </Border>
 
-      <!-- Preview -->
-      <Border Grid.Column="2" Classes="card flush">
-        <Grid RowDefinitions="Auto,*">
-          <Border Classes="tableHeader">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Spacing="2">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="配置预览" Classes="cardTitle" />
-                  <Border Classes="chip warning" IsVisible="{Binding IsPreviewStale}">
-                    <TextBlock Text="预览已过期" />
-                  </Border>
-                </StackPanel>
-                <TextBlock Text="{Binding PreviewStatus}" Classes="helper" TextWrapping="Wrap" />
-              </StackPanel>
-              <Button Grid.Column="1"
-                      Classes="ghost sm"
-                      Command="{Binding RefreshPreviewCommand}"
-                      VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
-                  <TextBlock Text="刷新预览" />
-                </StackPanel>
-              </Button>
+              <TabControl Grid.Row="1"
+                          Margin="10,4,10,10"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalContentAlignment="Stretch">
+                <TabItem Header="Peer"
+                         HorizontalContentAlignment="Stretch"
+                         VerticalContentAlignment="Stretch">
+                  <TextBox Text="{Binding PeerPreviewText}"
+                           IsReadOnly="True"
+                           AcceptsReturn="True"
+                           TextWrapping="Wrap"
+                           Classes="mono"
+                           BorderThickness="0"
+                           Background="{DynamicResource AppCodeBackground}" />
+                </TabItem>
+                <TabItem Header="Bird Blocks"
+                         HorizontalContentAlignment="Stretch"
+                         VerticalContentAlignment="Stretch">
+                  <TextBox Text="{Binding BlocksPreviewText}"
+                           IsReadOnly="True"
+                           AcceptsReturn="True"
+                           TextWrapping="NoWrap"
+                           Classes="mono"
+                           BorderThickness="0"
+                           Background="{DynamicResource AppCodeBackground}" />
+                </TabItem>
+                <TabItem Header="bird.conf"
+                         HorizontalContentAlignment="Stretch"
+                         VerticalContentAlignment="Stretch">
+                  <TextBox Text="{Binding BirdConfPreviewText}"
+                           IsReadOnly="True"
+                           AcceptsReturn="True"
+                           TextWrapping="NoWrap"
+                           Classes="mono"
+                           BorderThickness="0"
+                           Background="{DynamicResource AppCodeBackground}" />
+                </TabItem>
+              </TabControl>
             </Grid>
           </Border>
-
-          <TabControl Grid.Row="1"
-                      Margin="10,4,10,10"
-                      HorizontalContentAlignment="Stretch"
-                      VerticalContentAlignment="Stretch">
-            <TabItem Header="Peer"
-                     HorizontalContentAlignment="Stretch"
-                     VerticalContentAlignment="Stretch">
-              <TextBox Text="{Binding PeerPreviewText}"
-                       IsReadOnly="True"
-                       AcceptsReturn="True"
-                       TextWrapping="Wrap"
-                       Classes="mono"
-                       BorderThickness="0"
-                       Background="{DynamicResource AppCodeBackground}" />
-            </TabItem>
-            <TabItem Header="Bird Blocks"
-                     HorizontalContentAlignment="Stretch"
-                     VerticalContentAlignment="Stretch">
-              <TextBox Text="{Binding BlocksPreviewText}"
-                       IsReadOnly="True"
-                       AcceptsReturn="True"
-                       TextWrapping="NoWrap"
-                       Classes="mono"
-                       BorderThickness="0"
-                       Background="{DynamicResource AppCodeBackground}" />
-            </TabItem>
-            <TabItem Header="bird.conf"
-                     HorizontalContentAlignment="Stretch"
-                     VerticalContentAlignment="Stretch">
-              <TextBox Text="{Binding BirdConfPreviewText}"
-                       IsReadOnly="True"
-                       AcceptsReturn="True"
-                       TextWrapping="NoWrap"
-                       Classes="mono"
-                       BorderThickness="0"
-                       Background="{DynamicResource AppCodeBackground}" />
-            </TabItem>
-          </TabControl>
         </Grid>
-      </Border>
-    </Grid>
+
+      </TabItem>
+      <TabItem Header="SSH 连接"
+               IsVisible="{Binding HasSshProfile}"
+               HorizontalContentAlignment="Stretch"
+               VerticalContentAlignment="Stretch">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0">
+          <ContentControl Content="{Binding SshProfile}">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="vm:SshProfileEditorViewModel">
+                <StackPanel Spacing="12" MaxWidth="680" HorizontalAlignment="Left">
+                  <Border Classes="section">
+                    <StackPanel Spacing="12">
+                      <TextBlock Text="连接地址" Classes="sectionTitle" />
+                      <Grid ColumnDefinitions="2*,16,*,16,96">
+                        <StackPanel Spacing="4">
+                          <TextBlock x:Name="SshHostLabel" Text="主机或 IP 地址" Classes="label" />
+                          <TextBox Text="{Binding Host}" AutomationProperties.LabeledBy="{Binding #SshHostLabel}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                          <TextBlock x:Name="SshUserLabel" Text="用户名" Classes="label" />
+                          <TextBox Text="{Binding User}" AutomationProperties.LabeledBy="{Binding #SshUserLabel}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Spacing="4">
+                          <TextBlock x:Name="SshPortLabel" Text="端口" Classes="label" />
+                          <TextBox Text="{Binding PortText}" AutomationProperties.LabeledBy="{Binding #SshPortLabel}" />
+                        </StackPanel>
+                      </Grid>
+                      <StackPanel Spacing="4">
+                        <TextBlock x:Name="SshHostPinLabel" Text="SSH 主机 SHA256 指纹" Classes="label" />
+                        <TextBox Text="{Binding HostFingerprint}" Classes="mono" PlaceholderText="SHA256:…"
+                                 AutomationProperties.LabeledBy="{Binding #SshHostPinLabel}" />
+                        <TextBlock Text="请通过独立可信渠道核对主机指纹。" Classes="helper" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Classes="section">
+                    <StackPanel Spacing="12">
+                      <TextBlock x:Name="SshAuthLabel" Text="认证方式" Classes="sectionTitle" />
+                      <ComboBox SelectedIndex="{Binding KeySourceIndex, Mode=TwoWay}"
+                                AutomationProperties.LabeledBy="{Binding #SshAuthLabel}">
+                        <ComboBoxItem Content="本机私钥文件" />
+                        <ComboBoxItem Content="本机 SSH agent" />
+                      </ComboBox>
+                      <StackPanel IsVisible="{Binding !UsesAgent}" Spacing="4">
+                        <TextBlock x:Name="SshKeyLabel" Text="私钥文件路径" Classes="label" />
+                        <Grid ColumnDefinitions="*,8,Auto">
+                          <TextBox Text="{Binding PrivateKeyPath}" Classes="mono"
+                                   AutomationProperties.LabeledBy="{Binding #SshKeyLabel}" />
+                          <Button Grid.Column="2" Content="浏览…" Click="BrowsePrivateKey"
+                                  Classes="secondary" AutomationProperties.Name="浏览本机 SSH 私钥" />
+                        </Grid>
+                      </StackPanel>
+                      <StackPanel IsVisible="{Binding UsesAgent}" Spacing="4">
+                        <TextBlock x:Name="SshAgentPinLabel" Text="SSH agent 密钥 SHA256 指纹" Classes="label" />
+                        <TextBox Text="{Binding AgentFingerprint}" Classes="mono" PlaceholderText="SHA256:…"
+                                 AutomationProperties.LabeledBy="{Binding #SshAgentPinLabel}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
 
     <!-- Footer -->
     <Border Grid.Row="2" Classes="section" Margin="0,16,0,0" Padding="14,12">
@@ -149,13 +209,13 @@
           <Button Classes="secondary"
                   x:Name="CancelButton"
                   Content="取消"
-                  Command="{Binding CancelCommand}" />
+                  Command="{Binding CancelCommand}" IsEnabled="{Binding !IsSaving}" />
           <Button Classes="primary"
                   x:Name="SaveButton"
                   Command="{Binding SaveCommand}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Path Classes="icon sm" Data="{StaticResource IconSave}" />
-              <TextBlock Text="保存节点" VerticalAlignment="Center" />
+              <TextBlock Text="保存" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </StackPanel>

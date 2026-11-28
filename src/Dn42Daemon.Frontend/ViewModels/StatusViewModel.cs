@@ -15,7 +15,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// state (generation, drift, reload time), route and raw birdc queries, the daemon-generated
 /// bird.conf (compared with the local preview) and operation lookup.
 /// </summary>
-public sealed partial class StatusViewModel : ObservableObject, IDisposable
+public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Backing field that stores the connection.
@@ -66,6 +66,30 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     private string _errorText = string.Empty;
+
+    /// <summary>Input validation feedback for the route query form.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRoutesInputError))]
+    private string _routesInputError = string.Empty;
+
+    /// <summary>Gets whether the route query form should show an input error.</summary>
+    public bool HasRoutesInputError => RoutesInputError.Length > 0;
+
+    /// <summary>Input validation feedback for the raw command form.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRawCommandInputError))]
+    private string _rawCommandInputError = string.Empty;
+
+    /// <summary>Gets whether the raw command form should show an input error.</summary>
+    public bool HasRawCommandInputError => RawCommandInputError.Length > 0;
+
+    /// <summary>Input validation feedback for the operation lookup form.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOperationInputError))]
+    private string _operationInputError = string.Empty;
+
+    /// <summary>Gets whether the operation lookup form should show an input error.</summary>
+    public bool HasOperationInputError => OperationInputError.Length > 0;
 
     /// <summary>
     /// Backing field for the has Error observable property.
@@ -480,6 +504,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
             {
                 ClearError();
                 StatusText = $"已刷新运行状态（{DateTime.Now:HH:mm:ss}）。";
+                Notify("运行状态", "已刷新运行状态。");
             }
             else
             {
@@ -505,7 +530,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
         var hasPrefix = NetworkRules.TryParseCidr(prefix, out var network);
         if (prefix.Length > 0 && !hasPrefix)
         {
-            SetError("前缀无效。请输入 IPv4 或 IPv6 CIDR，例如 172.20.0.0/16 或 fd00::/48。");
+            RoutesInputError = SetInputError("前缀无效。请输入 IPv4 或 IPv6 CIDR，例如 172.20.0.0/16 或 fd00::/48。");
             return;
         }
 
@@ -513,13 +538,13 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
         var table = string.IsNullOrWhiteSpace(RouteTable) ? defaultTable : RouteTable.Trim();
         if (!PathRules.IsValidBlockId(table) || table.Any(char.IsControl))
         {
-            SetError("路由表名无效。请输入由小写字母、数字、点、下划线或连字符组成的表名。");
+            RoutesInputError = SetInputError("路由表名无效。请输入由小写字母、数字、点、下划线或连字符组成的表名。");
             return;
         }
 
         if (hasPrefix && table is ("master4" or "master6") && table != defaultTable)
         {
-            SetError($"前缀与 {table} 的地址族不匹配。请选择 {defaultTable} 或清空路由表以自动选择。");
+            RoutesInputError = SetInputError($"前缀与 {table} 的地址族不匹配。请选择 {defaultTable} 或清空路由表以自动选择。");
             return;
         }
 
@@ -562,6 +587,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
                 ? $"{query} · 返回 {response.Routes.Count} 条（已截断）"
                 : $"{query} · 返回 {response.Routes.Count} 条";
             StatusText = "路由查询完成。";
+            Notify("运行状态", StatusText);
         }
         catch (Exception exception)
         {
@@ -589,7 +615,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
         var argument = RawArgument.Trim();
         if (option.RequiresArgument && argument.Length == 0)
         {
-            SetError("该命令需要参数：" + option.Label);
+            RawCommandInputError = SetInputError("该命令需要参数：" + option.Label);
             return;
         }
 
@@ -611,6 +637,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
                 ? "输出超过 1 MB，已截断；请在节点上直接查看完整输出。"
                 : "命令 " + response.Command + " 执行完成。";
             StatusText = "只读命令执行完成。";
+            Notify("运行状态", StatusText);
         }
         catch (Exception exception)
         {
@@ -642,6 +669,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
             ConfigHash = string.IsNullOrWhiteSpace(response.Sha256) ? "—" : response.Sha256;
             CompareWithLocalPreview();
             StatusText = "已读取节点生成的 bird.conf。";
+            Notify("运行状态", StatusText);
         }
         catch (Exception exception)
         {
@@ -665,7 +693,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
         var id = OperationIdInput.Trim();
         if (id.Length == 0)
         {
-            SetError("请输入操作 ID（可在历史行中看到）。");
+            OperationInputError = SetInputError("请输入操作 ID（可在历史行中看到）。");
             return;
         }
 
@@ -678,6 +706,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
             OperationDetail = DescribeOperation(operation);
             HasOperationDetail = true;
             StatusText = "操作查询完成。";
+            Notify("运行状态", StatusText);
         }
         catch (Exception exception)
         {
@@ -1133,6 +1162,18 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     {
         ErrorText = message;
         HasError = true;
+        Notify("运行状态", message, NotificationSeverity.Error);
+    }
+
+    /// <summary>Resets the previous error before recording an input validation failure.</summary>
+    /// <param name="message">The validation error from the current form.</param>
+    /// <returns>The message to display in that form.</returns>
+    private string SetInputError(string message)
+    {
+        ClearError();
+        ErrorText = message;
+        HasError = true;
+        return message;
     }
 
     /// <summary>
@@ -1140,6 +1181,9 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable
     /// </summary>
     private void ClearError()
     {
+        RoutesInputError = string.Empty;
+        RawCommandInputError = string.Empty;
+        OperationInputError = string.Empty;
         ErrorText = string.Empty;
         HasError = false;
     }

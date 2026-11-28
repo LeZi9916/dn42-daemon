@@ -3,14 +3,13 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.NetworkView"
              x:DataType="vm:NetworkViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,12,Auto,12,*">
-    <Grid ColumnDefinitions="*,Auto">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,*">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · NETWORK" Classes="eyebrow" />
         <TextBlock Text="网络资源" Classes="pageTitle" />
         <TextBlock Text="{Binding DesiredSummary}" Classes="pageSubtitle" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <WrapPanel Classes="workspaceActions wrapBelow" Orientation="Horizontal">
         <Button Classes="secondary" Command="{Binding AddInterfaceCommand}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
@@ -23,7 +22,7 @@
             <TextBlock Text="新增隧道" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Classes="secondary" Command="{Binding ReconcileCommand}" ToolTip.Tip="{Binding ReconcileSummary}">
+        <Button Classes="secondary" Command="{Binding ReconcileCommand}" Margin="8,0,0,0" ToolTip.Tip="{Binding ReconcileSummary}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconShield}" />
             <TextBlock Text="{Binding ReconcileButtonLabel}" VerticalAlignment="Center" />
@@ -35,20 +34,10 @@
             <TextBlock Text="刷新实况" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </Grid>
 
-    <Border Grid.Row="2" Classes="notice danger" IsVisible="{Binding HasError}">
-      <StackPanel Spacing="5">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Path Classes="icon sm" Data="{StaticResource IconError}" Stroke="{DynamicResource AppDanger}" />
-          <TextBlock Text="操作失败" Classes="noticeTitle" />
-        </StackPanel>
-        <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
-      </StackPanel>
-    </Border>
-
-    <Grid Grid.Row="4" RowDefinitions="Auto,16,*">
+    <Grid Grid.Row="2" RowDefinitions="Auto,16,*">
       <Border Classes="section" Padding="12,9">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -70,12 +59,6 @@
             </Border>
           </StackPanel>
 
-          <TextBlock Grid.Column="1"
-                     Text="{Binding StatusText}"
-                     Margin="16,0"
-                     VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis"
-                     Classes="helper" />
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
             <StackPanel Spacing="1">
@@ -111,64 +94,67 @@
                     </Border>
                   </Grid>
 
-                  <Border Grid.Row="1" Classes="tableHeader">
-                    <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
-                      <TextBlock Text="接口" Classes="th" />
-                      <TextBlock Grid.Column="1" Text="类型" Classes="th" />
-                      <TextBlock Grid.Column="2" Text="状态" Classes="th" />
-                      <TextBlock Grid.Column="3" Text="地址" Classes="th" />
-                      <TextBlock Grid.Column="4" Text="实况" Classes="th" />
-                      <TextBlock Grid.Column="5" Text="操作" Classes="th" HorizontalAlignment="Center" />
-                    </Grid>
-                  </Border>
+                  <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
+                                HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel MinWidth="580">
+                      <Border Classes="tableHeader">
+                        <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
+                          <TextBlock Text="接口" Classes="th" />
+                          <TextBlock Grid.Column="1" Text="类型" Classes="th" />
+                          <TextBlock Grid.Column="2" Text="状态" Classes="th" />
+                          <TextBlock Grid.Column="3" Text="地址" Classes="th" />
+                          <TextBlock Grid.Column="4" Text="实况" Classes="th" />
+                          <TextBlock Grid.Column="5" Text="操作" Classes="th" HorizontalAlignment="Center" />
+                        </Grid>
+                      </Border>
 
-                  <ItemsControl Grid.Row="2" ItemsSource="{Binding Interfaces}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:InterfaceRowViewModel">
-                        <Border Padding="16,8"
-                                BorderBrush="{DynamicResource AppDividerBrush}"
-                                BorderThickness="0,0,0,1">
-                          <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
-                            <StackPanel Spacing="1" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}"
-                                         FontWeight="SemiBold"
-                                         Foreground="{DynamicResource AppTextPrimary}" />
-                              <TextBlock Text="{Binding FlagsLabel}" FontSize="10" Classes="subtle" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
-                            <TextBlock Grid.Column="2" Text="{Binding DesiredStateLabel}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
-                            <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding AddressSummary}"
-                                         FontSize="11"
-                                         Classes="mono"
-                                         TextTrimming="CharacterEllipsis"
-                                         ToolTip.Tip="{Binding AddressSummary}" />
-                              <TextBlock Text="{Binding MtuLabel, StringFormat='MTU {0}'}" FontSize="10" Classes="subtle" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="4" Spacing="1" VerticalAlignment="Center">
-                              <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Ellipse Classes="dot" Width="6" Height="6" Classes.danger="{Binding HasIssue}" Classes.success="{Binding !HasIssue}" />
-                                <TextBlock Text="{Binding LiveStatus}" FontSize="11" Foreground="{DynamicResource AppTextSecondary}" />
-                              </StackPanel>
-                              <TextBlock Text="{Binding LiveDetail}"
-                                         FontSize="10"
-                                         Classes="subtle"
-                                         TextTrimming="CharacterEllipsis"
-                                         ToolTip.Tip="{Binding LiveDetail}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                              <Button Classes="ghost icon sm" Command="{Binding EditCommand}" ToolTip.Tip="编辑接口">
-                                <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
-                              </Button>
-                              <Button Classes="ghost icon sm" Command="{Binding DeleteCommand}" ToolTip.Tip="移除接口">
-                                <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                              </Button>
-                            </StackPanel>
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                      <ItemsControl ItemsSource="{Binding Interfaces}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:InterfaceRowViewModel">
+                            <Border Classes="tableRow">
+                              <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
+                                <StackPanel Spacing="1" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding Name}"
+                                             FontWeight="SemiBold"
+                                             Foreground="{DynamicResource AppTextPrimary}" />
+                                  <TextBlock Text="{Binding FlagsLabel}" FontSize="10" Classes="subtle" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
+                                <TextBlock Grid.Column="2" Text="{Binding DesiredStateLabel}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
+                                <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding AddressSummary}"
+                                             FontSize="11"
+                                             Classes="mono"
+                                             TextTrimming="CharacterEllipsis"
+                                             ToolTip.Tip="{Binding AddressSummary}" />
+                                  <TextBlock Text="{Binding MtuLabel, StringFormat='MTU {0}'}" FontSize="10" Classes="subtle" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4" Spacing="1" VerticalAlignment="Center">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse Classes="dot" Width="6" Height="6" Classes.danger="{Binding HasIssue}" Classes.success="{Binding !HasIssue}" />
+                                    <TextBlock Text="{Binding LiveStatus}" FontSize="11" Foreground="{DynamicResource AppTextSecondary}" />
+                                  </StackPanel>
+                                  <TextBlock Text="{Binding LiveDetail}"
+                                             FontSize="10"
+                                             Classes="subtle"
+                                             TextTrimming="CharacterEllipsis"
+                                             ToolTip.Tip="{Binding LiveDetail}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                  <Button Classes="ghost icon sm" Command="{Binding EditCommand}" ToolTip.Tip="编辑接口">
+                                    <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
+                                  </Button>
+                                  <Button Classes="ghost icon sm" Command="{Binding DeleteCommand}" ToolTip.Tip="移除接口">
+                                    <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                                  </Button>
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
                 </Grid>
               </Border>
 
@@ -185,64 +171,67 @@
                     </Border>
                   </Grid>
 
-                  <Border Grid.Row="1" Classes="tableHeader">
-                    <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
-                      <TextBlock Text="隧道" Classes="th" />
-                      <TextBlock Grid.Column="1" Text="类型" Classes="th" />
-                      <TextBlock Grid.Column="2" Text="状态" Classes="th" />
-                      <TextBlock Grid.Column="3" Text="端点" Classes="th" />
-                      <TextBlock Grid.Column="4" Text="实况" Classes="th" />
-                      <TextBlock Grid.Column="5" Text="操作" Classes="th" HorizontalAlignment="Center" />
-                    </Grid>
-                  </Border>
+                  <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
+                                HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel MinWidth="580">
+                      <Border Classes="tableHeader">
+                        <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
+                          <TextBlock Text="隧道" Classes="th" />
+                          <TextBlock Grid.Column="1" Text="类型" Classes="th" />
+                          <TextBlock Grid.Column="2" Text="状态" Classes="th" />
+                          <TextBlock Grid.Column="3" Text="端点" Classes="th" />
+                          <TextBlock Grid.Column="4" Text="实况" Classes="th" />
+                          <TextBlock Grid.Column="5" Text="操作" Classes="th" HorizontalAlignment="Center" />
+                        </Grid>
+                      </Border>
 
-                  <ItemsControl Grid.Row="2" ItemsSource="{Binding Tunnels}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:TunnelRowViewModel">
-                        <Border Padding="16,8"
-                                BorderBrush="{DynamicResource AppDividerBrush}"
-                                BorderThickness="0,0,0,1">
-                          <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
-                            <StackPanel Spacing="1" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Name}"
-                                         FontWeight="SemiBold"
-                                         Foreground="{DynamicResource AppTextPrimary}" />
-                              <TextBlock Text="{Binding AddressSummary}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
-                            <TextBlock Grid.Column="2" Text="{Binding DesiredStateLabel}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
-                            <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding EndpointSummary}"
-                                         FontSize="11"
-                                         Classes="mono"
-                                         TextTrimming="CharacterEllipsis"
-                                         ToolTip.Tip="{Binding EndpointSummary}" />
-                              <TextBlock Text="{Binding SecretRefs, StringFormat='密钥 {0}'}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="4" Spacing="1" VerticalAlignment="Center">
-                              <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Ellipse Classes="dot" Width="6" Height="6" Classes.danger="{Binding HasIssue}" Classes.success="{Binding !HasIssue}" />
-                                <TextBlock Text="{Binding LiveStatus}" FontSize="11" Foreground="{DynamicResource AppTextSecondary}" />
-                              </StackPanel>
-                              <TextBlock Text="{Binding LiveDetail}"
-                                         FontSize="10"
-                                         Classes="subtle"
-                                         TextTrimming="CharacterEllipsis"
-                                         ToolTip.Tip="{Binding LiveDetail}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                              <Button Classes="ghost icon sm" Command="{Binding EditCommand}" ToolTip.Tip="编辑隧道">
-                                <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
-                              </Button>
-                              <Button Classes="ghost icon sm" Command="{Binding DeleteCommand}" ToolTip.Tip="移除隧道">
-                                <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                              </Button>
-                            </StackPanel>
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                      <ItemsControl ItemsSource="{Binding Tunnels}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:TunnelRowViewModel">
+                            <Border Classes="tableRow">
+                              <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
+                                <StackPanel Spacing="1" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding Name}"
+                                             FontWeight="SemiBold"
+                                             Foreground="{DynamicResource AppTextPrimary}" />
+                                  <TextBlock Text="{Binding AddressSummary}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
+                                <TextBlock Grid.Column="2" Text="{Binding DesiredStateLabel}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
+                                <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
+                                  <TextBlock Text="{Binding EndpointSummary}"
+                                             FontSize="11"
+                                             Classes="mono"
+                                             TextTrimming="CharacterEllipsis"
+                                             ToolTip.Tip="{Binding EndpointSummary}" />
+                                  <TextBlock Text="{Binding SecretRefs, StringFormat='密钥 {0}'}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4" Spacing="1" VerticalAlignment="Center">
+                                  <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse Classes="dot" Width="6" Height="6" Classes.danger="{Binding HasIssue}" Classes.success="{Binding !HasIssue}" />
+                                    <TextBlock Text="{Binding LiveStatus}" FontSize="11" Foreground="{DynamicResource AppTextSecondary}" />
+                                  </StackPanel>
+                                  <TextBlock Text="{Binding LiveDetail}"
+                                             FontSize="10"
+                                             Classes="subtle"
+                                             TextTrimming="CharacterEllipsis"
+                                             ToolTip.Tip="{Binding LiveDetail}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                  <Button Classes="ghost icon sm" Command="{Binding EditCommand}" ToolTip.Tip="编辑隧道">
+                                    <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
+                                  </Button>
+                                  <Button Classes="ghost icon sm" Command="{Binding DeleteCommand}" ToolTip.Tip="移除隧道">
+                                    <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                                  </Button>
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
                 </Grid>
               </Border>
             </StackPanel>
@@ -313,6 +302,8 @@
                     <Button Classes="primary sm" Command="{Binding SaveSecretCommand}" Content="写入本地密钥库" />
                     <Button Classes="secondary sm" Command="{Binding ClearSecretCommand}" Content="清除本地值" />
                   </StackPanel>
+                  <TextBlock Text="{Binding SecretInputError}" IsVisible="{Binding HasSecretInputError}"
+                             TextWrapping="Wrap" Foreground="{DynamicResource AppDanger}" />
                   <TextBlock Text="{Binding SecretDraftHint}" FontSize="10" Classes="helper" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>
@@ -434,9 +425,7 @@
               <ItemsControl Grid.Row="2" ItemsSource="{Binding LiveTunnels}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:LiveTunnelRowViewModel">
-                    <Border Padding="16,8"
-                            BorderBrush="{DynamicResource AppDividerBrush}"
-                            BorderThickness="0,0,0,1">
+                    <Border Classes="tableRow">
                       <StackPanel Spacing="6">
                         <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*">
                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />

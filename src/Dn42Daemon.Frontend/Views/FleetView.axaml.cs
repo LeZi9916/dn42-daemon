@@ -51,9 +51,13 @@ public partial class FleetView : UserControl
     /// Feeds the viewport width to the view model so it can decide whether the identity panel fits.
     /// The node table itself never shrinks below <c>TableContentWidth</c>; it scrolls instead.
     /// </summary>
+    /// <param name="sender">The fleet view receiving the size event.</param>
+    /// <param name="e">The new workspace dimensions.</param>
     private void OnSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        ViewModel?.UpdateViewport(e.NewSize.Width);
+        var compact = TopLevel.GetTopLevel(this) is MainWindow &&
+                      e.NewSize.Width < MainWindow.CompactWidth - MainWindow.NavigationWidth;
+        ViewModel?.UpdateViewport(e.NewSize.Width, compact);
         AlignHeaderViewport();
     }
 

@@ -24,6 +24,7 @@ public partial class NodeEditorWindow : Window
         ActualThemeVariantChanged += (_, _) => WindowChrome.ApplyTheme(this);
         DataContextChanged += OnDataContextChanged;
         Closed += (_, _) => DetachViewModel();
+        Closing += (_, args) => args.Cancel = _viewModel?.IsSaving == true;
     }
 
     /// <summary>

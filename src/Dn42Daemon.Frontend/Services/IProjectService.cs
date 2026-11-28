@@ -73,7 +73,9 @@ public interface IProjectService
     /// Replaces the node configuration in the in-memory snapshot. Interfaces and tunnels are
     /// preserved and an existing <c>node.id</c> block is refreshed when the identity changed.
     /// </summary>
-    void UpdateNode(NodeConfiguration node);
+    /// <param name="node">The proposed node configuration.</param>
+    /// <param name="beforeApply">Optional durable step run after preparation and before applying an editor draft.</param>
+    void UpdateNode(NodeConfiguration node, Action? beforeApply = null);
 
     /// <summary>
     /// Replaces the custom node variables and mirrors them into the identity's extra defines

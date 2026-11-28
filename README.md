@@ -26,7 +26,7 @@ dotnet restore Dn42Daemon.sln
 dotnet build Dn42Daemon.sln -c Release
 ```
 
-节点的安装、专用 SSH 账号、主机密钥核验和角色配置见 [运维手册](docs/operations.md#25-ssh-访问配置)。守护进程在 Linux 上通过 Unix socket 提供 API。桌面客户端直接通过内嵌 SSH 库连接，首次连接前在本机配置该节点的 SSH 主机、端口、用户、凭据和已核验的主机指纹。
+节点的安装、专用 SSH 账号、主机密钥核验和角色配置见 [运维手册](docs/operations.md#25-ssh-访问配置)。守护进程在 Linux 上通过 Unix socket 提供 API。桌面客户端直接通过内嵌 SSH 库连接，首次连接前，在「节点集群」选中节点，打开「编辑节点」的「SSH 连接」页签，保存 SSH 主机、端口、用户、凭据和已核验的主机指纹。使用加密私钥时，连接或测试会提示输入口令。
 
 ```powershell
 dotnet run --project src/Dn42Daemon.Frontend -c Release

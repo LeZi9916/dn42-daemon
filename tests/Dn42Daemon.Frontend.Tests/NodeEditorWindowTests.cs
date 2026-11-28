@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Dn42Daemon.Contracts.Protocol;
+using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
 using Xunit;
@@ -24,7 +24,14 @@ public sealed class NodeEditorWindowTests
         using var session = new FrontendTestSession();
         var configuration = session.Service.Snapshot!.Nodes.Values.First();
         var viewModel = new NodeEditorViewModel();
-        viewModel.Load(configuration, configuration.Identity, session.Service.Snapshot);
+        viewModel.Load(configuration, configuration.Identity, session.Service.Snapshot, sshProfile: new ConnectionProfileModel
+        {
+            NodeName = configuration.Name,
+            SshHost = "approved.example",
+            SshUser = "operator",
+            SshHostKeyFingerprint = FleetConnectionTests.HostPin,
+            SshPrivateKeyPath = "/fixture/local-key"
+        });
         Assert.Equal(configuration.Name, viewModel.NodeName);
 
         var window = new NodeEditorWindow
@@ -38,6 +45,13 @@ public sealed class NodeEditorWindowTests
             window.UpdateLayout();
             Assert.Contains(window.GetVisualDescendants(), visual => visual is TextBox);
             Assert.Contains(window.GetVisualDescendants(), visual => visual is TabControl);
+            viewModel.SelectedEditorTab = 1;
+            UpdateLayout(window);
+
+            var input = window.GetVisualDescendants().OfType<TextBox>().Where(textbox => textbox.IsEffectivelyVisible).ToArray();
+            Assert.Contains(input, textbox => textbox.Text == "approved.example");
+            Assert.Contains(input, textbox => textbox.Text == "/fixture/local-key");
+            Assert.All(input, textbox => Assert.Equal(default, textbox.PasswordChar));
         }
         finally
         {

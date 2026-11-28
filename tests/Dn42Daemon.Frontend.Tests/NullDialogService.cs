@@ -37,6 +37,18 @@ internal sealed class NullDialogService : IDialogService
         return Task.FromResult<string?>(null);
     }
 
+    /// <summary>Gets or sets the test response to a private key prompt.</summary>
+    public Func<string, CancellationToken, Task<string?>>? PassphrasePrompt { get; set; }
+
+    /// <summary>Gets a simulated passphrase response.</summary>
+    /// <param name="nodeName">The target node.</param>
+    /// <param name="cancellationToken">The attempt cancellation token.</param>
+    /// <returns>The configured response or null.</returns>
+    public Task<string?> PromptSshPassphraseAsync(string nodeName, CancellationToken cancellationToken)
+    {
+        return PassphrasePrompt?.Invoke(nodeName, cancellationToken) ?? Task.FromResult<string?>(null);
+    }
+
     /// <summary>
     /// Performs show message async.
     /// </summary>

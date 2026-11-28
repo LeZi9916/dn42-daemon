@@ -11,7 +11,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// View model that manages block Editor state and user interactions.
 /// </summary>
-public sealed partial class BlockEditorViewModel : ObservableObject
+public sealed partial class BlockEditorViewModel : WorkspaceViewModel
 {
     /// <summary>
     /// Backing field that stores the project.
@@ -276,10 +276,12 @@ public sealed partial class BlockEditorViewModel : ObservableObject
             await Task.Run(() => _project.Save());
             StatusMessage = "已保存到项目。";
             Saved?.Invoke(this, EventArgs.Empty);
+            Notify("Bird 配置块", StatusMessage);
         }
         catch (Exception ex)
         {
             StatusMessage = "保存失败：" + ex.Message;
+            Notify("Bird 配置块", StatusMessage, NotificationSeverity.Error);
         }
     }
 

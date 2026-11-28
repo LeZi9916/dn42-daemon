@@ -285,6 +285,25 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     /// </summary>
     public bool IsNameEditable => Mode == NodeEditorMode.Create;
 
+    /// <summary>Gets the optional local SSH draft shown when editing an existing node.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSshProfile))]
+    private SshProfileEditorViewModel? _sshProfile;
+
+    /// <summary>Gets whether the SSH editor tab is available.</summary>
+    public bool HasSshProfile => SshProfile is not null;
+
+    /// <summary>The selected node editor tab.</summary>
+    [ObservableProperty]
+    private int _selectedEditorTab;
+
+    /// <summary>Whether the save is being committed.</summary>
+    [ObservableProperty]
+    private bool _isSaving;
+
+    /// <summary>Gets or sets the host operation that commits an edited node and its SSH profile.</summary>
+    internal Func<NodeEditorResult, ConnectionProfileModel?, Task>? CommitEditAsync { get; set; }
+
     /// <summary>
     /// Gets or sets the title.
     /// </summary>
@@ -318,11 +337,13 @@ public sealed partial class NodeEditorViewModel : ObservableObject
     /// <param name="identity">The optional identity.</param>
     /// <param name="snapshot">The optional snapshot.</param>
     /// <param name="birdRoot">The optional Bird configuration root for previews.</param>
+    /// <param name="sshProfile">The optional locally enrolled SSH profile.</param>
     public void Load(
         NodeConfiguration? existing,
         NodeIdentity? identity,
         ProjectSnapshot? snapshot = null,
-        string? birdRoot = null)
+        string? birdRoot = null,
+        ConnectionProfileModel? sshProfile = null)
     {
         _birdRoot = string.IsNullOrWhiteSpace(birdRoot) ? AppSettings.DefaultBirdRoot : birdRoot;
         _existingConfiguration = existing;
@@ -330,6 +351,8 @@ public sealed partial class NodeEditorViewModel : ObservableObject
         NodeName = existing?.Name ?? string.Empty;
         Snapshot = snapshot ?? Snapshot;
         Mode = existing is null ? NodeEditorMode.Create : NodeEditorMode.Edit;
+        SshProfile = existing is null ? null : new SshProfileEditorViewModel(existing.Name, sshProfile);
+        SelectedEditorTab = 0;
         _identity = identity
             ?? existing?.Identity
             ?? new NodeIdentity { Source = IdentitySource.Form };
@@ -340,7 +363,7 @@ public sealed partial class NodeEditorViewModel : ObservableObject
         IsPreviewStale = false;
         StatusMessage = Mode == NodeEditorMode.Create
             ? "填写节点信息后点击“保存节点”；节点身份随后在“节点变量”页维护。"
-            : "修改后点击“保存节点”；接口与隧道配置保持不变。";
+            : "SSH 连接设置仅保存到本机。";
         RefreshPreview();
     }
 
@@ -397,6 +420,7 @@ public sealed partial class NodeEditorViewModel : ObservableObject
             SchemaVersion = SchemaVersions.Node,
             Name = name,
             Identity = _identity,
+            Connection = _existingConfiguration?.Connection,
             Variables = new Dictionary<string, string>(variables, StringComparer.Ordinal),
             Interfaces = interfaces,
             Tunnels = tunnels
@@ -429,18 +453,44 @@ public sealed partial class NodeEditorViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>
-    /// Saves the the value.
-    /// </summary>
+    /// <summary>Validates both forms and commits the edit before asking the window to close.</summary>
+    /// <returns>The task representing the save operation.</returns>
     [RelayCommand]
-    private void Save()
+    private async Task SaveAsync()
     {
-        if (!TryBuild(out var result, out _) || result is null)
+        if (!TryBuild(out var result, out _))
         {
+            SelectedEditorTab = 0;
             return;
         }
 
-        StatusMessage = $"已生成节点“{result.Configuration.Name}”的配置，等待写入项目。";
+        ConnectionProfileModel? profile = null;
+        if (SshProfile?.Validate(out profile) is { } error)
+        {
+            SelectedEditorTab = 1;
+            SetValidationErrors([error]);
+            return;
+        }
+
+        IsSaving = true;
+        try
+        {
+            if (CommitEditAsync is { } commit)
+            {
+                await commit(result, profile);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                          ArgumentException or InvalidOperationException)
+        {
+            SetValidationErrors(["保存失败：" + exception.Message]);
+            return;
+        }
+        finally
+        {
+            IsSaving = false;
+        }
+
         SaveRequested?.Invoke(this, new NodeEditorSaveRequestedEventArgs(result));
     }
 
@@ -556,7 +606,11 @@ public sealed partial class NodeEditorViewModel : ObservableObject
             or nameof(Errors)
             or nameof(HasErrors)
             or nameof(ErrorText)
-            or nameof(StatusMessage))
+            or nameof(StatusMessage)
+            or nameof(IsSaving)
+            or nameof(SelectedEditorTab)
+            or nameof(SshProfile)
+            or nameof(HasSshProfile))
         {
             return;
         }

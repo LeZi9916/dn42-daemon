@@ -11,7 +11,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// Security and diagnostics page: SSH identity, operator permissions, <c>doctor</c>-style checks and the daemon's effective configuration.
 /// </summary>
-public sealed partial class SecurityViewModel : ObservableObject, IDisposable
+public sealed partial class SecurityViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Defines the protocol Version Current constant.
@@ -209,6 +209,7 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
         ClearError();
         RefreshIdentity();
         StatusText = "已刷新 SSH 连接信息。";
+        Notify("安全与诊断", StatusText);
     }
 
     /// <summary>
@@ -242,6 +243,7 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
             DaemonConfigText = DaemonConfigFormatter.Format(config);
             HasDaemonConfig = true;
             StatusText = "诊断完成。";
+            Notify("安全与诊断", DiagnosticsSummary);
         }
         catch (Exception exception)
         {
@@ -376,6 +378,7 @@ public sealed partial class SecurityViewModel : ObservableObject, IDisposable
     private void SetError(string message)
     {
         ErrorText = message;
+        Notify("安全与诊断", message, NotificationSeverity.Error);
         HasError = true;
     }
 

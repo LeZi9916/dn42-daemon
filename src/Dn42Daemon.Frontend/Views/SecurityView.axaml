@@ -3,14 +3,13 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.SecurityView"
              x:DataType="vm:SecurityViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,12,Auto,12,Auto,12,*">
-    <Grid ColumnDefinitions="*,Auto">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,Auto,12,*">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · SECURITY" Classes="eyebrow" />
         <TextBlock Text="安全与诊断" Classes="pageTitle" />
         <TextBlock Text="{Binding ConnectionSummary}" Classes="pageSubtitle" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <WrapPanel Classes="workspaceActions" Orientation="Horizontal">
         <Button Classes="secondary" Command="{Binding RunDiagnosticsCommand}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconShield}" />
@@ -23,17 +22,10 @@
             <TextBlock Text="刷新" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </Grid>
 
-    <Border Grid.Row="2" Classes="notice danger" IsVisible="{Binding HasError}">
-      <StackPanel Spacing="4">
-        <TextBlock Text="操作出错" Classes="noticeTitle" />
-        <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
-      </StackPanel>
-    </Border>
-
-    <Border Grid.Row="4" Classes="card">
+    <Border Grid.Row="2" Classes="card">
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="10">
@@ -109,7 +101,7 @@
       </StackPanel>
     </Border>
 
-    <Grid Grid.Row="6">
+    <Grid Grid.Row="4">
       <Grid RowDefinitions="Auto,12,*">
         <Border Classes="card flush">
           <Grid RowDefinitions="Auto,Auto,*">

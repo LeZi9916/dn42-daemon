@@ -81,7 +81,8 @@ internal sealed class SshApiConnection : ISshApiConnection
         var hostPin = ParseFingerprint(profile.SshHostKeyFingerprint);
         using var privateKey = string.IsNullOrWhiteSpace(profile.SshIdentityFile)
             ? null
-            : LoadPrivateKey(profile.SshIdentityFile, passphrase);
+            : await Task.Run(() => LoadPrivateKey(profile.SshIdentityFile, passphrase), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
         IPrivateKeySource selectedKey = privateKey is null
             ? await GetAgentKeyAsync(profile.SshAgentKeyFingerprint!, token).ConfigureAwait(false)
             : privateKey;
@@ -175,13 +176,17 @@ internal sealed class SshApiConnection : ISshApiConnection
     /// <param name="passphrase">The transient passphrase supplied by the operator.</param>
     /// <returns>The private-key source.</returns>
     /// <exception cref="DaemonClientException">The key file could not be read or unlocked.</exception>
-    private static PrivateKeyFile LoadPrivateKey(string path, string? passphrase)
+    internal static PrivateKeyFile LoadPrivateKey(string path, string? passphrase)
     {
         try
         {
             return new PrivateKeyFile(path, passphrase);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SshException or CryptographicException or FormatException or ArgumentException)
+        catch (SshPassPhraseNullOrEmptyException exception) when (string.IsNullOrEmpty(passphrase))
+        {
+            throw new DaemonClientException("ssh_key_passphrase_required", "The selected SSH private key requires a passphrase.", exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SshException or CryptographicException or FormatException or ArgumentException or Org.BouncyCastle.Crypto.CryptoException or Org.BouncyCastle.Security.GeneralSecurityException)
         {
             throw new DaemonClientException("ssh_key_unavailable", "The selected SSH private key could not be read or unlocked.", exception);
         }

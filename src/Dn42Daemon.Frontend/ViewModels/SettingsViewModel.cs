@@ -36,7 +36,7 @@ public sealed class ThemeOption
 /// <summary>
 /// View model that manages settings state and user interactions.
 /// </summary>
-public sealed partial class SettingsViewModel : ObservableObject
+public sealed partial class SettingsViewModel : WorkspaceViewModel
 {
     /// <summary>
     /// Backing field that stores the settings.
@@ -171,6 +171,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings.Theme = value.Key;
         ThemeManager.Apply(value.Key);
         StatusMessage = "外观已切换，点击“保存设置”可保留该偏好。";
+        Notify("设置", StatusMessage, NotificationSeverity.Information);
     }
 
     /// <summary>
@@ -194,10 +195,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             ProjectRoot = _settings.ProjectRoot;
             BirdRoot = _settings.BirdRoot;
             StatusMessage = "设置已保存：" + AppSettings.SettingsPath;
+            Notify("设置", "已保存本机设置。");
         }
         catch (Exception ex)
         {
             StatusMessage = "保存设置失败：" + ex.Message;
+            Notify("设置", StatusMessage, NotificationSeverity.Error);
         }
     }
 
@@ -213,6 +216,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             ProjectRoot = folder;
             StatusMessage = "已选择项目目录，点击“保存设置”生效。";
+            Notify("设置", StatusMessage);
         }
     }
 
@@ -228,6 +232,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             RefsRoot = folder;
             StatusMessage = "已选择 refs 目录，点击“保存设置”生效。";
+            Notify("设置", StatusMessage);
         }
     }
 
@@ -239,6 +244,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         ProjectRoot = DefaultProjectRoot;
         StatusMessage = "已恢复默认项目目录，点击“保存设置”生效。";
+        Notify("设置", StatusMessage);
     }
 
     /// <summary>
@@ -250,6 +256,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SyncFromSettings();
         ThemeManager.Apply(_settings.Theme);
         StatusMessage = "已重新读取当前设置。";
+        Notify("设置", StatusMessage);
     }
 
     /// <summary>
@@ -267,6 +274,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         catch (Exception ex)
         {
             StatusMessage = "打开目录选择器失败：" + ex.Message;
+            Notify("设置", StatusMessage, NotificationSeverity.Error);
             return null;
         }
     }

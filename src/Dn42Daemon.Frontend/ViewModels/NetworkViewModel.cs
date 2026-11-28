@@ -13,7 +13,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// Network resources page: desired interfaces/tunnels/secrets from the project (editable offline)
 /// plus the node's live state, drift and a manual reconcile trigger.
 /// </summary>
-public sealed partial class NetworkViewModel : ObservableObject, IDisposable
+public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Backing field that stores the project.
@@ -113,6 +113,14 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
     /// </summary>
     [ObservableProperty]
     private string _errorText = string.Empty;
+
+    /// <summary>Feedback displayed beside the local secret editor.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSecretInputError))]
+    private string _secretInputError = string.Empty;
+
+    /// <summary>Gets whether validation needs to be displayed.</summary>
+    public bool HasSecretInputError => SecretInputError.Length > 0;
 
     /// <summary>
     /// Backing field for the has Error observable property.
@@ -302,6 +310,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
             StatusText = IsLiveLoaded
                 ? $"已刷新实况（{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}）。"
                 : StatusText;
+            Notify("网络资源", "已刷新网络实况。");
         }
         catch (Exception exception)
         {
@@ -364,6 +373,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
             {
                 ApplyLiveState(live);
                 StatusText = "对账完成。";
+                Notify("网络资源", StatusText);
             }
         }
         catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
@@ -597,7 +607,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
 
         if (string.IsNullOrWhiteSpace(SecretValueDraft))
         {
-            SetError("密钥值不能为空。");
+            SecretInputError = "密钥值不能为空。";
             return;
         }
 
@@ -607,6 +617,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
             SecretValueDraft = string.Empty;
             ClearError();
             StatusText = $"已保存密钥“{secretId}”到本地密钥库。";
+            Notify("网络资源", StatusText);
             RebuildSecrets(node);
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
@@ -644,6 +655,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
 
         _secretVault.Remove(node.Name, secretId);
         StatusText = $"已清除本地密钥“{secretId}”。";
+        Notify("网络资源", StatusText);
         RebuildSecrets(node);
         RefreshCommands();
     }
@@ -779,6 +791,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
             _project.UpdateNodeResources(node.Name, interfaces, tunnels);
             ClearError();
             StatusText = $"已更新 {node.Name} 的期望资源（保存项目后写入磁盘）。";
+            Notify("网络资源", StatusText);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {
@@ -1035,6 +1048,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
     private void SetError(string message)
     {
         ErrorText = message;
+        Notify("网络资源", message, NotificationSeverity.Error);
         HasError = true;
     }
 
@@ -1044,6 +1058,7 @@ public sealed partial class NetworkViewModel : ObservableObject, IDisposable
     private void ClearError()
     {
         ErrorText = string.Empty;
+        SecretInputError = string.Empty;
         HasError = false;
     }
 

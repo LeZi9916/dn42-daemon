@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        xmlns:svc="using:Dn42Daemon.Frontend.Services"
         x:Class="Dn42Daemon.Frontend.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="dn42-daemon 控制台"
@@ -10,13 +11,13 @@
         MinHeight="800"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppWindowBackground}">
-  <Grid RowDefinitions="64,*,30">
+  <Grid RowDefinitions="Auto,*,30">
     <!-- Top command bar -->
     <Border Grid.Row="0"
             Background="{DynamicResource AppTopBarBackground}"
             BorderBrush="{DynamicResource AppCardBorder}"
             BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" Margin="20,0">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="16,10" MinHeight="42">
         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <Border Width="36"
                   Height="36"
@@ -29,7 +30,6 @@
           </Border>
           <StackPanel Spacing="0" VerticalAlignment="Center">
             <TextBlock Text="dn42 daemon" Classes="brandTitle" />
-            <TextBlock Text="网络配置控制台" FontSize="10" Classes="subtle" />
           </StackPanel>
         </StackPanel>
 
@@ -40,7 +40,7 @@
                 VerticalAlignment="Center"
                 Background="{DynamicResource AppDividerBrush}" />
 
-        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center" MaxWidth="300">
+        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="300" Margin="0,0,16,0">
           <TextBlock x:Name="ProjectNameText"
                      Text="{Binding ProjectName}"
                      FontSize="13"
@@ -55,7 +55,7 @@
                      Classes="subtle" />
         </StackPanel>
 
-        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <WrapPanel Grid.Column="3" Orientation="Horizontal" ItemSpacing="8" LineSpacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
           <Border Classes="statusPill" Classes.connected="{Binding IsConnected}" Margin="0,0,4,0">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <Ellipse Classes="dot" Classes.success="{Binding IsConnected}" />
@@ -103,13 +103,13 @@
               <TextBlock Text="保存项目" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
 
     <!-- Sidebar and page host -->
-    <Grid Grid.Row="1" ColumnDefinitions="252,*">
-      <Border Background="{DynamicResource AppSidebarBackground}"
+    <Grid Grid.Row="1" ColumnDefinitions="220,*">
+      <Border x:Name="NavigationSidebar" Background="{DynamicResource AppSidebarBackground}"
               BorderBrush="{DynamicResource AppCardBorder}"
               BorderThickness="0,0,1,0">
         <Grid RowDefinitions="*,Auto" Margin="14,18,14,14">
@@ -125,7 +125,6 @@
                 <Path Classes="icon" Data="{StaticResource IconFleet}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="节点集群" Classes="navTitle" />
-                  <TextBlock Text="Fleet" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -138,7 +137,6 @@
                 <Path Classes="icon" Data="{StaticResource IconPeers}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="Peer 管理" Classes="navTitle" />
-                  <TextBlock Text="BGP Peers" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -151,7 +149,6 @@
                 <Path Classes="icon" Data="{StaticResource IconBlocks}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="配置块" Classes="navTitle" />
-                  <TextBlock Text="Bird Blocks" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -164,7 +161,6 @@
                 <Path Classes="icon" Data="{StaticResource IconTerminal}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="节点变量" Classes="navTitle" />
-                  <TextBlock Text="Variables" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -177,7 +173,6 @@
                 <Path Classes="icon" Data="{StaticResource IconGlobe}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="网络资源" Classes="navTitle" />
-                  <TextBlock Text="Network" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -191,7 +186,6 @@
                 <Path Classes="icon" Data="{StaticResource IconPush}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="推送部署" Classes="navTitle" />
-                  <TextBlock Text="Push" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -205,7 +199,6 @@
                 <Path Classes="icon" Data="{StaticResource IconStatus}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="运行状态" Classes="navTitle" />
-                  <TextBlock Text="Status" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -219,7 +212,6 @@
                 <Path Classes="icon" Data="{StaticResource IconHistory}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="审计与代次" Classes="navTitle" />
-                  <TextBlock Text="Audit" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -233,7 +225,6 @@
                 <Path Classes="icon" Data="{StaticResource IconShield}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="安全与诊断" Classes="navTitle" />
-                  <TextBlock Text="Security" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -246,7 +237,6 @@
                 <Path Classes="icon" Data="{StaticResource IconSettings}" />
                 <StackPanel Grid.Column="1" Margin="11,0,0,0" Spacing="0" VerticalAlignment="Center">
                   <TextBlock Text="设置" Classes="navTitle" />
-                  <TextBlock Text="Settings" Classes="navSub" />
                 </StackPanel>
               </Grid>
             </Button>
@@ -284,46 +274,6 @@
                     </DataTemplate>
                   </ComboBox.ItemTemplate>
                 </ComboBox>
-
-                <TextBlock Text="切换节点会同步配置块、推送与运行状态页面。"
-                           FontSize="10"
-                           LineHeight="15"
-                           TextWrapping="Wrap"
-                           Classes="helper" />
-              </StackPanel>
-            </Border>
-
-            <Border Classes="section" Padding="12,11">
-              <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <Ellipse Classes="dot" Classes.success="{Binding IsConnected}" />
-                  <TextBlock Grid.Column="1"
-                             Text="{Binding ConnectionSummary}"
-                             Margin="8,0,0,0"
-                             FontSize="12"
-                             FontWeight="Medium"
-                             TextTrimming="CharacterEllipsis"
-                             Foreground="{DynamicResource AppTextSecondary}" />
-                  <Border Grid.Column="2" Classes="chip" Padding="6,1">
-                    <TextBlock Text="daemon" />
-                  </Border>
-                </Grid>
-
-                <TextBlock Text="离线时仍可编辑项目与预览 bird.conf；推送与运行状态需要先连接 daemon。"
-                           FontSize="11"
-                           LineHeight="17"
-                           TextWrapping="Wrap"
-                           Classes="helper" />
-
-                <Border Classes="divider" />
-
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Path Classes="icon sm" Data="{StaticResource IconShield}" />
-                  <TextBlock Text="会话加密 · 指纹固定"
-                             FontSize="10"
-                             VerticalAlignment="Center"
-                             Classes="subtle" />
-                </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -339,6 +289,48 @@
           <CrossFade Duration="0:0:0.18" />
         </TransitioningContentControl.PageTransition>
       </TransitioningContentControl>
+      <ItemsControl x:Name="SidebarNotifications"
+                    Grid.Column="1"
+                    ZIndex="10"
+                    ClipToBounds="True"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Width="398"
+                    Padding="16,12,14,16"
+                    ItemsSource="{Binding Notifications.Visible}"
+                    AutomationProperties.Name="操作通知">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="8" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="svc:WorkspaceNotification">
+            <Border Classes="notificationCard"
+                    Classes.success="{Binding IsSuccess}"
+                    Classes.warning="{Binding IsWarning}"
+                    Classes.danger="{Binding IsError}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Spacing="4" AutomationProperties.LiveSetting="Polite">
+                  <TextBlock Text="{Binding Heading}" Classes="sectionTitle" />
+                  <ScrollViewer MaxHeight="124" HorizontalScrollBarVisibility="Disabled">
+                    <SelectableTextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                                         Foreground="{DynamicResource AppTextPrimary}" />
+                  </ScrollViewer>
+                </StackPanel>
+                <Button Grid.Column="1"
+                        Classes="ghost icon sm"
+                        VerticalAlignment="Top"
+                        Command="{Binding DismissCommand}"
+                        ToolTip.Tip="关闭通知"
+                        AutomationProperties.Name="关闭通知">
+                  <Path Classes="icon sm" Data="{StaticResource IconClose}" />
+                </Button>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </Grid>
 
     <!-- Status bar -->
@@ -347,6 +339,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Ellipse Classes="dot" Width="6" Height="6" Classes.success="{Binding IsConnected}" />
           <TextBlock Text="{Binding StatusText}"
+                     IsVisible="{Binding IsBusy}"
                      MaxWidth="760"
                      TextTrimming="CharacterEllipsis"
                      Classes="statusBarText" />

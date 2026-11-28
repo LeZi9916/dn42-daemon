@@ -3,10 +3,9 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.AuditView"
              x:DataType="vm:AuditViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,12,Auto,12,Auto,12,*">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,Auto,12,*">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · AUDIT" Classes="eyebrow" />
         <TextBlock Text="审计与代次" Classes="pageTitle" />
         <TextBlock Text="哈希链审计（SHA-256）与历史代次回滚" Classes="pageSubtitle" />
       </StackPanel>
@@ -18,14 +17,7 @@
       </Button>
     </Grid>
 
-    <Border Grid.Row="2" Classes="notice danger" IsVisible="{Binding HasError}">
-      <StackPanel Spacing="4">
-        <TextBlock Text="查询出错" Classes="noticeTitle" />
-        <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
-      </StackPanel>
-    </Border>
-
-    <Border Grid.Row="4" Classes="section" Padding="12,10">
+    <Border Grid.Row="2" Classes="section" Padding="12,10">
       <Grid ColumnDefinitions="150,120,*,Auto" VerticalAlignment="Center">
         <StackPanel Spacing="4">
           <TextBlock Text="月份（yyyyMM）" Classes="label" />
@@ -42,16 +34,10 @@
           </StackPanel>
           <TextBlock Text="{Binding ConnectionSummary}" FontSize="10" Classes="subtle" />
         </StackPanel>
-        <TextBlock Grid.Column="3"
-                   Text="{Binding StatusText}"
-                   MaxWidth="380"
-                   VerticalAlignment="Center"
-                   TextTrimming="CharacterEllipsis"
-                   Classes="helper" />
       </Grid>
     </Border>
 
-    <Grid Grid.Row="6" ColumnDefinitions="1.35*,16,1*">
+    <Grid Grid.Row="4" ColumnDefinitions="1.35*,16,1*">
       <Border Classes="card flush">
         <Grid RowDefinitions="Auto,Auto,*">
           <Grid Margin="16,12" ColumnDefinitions="*,Auto">
@@ -62,46 +48,51 @@
             <TextBlock Grid.Column="1" Text="{Binding AuditSummary}" VerticalAlignment="Center" Classes="helper" />
           </Grid>
 
-          <Border Grid.Row="1" Classes="tableHeader">
-            <Grid ColumnDefinitions="96,1.1*,70,96,84,1.1*,86">
-              <TextBlock Text="时间" Classes="th" />
-              <TextBlock Grid.Column="1" Text="操作者" Classes="th" />
-              <TextBlock Grid.Column="2" Text="认证" Classes="th" />
-              <TextBlock Grid.Column="3" Text="动作" Classes="th" />
-              <TextBlock Grid.Column="4" Text="代次" Classes="th" />
-              <TextBlock Grid.Column="5" Text="哈希链 / 操作" Classes="th" />
-              <TextBlock Grid.Column="6" Text="结果" Classes="th" HorizontalAlignment="Center" />
-            </Grid>
-          </Border>
+          <ScrollViewer Grid.Row="1" Grid.RowSpan="2"
+                        HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <Grid RowDefinitions="Auto,*" MinWidth="620">
+              <Border Classes="tableHeader">
+                <Grid ColumnDefinitions="96,1.1*,70,96,84,1.1*,86">
+                  <TextBlock Text="时间" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="操作者" Classes="th" />
+                  <TextBlock Grid.Column="2" Text="认证" Classes="th" />
+                  <TextBlock Grid.Column="3" Text="动作" Classes="th" />
+                  <TextBlock Grid.Column="4" Text="代次" Classes="th" />
+                  <TextBlock Grid.Column="5" Text="哈希链 / 操作" Classes="th" />
+                  <TextBlock Grid.Column="6" Text="结果" Classes="th" HorizontalAlignment="Center" />
+                </Grid>
+              </Border>
 
-          <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding AuditEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:AuditRowViewModel">
-                <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
-                  <Grid ColumnDefinitions="96,1.1*,70,96,84,1.1*,86">
-                    <TextBlock Text="{Binding TimeLabel}" ToolTip.Tip="{Binding FullTimeLabel}" VerticalAlignment="Center" FontSize="10.5" Classes="mono" />
-                    <TextBlock Grid.Column="1" Text="{Binding Actor}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RequestId}" Foreground="{DynamicResource AppTextSecondary}" />
-                    <TextBlock Grid.Column="2" Text="{Binding AuthMethod}" FontSize="10" VerticalAlignment="Center" Classes="subtle" />
-                    <TextBlock Grid.Column="3" Text="{Binding Action}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes="muted" />
-                    <TextBlock Grid.Column="4" Text="{Binding GenerationLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
-                    <StackPanel Grid.Column="5" Spacing="1" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding HashLabel}" FontSize="11" Classes="mono" ToolTip.Tip="{Binding FullHashLabel}" />
-                      <TextBlock Text="{Binding ChangeLabel}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
-                    <Border Grid.Column="6"
-                            Classes="chip"
-                            Classes.success="{Binding Succeeded}"
-                            Classes.warning="{Binding AwaitingConfirmation}"
-                            Classes.danger="{Binding Failed}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center">
-                      <TextBlock Text="{Binding ResultLabel}" />
+              <ListBox Grid.Row="1" Classes="table readonly" ItemsSource="{Binding AuditEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AuditRowViewModel">
+                    <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="96,1.1*,70,96,84,1.1*,86">
+                        <TextBlock Text="{Binding TimeLabel}" ToolTip.Tip="{Binding FullTimeLabel}" VerticalAlignment="Center" FontSize="10.5" Classes="mono" />
+                        <TextBlock Grid.Column="1" Text="{Binding Actor}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RequestId}" Foreground="{DynamicResource AppTextSecondary}" />
+                        <TextBlock Grid.Column="2" Text="{Binding AuthMethod}" FontSize="10" VerticalAlignment="Center" Classes="subtle" />
+                        <TextBlock Grid.Column="3" Text="{Binding Action}" FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Classes="muted" />
+                        <TextBlock Grid.Column="4" Text="{Binding GenerationLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
+                        <StackPanel Grid.Column="5" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding HashLabel}" FontSize="11" Classes="mono" ToolTip.Tip="{Binding FullHashLabel}" />
+                          <TextBlock Text="{Binding ChangeLabel}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Border Grid.Column="6"
+                                Classes="chip"
+                                Classes.success="{Binding Succeeded}"
+                                Classes.warning="{Binding AwaitingConfirmation}"
+                                Classes.danger="{Binding Failed}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding ResultLabel}" />
+                        </Border>
+                      </Grid>
                     </Border>
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </ScrollViewer>
         </Grid>
       </Border>
 

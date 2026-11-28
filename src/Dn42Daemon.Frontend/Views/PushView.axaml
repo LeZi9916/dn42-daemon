@@ -4,10 +4,9 @@
              xmlns:svc="using:Dn42Daemon.Frontend.Services"
              x:Class="Dn42Daemon.Frontend.Views.PushView"
              x:DataType="vm:PushViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,Auto,14,*,Auto">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,Auto,Auto,12,*">
     <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · DEPLOY" Classes="eyebrow" />
         <TextBlock Text="推送部署" Classes="pageTitle" />
         <TextBlock Text="{Binding NodeSummary}" Classes="pageSubtitle" />
       </StackPanel>
@@ -23,7 +22,7 @@
           <TextBlock Text="建议顺序：校验 → 计划 → 应用" FontSize="11" Classes="helper" />
         </StackPanel>
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <WrapPanel Classes="workspaceActions" Orientation="Horizontal">
           <Button Classes="secondary" Command="{Binding PullStateCommand}">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
@@ -54,11 +53,11 @@
               <TextBlock Text="批量推送" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
 
-    <StackPanel Grid.Row="3" Spacing="10" Margin="0,12,0,0">
+    <StackPanel Grid.Row="3" IsVisible="{Binding HasPendingConfirmation}" Margin="0,12,0,0">
       <Border Classes="notice warning" IsVisible="{Binding HasPendingConfirmation}">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="4">
@@ -77,20 +76,11 @@
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Button Classes="primary" Command="{Binding ConfirmCommand}" Content="确认" />
-            <Button Classes="secondary" Command="{Binding RollbackCommand}" Content="回滚" />
+            <Button Classes="danger" Command="{Binding RollbackCommand}" Content="回滚" />
           </StackPanel>
         </Grid>
       </Border>
 
-      <Border Classes="notice danger" IsVisible="{Binding HasError}">
-        <StackPanel Spacing="4">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Path Classes="icon sm" Data="{StaticResource IconError}" Stroke="{DynamicResource AppDanger}" />
-            <TextBlock Text="操作失败" Classes="noticeTitle" />
-          </StackPanel>
-          <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
-        </StackPanel>
-      </Border>
     </StackPanel>
 
     <Grid Grid.Row="5" ColumnDefinitions="0.92*,16,1.25*">
@@ -179,15 +169,6 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="section" Padding="12,10">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
-                <TextBlock Text="{Binding StatusText}"
-                           FontSize="12"
-                           TextWrapping="Wrap"
-                           Foreground="{DynamicResource AppTextSecondary}" />
-              </StackPanel>
-            </Border>
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -353,11 +334,5 @@
       </Border>
     </Grid>
 
-    <TextBlock Grid.Row="6"
-               Text="{Binding StatusText}"
-               Margin="0,10,0,0"
-               FontSize="11"
-               TextWrapping="Wrap"
-               Classes="helper" />
   </Grid>
 </UserControl>

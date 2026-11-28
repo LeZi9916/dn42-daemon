@@ -13,7 +13,9 @@
   <sys:Double x:Key="FontSizeMetric">24</sys:Double>
 
   <!-- Spacing -->
-  <Thickness x:Key="PagePadding">28</Thickness>
+  <Thickness x:Key="PagePadding">24</Thickness>
+  <Thickness x:Key="CompactPagePadding">16</Thickness>
+  <sys:Double x:Key="TableRowMinHeight">36</sys:Double>
   <Thickness x:Key="CardPadding">20</Thickness>
   <Thickness x:Key="CardPaddingCompact">14,10</Thickness>
   <Thickness x:Key="SectionPadding">16,10</Thickness>

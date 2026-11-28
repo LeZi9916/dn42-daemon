@@ -6,6 +6,7 @@ using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 
 namespace Dn42Daemon.Frontend.ViewModels;
@@ -13,7 +14,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// View model that manages fleet state and user interactions.
 /// </summary>
-public sealed partial class FleetViewModel : ObservableObject, IDisposable
+public sealed partial class FleetViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Defines the detail Panel Gap constant.
@@ -123,7 +124,6 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         _settings = settings;
         _nodeEditor = nodeEditor;
         Connection = new FleetConnectionViewModel(connection, profiles, dialogs);
-        Connection.ProfileChanged += OnLocalProfileChanged;
         _project.NodesChanged += OnNodesChanged;
         _connection.ConnectionChanged += OnConnectionChanged;
         LoadColumnLayout();
@@ -156,7 +156,6 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         _disposed = true;
         _project.NodesChanged -= OnNodesChanged;
         _connection.ConnectionChanged -= OnConnectionChanged;
-        Connection.ProfileChanged -= OnLocalProfileChanged;
         Connection.Dispose();
     }
 
@@ -248,7 +247,9 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     /// panel no longer fit (and restores it when the window grows again), then refreshes the
     /// overflow hint.
     /// </summary>
-    public void UpdateViewport(double width)
+    /// <param name="width">The available fleet workspace width.</param>
+    /// <param name="compactWindow">Whether the main window is using its compact layout.</param>
+    public void UpdateViewport(double width, bool compactWindow = false)
     {
         if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0)
         {
@@ -256,7 +257,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         }
 
         _viewportWidth = width;
-        var compact = width < RequiredTwoColumnWidth;
+        var compact = compactWindow || width < RequiredTwoColumnWidth;
         if (compact != _isCompact)
         {
             _isCompact = compact;
@@ -439,7 +440,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     {
         if (!CanAddCustomColumn)
         {
-            Summary = $"自定义列不能超过 {NodeListColumnSetting.MaxCustomColumns} 个。";
+            Notify("节点集群", $"自定义列不能超过 {NodeListColumnSetting.MaxCustomColumns} 个。", NotificationSeverity.Error);
             return;
         }
 
@@ -448,7 +449,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         WireColumn(column);
         Columns.Add(column);
         RefreshColumnLayout();
-        Summary = "已添加自定义列；设置列名与模板后即可显示节点数据。";
+        Notify("节点集群", "已添加自定义列；设置列名与模板后即可显示节点数据。");
     }
 
     /// <summary>
@@ -476,7 +477,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     {
         NameColumnWidth = NodeListColumnViewModel.DefaultNameColumnWidth;
         LoadColumnLayoutCore(NodeListColumnViewModel.CreateLayout(null));
-        Summary = "已恢复默认列布局。";
+        Notify("节点集群", "已恢复默认列布局。");
     }
 
     /// <summary>
@@ -489,11 +490,11 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         try
         {
             _settings.Save();
-            Summary = ColumnsSummary + " · 列布局已保存到设置。";
+            Notify("节点集群", ColumnsSummary + " · 列布局已保存到设置。");
         }
         catch (Exception exception)
         {
-            Summary = "保存列布局失败：" + exception.Message;
+            Notify("节点集群", "保存列布局失败：" + exception.Message, NotificationSeverity.Error);
         }
     }
 
@@ -675,11 +676,11 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
             Load(_project.Snapshot);
             SelectedNode = Nodes.FirstOrDefault(candidate =>
                 string.Equals(candidate.Name, node.Name, StringComparison.Ordinal));
-            Summary = $"{Nodes.Count} 个节点 · 已新增 {node.Name}；请在“节点变量”页补全身份变量（OWNIP、INTAS 等）。";
+            Notify("节点集群", $"{Nodes.Count} 个节点 · 已新增 {node.Name}；请在“节点变量”页补全身份变量（OWNIP、INTAS 等）。");
         }
         catch (Exception ex)
         {
-            Summary = "新增节点失败：" + ex.Message;
+            Notify("节点集群", "新增节点失败：" + ex.Message, NotificationSeverity.Error);
         }
     }
 
@@ -690,35 +691,68 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanEditNode))]
     private async Task EditNodeAsync()
     {
-        if (SelectedNode is null || _project.Snapshot is null ||
-            !_project.Snapshot.Nodes.TryGetValue(SelectedNode.Name, out var existing))
+        if (SelectedNode is null || _project.Snapshot is not { } snapshot ||
+            !snapshot.Nodes.TryGetValue(SelectedNode.Name, out var existing))
         {
             return;
         }
 
+        var scope = _profiles.StorePath;
+        var enrolled = _profiles.Find(existing.Name);
         var editor = new NodeEditorViewModel
         {
-            IsNodeNameTaken = name => _project.Snapshot?.Nodes.ContainsKey(name) == true
+            IsNodeNameTaken = name => _project.Snapshot?.Nodes.ContainsKey(name) == true,
+            CommitEditAsync = async (edit, profile) =>
+            {
+                if (!ReferenceEquals(snapshot, _project.Snapshot) ||
+                    !string.Equals(scope, _profiles.StorePath, StringComparison.Ordinal) ||
+                    !snapshot.Nodes.TryGetValue(existing.Name, out var current) || !ReferenceEquals(existing, current))
+                {
+                    throw new InvalidOperationException("项目中的节点已变更，请重新打开编辑窗口。");
+                }
+
+                _project.UpdateNode(edit.Configuration, () =>
+                {
+                    if (profile is null)
+                    {
+                        return;
+                    }
+
+                    if (_profiles.Find(existing.Name) != enrolled)
+                    {
+                        throw new InvalidOperationException("本机 SSH 配置已变更，请重新打开编辑窗口。");
+                    }
+
+                    _profiles.SaveProfile(profile);
+                    Trace.TraceInformation("Updated a locally enrolled SSH profile.");
+                });
+
+                if (profile is not null)
+                {
+                    Connection.Load(SelectedNode);
+                    try
+                    {
+                        await _connection.DisconnectAsync(existing.Name);
+                    }
+                    catch (Exception exception)
+                    {
+                        Trace.TraceError("Failed to close the old SSH session after saving its profile: {0}.", exception.GetType().Name);
+                        Notify("SSH 连接", $"已保存 {existing.Name} 的配置，但关闭旧会话时发生错误。", NotificationSeverity.Warning);
+                    }
+                }
+            }
         };
-        editor.Load(existing, existing.Identity, _project.Snapshot, _settings.BirdRoot);
+        editor.Load(existing, existing.Identity, snapshot, _settings.BirdRoot, enrolled);
         var result = await _nodeEditor.ShowAsync(editor);
         if (result is null)
         {
             return;
         }
 
-        try
-        {
-            _project.UpdateNode(result.Configuration);
-            Load(_project.Snapshot);
-            SelectedNode = Nodes.FirstOrDefault(candidate =>
-                string.Equals(candidate.Name, result.Configuration.Name, StringComparison.Ordinal));
-            Summary = $"{Nodes.Count} 个节点 · 已更新 {result.Configuration.Name}";
-        }
-        catch (Exception ex)
-        {
-            Summary = "更新节点失败：" + ex.Message;
-        }
+        Load(_project.Snapshot);
+        SelectedNode = Nodes.FirstOrDefault(candidate =>
+            string.Equals(candidate.Name, result.Configuration.Name, StringComparison.Ordinal));
+        Notify("节点集群", $"{Nodes.Count} 个节点 · 已保存 {result.Configuration.Name} 的设置");
     }
 
     /// <summary>
@@ -755,11 +789,11 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
             _project.DeleteNode(node.Name);
             Load(_project.Snapshot);
             SelectedNode = Nodes.FirstOrDefault();
-            Summary = $"{Nodes.Count} 个节点 · 已删除 {node.Name}";
+            Notify("节点集群", $"{Nodes.Count} 个节点 · 已删除 {node.Name}");
         }
         catch (Exception ex)
         {
-            Summary = "删除节点失败：" + ex.Message;
+            Notify("节点集群", "删除节点失败：" + ex.Message, NotificationSeverity.Error);
         }
     }
 
@@ -800,9 +834,7 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
         SelectedNode = node;
         if (!Connection.CanConnect)
         {
-            Summary = string.IsNullOrWhiteSpace(Connection.ErrorText)
-                ? "该节点连接配置不完整，请先编辑节点。"
-                : Connection.ErrorText;
+            Notify("SSH 连接", $"请在“编辑节点”中补全 {node.Name} 的 SSH 配置。", NotificationSeverity.Warning);
             return;
         }
 
@@ -831,20 +863,6 @@ public sealed partial class FleetViewModel : ObservableObject, IDisposable
     private void OnNodesChanged(object? sender, EventArgs e)
     {
         Load(_project.Snapshot);
-    }
-
-    /// <summary>
-    /// Refreshes the selected row after its local endpoint changes.
-    /// </summary>
-    /// <param name="sender">The local SSH profile editor.</param>
-    /// <param name="args">The profile-change notification.</param>
-    private void OnLocalProfileChanged(object? sender, EventArgs args)
-    {
-        if (SelectedNode is { } node)
-        {
-            node.SetEndpoint(DescribeEndpoint(node.Name));
-            ApplyColumnsToNodes();
-        }
     }
 
     /// <summary>

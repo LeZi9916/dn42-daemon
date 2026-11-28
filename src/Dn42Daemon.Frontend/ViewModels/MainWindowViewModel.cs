@@ -12,7 +12,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// View model that manages main Window state and user interactions.
 /// </summary>
-public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
+public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Backing field that stores the project.
@@ -315,6 +315,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _network = network;
         _audit = audit;
         _security = security;
+        NotificationPublisher = Notifications;
+        foreach (var page in new WorkspaceViewModel[]
+                 { fleet, fleet.Connection, peers, blocks, blocks.BlockEditor, variables, settingsViewModel, push, status, network, audit, security })
+        {
+            page.NotificationPublisher = Notifications;
+        }
 
         _fleet.PropertyChanged += OnFleetPropertyChanged;
         _blocks.PropertyChanged += OnBlocksPropertyChanged;
@@ -334,6 +340,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         UpdateProjectStateText();
         TryAutoLoad();
     }
+
+    /// <summary>Gets the notification center shown along the navigation sidebar.</summary>
+    public NotificationCenter Notifications { get; } = new();
 
     /// <summary>
     /// Reflects the resolved light/dark variant so the header can show the opposite action.
@@ -420,6 +429,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _peers.OpenBlockRequested -= OnPeerOpenBlockRequested;
         _peers.Dispose();
         _fleet.Dispose();
+        Notifications.Dispose();
     }
 
     /// <summary>
@@ -559,6 +569,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TryPersistSettings();
         ApplyLoadedProject();
         StatusText = _project.StatusMessage;
+        Notify("项目", StatusText);
     }
 
     /// <summary>
@@ -597,6 +608,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         TryPersistSettings();
         ApplyLoadedProject();
         StatusText = _project.StatusMessage;
+        Notify("项目", StatusText);
     }
 
     /// <summary>
@@ -618,12 +630,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             await Task.Run(() => _project.Save());
             IsProjectDirty = _project.IsDirty;
             StatusText = _project.StatusMessage;
+            Notify("项目", StatusText);
             _blocks.BlockEditor.NotifyProjectSaved();
             _fleet.Load(_project.Snapshot);
         }
         catch (Exception ex)
         {
             StatusText = "保存失败：" + ex.Message;
+            Notify("项目", StatusText, NotificationSeverity.Error);
         }
         finally
         {
@@ -647,6 +661,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             StatusText = "打开目录选择器失败：" + ex.Message;
+            Notify("项目", StatusText, NotificationSeverity.Error);
             return null;
         }
     }
@@ -696,6 +711,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             StatusText = "操作失败：" + ex.Message;
+            Notify("项目", StatusText, NotificationSeverity.Error);
             return false;
         }
         finally
@@ -732,6 +748,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             StatusText = "自动加载失败：" + ex.Message;
+            Notify("项目", StatusText, NotificationSeverity.Warning);
         }
     }
 
@@ -768,6 +785,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             StatusText = "设置保存失败：" + ex.Message;
+            Notify("项目", StatusText, NotificationSeverity.Error);
         }
     }
 
@@ -1029,10 +1047,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _settings.Save();
             StatusText = status;
+            Notify("外观", StatusText, NotificationSeverity.Information);
         }
         catch (Exception ex)
         {
             StatusText = status + " 主题偏好保存失败：" + ex.Message;
+            Notify("外观", StatusText, NotificationSeverity.Warning);
         }
     }
 

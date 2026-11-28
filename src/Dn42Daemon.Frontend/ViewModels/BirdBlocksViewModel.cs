@@ -16,7 +16,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// View model that manages bird Blocks state and user interactions.
 /// </summary>
-public sealed partial class BirdBlocksViewModel : ObservableObject
+public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
 {
     /// <summary>
     /// Backing field that stores the project.
@@ -381,6 +381,7 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
 
         IsPreviewStale = true;
         PreviewStatus = "已新增配置块，请重新生成预览。";
+        Notify("Bird 配置块", PreviewStatus);
         BlocksChanged?.Invoke(this, EventArgs.Empty);
         return row;
     }
@@ -426,6 +427,7 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
         LoadNodeBlocks();
         IsPreviewStale = true;
         PreviewStatus = "已删除配置块，请重新生成预览。";
+        Notify("Bird 配置块", PreviewStatus);
         BlocksChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -511,6 +513,7 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
         RefreshRowStates();
         IsPreviewStale = true;
         PreviewStatus = "块顺序已调整，请重新生成预览。";
+        Notify("Bird 配置块", PreviewStatus);
         BlockListChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -558,6 +561,7 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
         RefreshRowStates();
         IsPreviewStale = true;
         PreviewStatus = "块顺序已调整，请重新生成预览。";
+        Notify("Bird 配置块", PreviewStatus);
         BlockListChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -777,6 +781,7 @@ public sealed partial class BirdBlocksViewModel : ObservableObject
         RefreshRowStates();
         IsPreviewStale = true;
         PreviewStatus = "节点级全局块覆盖已修改，请重新生成预览。";
+        Notify("Bird 配置块", PreviewStatus);
         return true;
     }
 

@@ -27,7 +27,7 @@
     <None Update="LICENSE" Link="licenses/SSH.NET.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="PreparePinnedSshNetSources"
-          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/receive-limits.patch;$(SshNetSourceArchive)"
+          Inputs="$(MSBuildProjectFullPath);$(MSBuildProjectDirectory)/receive-limits.patch;$(MSBuildProjectDirectory)/encrypted-pkcs8.patch;$(SshNetSourceArchive)"
           Outputs="$(SshNetScratch)/source-ready">
     <MakeDir Directories="$(SshNetScratch)" />
     <DownloadFile Condition="'$(Dn42SshNetSourceArchive)' == '' and !Exists('$(SshNetSourceArchive)')"
@@ -44,7 +44,7 @@
     <Unzip SourceFiles="$(SshNetSourceArchive)" DestinationFolder="$(SshNetScratch)/src" />
     <Exec WorkingDirectory="$(SshNetSource)"
           EnvironmentVariables="GIT_CEILING_DIRECTORIES=$(SshNetScratch)"
-          Command="git apply --unidiff-zero --whitespace=nowarn &quot;$(MSBuildProjectDirectory)/receive-limits.patch&quot;" />
+          Command="git apply --unidiff-zero --whitespace=nowarn &quot;$(MSBuildProjectDirectory)/receive-limits.patch&quot; &quot;$(MSBuildProjectDirectory)/encrypted-pkcs8.patch&quot;" />
     <Touch Files="$(SshNetScratch)/source-ready" AlwaysCreate="true" />
   </Target>
   <Target Name="IncludePinnedSshNetSources" BeforeTargets="CoreCompile" DependsOnTargets="PreparePinnedSshNetSources">

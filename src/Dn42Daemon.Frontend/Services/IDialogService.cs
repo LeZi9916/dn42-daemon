@@ -21,6 +21,12 @@ public interface IDialogService
     /// <returns>The resulting task&lt;string&gt;, or `null` when unavailable.</returns>
     Task<string?> PickFileAsync(string title, string? initialPath);
 
+    /// <summary>Prompts for the passphrase of a local SSH key for the specified node.</summary>
+    /// <param name="nodeName">The node whose connection requires unlocking a key.</param>
+    /// <param name="cancellationToken">Cancels and closes the prompt.</param>
+    /// <returns>The transient response, or null when dismissed.</returns>
+    Task<string?> PromptSshPassphraseAsync(string nodeName, CancellationToken cancellationToken);
+
     /// <summary>
     /// Shows the message Async.
     /// </summary>

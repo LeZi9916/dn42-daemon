@@ -4,15 +4,14 @@
              xmlns:bird="using:Dn42Daemon.Core.Bird"
              x:Class="Dn42Daemon.Frontend.Views.PeersView"
              x:DataType="vm:PeersViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,14,Auto,12,*,Auto">
-    <Grid ColumnDefinitions="*,Auto">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,*">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · BGP PEERS" Classes="eyebrow" />
         <TextBlock Text="Peer 管理" Classes="pageTitle" />
         <TextBlock Text="{Binding Summary}" Classes="pageSubtitle" />
       </StackPanel>
 
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+      <WrapPanel Classes="workspaceActions" Orientation="Horizontal">
         <Button Classes="secondary" Command="{Binding RefreshSessionsCommand}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
@@ -25,21 +24,10 @@
             <TextBlock Text="新增 Peer" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </Grid>
 
-    <Border Grid.Row="2" Classes="notice danger" IsVisible="{Binding HasError}">
-      <StackPanel Spacing="4">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Path Classes="icon sm" Data="{StaticResource IconError}" Stroke="{DynamicResource AppDanger}" />
-          <TextBlock Text="会话状态刷新失败" Classes="noticeTitle" />
-        </StackPanel>
-        <TextBlock Text="{Binding ErrorText}" Classes="noticeBody" />
-        <TextBlock Text="已保留上一次结果；请检查连接后重试。" Classes="helper" />
-      </StackPanel>
-    </Border>
-
-    <Grid Grid.Row="4" ColumnDefinitions="1.18*,16,1*">
+    <Grid Grid.Row="2" ColumnDefinitions="1.18*,16,1*">
       <Border Classes="card flush">
         <Grid RowDefinitions="Auto,Auto,*">
           <Grid Margin="16,14" ColumnDefinitions="*,Auto">
@@ -155,7 +143,7 @@
             <Border Classes="iconChip lg">
               <Path Classes="icon" Data="{StaticResource IconPeers}" />
             </Border>
-            <TextBlock Text="没有可见的 Peer" Classes="cardTitle" HorizontalAlignment="Center" />
+            <TextBlock Text="没有可见的 Peer" Classes="emptyState" />
             <TextBlock Text="调整搜索条件，或为当前节点新增一个 BGP Peer。"
                        Classes="helper"
                        HorizontalAlignment="Center"
@@ -199,7 +187,7 @@
                 <Border Classes="iconChip lg" HorizontalAlignment="Center">
                   <Path Classes="icon" Data="{StaticResource IconPeers}" />
                 </Border>
-                <TextBlock Text="选择一个 Peer" Classes="cardTitle" HorizontalAlignment="Center" />
+                <TextBlock Text="选择一个 Peer" Classes="emptyState" />
                 <TextBlock Text="从左侧列表选择 Peer 后，这里显示会话状态、路由字段与生成的 protocol。编辑在新窗口中完成。"
                            Classes="helper"
                            TextAlignment="Center"
@@ -401,10 +389,5 @@
       </Border>
     </Grid>
 
-    <TextBlock Grid.Row="5"
-               Margin="2,10,2,0"
-               Text="{Binding StatusText}"
-               Classes="helper"
-               TextTrimming="CharacterEllipsis" />
   </Grid>
 </UserControl>

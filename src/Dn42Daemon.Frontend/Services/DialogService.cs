@@ -1,9 +1,11 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace Dn42Daemon.Frontend.Services;
 
@@ -70,9 +72,18 @@ public sealed class DialogService : IDialogService
     /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
     /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
     /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
-    public async Task<string?> PickFileAsync(string title, string? initialPath)
+    public Task<string?> PickFileAsync(string title, string? initialPath)
     {
-        var owner = GetOwner();
+        return PickFileAsync(GetOwner(), title, initialPath);
+    }
+
+    /// <summary>Opens a local file picker attached to its initiating window.</summary>
+    /// <param name="owner">The window that owns the picker.</param>
+    /// <param name="title">The title of the picker.</param>
+    /// <param name="initialPath">An optional existing file that determines the initial folder.</param>
+    /// <returns>The selected local path, or null.</returns>
+    internal static async Task<string?> PickFileAsync(Window? owner, string title, string? initialPath)
+    {
         if (owner is null || !owner.StorageProvider.CanOpen)
         {
             return null;
@@ -132,6 +143,85 @@ public sealed class DialogService : IDialogService
         {
             return null;
         }
+    }
+
+    /// <summary>Prompts for the passphrase of a local SSH private key.</summary>
+    /// <param name="nodeName">The node identified in the prompt.</param>
+    /// <param name="cancellationToken">Cancels and closes the prompt.</param>
+    /// <returns>The transient response, or null when canceled.</returns>
+    public Task<string?> PromptSshPassphraseAsync(string nodeName, CancellationToken cancellationToken)
+    {
+        return PromptSshPassphraseAsync(GetOwner(), nodeName, cancellationToken);
+    }
+
+    /// <summary>Opens the owned private key passphrase dialog.</summary>
+    /// <param name="owner">The window behind the prompt.</param>
+    /// <param name="nodeName">The node identified in the prompt.</param>
+    /// <param name="cancellationToken">Cancels and closes the prompt.</param>
+    /// <returns>The transient response, or null when canceled.</returns>
+    internal static async Task<string?> PromptSshPassphraseAsync(Window? owner, string nodeName, CancellationToken cancellationToken)
+    {
+        if (owner is null || cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+
+        var entry = new TextBox { PasswordChar = '●', PlaceholderText = "SSH 私钥口令" };
+        AutomationProperties.SetName(entry, "SSH 私钥口令");
+        var submit = new Button { Content = "解锁", IsDefault = true, IsEnabled = false };
+        submit.Classes.Add("primary");
+        var cancel = new Button { Content = "取消", IsCancel = true };
+        cancel.Classes.Add("secondary");
+        var window = new Window
+        {
+            Title = "解锁 SSH 私钥",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            CanResize = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(24),
+                Spacing = 14,
+                Children =
+                {
+                    new TextBlock { Text = $"输入节点 {nodeName} 的 SSH 私钥口令。", TextWrapping = TextWrapping.Wrap },
+                    entry,
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Spacing = 8,
+                        Children = { cancel, submit }
+                    }
+                }
+            }
+        };
+        window.Opened += (_, _) =>
+        {
+            WindowChrome.ApplyTheme(window);
+            entry.Focus();
+        };
+        entry.TextChanged += (_, _) => submit.IsEnabled = !string.IsNullOrEmpty(entry.Text);
+        submit.Click += (_, _) =>
+        {
+            if (submit.IsEnabled)
+            {
+                window.Close(entry.Text);
+            }
+        };
+        cancel.Click += (_, _) => window.Close();
+        window.Closed += (_, _) => entry.Text = string.Empty;
+
+        using var registration = cancellationToken.Register(() => Dispatcher.UIThread.Post(() =>
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+            }
+        }));
+        return await window.ShowDialog<string?>(owner);
     }
 
     /// <summary>

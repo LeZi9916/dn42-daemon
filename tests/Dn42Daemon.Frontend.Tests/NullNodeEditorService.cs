@@ -18,8 +18,21 @@ internal sealed class NullNodeEditorService : INodeEditorService
     /// </summary>
     /// <param name="viewModel">The view model.</param>
     /// <returns>A task that represents the asynchronous operation.</returns>
-    public Task<NodeEditorResult?> ShowAsync(NodeEditorViewModel viewModel)
+    public async Task<NodeEditorResult?> ShowAsync(NodeEditorViewModel viewModel)
     {
-        return Task.FromResult(Result);
+        if (InteractAsync is { } interact)
+        {
+            return await interact(viewModel);
+        }
+
+        if (Result is { } result && viewModel.CommitEditAsync is { } commit)
+        {
+            await commit(result, null);
+        }
+
+        return Result;
     }
+
+    /// <summary>Gets or sets the test interaction that simulates an open editor.</summary>
+    public Func<NodeEditorViewModel, Task<NodeEditorResult?>>? InteractAsync { get; set; }
 }

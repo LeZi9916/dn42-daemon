@@ -63,10 +63,12 @@ public static class ConnectionErrors
         return exception.Code switch
         {
             "fingerprint_mismatch" or "ssh_host_key_mismatch" => FingerprintMismatch,
-            "ssh_profile_required" => "请在节点集群中保存该节点的本机 SSH 配置。",
+            "ssh_profile_required" => "请在“编辑节点”的“SSH 连接”页签保存本机配置。",
             "project_changed" => "项目已切换，原连接已关闭。",
             "ssh_connection_failed" or "ssh_transport_failed" => "SSH 连接失败。请核对节点地址、主机指纹和公钥授权。",
             "ssh_authentication_failed" => "节点拒绝了所选 SSH 公钥。请核对 SSH 用户和节点授权。",
+            "ssh_profile_changed" => "本机 SSH 配置已变更，请重新发起连接。",
+            "ssh_key_passphrase_required" => "所选 SSH 私钥需要口令。",
             "ssh_key_unavailable" => "无法读取或解锁 SSH 私钥。请核对文件权限和私钥口令。",
             "ssh_agent_unavailable" => "无法连接本机 SSH agent。请确认它正在运行，或选择本机私钥文件。",
             "ssh_agent_key_missing" => "本机 SSH agent 没有与指定指纹匹配的密钥。",

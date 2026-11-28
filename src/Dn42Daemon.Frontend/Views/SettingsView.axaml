@@ -3,14 +3,18 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.SettingsView"
              x:DataType="vm:SettingsViewModel">
-  <ScrollViewer>
-    <StackPanel Margin="{StaticResource PagePadding}" Spacing="18">
-      <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · PREFERENCES" Classes="eyebrow" />
-        <TextBlock Text="设置" Classes="pageTitle" />
-        <TextBlock Text="项目路径、refs 来源、默认连接密钥、外观与 Bird 生成参数。设置只保存在本机。"
-                   Classes="pageSubtitle" />
-      </StackPanel>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Classes="workspace" Spacing="18">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="5">
+          <TextBlock Text="设置" Classes="pageTitle" />
+          <TextBlock Text="管理本机项目路径、外观和 BIRD 参数。" Classes="pageSubtitle" />
+        </StackPanel>
+        <WrapPanel Classes="workspaceActions" Orientation="Horizontal">
+          <Button Classes="secondary" Command="{Binding ReloadSettingsCommand}" Content="重新读取" />
+          <Button Classes="primary" Command="{Binding SaveSettingsCommand}" Content="保存设置" />
+        </WrapPanel>
+      </Grid>
 
       <Grid ColumnDefinitions="*,18,*">
         <StackPanel Spacing="18">
@@ -139,30 +143,14 @@
                 </StackPanel>
               </StackPanel>
 
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button Classes="primary" Command="{Binding SaveSettingsCommand}" Content="保存设置" />
-                <Button Classes="secondary" Command="{Binding ReloadSettingsCommand}" Content="重新读取" />
-              </StackPanel>
-
               <StackPanel Spacing="3">
                 <TextBlock Text="配置文件" Classes="label" />
                 <TextBlock Text="{Binding SettingsFilePath}" FontSize="11" TextWrapping="Wrap" Classes="mono" />
               </StackPanel>
 
-              <TextBlock Text="{Binding StatusMessage}"
-                         FontSize="12"
-                         TextWrapping="Wrap"
-                         Classes="muted" />
             </StackPanel>
           </Border>
 
-          <Border Classes="notice">
-            <StackPanel Spacing="4">
-              <TextBlock Text="在线功能" Classes="noticeTitle" />
-              <TextBlock Text="连接 daemon 后可使用“推送部署”（校验、计划、应用、二次确认）与“运行状态”（BIRD 状态、协议、操作历史）。离线时仍可编辑项目并预览 bird.conf。"
-                         Classes="noticeBody" />
-            </StackPanel>
-          </Border>
         </StackPanel>
       </Grid>
     </StackPanel>

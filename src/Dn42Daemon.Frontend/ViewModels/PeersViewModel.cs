@@ -16,7 +16,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// View model that manages peers state and user interactions.
 /// </summary>
-public sealed partial class PeersViewModel : ObservableObject, IDisposable
+public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Backing field that stores the blocks.
@@ -248,7 +248,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
         RebuildPeers();
         if (IsConnected)
         {
-            _ = RefreshSessionsAsync();
+            _ = RefreshSessionsAsync(notify: false);
         }
         else
         {
@@ -338,7 +338,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanRefreshSessions))]
     private async Task RefreshSessions()
     {
-        await RefreshSessionsAsync();
+        await RefreshSessionsAsync(notify: true);
     }
 
     /// <summary>
@@ -379,6 +379,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
         if (block is null)
         {
             StatusText = "新增 Peer 失败：无法创建配置块。";
+            Notify("节点 Peer", StatusText, NotificationSeverity.Error);
             return;
         }
 
@@ -389,6 +390,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
 
         RebuildPeers(block.Key);
         StatusText = "已创建 Peer 占位配置，请修改远端地址和 ASN 后点击“应用 Peer”。";
+        Notify("节点 Peer", StatusText);
     }
 
     /// <summary>
@@ -431,8 +433,9 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Refreshes the sessions Async.
     /// </summary>
+    /// <param name="notify">Whether the user explicitly requested a refresh.</param>
     /// <returns>The task.</returns>
-    private async Task RefreshSessionsAsync()
+    private async Task RefreshSessionsAsync(bool notify)
     {
         if (!_connection.IsConnected)
         {
@@ -480,12 +483,19 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
             ApplyPeerStates();
             UpdateSummary();
             StatusText = $"已刷新 {Peers.Count} 个 Peer 的会话状态（{DateTime.Now:HH:mm:ss}）。";
+
+            if (notify)
+            {
+                Notify("节点 Peer", $"已刷新 {Peers.Count} 个 Peer 的会话状态。");
+            }
         }
         catch (Exception ex)
         {
             HasError = true;
             ErrorText = ConnectionErrors.Describe(ex);
             StatusText = "刷新会话状态失败，已保留上次结果。";
+
+            Notify("节点 Peer", ErrorText, NotificationSeverity.Error);
         }
         finally
         {
@@ -896,6 +906,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
         UpdateSummary();
         RefreshDetails();
         StatusText = "Peer 已应用，点击顶部“保存项目”写入磁盘。";
+        Notify("节点 Peer", StatusText);
     }
 
     /// <summary>
@@ -908,6 +919,7 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
         if (Peers.Count > 0)
         {
             StatusText = "Peer 配置已保存。";
+            Notify("节点 Peer", StatusText);
         }
     }
 
@@ -928,10 +940,12 @@ public sealed partial class PeersViewModel : ObservableObject, IDisposable
         {
             RebuildPeers();
             StatusText = $"已删除 Peer '{name}'。";
+            Notify("节点 Peer", StatusText);
         }
         else
         {
             StatusText = $"删除 Peer '{name}' 失败。";
+            Notify("节点 Peer", StatusText, NotificationSeverity.Error);
         }
     }
 

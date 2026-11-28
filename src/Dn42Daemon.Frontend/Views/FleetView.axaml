@@ -3,15 +3,14 @@
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Views.FleetView"
              x:DataType="vm:FleetViewModel">
-  <Grid Margin="{StaticResource PagePadding}" RowDefinitions="Auto,12,Auto,12,*">
-    <Grid ColumnDefinitions="*,Auto">
+  <Grid Classes="workspace" RowDefinitions="Auto,12,Auto,12,*">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
       <StackPanel Spacing="5">
-        <TextBlock Text="DN42 · FLEET" Classes="eyebrow" />
         <TextBlock Text="节点集群" Classes="pageTitle" />
         <TextBlock Text="{Binding Summary}" Classes="pageSubtitle" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Button Classes="danger" Command="{Binding DeleteNodeCommand}">
+      <WrapPanel Classes="workspaceActions wrapBelow" Orientation="Horizontal">
+        <Button Classes="danger" Margin="0,0,12,0" Command="{Binding DeleteNodeCommand}">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
             <TextBlock Text="删除节点" VerticalAlignment="Center" />
@@ -23,19 +22,19 @@
             <TextBlock Text="编辑节点" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Classes="primary" Command="{Binding AddNodeCommand}">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
-            <TextBlock Text="新增节点" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
         <Button Classes="secondary" Command="{Binding RefreshCommand}" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconRefresh}" />
             <TextBlock Text="刷新" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+        <Button Classes="primary" Command="{Binding AddNodeCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+            <TextBlock Text="新增节点" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
     </Grid>
 
     <Border Grid.Row="2" Classes="section" Padding="12,9" IsVisible="{Binding HasSelection}">
@@ -66,51 +65,12 @@
             </Border>
           </StackPanel>
 
-          <TextBlock Grid.Column="1"
-                     Text="{Binding Connection.StatusText}"
-                     Margin="16,0"
-                     VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis"
-                     Classes="helper" />
-
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBox Width="168"
-                     Text="{Binding Connection.Passphrase, Mode=TwoWay}"
-                     PasswordChar="●"
-                     PlaceholderText="SSH 私钥口令（可选）" />
-            <Button Classes="secondary sm" Command="{Binding Connection.EditProfileCommand}" Content="SSH 配置" />
-            <Button Classes="primary sm" Command="{Binding Connection.ConnectCommand}">
-              <TextBlock Text="连接" />
-            </Button>
-            <Button Classes="secondary sm" Command="{Binding Connection.TestCommand}">
-              <TextBlock Text="测试" />
-            </Button>
-            <Button Classes="danger sm" Command="{Binding Connection.DisconnectCommand}">
-              <TextBlock Text="断开连接" />
-            </Button>
-          </StackPanel>
+          <WrapPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="6">
+            <Button Classes="primary sm" Command="{Binding Connection.ConnectCommand}" Content="连接" />
+            <Button Classes="secondary sm" Command="{Binding Connection.TestCommand}" Content="测试" />
+            <Button Classes="danger sm" Command="{Binding Connection.DisconnectCommand}" Content="断开连接" />
+          </WrapPanel>
         </Grid>
-        <StackPanel IsVisible="{Binding Connection.IsEditing}" Spacing="10">
-          <TextBlock Text="SSH 连接配置仅保存在当前项目的本机设置中。请通过独立可信渠道核对主机指纹。" Classes="helper" TextWrapping="Wrap" />
-          <Grid ColumnDefinitions="2*,10,2*,10,*">
-            <TextBox Text="{Binding Connection.SshHost}" PlaceholderText="SSH 主机" AutomationProperties.Name="SSH 主机" />
-            <TextBox Grid.Column="2" Text="{Binding Connection.SshUser}" PlaceholderText="SSH 用户" AutomationProperties.Name="SSH 用户" />
-            <TextBox Grid.Column="4" Text="{Binding Connection.SshPortText}" PlaceholderText="22" AutomationProperties.Name="SSH 端口" />
-          </Grid>
-          <TextBox Text="{Binding Connection.SshHostKeyFingerprint}" PlaceholderText="SSH 主机指纹（SHA256:…）" AutomationProperties.Name="SSH 主机指纹" Classes="mono" />
-          <Grid ColumnDefinitions="*,10,*">
-            <Grid ColumnDefinitions="*,8,Auto">
-              <TextBox Text="{Binding Connection.SshPrivateKeyPath}" PlaceholderText="本机私钥路径" AutomationProperties.Name="本机私钥路径" Classes="mono" />
-              <Button Grid.Column="2" Classes="secondary sm" Command="{Binding Connection.BrowsePrivateKeyCommand}" Content="浏览…" />
-            </Grid>
-            <TextBox Grid.Column="2" Text="{Binding Connection.SshAgentKeyFingerprint}" PlaceholderText="或 SSH agent 密钥指纹（SHA256:…）" AutomationProperties.Name="SSH agent 密钥指纹" Classes="mono" />
-          </Grid>
-          <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-            <Button Classes="secondary sm" Command="{Binding Connection.CancelProfileCommand}" Content="取消" />
-            <Button Classes="primary sm" Command="{Binding Connection.SaveProfileCommand}" Content="保存本机配置" />
-          </StackPanel>
-        </StackPanel>
-        <TextBlock IsVisible="{Binding Connection.HasError}" Text="{Binding Connection.ErrorText}" Classes="helper" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
 
@@ -431,9 +391,6 @@
                 <TextBlock Text="由“节点变量”页的身份变量维护" Classes="helper" />
               </StackPanel>
             </StackPanel>
-            <Border Grid.Column="1" Classes="chip" VerticalAlignment="Center">
-              <TextBlock Text="可编辑" />
-            </Border>
           </Grid>
 
           <ScrollViewer Grid.Row="1" Margin="0,16,0,0">
@@ -446,10 +403,7 @@
                   <Path Classes="icon" Data="{StaticResource IconFleet}" />
                 </Border>
                 <TextBlock Text="选择一个节点"
-                           FontSize="15"
-                           FontWeight="SemiBold"
-                           HorizontalAlignment="Center"
-                           Foreground="{DynamicResource AppTextPrimary}" />
+                           Classes="emptyState" />
                 <TextBlock Text="左侧列出项目中的全部节点，选择后在这里查看 ASN、地址与路由起源信息。"
                            Classes="helper"
                            TextAlignment="Center"
@@ -458,7 +412,7 @@
 
               <StackPanel Spacing="16" IsVisible="{Binding HasSelection}">
                 <Border Classes="section">
-                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                  <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
                       <TextBlock Text="{Binding SelectedNode.Name}" Classes="sectionTitle" />
                       <TextBlock Text="{Binding SelectedNode.BlockSummary}" Classes="helper" />
@@ -467,36 +421,6 @@
                       <TextBlock Text="{Binding SelectedNode.SourceLabel}" FontSize="10" />
                     </Border>
 
-                    <StackPanel Grid.Row="1"
-                                Grid.ColumnSpan="2"
-                                Orientation="Horizontal"
-                                Spacing="6"
-                                Margin="0,9,0,0">
-                      <Border Classes="chip"
-                              Classes.success="{Binding Connection.IsConnected}"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Connection.ConnectionStateText}" />
-                      </Border>
-                      <Button Classes="primary sm"
-                              Command="{Binding Connection.ConnectCommand}">
-                        <TextBlock Text="连接" />
-                      </Button>
-                      <Button Classes="secondary sm"
-                              Command="{Binding Connection.TestCommand}">
-                        <TextBlock Text="测试" />
-                      </Button>
-                      <Button Classes="danger sm"
-                              Command="{Binding Connection.DisconnectCommand}">
-                        <TextBlock Text="断开" />
-                      </Button>
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="2"
-                               Grid.ColumnSpan="2"
-                               Margin="0,6,0,0"
-                               Text="{Binding Connection.StatusText}"
-                               Classes="helper"
-                               TextWrapping="Wrap" />
                   </Grid>
                 </Border>
 
@@ -602,14 +526,6 @@
                                  TextWrapping="Wrap"
                                  Classes="helper" />
                     </Grid>
-
-                    <TextBlock Text="{Binding Connection.StatusText}" Classes="helper" TextWrapping="Wrap" />
-
-                    <Border Classes="notice danger" IsVisible="{Binding Connection.HasError}">
-                      <TextBlock Text="{Binding Connection.ErrorText}"
-                                 Classes="noticeBody"
-                                 TextWrapping="Wrap" />
-                    </Border>
                   </StackPanel>
                 </Border>
               </StackPanel>

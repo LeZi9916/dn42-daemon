@@ -13,7 +13,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// Audit and generation page: hash-chained audit entries with chain verification, the stored
 /// generation list, per-generation block content and rollback to a previous generation.
 /// </summary>
-public sealed partial class AuditViewModel : ObservableObject, IDisposable
+public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Defines the max Blob Hashes Per Request constant.
@@ -218,6 +218,7 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
             if (errors.Count == 0)
             {
                 StatusText = $"已刷新（{DateTime.Now:HH:mm:ss}）。";
+                Notify("审计与代次", "已刷新审计与代次。");
             }
             else
             {
@@ -293,6 +294,7 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
                 ? $"已读取 {record.Blocks.Count} 个块与 {record.Assets.Count} 个资产的内容。"
                 : $"有 {missing} 个内容在节点 blob 库中已缺失（无法预览全部内容）。";
             StatusText = "代次内容已加载。";
+            Notify("审计与代次", StatusText);
         }
         catch (Exception exception)
         {
@@ -355,6 +357,11 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrWhiteSpace(operation.Error))
             {
                 SetError("代次回滚返回错误：" + operation.Error);
+            }
+            else
+            {
+                Notify("审计与代次", StatusText,
+                    operation.State == OperationState.Succeeded ? NotificationSeverity.Success : NotificationSeverity.Warning);
             }
 
             await RefreshAsync();
@@ -669,6 +676,7 @@ public sealed partial class AuditViewModel : ObservableObject, IDisposable
     private void SetError(string message)
     {
         ErrorText = message;
+        Notify("审计与代次", message, NotificationSeverity.Error);
         HasError = true;
     }
 

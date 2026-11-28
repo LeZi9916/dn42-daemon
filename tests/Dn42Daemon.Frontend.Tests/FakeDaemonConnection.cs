@@ -254,6 +254,9 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
         return ApplyAsync(manifest, cancellationToken);
     }
 
+    /// <summary>Gets or sets the test callback for a connection or credential test.</summary>
+    public Action<ConnectionProfileModel, string?, bool>? OnSshAttempt { get; set; }
+
     /// <inheritdoc />
     public ConnectionProfileModel? ConnectedProfile(string nodeName)
     {
@@ -274,6 +277,7 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     {
         cancellationToken.ThrowIfCancellationRequested();
         ConnectCount++;
+        OnSshAttempt?.Invoke(profile, passphrase, false);
         ThrowIfFailing();
         ArgumentNullException.ThrowIfNull(profile);
         var key = profile.NodeName.Trim();
@@ -307,6 +311,7 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     {
         cancellationToken.ThrowIfCancellationRequested();
         TestCount++;
+        OnSshAttempt?.Invoke(profile, passphrase, true);
         ThrowIfFailing();
         ArgumentNullException.ThrowIfNull(profile);
         return Task.FromResult(CreateIdentity(profile.NodeName));

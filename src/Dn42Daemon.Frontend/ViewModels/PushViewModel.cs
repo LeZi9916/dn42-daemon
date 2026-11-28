@@ -13,7 +13,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <summary>
 /// View model that manages push state and user interactions.
 /// </summary>
-public sealed partial class PushViewModel : ObservableObject, IDisposable
+public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
 {
     /// <summary>
     /// Backing field that stores the connection.
@@ -466,6 +466,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             {
                 StopCountdown();
                 StatusText = $"已拉取 {nodeName} 状态：当前代次 {state.CurrentGeneration}。";
+                Notify("推送部署", StatusText);
             }
         }
         catch (Exception exception)
@@ -512,6 +513,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
                 ? $"校验通过：{errors} 个错误 · {warnings} 个提示 · bird.conf {ShortHash(response.GeneratedBirdConfHash)}"
                 : $"校验未通过：{errors} 个错误 · {warnings} 个提示";
             StatusText = response.Valid ? "校验通过，可以生成计划。" : "校验未通过，请先修正错误。";
+            Notify("推送部署", StatusText, response.Valid ? NotificationSeverity.Success : NotificationSeverity.Warning);
         }
         catch (Exception exception)
         {
@@ -560,6 +562,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             StatusText = plan.RequiresConfirmation
                 ? "计划已生成：应用后需要在确认窗口内点击“确认”，否则会自动回滚。"
                 : "计划已生成，可以应用。";
+            Notify("推送部署", StatusText);
         }
         catch (Exception exception)
         {
@@ -608,6 +611,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             {
                 StartCountdown(operation.Result.Pending);
                 StatusText = "已提交变更，正在等待确认；超时未确认会自动回滚。";
+                Notify("推送部署", StatusText, NotificationSeverity.Warning);
             }
             else if (operation.State == OperationState.AwaitingConfirmation)
             {
@@ -739,6 +743,10 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             {
                 SetError(StatusText);
             }
+            else
+            {
+                Notify("推送部署", StatusText);
+            }
         }
         finally
         {
@@ -790,6 +798,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             else if (operation.State == OperationState.AwaitingConfirmation)
             {
                 StatusText = "daemon 仍在等待确认，请稍后重试。";
+                Notify("推送部署", StatusText, NotificationSeverity.Warning);
             }
             else
             {
@@ -937,6 +946,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             }
 
             StatusText = "操作状态：" + OperationStateText + "。";
+            Notify("推送部署", StatusText);
         }
         catch (Exception exception)
         {
@@ -1297,10 +1307,12 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
             _remoteState = state;
             UpdateRemoteState();
             StatusText = $"{action}：{nodeName} 当前代次 {state.CurrentGeneration}。";
+            Notify("推送部署", StatusText);
         }
         catch (Exception exception)
         {
             StatusText = $"{action}，但刷新状态失败：" + ConnectionErrors.Describe(exception);
+            Notify("推送部署", StatusText, NotificationSeverity.Warning);
         }
     }
 
@@ -1534,6 +1546,7 @@ public sealed partial class PushViewModel : ObservableObject, IDisposable
     private void SetError(string message)
     {
         ErrorText = message;
+        Notify("推送部署", message, NotificationSeverity.Error);
         HasError = true;
     }
 

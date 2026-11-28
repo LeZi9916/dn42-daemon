@@ -174,6 +174,60 @@ public sealed class MainWindowSmokeTests
         }
     }
 
+    /// <summary>Checks that every workspace fits the shell at the supported viewport sizes.</summary>
+    /// <param name="width">The logical desktop width.</param>
+    /// <param name="height">The logical desktop height.</param>
+    [AvaloniaTheory]
+    [InlineData(1280, 800)]
+    [InlineData(1440, 900)]
+    [InlineData(1920, 1080)]
+    public void EveryWorkspaceFitsItsViewport(int width, int height)
+    {
+        using var session = new FrontendTestSession();
+        using var main = session.CreateMainViewModel();
+        var window = new MainWindow { DataContext = main, Width = width, Height = height };
+        window.Show();
+        try
+        {
+            var content = window.FindControl<TransitioningContentControl>("MainContent")!;
+            content.PageTransition = null;
+            foreach (var command in new System.Windows.Input.ICommand[]
+                     {
+                         main.ShowFleetCommand, main.ShowPeersCommand, main.ShowBlocksCommand, main.ShowVariablesCommand,
+                         main.ShowNetworkCommand, main.ShowPushCommand, main.ShowStatusCommand, main.ShowAuditCommand,
+                         main.ShowSecurityCommand, main.ShowSettingsCommand
+                     })
+            {
+                command.Execute(null);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var workspace = Assert.Single(content.GetVisualDescendants().OfType<Control>(),
+                    element => element.Classes.Contains("workspace") && element.IsEffectivelyVisible);
+                Assert.Equal(width < 1440 ? 16 : 24, workspace.Margin.Left);
+                var heading = Assert.Single(workspace.GetVisualDescendants().OfType<TextBlock>(),
+                    element => element.Classes.Contains("pageTitle") && element.IsEffectivelyVisible);
+                var workspaceOrigin = workspace.TranslatePoint(new Point(0, 0), content)!.Value;
+                var workspaceEnd = workspaceOrigin.X + workspace.Bounds.Width;
+                Assert.True(workspaceEnd <= content.Bounds.Width + 1, heading.Text);
+
+                foreach (var toolbar in workspace.GetVisualDescendants().OfType<WrapPanel>()
+                             .Where(element => element.Classes.Contains("workspaceActions") && element.IsEffectivelyVisible))
+                {
+                    var actionEnd = toolbar.TranslatePoint(new Point(toolbar.Bounds.Width, 0), content)!.Value.X;
+                    Assert.True(actionEnd <= workspaceEnd + 1, heading.Text);
+                    foreach (var button in toolbar.Children.OfType<Button>())
+                    {
+                        Assert.True(button.Bounds.Height >= 28);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>
     /// Ensures the sidebar footer stays visible at the declared minimum window height.
     /// </summary>

@@ -16,7 +16,7 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// refreshes the generated <c>node.id</c> block. Custom variables are substituted into Bird
 /// fragments and peer fields and are mirrored into the identity's extra defines.
 /// </summary>
-public sealed partial class NodeVariablesViewModel : ObservableObject
+public sealed partial class NodeVariablesViewModel : WorkspaceViewModel
 {
     /// <summary>
     /// Defines the max Custom Variables constant.
@@ -258,12 +258,14 @@ public sealed partial class NodeVariablesViewModel : ObservableObject
             ClearErrors();
             StatusMessage =
                 $"已保存节点 {nodeName} 的身份变量与 {variables.Count} 个自定义变量。";
+            Notify("节点变量", StatusMessage);
         }
         catch (Exception exception)
         {
             IsDirty = true;
             _drafts[nodeName] = BuildDraft();
             SetError("保存变量失败：" + exception.Message);
+            Notify("节点变量", ErrorText, NotificationSeverity.Error);
             StatusMessage = "保存失败。";
         }
     }
@@ -283,6 +285,7 @@ public sealed partial class NodeVariablesViewModel : ObservableObject
         LoadNode(nodeName);
         ClearErrors();
         StatusMessage = "已放弃未保存的变量修改。";
+        Notify("节点变量", StatusMessage, NotificationSeverity.Information);
     }
 
     /// <summary>

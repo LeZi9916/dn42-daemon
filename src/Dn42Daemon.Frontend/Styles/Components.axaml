@@ -23,6 +23,15 @@
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
 
+  <Style Selector="TextBlock.emptyState">
+    <Setter Property="FontSize" Value="{StaticResource FontSizeBodyLarge}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource AppTextSecondary}" />
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
   <Style Selector="TextBlock.sectionTitle">
     <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -259,6 +268,78 @@
   <Style Selector="ScrollBar /template/ Thumb">
     <Setter Property="Background" Value="{DynamicResource AppCardBorderStrong}" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusPill}" />
+  </Style>
+
+  <Style Selector="Grid.workspace">
+    <Setter Property="Margin" Value="{StaticResource PagePadding}" />
+  </Style>
+
+  <Style Selector="StackPanel.workspace">
+    <Setter Property="Margin" Value="{StaticResource PagePadding}" />
+  </Style>
+
+  <Style Selector="Window.compact Grid.workspace">
+    <Setter Property="Margin" Value="{StaticResource CompactPagePadding}" />
+  </Style>
+
+  <Style Selector="Window.compact StackPanel.workspace">
+    <Setter Property="Margin" Value="{StaticResource CompactPagePadding}" />
+  </Style>
+
+  <Style Selector="WrapPanel.workspaceActions">
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="ItemSpacing" Value="8" />
+    <Setter Property="LineSpacing" Value="6" />
+    <Setter Property="Margin" Value="12,0,0,0" />
+    <Setter Property="(Grid.Column)" Value="1" />
+  </Style>
+
+  <Style Selector="Window.compact WrapPanel.workspaceActions.wrapBelow">
+    <Setter Property="(Grid.Column)" Value="0" />
+    <Setter Property="(Grid.Row)" Value="1" />
+    <Setter Property="(Grid.ColumnSpan)" Value="2" />
+    <Setter Property="Margin" Value="0,8,0,0" />
+  </Style>
+
+  <Style Selector="Border.notificationCard">
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    <Setter Property="Background" Value="{DynamicResource AppCardBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentText}" />
+    <Setter Property="BorderThickness" Value="3,1,1,1" />
+    <Setter Property="BoxShadow" Value="{DynamicResource AppFloatingShadow}" />
+    <Style.Animations>
+      <Animation Duration="0:0:0.2" Easing="CubicEaseOut">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+          <Setter Property="TranslateTransform.X" Value="-32" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+          <Setter Property="TranslateTransform.X" Value="0" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <Style Selector="Border.notificationCard.success">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppSuccess}" />
+  </Style>
+
+  <Style Selector="Border.notificationCard.warning">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppWarning}" />
+  </Style>
+
+  <Style Selector="Border.notificationCard.danger">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDanger}" />
+  </Style>
+
+  <Style Selector="Border.tableRow">
+    <Setter Property="MinHeight" Value="{StaticResource TableRowMinHeight}" />
+    <Setter Property="Padding" Value="16,8" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDividerBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
 
   <Style Selector="Border.tableHeader">
@@ -610,7 +691,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="10,7" />
-    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MinHeight" Value="38" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
     <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
     <Setter Property="FontWeight" Value="Medium" />
@@ -723,7 +804,7 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinHeight" Value="{StaticResource TableRowMinHeight}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>

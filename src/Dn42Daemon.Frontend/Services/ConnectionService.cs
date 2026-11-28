@@ -148,8 +148,9 @@ public sealed partial class ConnectionService : IConnectionService, IMultiNodeCo
     {
         ArgumentNullException.ThrowIfNull(profile);
 
+        cancellationToken.ThrowIfCancellationRequested();
         var scope = _profiles.StorePath;
-        profile = ReadLocalProfile(profile.NodeName);
+        profile = ReadLocalProfile(profile, passphrase is not null);
         if (_connectionScope is not null && !HasCurrentScope)
         {
             await DisconnectAsync();
@@ -182,7 +183,9 @@ public sealed partial class ConnectionService : IConnectionService, IMultiNodeCo
         try
         {
             var identityResponse = await client.ConnectAsync(ToClientProfile(profile), passphrase, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             VerifyConnectionScope(scope, epoch);
+            VerifyUnlockTarget(profile, passphrase is not null);
             _connectionScope = scope;
             _clients[nodeName] = client;
             _nodeProfiles[nodeName] = profile;
@@ -221,15 +224,18 @@ public sealed partial class ConnectionService : IConnectionService, IMultiNodeCo
     {
         ArgumentNullException.ThrowIfNull(profile);
 
+        cancellationToken.ThrowIfCancellationRequested();
         var scope = _profiles.StorePath;
-        profile = ReadLocalProfile(profile.NodeName);
+        profile = ReadLocalProfile(profile, passphrase is not null);
         var epoch = Volatile.Read(ref _connectionEpoch);
         VerifyConnectionScope(scope, epoch);
         var client = _createClient();
         try
         {
             var identityResponse = await client.ConnectAsync(ToClientProfile(profile), passphrase, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             VerifyConnectionScope(scope, epoch);
+            VerifyUnlockTarget(profile, passphrase is not null);
             return identityResponse;
         }
         finally
@@ -849,13 +855,32 @@ public sealed partial class ConnectionService : IConnectionService, IMultiNodeCo
     /// <summary>
     /// Retrieves an independently configured local profile for this project and node.
     /// </summary>
-    /// <param name="nodeName">The selected node name.</param>
+    /// <param name="requested">The selected node and its original profile.</param>
+    /// <param name="unlocking">Whether the connection is using a prompt response.</param>
     /// <returns>The locally enrolled SSH profile.</returns>
-    /// <exception cref="DaemonClientException">No local SSH profile exists for the node.</exception>
-    private ConnectionProfileModel ReadLocalProfile(string nodeName)
+    /// <exception cref="DaemonClientException">The profile is missing or has changed since the prompt.</exception>
+    private ConnectionProfileModel ReadLocalProfile(ConnectionProfileModel requested, bool unlocking)
     {
-        return _profiles.Find(nodeName) ??
+        var enrolled = _profiles.Find(requested.NodeName) ??
             throw new DaemonClientException("ssh_profile_required", "No local SSH profile exists for this project node.");
+        if (unlocking && enrolled != requested)
+        {
+            throw new DaemonClientException("ssh_profile_changed", "The local SSH profile changed during the passphrase prompt.");
+        }
+
+        return enrolled;
+    }
+
+    /// <summary>Checks the enrolled profile again before retaining an unlocked session.</summary>
+    /// <param name="profile">The profile used for authentication.</param>
+    /// <param name="unlocking">Whether a transient passphrase was supplied.</param>
+    /// <exception cref="DaemonClientException">The local enrollment changed during the connection.</exception>
+    private void VerifyUnlockTarget(ConnectionProfileModel profile, bool unlocking)
+    {
+        if (unlocking)
+        {
+            _ = ReadLocalProfile(profile, unlocking);
+        }
     }
 
     /// <summary>

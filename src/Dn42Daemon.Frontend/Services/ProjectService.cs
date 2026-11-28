@@ -165,11 +165,12 @@ public sealed class ProjectService : IProjectService
     /// <summary>
     /// Updates the node.
     /// </summary>
-    /// <param name="node">The node to process.</param>
-    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
-    public void UpdateNode(NodeConfiguration node)
+    /// <param name="node">The node to update.</param>
+    /// <param name="beforeApply">Optional durable step run after preparation and before applying an editor draft.</param>
+    /// <exception cref="ArgumentNullException">Thrown when the node is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the node is invalid.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the node is unavailable.</exception>
+    public void UpdateNode(NodeConfiguration node, Action? beforeApply = null)
     {
         ArgumentNullException.ThrowIfNull(node);
         var snapshot = Snapshot ?? throw new InvalidOperationException("尚未加载项目，无法更新节点。");
@@ -188,16 +189,33 @@ public sealed class ProjectService : IProjectService
             throw new InvalidOperationException($"节点“{name}”不存在，无法更新。");
         }
 
-        var configuration = NormalizeConfiguration(node, existing);
-        snapshot.Nodes[name] = configuration;
-
-        if (!snapshot.NodeBlocks.TryGetValue(name, out var blockSet))
+        if (beforeApply is not null && IdentityEquals(existing.Identity, node.Identity) &&
+            ReferenceEquals(existing.Connection, node.Connection) && ExtraDefinesEqual(existing.Variables, node.Variables))
         {
-            blockSet = new BirdBlockSet();
-            snapshot.NodeBlocks[name] = blockSet;
+            beforeApply();
+            return;
         }
 
-        SyncIdentityBlock(name, existing.Identity, configuration.Identity, blockSet);
+        var configuration = NormalizeConfiguration(node, existing);
+        var hasBlocks = snapshot.NodeBlocks.TryGetValue(name, out var existingBlocks);
+        var stagedBlocks = new BirdBlockSet
+        {
+            SchemaVersion = existingBlocks?.SchemaVersion ?? SchemaVersions.BirdBlocks,
+            Blocks = existingBlocks is null ? [] : new List<BirdBlockDefinition>(existingBlocks.Blocks)
+        };
+        SyncIdentityBlock(name, existing.Identity, configuration.Identity, stagedBlocks);
+
+        beforeApply?.Invoke();
+        snapshot.Nodes[name] = configuration;
+        if (hasBlocks)
+        {
+            existingBlocks!.Blocks.Clear();
+            existingBlocks.Blocks.AddRange(stagedBlocks.Blocks);
+        }
+        else
+        {
+            snapshot.NodeBlocks[name] = stagedBlocks;
+        }
 
         MarkDirty();
         StatusMessage = $"已更新节点 {name}（尚未保存到磁盘）。";
