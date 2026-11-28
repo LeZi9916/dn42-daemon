@@ -182,7 +182,7 @@ public sealed partial class PeerRowViewModel : ObservableObject
         if (result.IsSupported && result.Peer is { } peer)
         {
             _definition = peer;
-            Name = peer.Name;
+            Name = peer.Name.Length == 0 ? Block.Title : peer.Name.Trim('\'');
             RemoteAddress = ValueOrDash(peer.RemoteAddress);
             RemoteAs = ValueOrDash(peer.RemoteAs);
             Template = ValueOrDash(peer.Template);

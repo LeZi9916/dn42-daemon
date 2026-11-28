@@ -10,6 +10,30 @@ namespace Dn42Daemon.Core.Tests;
 /// </summary>
 public sealed class LegacyBirdImporterTests
 {
+    /// <summary>Splits same-line protocol declarations while ignoring braces and includes in block comments.</summary>
+    [Fact]
+    public void TopLevelSplitterPreservesCommentsAndDependentIncludes()
+    {
+        const string text = """
+            /* }
+            include "commented.conf";
+            */
+            ipv6 table
+            include "table-name.conf";;
+            protocol device {} protocol direct { ipv4; /* } */ }
+            include "active.conf";
+            """;
+
+        var segments = BirdConfigTextParser.ParseTopLevel(text);
+        Assert.Single(segments, segment => segment.Kind == TopLevelSegmentKind.Include);
+        Assert.Equal(text, string.Concat(segments.Select(segment => segment.Content)));
+        Assert.Equal("active.conf", segments[^1].IncludePath);
+        Assert.Equal("table-name.conf", BirdConfigTextParser.FindFirstInclude(text));
+        var updated = BirdConfigTextParser.ReplaceFirstInclude(text, "test6");
+        Assert.Contains("include \"commented.conf\";", updated, StringComparison.Ordinal);
+        Assert.Contains("test6;", updated, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Stores the _output value used by tests.
     /// </summary>

@@ -1,6 +1,3 @@
-using System.Text;
-using System.Text.RegularExpressions;
-
 namespace Dn42Daemon.Core.Bird;
 
 /// <summary>
@@ -42,7 +39,7 @@ public sealed class TopLevelSegment
 /// <summary>
 /// Provides helper methods for bird config text parser.
 /// </summary>
-public static partial class BirdConfigTextParser
+public static class BirdConfigTextParser
 {
     /// <summary>
     /// Parses the top level.
@@ -54,213 +51,170 @@ public static partial class BirdConfigTextParser
     {
         ArgumentNullException.ThrowIfNull(text);
 
+        var tokens = BirdConfigLexer.Tokenize(text).Where(static token => !token.IsTrivia).ToList();
         var segments = new List<TopLevelSegment>();
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var pending = new StringBuilder();
-        var index = 0;
-
-        while (index < lines.Length)
+        var pending = 0;
+        var depth = 0;
+        for (var index = 0; index < tokens.Count; index++)
         {
-            var line = lines[index];
-            var trimmed = line.TrimStart();
-
-            if (TryParseInclude(trimmed, out var includePath))
+            var token = tokens[index];
+            if (depth == 0 && (index == 0 || tokens[index - 1].Text is ";" or "}"))
             {
-                FlushPending();
-                segments.Add(new TopLevelSegment
+                if (ReadInclude(text, tokens, index) is { } include)
                 {
-                    Kind = TopLevelSegmentKind.Include,
-                    Content = line,
-                    IncludePath = includePath
-                });
-                index++;
-                continue;
-            }
-
-            if (IsTopLevelBlockStart(trimmed))
-            {
-                FlushPending();
-                var block = new StringBuilder();
-                var depth = 0;
-                var hasOpeningBrace = false;
-                while (index < lines.Length)
-                {
-                    var blockLine = lines[index];
-                    block.Append(blockLine).Append('\n');
-                    depth += CountBraceDelta(blockLine);
-                    hasOpeningBrace |= blockLine.Contains('{', StringComparison.Ordinal);
-                    index++;
-                    if (hasOpeningBrace && depth <= 0)
+                    FlushBefore(token.Start);
+                    segments.Add(new TopLevelSegment
                     {
-                        break;
-                    }
+                        Kind = TopLevelSegmentKind.Include,
+                        Content = text[pending..include.End],
+                        IncludePath = include.Path
+                    });
+                    pending = include.End;
+                    index += 2;
+                    continue;
                 }
 
-                segments.Add(new TopLevelSegment
+                if (token.Text is "protocol" or "template" && FindBlockEnd(tokens, index) is int end)
                 {
-                    Kind = TopLevelSegmentKind.Text,
-                    Content = block.ToString()
-                });
-                continue;
+                    FlushBefore(token.Start);
+                    AddText(tokens[end].End);
+                    index = end;
+                    continue;
+                }
             }
 
-            pending.Append(line).Append('\n');
-            index++;
+            depth += token.Text switch { "{" or "(" or "[" => 1, "}" or ")" or "]" => -1, _ => 0 };
         }
 
-        FlushPending();
+        AddText(text.Length);
         return segments;
 
-        void FlushPending()
+        void FlushBefore(int end)
         {
-            var content = pending.ToString();
-            pending.Clear();
-            if (!string.IsNullOrWhiteSpace(content))
+            if (!string.IsNullOrWhiteSpace(text[pending..end]))
             {
-                segments.Add(new TopLevelSegment
-                {
-                    Kind = TopLevelSegmentKind.Text,
-                    Content = content
-                });
+                AddText(end);
             }
         }
+
+        void AddText(int end)
+        {
+            var content = text[pending..end];
+            if (!string.IsNullOrWhiteSpace(content))
+            {
+                segments.Add(new TopLevelSegment { Kind = TopLevelSegmentKind.Text, Content = content });
+            }
+
+            pending = end;
+        }
     }
 
-    /// <summary>
-    /// Attempts to parse include.
-    /// </summary>
-    /// <param name="line">The line.</param>
-    /// <param name="includePath">The include path.</param>
-    /// <returns>true when the operation succeeds; otherwise, false.</returns>
+    /// <summary>Reads an include at the beginning of a line.</summary>
+    /// <param name="line">The configuration line.</param>
+    /// <param name="includePath">The included file if the line is an include.</param>
+    /// <returns>Whether the line starts with a BIRD include.</returns>
     public static bool TryParseInclude(string line, out string includePath)
     {
-        includePath = string.Empty;
-        var match = IncludeRegex().Match(line);
-        if (!match.Success)
-        {
-            return false;
-        }
-
-        includePath = match.Groups["path"].Value;
-        return true;
+        var tokens = BirdConfigLexer.Tokenize(line).Where(static token => !token.IsTrivia).ToList();
+        includePath = ReadInclude(line, tokens, 0)?.Path ?? string.Empty;
+        return includePath.Length > 0;
     }
 
-    /// <summary>
-    /// Replaces the first include.
-    /// </summary>
-    /// <param name="content">The content.</param>
-    /// <param name="replacement">The replacement.</param>
-    /// <returns>The resulting string.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    /// <summary>Replaces the first real include directive while preserving surrounding syntax.</summary>
+    /// <param name="content">The text containing the include.</param>
+    /// <param name="replacement">The text to insert at the include location.</param>
+    /// <returns>The updated configuration text.</returns>
+    /// <exception cref="ArgumentNullException">Either argument is null.</exception>
     public static string ReplaceFirstInclude(string content, string replacement)
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(replacement);
-
-        var match = IncludeRegex().Match(content);
-        if (!match.Success)
-        {
-            return content;
-        }
-
-        return string.Concat(
-            content.AsSpan(0, match.Index),
-            replacement,
-            content.AsSpan(match.Index + match.Length));
+        return FindInclude(content) is { } include
+            ? string.Concat(content.AsSpan(0, include.Start), replacement, content.AsSpan(include.End))
+            : content;
     }
 
-    /// <summary>
-    /// Finds the first include.
-    /// </summary>
-    /// <param name="content">The content.</param>
-    /// <returns>The result of the operation.</returns>
+    /// <summary>Finds the first include directive outside comments and strings.</summary>
+    /// <param name="content">The fragment to search.</param>
+    /// <returns>The path or null if it has no include.</returns>
+    /// <exception cref="ArgumentNullException">The content is null.</exception>
     public static string? FindFirstInclude(string content)
     {
-        var match = IncludeRegex().Match(content);
-        return match.Success ? match.Groups["path"].Value : null;
+        return FindInclude(content)?.Path;
     }
 
-    /// <summary>
-    /// Determines whether top level block start.
-    /// </summary>
-    /// <param name="trimmed">The trimmed.</param>
-    /// <returns>true when the operation succeeds; otherwise, false.</returns>
-    private static bool IsTopLevelBlockStart(string trimmed)
+    /// <summary>Finds an include, including within a protocol or declaration fragment.</summary>
+    /// <param name="text">The configuration fragment.</param>
+    /// <returns>The include offsets and path if one exists.</returns>
+    private static (int Start, int End, string Path)? FindInclude(string text)
     {
-        return StartsWithKeyword(trimmed, "protocol") || StartsWithKeyword(trimmed, "template");
-    }
-
-    /// <summary>
-    /// Starts the s with keyword.
-    /// </summary>
-    /// <param name="value">The value.</param>
-    /// <param name="keyword">The keyword.</param>
-    /// <returns>true when the operation succeeds; otherwise, false.</returns>
-    private static bool StartsWithKeyword(string value, string keyword)
-    {
-        return value.StartsWith(keyword + " ", StringComparison.Ordinal) ||
-               value.StartsWith(keyword + "\t", StringComparison.Ordinal) ||
-               string.Equals(value, keyword, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// Counts the brace delta.
-    /// </summary>
-    /// <param name="line">The line.</param>
-    /// <returns>The resulting numeric value.</returns>
-    private static int CountBraceDelta(string line)
-    {
-        var delta = 0;
-        var inString = false;
-        var escaped = false;
-        foreach (var c in line)
+        var tokens = BirdConfigLexer.Tokenize(text).Where(static token => !token.IsTrivia).ToList();
+        for (var index = 0; index < tokens.Count; index++)
         {
-            if (inString)
+            if (ReadInclude(text, tokens, index) is { } include)
             {
-                if (escaped)
-                {
-                    escaped = false;
-                }
-                else if (c == '\\')
-                {
-                    escaped = true;
-                }
-                else if (c == '"')
-                {
-                    inString = false;
-                }
-
-                continue;
-            }
-
-            if (c == '#')
-            {
-                break;
-            }
-
-            if (c == '"')
-            {
-                inString = true;
-                continue;
-            }
-
-            if (c == '{')
-            {
-                delta++;
-            }
-            else if (c == '}')
-            {
-                delta--;
+                return include;
             }
         }
 
-        return delta;
+        return null;
     }
 
-    /// <summary>
-    /// Performs the include regex operation.
-    /// </summary>
-    /// <returns>The result of the operation.</returns>
-    [GeneratedRegex("^[ \\t]*include\\s+\"(?<path>[^\"]+)\"\\s*;", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
-    private static partial Regex IncludeRegex();
+    /// <summary>Reads a literal BIRD include at the specified token index.</summary>
+    /// <param name="text">The original configuration text.</param>
+    /// <param name="tokens">The significant tokens.</param>
+    /// <param name="index">The potential include keyword index.</param>
+    /// <returns>The directive range and path, or null at another statement.</returns>
+    private static (int Start, int End, string Path)? ReadInclude(string text, List<BirdSyntaxToken> tokens, int index)
+    {
+        if (index + 2 >= tokens.Count || tokens[index].Text != "include")
+        {
+            return null;
+        }
+
+        var keyword = tokens[index];
+        var path = tokens[index + 1];
+        var semicolon = tokens[index + 2];
+        var startOfLine = keyword.Start - keyword.Column;
+        if (path.Kind != BirdSyntaxTokenKind.StringLiteral || path.Text.Length <= 2 || !path.Text.EndsWith('"') ||
+            semicolon.Text != ";" || keyword.Line != path.Line || keyword.Line != semicolon.Line ||
+            !string.IsNullOrWhiteSpace(text[(startOfLine + 1)..keyword.Start]) ||
+            !string.IsNullOrWhiteSpace(text[keyword.End..path.Start]) ||
+            !string.IsNullOrWhiteSpace(text[path.End..semicolon.Start]))
+        {
+            return null;
+        }
+
+        return (keyword.Start, semicolon.End, path.Text[1..^1]);
+    }
+
+    /// <summary>Finds the closing brace of a top-level protocol or template.</summary>
+    /// <param name="tokens">The significant source tokens.</param>
+    /// <param name="start">The declaration token index.</param>
+    /// <returns>The last token of the declaration, or null if incomplete.</returns>
+    private static int? FindBlockEnd(List<BirdSyntaxToken> tokens, int start)
+    {
+        var depth = 0;
+        for (var index = start + 1; index < tokens.Count; index++)
+        {
+            switch (tokens[index].Text)
+            {
+                case ";" when depth == 0:
+                    return null;
+                case "{":
+                    depth++;
+                    break;
+                case "}" when depth > 0:
+                    depth--;
+                    if (depth == 0)
+                    {
+                        return index + 1 < tokens.Count && tokens[index + 1].Text == ";" ? index + 1 : index;
+                    }
+
+                    break;
+            }
+        }
+
+        return null;
+    }
 }

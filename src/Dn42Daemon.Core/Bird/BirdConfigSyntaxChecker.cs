@@ -136,6 +136,22 @@ public static class BirdConfigSyntaxChecker
                 continue;
             }
 
+            if (depths[index] == 0 && IsTableType(token.Text))
+            {
+                var tableIndex = index + 1;
+                if (token.Text == "ipv6" && tableIndex < tokens.Count && tokens[tableIndex].Text == "sadr")
+                {
+                    tableIndex++;
+                }
+
+                if (tableIndex < tokens.Count && tokens[tableIndex].Text == "table")
+                {
+                    CheckTable(tokens, tableIndex, diagnostics, symbols, symbolTable);
+                    index = tableIndex;
+                    continue;
+                }
+            }
+
             switch (token.Text)
             {
                 case "include":
@@ -158,7 +174,7 @@ public static class BirdConfigSyntaxChecker
                 case "function":
                     CheckFunction(tokens, index, diagnostics, symbols, symbolTable);
                     break;
-                case "table":
+                case "table" when depths[index] == 0:
                     CheckTable(tokens, index, diagnostics, symbols, symbolTable);
                     break;
             }
@@ -300,16 +316,10 @@ public static class BirdConfigSyntaxChecker
             return;
         }
 
-        if (braceIndex == index + 2 && RequiresExplicitName(keywordText, tokens[index + 1].Text))
-        {
-            diagnostics.Add(Error(
-                tokens[index + 1],
-                $"{keywordText} {tokens[index + 1].Text} 声明缺少名称。",
-                "BIRD024"));
-            return;
-        }
-
-        var nameToken = FindLastDescriptionToken(tokens, index + 1, braceIndex);
+        var nameToken = index + 2 < braceIndex && tokens[index + 2].Text != "from" &&
+                        TryGetNameToken(tokens, index + 2, out var name)
+            ? name
+            : null;
         if (nameToken is not null)
         {
             var kind = keywordText switch
@@ -322,23 +332,6 @@ public static class BirdConfigSyntaxChecker
             };
             AddSymbol(symbols, symbolTable, nameToken, kind, diagnostics, warnOnDuplicate: true);
         }
-    }
-
-    /// <summary>
-    /// Requires the s explicit name.
-    /// </summary>
-    /// <param name="keywordText">The keyword text.</param>
-    /// <param name="typeText">The type text.</param>
-    /// <returns>true when the operation succeeds; otherwise, false.</returns>
-    private static bool RequiresExplicitName(string keywordText, string typeText)
-    {
-        if (keywordText == "template")
-        {
-            return true;
-        }
-
-        return keywordText == "protocol" &&
-            typeText is "bgp" or "kernel" or "pipe" or "rpki" or "ospf" or "rip" or "babel" or "radv" or "mrt" or "bfd";
     }
 
     /// <summary>
@@ -421,6 +414,15 @@ public static class BirdConfigSyntaxChecker
         AddSymbol(symbols, symbolTable, nameToken, BirdSymbolKind.Function, diagnostics, warnOnDuplicate: true);
     }
 
+    /// <summary>Checks whether a token can introduce a typed routing table.</summary>
+    /// <param name="type">The declaration's address family or BIRD nettype.</param>
+    /// <returns>Whether the token can prefix a table declaration.</returns>
+    private static bool IsTableType(string type)
+    {
+        return type is "ipv4" or "ipv6" or "vpn4" or "vpn6" or "roa4" or "roa6" or
+            "flow4" or "flow6" or "mpls" or "aspa" or "evpn" or "eth" or "neighbor";
+    }
+
     /// <summary>
     /// Checks the table.
     /// </summary>
@@ -443,7 +445,7 @@ public static class BirdConfigSyntaxChecker
             return;
         }
 
-        if (index + 2 >= tokens.Count || tokens[index + 2].Text != ";")
+        if (index + 2 >= tokens.Count || tokens[index + 2].Text is not (";" or "{"))
         {
             diagnostics.Add(Error(nameToken, "table 声明缺少结尾分号 ';'。", "BIRD022"));
             return;
@@ -615,7 +617,8 @@ public static class BirdConfigSyntaxChecker
             }
 
             var nextFirst = index + 1 < lines.Count ? lines[index + 1].Tokens[0].Text : null;
-            if (nextFirst is ";" or ")" or "]" or "," or "then" or "else" or "{" or "." ||
+            if (nextFirst is ";" or ")" or "]" or "," or "then" or "else" or "{" or "." or
+                "via" or "weight" or "onlink" or "as" or "port" or "internal" or "external" or "from" or "include" ||
                 IsOperatorToken(nextFirst))
             {
                 continue;
@@ -689,7 +692,9 @@ public static class BirdConfigSyntaxChecker
         // A placeholder can expand to an arbitrary fragment (including whole statements),
         // so it must not trigger a missing-semicolon diagnostic on its own.
         return token.Kind == BirdSyntaxTokenKind.Variable ||
-            token.Text is ";" or "{" or "}" or "," or "(" or "[" or ":" or "." or "then" or "else" ||
+            token.Text is ";" or "{" or "}" or "," or "(" or "[" or ":" or "." or "then" or "else" or
+                "as" or "local" or "neighbor" or "source" or "address" or "range" or "via" or
+                "port" or "import" or "export" or "table" or "time" ||
             token.Kind == BirdSyntaxTokenKind.Operator;
     }
 

@@ -69,6 +69,36 @@ public sealed class BirdConfigSyntaxCheckerTests
         Assert.Contains(result.Diagnostics, static diagnostic => diagnostic.Code == "BIRD001");
     }
 
+    /// <summary>Checks representative legal syntax from the BIRD 2 and 3 manuals.</summary>
+    /// <param name="source">The configuration snippet documented by BIRD.</param>
+    [Theory]
+    [InlineData("/* unmatched } and bogus IP 999.0.0.1 inside a comment */\nprotocol kernel { ipv4; }")]
+    [InlineData("define RD = 4200000000:123; define MAC = 62:68:7f:d9:c6:ec; define BYTES = hex:01:23:45;")]
+    [InlineData("define RD = 192.0.2.1:123; define MASKED = 192.0.2.1.mask(24);")]
+    [InlineData("filter demo { case 2 { 1..3: accept; else: reject; } }")]
+    [InlineData("thread group worker { threads 2; }\nthreads 2;\neth table ethtab;\neval 1;")]
+    [InlineData("protocol static demo {\n  ipv4;\n  route 192.0.2.0/24\n    via 192.0.2.1\n    via 192.0.2.2;\n}")]
+    public void SupportedBirdSyntaxDoesNotProduceFalseDiagnostics(string source)
+    {
+        Assert.Empty(BirdConfigSyntaxChecker.Analyze(source).Diagnostics);
+    }
+
+    /// <summary>Indexes typed tables without treating channel table references as declarations.</summary>
+    [Fact]
+    public void ExtractsTypedTableSymbolsIncludingOptionBlocks()
+    {
+        var result = BirdConfigSyntaxChecker.Analyze("""
+            ipv4 table test4 { sorted; };
+            ipv6 sadr table testSadr;
+            eth table testEth;
+            protocol direct { ipv4 { table test4; }; }
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(["test4", "testSadr", "testEth"],
+            result.Symbols.Where(symbol => symbol.Kind == BirdSymbolKind.Table).Select(symbol => symbol.Name));
+    }
+
     /// <summary>
     /// Unbalanced braces are reported.
     /// </summary>

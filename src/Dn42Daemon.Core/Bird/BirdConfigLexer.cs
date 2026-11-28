@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace Dn42Daemon.Core.Bird;
 
@@ -10,14 +11,14 @@ namespace Dn42Daemon.Core.Bird;
 /// bare and single-quoted identifiers, the punctuation used by the filter language and <c>{{NAME}}</c>
 /// variable placeholders (emitted as a single <see cref="BirdSyntaxTokenKind.Variable"/> token).
 /// </summary>
-public static class BirdConfigLexer
+public static partial class BirdConfigLexer
 {
     /// <summary>
     /// Contains the shared multi-character operator strings.
     /// </summary>
     private static readonly string[] s_multiCharacterOperators =
     [
-        "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "..", "->"
+        "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "..", "->", "!~", "++"
     ];
 
     /// <summary>
@@ -72,6 +73,41 @@ public static class BirdConfigLexer
                 }
 
                 Add(BirdSyntaxTokenKind.Comment);
+                continue;
+            }
+
+            if (current == '/' && index + 1 < text.Length && text[index + 1] == '*')
+            {
+                Consume();
+                Consume();
+                var closed = false;
+                while (index < text.Length)
+                {
+                    if (text[index] == '*' && index + 1 < text.Length && text[index + 1] == '/')
+                    {
+                        Consume();
+                        Consume();
+                        closed = true;
+                        break;
+                    }
+
+                    Consume();
+                }
+
+                Add(BirdSyntaxTokenKind.Comment);
+                if (!closed)
+                {
+                    diagnostics?.Add(new BirdSyntaxDiagnostic
+                    {
+                        Severity = BirdSyntaxSeverity.Error,
+                        Message = "块注释未闭合。",
+                        Line = startLine,
+                        Column = startColumn,
+                        Length = index - start,
+                        Code = "BIRD007"
+                    });
+                }
+
                 continue;
             }
 
@@ -174,16 +210,27 @@ public static class BirdConfigLexer
                 continue;
             }
 
-            if ((char.IsDigit(current) || current == ':' || IsHexLetter(current)) &&
-                TryReadNetworkLiteral(text, index, out var networkEnd, out var networkKind))
+            if (char.IsDigit(current) || current == ':' || IsHexLetter(current) || current == 'h')
             {
-                while (index < networkEnd)
+                var hasNetwork = TryReadNetworkLiteral(text, index, out var networkEnd, out var networkKind);
+                var literalLength = GetSpecialLiteralLength(text.AsSpan(index));
+                if (literalLength > 0 && literalLength >= networkEnd - index)
                 {
-                    Consume();
+                    networkEnd = index + literalLength;
+                    networkKind = BirdSyntaxTokenKind.Number;
+                    hasNetwork = true;
                 }
 
-                Add(networkKind);
-                continue;
+                if (hasNetwork)
+                {
+                    while (index < networkEnd)
+                    {
+                        Consume();
+                    }
+
+                    Add(networkKind);
+                    continue;
+                }
             }
 
             if (char.IsLetter(current) || current == '_')
@@ -410,7 +457,7 @@ public static class BirdConfigLexer
         }
 
         var index = start;
-        var hasColon = false;
+        var colonCount = 0;
         var hasDot = false;
         var hasSlash = false;
         while (index < text.Length)
@@ -424,14 +471,14 @@ public static class BirdConfigLexer
 
             if (character == ':')
             {
-                hasColon = true;
+                colonCount++;
                 index++;
                 continue;
             }
 
             if (character == '.')
             {
-                if (index + 1 < text.Length && text[index + 1] == '.')
+                if (index + 1 >= text.Length || !char.IsAsciiDigit(text[index + 1]))
                 {
                     break;
                 }
@@ -456,7 +503,7 @@ public static class BirdConfigLexer
             break;
         }
 
-        if (index <= start || !(hasColon || hasDot))
+        if (index <= start || !(colonCount >= 2 || hasDot))
         {
             return false;
         }
@@ -469,6 +516,20 @@ public static class BirdConfigLexer
             : BirdSyntaxTokenKind.IpAddress;
         return true;
     }
+
+    /// <summary>Finds route distinguishers, MAC addresses and BIRD byte string literals.</summary>
+    /// <param name="text">The source starting at the potential literal.</param>
+    /// <returns>The length of the longest matching literal.</returns>
+    private static int GetSpecialLiteralLength(ReadOnlySpan<char> text)
+    {
+        var matches = SpecialLiteral().EnumerateMatches(text);
+        return matches.MoveNext() ? matches.Current.Length : 0;
+    }
+
+    /// <summary>Matches non-IP network literals from the beginning of a source span.</summary>
+    /// <returns>The compiled pattern.</returns>
+    [GeneratedRegex(@"\A(?:hex:(?:[0-9A-Fa-f]{2})*(?::[0-9A-Fa-f]{2})*|(?:[0-9]+\.){3}[0-9]+:[0-9]+|[02]:[0-9]+:[0-9]+|(?:[0-9A-Fa-f]{2}:){9,}[0-9A-Fa-f]{2}|(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}|[0-9]+:[0-9]+|(?:[0-9A-Fa-f]{2}){10,})(?![a-zA-Z_0-9:])", RegexOptions.CultureInvariant)]
+    private static partial Regex SpecialLiteral();
 
     /// <summary>
     /// Determines whether hex letter.

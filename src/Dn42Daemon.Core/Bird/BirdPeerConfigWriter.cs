@@ -1,180 +1,164 @@
-using System;
+using System.Globalization;
 using System.Text;
 
 namespace Dn42Daemon.Core.Bird;
 
-/// <summary>
-/// Provides helper methods for bird peer config writer.
-/// </summary>
+/// <summary>Writes structured BGP settings without reordering their unedited source.</summary>
 public static class BirdPeerConfigWriter
 {
-    /// <summary>
-    /// Writes the bird peer config writer.
-    /// </summary>
-    /// <param name="peer">The peer.</param>
-    /// <returns>The resulting string.</returns>
-    /// <exception cref="ArgumentException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-    /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
+    /// <summary>The field used for statements outside the structured form.</summary>
+    internal const string ExtraField = nameof(BirdPeerDefinition.ExtraConfig);
+
+    /// <summary>Writes a Peer from its fields and any original source retained by the parser.</summary>
+    /// <param name="peer">The Peer to write.</param>
+    /// <returns>A single BIRD BGP declaration.</returns>
+    /// <exception cref="ArgumentNullException">The Peer is null.</exception>
+    /// <exception cref="ArgumentException">A new Peer lacks a name or the raw edits require the source editor.</exception>
     public static string Write(BirdPeerDefinition peer)
     {
         ArgumentNullException.ThrowIfNull(peer);
-        if (string.IsNullOrWhiteSpace(peer.Name))
+        var fields = GetFields(peer);
+        if (peer.Source is { } source)
+        {
+            return source.Rewrite(fields, field => field switch
+            {
+                nameof(BirdPeerDefinition.Passive) when !peer.Passive => "passive off;",
+                nameof(BirdPeerDefinition.Bfd) when !peer.Bfd => "bfd off;",
+                nameof(BirdPeerDefinition.Multihop) when !peer.Multihop => "direct;",
+                nameof(BirdPeerDefinition.Ipv4) => WriteChannel("ipv4", peer.Ipv4, preserve: true),
+                nameof(BirdPeerDefinition.Ipv6) => WriteChannel("ipv6", peer.Ipv6, preserve: true),
+                _ => fields[field]
+            });
+        }
+
+        if (fields[nameof(BirdPeerDefinition.Name)].Length == 0)
         {
             throw new ArgumentException("Peer name is required.", nameof(peer));
         }
 
-        var builder = new StringBuilder();
-        builder.Append("protocol bgp ").Append(peer.Name.Trim());
-        if (!string.IsNullOrWhiteSpace(peer.Template))
-        {
-            builder.Append(" from ").Append(peer.Template.Trim());
-        }
-
-        builder.Append('\n').Append("{\n");
-
-        if (!string.IsNullOrWhiteSpace(peer.LocalAs))
-        {
-            AppendStatement(builder, 1, "local as " + peer.LocalAs.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(peer.RemoteAddress) || !string.IsNullOrWhiteSpace(peer.RemoteAs))
-        {
-            var remoteAs = peer.RemoteAs.Trim();
-            var separator = BirdPeerDefinition.IsNeighborType(remoteAs) ? " " : " as ";
-            AppendStatement(builder, 1, "neighbor " + peer.RemoteAddress.Trim() + separator + remoteAs);
-        }
-
-        if (!string.IsNullOrWhiteSpace(peer.SourceAddress))
-        {
-            AppendStatement(builder, 1, "source address " + peer.SourceAddress.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(peer.Description))
-        {
-            AppendStatement(builder, 1, "description \"" + Escape(peer.Description) + "\"");
-        }
-
-        if (peer.Passive)
-        {
-            AppendStatement(builder, 1, "passive");
-        }
-
-        if (peer.Multihop)
-        {
-            AppendStatement(
-                builder,
-                1,
-                peer.MultihopHops is > 0
-                    ? "multihop " + peer.MultihopHops.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    : "multihop");
-        }
-
-        if (peer.Bfd)
-        {
-            AppendStatement(builder, 1, "bfd on");
-        }
-
-        if (peer.HoldTime is >= 0)
-        {
-            AppendStatement(builder, 1, "hold time " + peer.HoldTime.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        if (peer.KeepaliveTime is >= 0)
-        {
-            AppendStatement(
-                builder,
-                1,
-                "keepalive time " + peer.KeepaliveTime.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        WriteChannel(builder, "ipv4", peer.Ipv4);
-        WriteChannel(builder, "ipv6", peer.Ipv6);
-        WriteExtra(builder, peer.ExtraConfig, 1);
-
-        builder.Append("}\n");
-        return builder.ToString();
+        var header = Join("protocol bgp", fields[nameof(BirdPeerDefinition.Name)], fields[nameof(BirdPeerDefinition.Template)]);
+        return WriteBlock(header, fields.Skip(2).Select(static field => field.Value), "    ", string.Empty) + "\n";
     }
 
-    /// <summary>
-    /// Writes the channel.
-    /// </summary>
-    /// <param name="builder">The builder.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="channel">The channel.</param>
-    private static void WriteChannel(StringBuilder builder, string name, BirdPeerChannel channel)
+    /// <summary>Projects the fields into comparable BIRD statements without source formatting.</summary>
+    /// <param name="peer">The structured Peer fields.</param>
+    /// <returns>The named header and body settings.</returns>
+    internal static Dictionary<string, string> GetFields(BirdPeerDefinition peer)
+    {
+        var remoteAs = peer.RemoteAs.Trim();
+        var remoteType = BirdPeerDefinition.IsNeighborType(remoteAs) ? remoteAs : peer.NeighborType.Trim();
+        var asOption = BirdPeerDefinition.IsNeighborType(remoteAs) ? string.Empty : Option("as", remoteAs);
+        var multihop = peer.Multihop
+            ? Join("multihop", Expression(peer.MultihopExpression, peer.MultihopHops)) + ";"
+            : string.Empty;
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [nameof(peer.Name)] = peer.Name.Trim(),
+            [nameof(peer.Template)] = Option("from", peer.Template),
+            [nameof(peer.LocalAs)] = Statement("local", Join(peer.LocalAddress.Trim(), Option("port", peer.LocalPort), Option("as", peer.LocalAs))),
+            [nameof(peer.RemoteAddress)] = Statement("neighbor", Join(peer.RemoteAddress.Trim(), peer.NeighborOnlink ? "onlink" : "", Option("port", peer.RemotePort), asOption, remoteType)),
+            [nameof(peer.SourceAddress)] = Statement("source address", peer.SourceAddress),
+            [nameof(peer.Description)] = string.IsNullOrWhiteSpace(peer.Description)
+                ? string.Empty
+                : "description \"" + peer.Description.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\";",
+            [nameof(peer.Passive)] = peer.Passive ? "passive;" : string.Empty,
+            [nameof(peer.Multihop)] = multihop,
+            [nameof(peer.Bfd)] = peer.Bfd ? "bfd on;" : string.Empty,
+            [nameof(peer.HoldTime)] = Statement("hold time", Expression(peer.HoldTimeExpression, peer.HoldTime)),
+            [nameof(peer.KeepaliveTime)] = Statement("keepalive time", Expression(peer.KeepaliveTimeExpression, peer.KeepaliveTime)),
+            [nameof(peer.Ipv4)] = WriteChannel("ipv4", peer.Ipv4, preserve: false),
+            [nameof(peer.Ipv6)] = WriteChannel("ipv6", peer.Ipv6, preserve: false),
+            [ExtraField] = peer.ExtraConfig.Trim()
+        };
+    }
+
+    /// <summary>Projects the fields of an IPv4 or IPv6 channel for comparison.</summary>
+    /// <param name="channel">The structured channel fields.</param>
+    /// <returns>The named channel settings.</returns>
+    internal static Dictionary<string, string> GetChannelFields(BirdPeerChannel channel)
+    {
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [nameof(channel.Table)] = Statement("table", channel.Table),
+            [nameof(channel.Import)] = Statement("import", channel.Import),
+            [nameof(channel.Export)] = Statement("export", channel.Export),
+            [ExtraField] = channel.Extra.Trim()
+        };
+    }
+
+    /// <summary>Writes an enabled channel and keeps its retained source when editing.</summary>
+    /// <param name="name">The channel keyword.</param>
+    /// <param name="channel">The channel fields.</param>
+    /// <param name="preserve">Whether to use the original statement ranges.</param>
+    /// <returns>The channel statement or an empty string for a disabled channel.</returns>
+    private static string WriteChannel(string name, BirdPeerChannel channel, bool preserve)
     {
         if (!channel.Enabled)
         {
-            return;
+            return string.Empty;
         }
 
-        builder.Append("    ").Append(name).Append('\n').Append("    {\n");
-        if (!string.IsNullOrWhiteSpace(channel.Table))
+        var fields = GetChannelFields(channel);
+        if (preserve && channel.Source is { } source)
         {
-            AppendStatement(builder, 2, "table " + channel.Table.Trim());
+            return source.Rewrite(fields, field => fields[field]);
         }
 
-        if (!string.IsNullOrWhiteSpace(channel.Import))
-        {
-            AppendStatement(builder, 2, "import " + channel.Import.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(channel.Export))
-        {
-            AppendStatement(builder, 2, "export " + channel.Export.Trim());
-        }
-
-        WriteExtra(builder, channel.Extra, 2);
-        builder.Append("    };\n");
+        return WriteBlock(name, fields.Values, "        ", "    ") + ";";
     }
 
-    /// <summary>
-    /// Writes the extra.
-    /// </summary>
-    /// <param name="builder">The builder.</param>
-    /// <param name="extra">The extra.</param>
-    /// <param name="indent">The indent.</param>
-    private static void WriteExtra(StringBuilder builder, string extra, int indent)
+    /// <summary>Formats a new block with its settings.</summary>
+    /// <param name="header">The declaration preceding the opening brace.</param>
+    /// <param name="settings">The settings to include in the block.</param>
+    /// <param name="indent">The indentation of the settings.</param>
+    /// <param name="closingIndent">The indentation of the braces.</param>
+    /// <returns>The formatted declaration.</returns>
+    private static string WriteBlock(string header, IEnumerable<string> settings, string indent, string closingIndent)
     {
-        if (string.IsNullOrWhiteSpace(extra))
+        var builder = new StringBuilder(header).Append('\n').Append(closingIndent).Append("{\n");
+        foreach (var value in settings)
         {
-            return;
-        }
-
-        foreach (var rawLine in extra.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
-        {
-            var line = rawLine.Trim();
-            if (line.Length == 0)
+            if (value.Length > 0)
             {
-                continue;
+                builder.Append(indent).Append(value).Append('\n');
             }
-
-            builder.Append(' ', indent * 4).Append(line).Append('\n');
         }
+
+        return builder.Append(closingIndent).Append('}').ToString();
     }
 
-    /// <summary>
-    /// Appends the statement.
-    /// </summary>
-    /// <param name="builder">The builder.</param>
-    /// <param name="indent">The indent.</param>
-    /// <param name="statement">The statement.</param>
-    private static void AppendStatement(StringBuilder builder, int indent, string statement)
+    /// <summary>Combines nonempty parts of a BIRD statement.</summary>
+    /// <param name="parts">The optional syntax parts.</param>
+    /// <returns>The parts separated by a space.</returns>
+    private static string Join(params string[] parts)
     {
-        builder.Append(' ', indent * 4).Append(statement).Append(";\n");
+        return string.Join(' ', parts.Where(static part => part.Length > 0));
     }
 
-    /// <summary>
-    /// Performs the escape operation.
-    /// </summary>
-    /// <param name="value">The value.</param>
-    /// <returns>The resulting string.</returns>
-    private static string Escape(string value)
+    /// <summary>Formats a keyword and its value only when the value is supplied.</summary>
+    /// <param name="keyword">The BIRD option keyword.</param>
+    /// <param name="value">The value of the option.</param>
+    /// <returns>The option text or an empty string.</returns>
+    private static string Option(string keyword, string value)
     {
-        return value
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace("\r", " ", StringComparison.Ordinal)
-            .Replace("\n", " ", StringComparison.Ordinal);
+        return string.IsNullOrWhiteSpace(value) ? string.Empty : keyword + " " + value.Trim();
+    }
+
+    /// <summary>Formats an optional complete statement.</summary>
+    /// <param name="keyword">The BIRD statement keyword.</param>
+    /// <param name="value">The arguments.</param>
+    /// <returns>The statement followed by a semicolon, or an empty string.</returns>
+    private static string Statement(string keyword, string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? string.Empty : Option(keyword, value) + ";";
+    }
+
+    /// <summary>Formats a number or the original text of its expression.</summary>
+    /// <param name="expression">The optional non-literal expression.</param>
+    /// <param name="number">The optional literal value.</param>
+    /// <returns>The value formatted for BIRD.</returns>
+    private static string Expression(string expression, int? number)
+    {
+        return expression.Length > 0 ? expression.Trim() : number?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
     }
 }

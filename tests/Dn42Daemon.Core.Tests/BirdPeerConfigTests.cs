@@ -181,6 +181,126 @@ public sealed class BirdPeerConfigTests
         Assert.Equal("RemoteAs", issue.Field);
     }
 
+    /// <summary>Verifies that applying an unrelated edit keeps the original options and comments in place.</summary>
+    [Fact]
+    public void StructuredEditOnlyWritesTheChangedSetting()
+    {
+        const string input = """
+            /* peer */
+            protocol bgp edge from base {
+                neighbor fe80::1%'eth-2' port 1179 as (65000 + 2) external;
+                direct;
+                multihop (1 + 1);
+                hold time (30 + 60);
+                keepalive time KEEP;
+                bfd graceful;
+                passive off;
+                description "Old";
+                ipv4 {
+                    import table on;
+                    import none;
+                    export none;
+                };
+            }
+            """;
+
+        var parsed = BirdPeerConfigParser.Parse(input);
+        Assert.True(parsed.IsSupported, string.Join(" | ", parsed.Warnings));
+        var peer = Assert.IsType<BirdPeerDefinition>(parsed.Peer);
+        Assert.Equal("none", peer.Ipv4.Import);
+        Assert.Contains("import table on;", peer.Ipv4.Extra, StringComparison.Ordinal);
+        Assert.Equal("1179", peer.RemotePort);
+        Assert.Equal("external", peer.NeighborType);
+        Assert.Equal("(30 + 60)", peer.HoldTimeExpression);
+        Assert.Equal(input, BirdPeerConfigWriter.Write(peer));
+
+        var changed = peer with { Description = "New", Ipv4 = peer.Ipv4 with { Import = "all" } };
+        var context = new BirdPeerValidationContext { TemplateNames = new HashSet<string> { "base" } };
+        Assert.DoesNotContain(BirdPeerConfigValidator.Validate(changed, context), static issue => issue.IsError);
+        Assert.Equal(input.Replace("description \"Old\";", "description \"New\";", StringComparison.Ordinal)
+                          .Replace("import none;", "import all;", StringComparison.Ordinal),
+            BirdPeerConfigWriter.Write(changed));
+    }
+
+    /// <summary>Verifies that turning off inherited switches or multihop writes an explicit override.</summary>
+    [Fact]
+    public void TurningOffOptionsProducesExplicitOverrides()
+    {
+        const string input = "protocol bgp edge from base { neighbor 192.0.2.2 external; passive; bfd graceful; multihop 2; }";
+        var peer = Assert.IsType<BirdPeerDefinition>(BirdPeerConfigParser.Parse(input).Peer);
+        var changed = peer with { Passive = false, Bfd = false, Multihop = false };
+
+        Assert.Equal("protocol bgp edge from base { neighbor 192.0.2.2 external; passive off; bfd off; direct; }",
+            BirdPeerConfigWriter.Write(changed));
+    }
+
+    /// <summary>Verifies that changing split local clauses cannot change the order of source address selection.</summary>
+    [Fact]
+    public void SplitLocalOptionsCannotMoveAcrossSourceAddress()
+    {
+        const string input = """
+            protocol bgp edge {
+                local 192.0.2.1 port 1179;
+                source address 192.0.2.3;
+                local as 65000;
+                neighbor 192.0.2.2;
+                neighbor as 65002;
+                ipv4;
+            }
+            """;
+
+        var peer = Assert.IsType<BirdPeerDefinition>(BirdPeerConfigParser.Parse(input).Peer);
+        Assert.True(peer.Ipv4.Enabled);
+        Assert.Equal("192.0.2.1", peer.LocalAddress);
+        Assert.Equal("1179", peer.LocalPort);
+        Assert.Equal("65000", peer.LocalAs);
+        Assert.Equal("65002", peer.RemoteAs);
+        Assert.Equal(input, BirdPeerConfigWriter.Write(peer));
+        Assert.Contains(BirdPeerConfigValidator.Validate(peer with { LocalAs = "65001" }, new()), issue => issue.IsError);
+    }
+
+    /// <summary>Validates supported BGP declaration variants and keeps the original statement order.</summary>
+    /// <param name="input">The BIRD protocol declaration.</param>
+    [Theory]
+    [InlineData("protocol bgp { local (LOCAL_IP) port 1179 as (65000 + 1); neighbor EDGE_IP as 65002; ipv4; }")]
+    [InlineData("protocol bgp 'edge-west' from CHILD { source address LOCAL_IP; }")]
+    [InlineData("protocol bgp edge from CHILD { neighbor range 192.0.2.0/24 onlink external; interface range \"eth*\"; neighbors { import none; }; }")]
+    [InlineData("protocol bgp edge { local as 65000; neighbor 192.0.2.2 as 65002; vpn4 { import none; }; }")]
+    public void AdvancedAndInheritedNeighborsCanBeRetainedAndEdited(string input)
+    {
+        var parsed = BirdPeerConfigParser.Parse(input);
+        Assert.True(parsed.IsSupported, string.Join(" | ", parsed.Warnings));
+        var peer = Assert.IsType<BirdPeerDefinition>(parsed.Peer);
+        var context = new BirdPeerValidationContext { TemplateNames = new HashSet<string> { "'CHILD'" } };
+        var edited = peer with { Description = "updated" };
+
+        Assert.DoesNotContain(BirdPeerConfigValidator.Validate(edited, context), issue => issue.IsError);
+        Assert.Equal(input, BirdPeerConfigWriter.Write(peer));
+        var written = BirdPeerConfigWriter.Write(edited);
+        Assert.Contains("description \"updated\";", written, StringComparison.Ordinal);
+        Assert.Equal(peer.RemoteAddress, BirdPeerConfigParser.Parse(written).Peer!.RemoteAddress);
+    }
+
+    /// <summary>Finds both parent templates and protocol instances, even within a shared fragment.</summary>
+    [Fact]
+    public void InheritanceSourcesIncludeDerivedTemplates()
+    {
+        var names = BirdPeerConfigParser.GetInheritanceNames("""
+            /* header */
+            template bgp BASE {}
+            template bgp 'child' from BASE {}
+            protocol bgp parent from 'child' {}
+            protocol bgp {}
+            """);
+
+        Assert.Equal(["BASE", "'child'", "parent"], names);
+        Assert.True(BirdPeerConfigParser.TryGetTemplateName("template bgp CHILD from BASE {}", out var name));
+        Assert.Equal("CHILD", name);
+        Assert.Equal("fe80::1%eth1", BirdPeerConfigValidator.NormalizeAddress("fe80:0::1%'eth1'"));
+        Assert.NotEqual(BirdPeerConfigValidator.NormalizeAddress("fe80::1%eth1"),
+            BirdPeerConfigValidator.NormalizeAddress("fe80::1%eth2"));
+    }
+
     /// <summary>
     /// Writer round trips and produces valid bird syntax.
     /// </summary>

@@ -293,10 +293,12 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
         var templateNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in _blocks.Blocks)
         {
-            if (BirdPeerConfigParser.TryGetTemplateName(block.Content, out var templateName) &&
-                templateNames.Add(templateName))
+            foreach (var templateName in BirdPeerConfigParser.GetInheritanceNames(block.Content))
             {
-                Templates.Add(templateName);
+                if (templateNames.Add(templateName))
+                {
+                    Templates.Add(templateName);
+                }
             }
 
             if (!BirdPeerConfigParser.LooksLikeBgppPeer(block.Content))
@@ -673,9 +675,9 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
             names.Add(peer.Name);
             var rendered = BirdVariableRenderer.Render(peer.RemoteAddress, variables);
             if (rendered.Success &&
-                BirdPeerConfigValidator.TryParseAddress(rendered.Text, out var address))
+                BirdPeerConfigValidator.TryParseAddress(rendered.Text, out _))
             {
-                addresses.Add(address!.ToString());
+                addresses.Add(BirdPeerConfigValidator.NormalizeAddress(rendered.Text));
             }
         }
 

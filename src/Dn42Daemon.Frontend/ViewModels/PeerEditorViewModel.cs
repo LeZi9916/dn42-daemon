@@ -434,7 +434,7 @@ public sealed partial class PeerEditorViewModel : ObservableObject
     /// <returns>The resulting bird Peer Definition.</returns>
     public BirdPeerDefinition BuildDefinition()
     {
-        return new BirdPeerDefinition
+        return (_peer?.GetDefinition() ?? new BirdPeerDefinition()) with
         {
             Name = Name.Trim(),
             Template = Template?.Trim() ?? string.Empty,
@@ -442,14 +442,17 @@ public sealed partial class PeerEditorViewModel : ObservableObject
             RemoteAs = RemoteAs.Trim(),
             LocalAs = LocalAs.Trim(),
             SourceAddress = SourceAddress.Trim(),
-            Description = Description.Trim(),
+            Description = Description,
             Passive = Passive,
             Multihop = Multihop,
             MultihopHops = ParseNullableInt(MultihopHops),
+            MultihopExpression = ParseNullableInt(MultihopHops) is null ? MultihopHops.Trim() : string.Empty,
             Bfd = Bfd,
             HoldTime = ParseNullableInt(HoldTime),
+            HoldTimeExpression = ParseNullableInt(HoldTime) is null ? HoldTime.Trim() : string.Empty,
             KeepaliveTime = ParseNullableInt(KeepaliveTime),
-            Ipv4 = new BirdPeerChannel
+            KeepaliveTimeExpression = ParseNullableInt(KeepaliveTime) is null ? KeepaliveTime.Trim() : string.Empty,
+            Ipv4 = (_peer?.GetDefinition()?.Ipv4 ?? new BirdPeerChannel()) with
             {
                 Enabled = Ipv4Enabled,
                 Table = Ipv4Table.Trim(),
@@ -457,7 +460,7 @@ public sealed partial class PeerEditorViewModel : ObservableObject
                 Export = Ipv4Export.Trim(),
                 Extra = Ipv4Extra
             },
-            Ipv6 = new BirdPeerChannel
+            Ipv6 = (_peer?.GetDefinition()?.Ipv6 ?? new BirdPeerChannel()) with
             {
                 Enabled = Ipv6Enabled,
                 Table = Ipv6Table.Trim(),
@@ -476,13 +479,6 @@ public sealed partial class PeerEditorViewModel : ObservableObject
     private void Apply()
     {
         if (_peer is null || !_peer.IsManaged)
-        {
-            return;
-        }
-
-        if (!TryParseOptionalNumber(MultihopHops, "多跳跳数", out _) ||
-            !TryParseOptionalNumber(HoldTime, "Hold time", out _) ||
-            !TryParseOptionalNumber(KeepaliveTime, "Keepalive time", out _))
         {
             return;
         }
@@ -641,10 +637,10 @@ public sealed partial class PeerEditorViewModel : ObservableObject
         Description = peer.Description;
         Passive = peer.Passive;
         Multihop = peer.Multihop;
-        MultihopHops = FormatNullable(peer.MultihopHops);
+        MultihopHops = peer.MultihopExpression.Length > 0 ? peer.MultihopExpression : FormatNullable(peer.MultihopHops);
         Bfd = peer.Bfd;
-        HoldTime = FormatNullable(peer.HoldTime);
-        KeepaliveTime = FormatNullable(peer.KeepaliveTime);
+        HoldTime = peer.HoldTimeExpression.Length > 0 ? peer.HoldTimeExpression : FormatNullable(peer.HoldTime);
+        KeepaliveTime = peer.KeepaliveTimeExpression.Length > 0 ? peer.KeepaliveTimeExpression : FormatNullable(peer.KeepaliveTime);
         Ipv4Enabled = peer.Ipv4.Enabled;
         Ipv4Table = peer.Ipv4.Table;
         Ipv4Import = peer.Ipv4.Import;
@@ -687,36 +683,6 @@ public sealed partial class PeerEditorViewModel : ObservableObject
         Ipv6Export = string.Empty;
         Ipv6Extra = string.Empty;
         ExtraConfig = string.Empty;
-    }
-
-    /// <summary>
-    /// Attempts to parse Optional Number.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="label">The label.</param>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
-    private bool TryParseOptionalNumber(string text, string label, out int? value)
-    {
-        value = ParseNullableInt(text);
-        if (value is null && !string.IsNullOrWhiteSpace(text))
-        {
-            Issues =
-            [
-                new BirdPeerValidationIssue
-                {
-                    Severity = BirdPeerValidationSeverity.Error,
-                    Field = label,
-                    Message = label + "必须是整数。"
-                }
-            ];
-            HasIssues = true;
-            HasErrors = true;
-            StatusMessage = label + "必须是整数。";
-            return false;
-        }
-
-        return true;
     }
 
     /// <summary>

@@ -111,6 +111,49 @@ public sealed class PeersViewModelTests
         Assert.Contains("description \"Scoped uplink\";", updated.Content, StringComparison.Ordinal);
     }
 
+    /// <summary>Applies edits through the real Peer form without normalizing unedited settings.</summary>
+    [Fact]
+    public void EditingPeerFormPreservesBfdAndExplicitOffOverrides()
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks;
+        const string input = """
+            protocol bgp preserve_form {
+                local as 65000;
+                neighbor 192.0.2.2 port 1179 as 65002 external;
+                bfd graceful;
+                passive off;
+                hold time (30 + 60);
+                ipv4 {
+                    import table on;
+                    import none;
+                };
+                description "old";
+            }
+            """;
+        blocks.Add(new BirdBlockDefinition
+        {
+            Id = "preserve-form",
+            Title = "preserve_form",
+            Kind = BirdBlockKind.Peer,
+            Content = input
+        });
+        session.Blocks.Load(session.Service.Snapshot);
+        session.Blocks.SelectedNodeName = "cn1";
+        session.Peers.RebuildPeers();
+        session.Peers.SelectedPeer = Assert.Single(session.Peers.Peers, peer => peer.Name == "preserve_form");
+
+        var editor = session.Peers.Editor;
+        Assert.Equal("(30 + 60)", editor.HoldTime);
+        Assert.Equal("none", editor.Ipv4Import);
+        editor.Description = "new";
+        editor.ApplyCommand.Execute(null);
+
+        Assert.False(editor.HasErrors, string.Join(" | ", editor.Issues.Select(issue => issue.Message)));
+        Assert.Equal(input.Replace("description \"old\";", "description \"new\";", StringComparison.Ordinal),
+            Assert.Single(blocks, block => block.Id == "preserve-form").Content);
+    }
+
     /// <summary>
     /// Invalid peer is not applied.
     /// </summary>

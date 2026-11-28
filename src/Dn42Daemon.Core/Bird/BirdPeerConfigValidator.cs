@@ -53,33 +53,38 @@ public static partial class BirdPeerConfigValidator
             Error(issues, "RemoteAs", "用 internal 或 external 指定邻居类型时，请直接填写关键字。");
         }
 
+        var original = peer;
         peer = resolved;
         var name = peer.Name?.Trim() ?? string.Empty;
-        if (name.Length == 0)
+        if (name.Length == 0 && original.Source is null)
         {
             Error(issues, "Name", "Peer 名称不能为空。");
         }
-        else if (!Regex.IsMatch(name, IdentifierPattern, RegexOptions.CultureInvariant))
+        else if (name.Length > 0 && !IsSymbol(name))
         {
-            Error(issues, "Name", "Peer 名称只能包含字母、数字和下划线，且不能以数字开头。");
+            Error(issues, "Name", "请输入合法的 BIRD 标识符或单引号名称。");
         }
-        else if (context.ExistingNames.Contains(name))
+        else if (name.Length > 0 && context.ExistingNames.Any(existing => SameSymbol(existing, name)))
         {
             Error(issues, "Name", $"Peer 名称 '{name}' 已在当前节点使用。");
         }
 
         var template = peer.Template?.Trim() ?? string.Empty;
-        if (template.Length > 0 && !context.TemplateNames.Contains(template))
+        if (template.Length > 0 && !IsSymbol(template))
         {
-            Error(issues, "Template", $"模板 '{template}' 不存在或不可用于当前节点。");
+            Error(issues, "Template", "请输入合法的 BIRD 模板或协议名称。");
+        }
+        else if (template.Length > 0 && !context.TemplateNames.Any(existing => SameSymbol(existing, template)))
+        {
+            Warning(issues, "Template", $"未在当前配置块列表中找到 '{template}'，由节点 BIRD 检查继承关系。");
         }
 
         var remoteAddress = peer.RemoteAddress?.Trim() ?? string.Empty;
-        if (remoteAddress.Length == 0)
+        if (remoteAddress.Length == 0 && template.Length == 0)
         {
             Error(issues, "RemoteAddress", "远端地址不能为空。");
         }
-        else if (!TryParseAddress(remoteAddress, out _))
+        else if (remoteAddress.Length > 0 && !IsEndpoint(remoteAddress, allowRange: true))
         {
             Error(issues, "RemoteAddress", $"无法解析远端地址 '{remoteAddress}'。");
         }
@@ -88,7 +93,8 @@ public static partial class BirdPeerConfigValidator
             Warning(issues, "RemoteAddress", $"远端地址 '{remoteAddress}' 已有其他 Peer 使用。");
         }
 
-        ValidateAs(issues, "RemoteAs", peer.RemoteAs, required: true, "远端 AS");
+        ValidateAs(issues, "RemoteAs", peer.RemoteAs,
+            required: template.Length == 0 && peer.NeighborType.Length == 0, "远端 AS");
         ValidateAs(issues, "LocalAs", peer.LocalAs, required: template.Length == 0, "本地 AS");
 
         var sourceAddress = peer.SourceAddress?.Trim() ?? string.Empty;
@@ -100,9 +106,14 @@ public static partial class BirdPeerConfigValidator
                 Error(issues, "SourceAddress", "源地址与远端地址的地址族不一致。");
             }
         }
-        else if (sourceAddress.Length > 0)
+        else if (sourceAddress.Length > 0 && !IsEndpoint(sourceAddress))
         {
             Error(issues, "SourceAddress", $"无法解析源地址 '{sourceAddress}'。");
+        }
+
+        if (peer.LocalAddress.Length > 0 && !IsEndpoint(peer.LocalAddress))
+        {
+            Error(issues, "LocalAddress", "无法解析本地地址。");
         }
 
         if (peer.MultihopHops is int hops && (hops < 1 || hops > 255))
@@ -110,24 +121,42 @@ public static partial class BirdPeerConfigValidator
             Error(issues, "Multihop", "多跳跳数必须在 1..255 之间。");
         }
 
-        ValidateTimer(issues, "HoldTime", peer.HoldTime, "Hold time");
-        ValidateTimer(issues, "KeepaliveTime", peer.KeepaliveTime, "Keepalive time");
+        ValidateTimer(issues, "HoldTime", peer.HoldTime, "Hold time", allowZero: true);
+        ValidateTimer(issues, "KeepaliveTime", peer.KeepaliveTime, "Keepalive time", allowZero: false);
         if (peer.HoldTime is int hold && peer.KeepaliveTime is int keepalive && keepalive > hold)
         {
             Warning(issues, "KeepaliveTime", "Keepalive 时间大于 Hold time，BIRD 可能无法建立稳定会话。");
         }
 
-        if (template.Length == 0 && !peer.Ipv4.Enabled && !peer.Ipv6.Enabled)
+        if (template.Length == 0 && !peer.Ipv4.Enabled && !peer.Ipv6.Enabled && !HasAdditionalChannel(peer.ExtraConfig))
         {
-            Error(issues, "Channels", "没有模板时至少需要启用 IPv4 或 IPv6 通道。");
+            Error(issues, "Channels", "没有模板时至少需要启用一个 BIRD 通道。");
         }
 
-        if (name.Length > 0)
+        if (name.Length > 0 || original.Source is not null)
         {
             try
             {
-                var generated = BirdPeerConfigWriter.Write(peer);
-                foreach (var diagnostic in BirdConfigSyntaxChecker.Analyze(generated).Diagnostics)
+                var source = BirdPeerConfigWriter.Write(original);
+                var reparsed = BirdPeerConfigParser.Parse(source);
+                if (!reparsed.IsSupported)
+                {
+                    foreach (var warning in reparsed.Warnings)
+                    {
+                        Error(issues, "Config", warning);
+                    }
+                }
+
+                var generated = BirdVariableRenderer.Render(source, context.Variables);
+                if (!generated.Success)
+                {
+                    foreach (var issue in generated.Issues)
+                    {
+                        Error(issues, "Config", issue.Message);
+                    }
+                }
+
+                foreach (var diagnostic in BirdConfigSyntaxChecker.Analyze(generated.Text).Diagnostics)
                 {
                     var message = "生成配置：" + diagnostic.Message;
                     if (diagnostic.Severity == BirdSyntaxSeverity.Error)
@@ -163,21 +192,19 @@ public static partial class BirdPeerConfigValidator
         BirdPeerValidationContext context,
         List<BirdPeerValidationIssue> issues)
     {
-        var resolved = new BirdPeerDefinition
+        var resolved = peer with
         {
-            Name = peer.Name,
-            Template = peer.Template,
+            LocalAddress = ResolveText(peer.LocalAddress, "LocalAddress", context, issues),
+            LocalPort = ResolveText(peer.LocalPort, "LocalPort", context, issues),
+            RemotePort = ResolveText(peer.RemotePort, "RemotePort", context, issues),
+            MultihopExpression = ResolveText(peer.MultihopExpression, "Multihop", context, issues),
+            HoldTimeExpression = ResolveText(peer.HoldTimeExpression, "HoldTime", context, issues),
+            KeepaliveTimeExpression = ResolveText(peer.KeepaliveTimeExpression, "KeepaliveTime", context, issues),
             RemoteAddress = ResolveText(peer.RemoteAddress, "RemoteAddress", context, issues),
             RemoteAs = ResolveText(peer.RemoteAs, "RemoteAs", context, issues),
             LocalAs = ResolveText(peer.LocalAs, "LocalAs", context, issues),
             SourceAddress = ResolveText(peer.SourceAddress, "SourceAddress", context, issues),
             Description = ResolveText(peer.Description, "Description", context, issues),
-            Passive = peer.Passive,
-            Multihop = peer.Multihop,
-            MultihopHops = peer.MultihopHops,
-            Bfd = peer.Bfd,
-            HoldTime = peer.HoldTime,
-            KeepaliveTime = peer.KeepaliveTime,
             Ipv4 = ResolveChannel(peer.Ipv4, "Ipv4", context, issues),
             Ipv6 = ResolveChannel(peer.Ipv6, "Ipv6", context, issues),
             ExtraConfig = ResolveText(peer.ExtraConfig, "ExtraConfig", context, issues)
@@ -245,7 +272,9 @@ public static partial class BirdPeerConfigValidator
     /// <returns>true when the operation succeeds; otherwise, false.</returns>
     private static bool HasNullResolvedFields(BirdPeerDefinition peer)
     {
-        return peer.RemoteAddress is null ||
+        return peer.LocalAddress is null || peer.LocalPort is null || peer.RemotePort is null ||
+            peer.MultihopExpression is null || peer.HoldTimeExpression is null || peer.KeepaliveTimeExpression is null ||
+            peer.RemoteAddress is null ||
             peer.RemoteAs is null ||
             peer.LocalAs is null ||
             peer.SourceAddress is null ||
@@ -325,15 +354,16 @@ public static partial class BirdPeerConfigValidator
             return;
         }
 
-        if (Regex.IsMatch(candidate, IdentifierPattern, RegexOptions.CultureInvariant))
+        if (IsSymbol(candidate) || IsExpression(candidate))
         {
             return;
         }
 
-        if (!uint.TryParse(candidate, NumberStyles.None, CultureInfo.InvariantCulture, out var asn) ||
-            asn == 0)
+        var hexadecimal = candidate.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+        if (!uint.TryParse(hexadecimal ? candidate.AsSpan(2) : candidate.AsSpan(),
+                hexadecimal ? NumberStyles.HexNumber : NumberStyles.None, CultureInfo.InvariantCulture, out var asn) || asn == 0)
         {
-            Error(issues, field, label + "必须是 1..4294967295 的数字或合法标识符。");
+            Error(issues, field, label + "必须是有效的 AS 数字、标识符或括号表达式。");
         }
     }
 
@@ -344,16 +374,74 @@ public static partial class BirdPeerConfigValidator
     /// <param name="field">The field.</param>
     /// <param name="value">The value.</param>
     /// <param name="label">The label.</param>
+    /// <param name="allowZero">Whether zero disables the timer.</param>
     private static void ValidateTimer(
         List<BirdPeerValidationIssue> issues,
         string field,
         int? value,
-        string label)
+        string label,
+        bool allowZero)
     {
-        if (value is < 0 or > 65535)
+        var minimum = allowZero ? 3 : 1;
+        if (value is int seconds && (seconds < minimum || seconds > 65535) && !(allowZero && seconds == 0))
         {
-            Error(issues, field, label + "必须在 0..65535 之间。");
+            Error(issues, field, allowZero ? label + "必须为 0 或 3..65535。" : label + "必须为 1..65535。");
         }
+    }
+
+    /// <summary>Checks a BIRD symbol, including an apostrophed symbol.</summary>
+    /// <param name="value">The symbol text.</param>
+    /// <returns>Whether the text is syntactically a symbol.</returns>
+    private static bool IsSymbol(string value)
+    {
+        return Regex.IsMatch(value, IdentifierPattern, RegexOptions.CultureInvariant) ||
+               (value.StartsWith('\'') && BirdConfigLexer.Tokenize(value) is [{ Kind: BirdSyntaxTokenKind.Identifier }]);
+    }
+
+    /// <summary>Compares spellings of the same BIRD symbol.</summary>
+    /// <param name="left">The first spelling.</param>
+    /// <param name="right">The second spelling.</param>
+    /// <returns>Whether they denote the same name.</returns>
+    private static bool SameSymbol(string left, string right)
+    {
+        return string.Equals(left.Trim('\''), right.Trim('\''), StringComparison.Ordinal);
+    }
+
+    /// <summary>Recognizes a parenthesized BIRD constant expression.</summary>
+    /// <param name="value">The expression text.</param>
+    /// <returns>Whether it is enclosed in parentheses.</returns>
+    private static bool IsExpression(string value)
+    {
+        return value.Length > 2 && value[0] == '(' && value[^1] == ')';
+    }
+
+    /// <summary>Checks the spelling of a BIRD endpoint or a dynamic neighbor range.</summary>
+    /// <param name="value">The endpoint text.</param>
+    /// <param name="allowRange">Whether dynamic neighbor prefixes are allowed.</param>
+    /// <returns>Whether the endpoint has a supported BIRD form.</returns>
+    private static bool IsEndpoint(string value, bool allowRange = false)
+    {
+        if (allowRange && value.Length > 5 && value.StartsWith("range", StringComparison.Ordinal) && char.IsWhiteSpace(value[5]))
+        {
+            var range = value[6..].Trim();
+            return IsSymbol(range) || IsExpression(range) ||
+                   BirdConfigLexer.TryParseNetworkLiteral(range, out _, out var length) && length >= 0;
+        }
+
+        return TryParseAddress(value, out _) || IsSymbol(value) || IsExpression(value);
+    }
+
+    /// <summary>Checks the top-level extra settings for a channel outside the dedicated form.</summary>
+    /// <param name="extra">The raw extra settings.</param>
+    /// <returns>Whether the source declares another BIRD channel.</returns>
+    private static bool HasAdditionalChannel(string extra)
+    {
+        return BirdPeerConfigParser.GetStatements(extra).Any(statement =>
+        {
+            var token = BirdConfigLexer.Tokenize(statement).FirstOrDefault(static item => !item.IsTrivia);
+            return token?.Text is "ipv4" or "ipv6" or "vpn4" or "vpn6" or "flow4" or "flow6" or
+                "mpls" or "evpn" or "neighbors";
+        });
     }
 
     /// <summary>
@@ -361,11 +449,15 @@ public static partial class BirdPeerConfigValidator
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>The resulting string.</returns>
-    private static string NormalizeAddress(string value)
+    public static string NormalizeAddress(string value)
     {
-        return TryParseAddress(value, out var address)
-            ? address!.ToString()
-            : value.Trim();
+        if (!TryParseAddress(value, out var address))
+        {
+            return value.Trim();
+        }
+
+        var scope = value.IndexOf('%');
+        return scope < 0 ? address!.ToString() : address + "%" + value[(scope + 1)..].Trim().Trim('\'');
     }
 
     /// <summary>

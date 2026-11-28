@@ -7,7 +7,7 @@ namespace Dn42Daemon.Core.Bird;
 /// Structured view of one Bird BGP instance. The block content remains the source
 /// of truth; this model is used by the Peer manager parser/writer.
 /// </summary>
-public sealed class BirdPeerDefinition
+public sealed record BirdPeerDefinition
 {
     /// <summary>
     /// Gets or initializes the name.
@@ -89,6 +89,33 @@ public sealed class BirdPeerDefinition
     /// </summary>
     public string ExtraConfig { get; init; } = string.Empty;
 
+    /// <summary>Gets the optional local endpoint IP from a local clause.</summary>
+    public string LocalAddress { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional local BGP port expression.</summary>
+    public string LocalPort { get; init; } = string.Empty;
+
+    /// <summary>Gets the optional remote BGP port expression.</summary>
+    public string RemotePort { get; init; } = string.Empty;
+
+    /// <summary>Gets the peer type when specified alongside an explicit remote AS.</summary>
+    public string NeighborType { get; init; } = string.Empty;
+
+    /// <summary>Gets whether the neighbor clause specifies onlink.</summary>
+    public bool NeighborOnlink { get; init; }
+
+    /// <summary>Gets the non-literal hold time expression, when one was specified.</summary>
+    public string HoldTimeExpression { get; init; } = string.Empty;
+
+    /// <summary>Gets the non-literal keepalive time expression, when one was specified.</summary>
+    public string KeepaliveTimeExpression { get; init; } = string.Empty;
+
+    /// <summary>Gets the non-literal multihop expression, when one was specified.</summary>
+    public string MultihopExpression { get; init; } = string.Empty;
+
+    /// <summary>Gets the original configuration and field ranges for a parsed Peer.</summary>
+    internal BirdPeerSource? Source { get; init; }
+
     /// <summary>Checks whether a neighbor uses a peer type in place of a remote AS.</summary>
     /// <param name="value">The trimmed AS value or neighbor keyword.</param>
     /// <returns>True for a BIRD peer type keyword.</returns>
@@ -101,7 +128,7 @@ public sealed class BirdPeerDefinition
 /// <summary>
 /// Represents the Bird peer channel.
 /// </summary>
-public sealed class BirdPeerChannel
+public sealed record BirdPeerChannel
 {
     /// <summary>
     /// Gets or initializes the enabled.
@@ -127,6 +154,9 @@ public sealed class BirdPeerChannel
     /// Gets or initializes the extra.
     /// </summary>
     public string Extra { get; init; } = string.Empty;
+
+    /// <summary>Gets the source of a parsed channel with a braced body.</summary>
+    internal BirdPeerSource? Source { get; init; }
 }
 
 /// <summary>

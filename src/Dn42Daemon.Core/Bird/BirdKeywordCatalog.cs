@@ -205,7 +205,7 @@ public static class BirdKeywordCatalog
     {
         "aspa", "attribute", "const", "debug", "define", "enum", "evaluate", "filter", "function",
         "graceful", "hostname", "include", "ipv4", "ipv6", "listen", "log", "mrt", "password",
-        "protocol", "roa", "roa4", "roa6", "router", "rpki", "table", "template", "timeformat"
+        "protocol", "roa", "roa4", "roa6", "router", "rpki", "table", "template", "timeformat", "thread", "threads", "eth", "eval"
     };
 
     /// <summary>

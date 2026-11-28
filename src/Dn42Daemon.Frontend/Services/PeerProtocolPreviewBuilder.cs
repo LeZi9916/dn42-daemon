@@ -88,11 +88,6 @@ public static class PeerProtocolPreviewBuilder
         BirdPeerDefinition definition,
         IReadOnlyDictionary<string, string> values)
     {
-        if (string.IsNullOrWhiteSpace(definition.Name))
-        {
-            return Failure("填写 Peer 名称后生成 protocol 预览。");
-        }
-
         string source;
         try
         {
