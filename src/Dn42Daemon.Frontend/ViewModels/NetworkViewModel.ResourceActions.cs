@@ -107,9 +107,17 @@ public sealed partial class NetworkViewModel
         return CanImportLive() && GetLiveRows(kind).Any(static row => row.CanImport && row.IsSelected);
     }
 
+    /// <summary>Checks whether any live row in scope is selected, regardless of import eligibility.</summary>
+    /// <param name="kind">The originating table, or null to include both tables.</param>
+    /// <returns>Whether the selection can be cleared.</returns>
+    private bool CanClearLiveSelection(LiveResourceKind? kind)
+    {
+        return GetLiveRows(kind).Any(static row => row.IsSelected);
+    }
+
     /// <summary>Clears the live resource selection in scope.</summary>
     /// <param name="kind">The originating table, or null to include both tables.</param>
-    [RelayCommand(CanExecute = nameof(CanImportSelected))]
+    [RelayCommand(CanExecute = nameof(CanClearLiveSelection))]
     private void ClearLiveSelection(LiveResourceKind? kind)
     {
         foreach (var row in GetLiveRows(kind))

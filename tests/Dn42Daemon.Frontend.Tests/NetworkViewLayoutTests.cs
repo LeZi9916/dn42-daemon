@@ -256,6 +256,83 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
+    /// <summary>Checks resource selection throughout each checkbox target in the main window.</summary>
+    /// <param name="dark">Whether to render the dark theme.</param>
+    /// <param name="width">The width of the main window.</param>
+    /// <returns>The asynchronous pointer selection verification.</returns>
+    [AvaloniaTheory]
+    [InlineData(false, 1280)]
+    [InlineData(true, 1440)]
+    public async Task ResourceCheckboxTargetsToggleSelection(bool dark, int width)
+    {
+        using var session = new FrontendTestSession();
+        using var main = session.CreateMainViewModel();
+        session.Service.UpdateNodeResources("cn1",
+            [new InterfaceDesired { Id = "dummy0", Name = "dummy0", Kind = InterfaceKind.Dummy }],
+            [
+                new TunnelDesired
+                {
+                    Id = "gre0", Name = "gre0", Kind = TunnelKind.Gre,
+                    Gre = new GreSettings { Local = "192.0.2.1", Remote = "192.0.2.2" }
+                }
+            ]);
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 0);
+        session.Connection.NetworkState = new NetworkStateResponse
+        {
+            Interfaces =
+            [
+                new NetworkInterfaceState { Name = "dummy0", Kind = InterfaceKind.Dummy, Exists = true },
+                new NetworkInterfaceState { Name = "dummy1", Kind = InterfaceKind.Dummy, Exists = true }
+            ],
+            Tunnels =
+            [
+                new TunnelLiveState { Name = "gre0", Kind = TunnelKind.Gre, Exists = true },
+                new TunnelLiveState
+                {
+                    Name = "gre1", Kind = TunnelKind.Gre, Exists = true,
+                    LocalEndpoint = "192.0.2.1", RemoteEndpoint = "192.0.2.2"
+                }
+            ]
+        };
+        await session.Network.RefreshCommand.ExecuteAsync(null);
+        var window = new MainWindow
+        {
+            DataContext = main,
+            Width = width,
+            Height = 900,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            main.ShowNetworkCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var view = Assert.Single(window.GetVisualDescendants().OfType<NetworkView>());
+            var checkBoxes = view.GetVisualDescendants().OfType<CheckBox>()
+                .Where(static item => item.DataContext is NetworkResourceRowViewModel).ToArray();
+            Assert.Equal(6, checkBoxes.Length);
+            foreach (var checkBox in checkBoxes)
+            {
+                var row = Assert.IsAssignableFrom<NetworkResourceRowViewModel>(checkBox.DataContext);
+                Assert.True(checkBox.IsEffectivelyEnabled);
+                foreach (var point in new[] { new Point(2, 2), new Point(10, 16), new Point(26, 24) })
+                {
+                    Click(window, checkBox, point);
+                    Assert.True(row.IsSelected, $"{row.GetType().Name} did not select at {point}.");
+                    Assert.True(checkBox.IsChecked);
+                    Click(window, checkBox, point);
+                    Assert.False(row.IsSelected, $"{row.GetType().Name} did not clear at {point}.");
+                    Assert.False(checkBox.IsChecked);
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Checks that row and header columns share their actual widths.</summary>
     /// <param name="view">The network view.</param>
     /// <param name="listName">The name of the table's items control.</param>
@@ -289,7 +366,8 @@ public sealed class NetworkViewLayoutTests
     /// <summary>Brings a table control into view and clicks it using a simulated mouse.</summary>
     /// <param name="window">The window hosting the network view.</param>
     /// <param name="control">The control to click.</param>
-    private static void Click(Window window, Control control)
+    /// <param name="localPoint">The point within the control, or null to click its center.</param>
+    private static void Click(Window window, Control control, Point? localPoint = null)
     {
         var scroller = control.GetVisualAncestors().OfType<ScrollViewer>().Last();
         var position = control.TranslatePoint(default, scroller);
@@ -297,12 +375,16 @@ public sealed class NetworkViewLayoutTests
         scroller.Offset = new Vector(scroller.Offset.X, scroller.Offset.Y + position.Value.Y - (scroller.Viewport.Height / 2));
         window.UpdateLayout();
         Dispatcher.UIThread.RunJobs();
-        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
+        var point = control.TranslatePoint(localPoint ?? new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
         Assert.NotNull(point);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
         Dispatcher.UIThread.RunJobs();
         window.MouseMove(point.Value, RawInputModifiers.None);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        Dispatcher.UIThread.RunJobs();
         window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        Dispatcher.UIThread.RunJobs();
         window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
     }

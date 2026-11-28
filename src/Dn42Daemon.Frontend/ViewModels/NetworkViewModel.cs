@@ -976,7 +976,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             var inProject = projectNames.Contains(item.Name);
             var row = new LiveInterfaceRowViewModel(
                 item, inProject, GetInterfaceImportIssue(item, inProject, liveTunnels.ContainsKey(item.Name)));
-            row.IsSelected = row.CanImport && selectedInterfaces.Contains(item.Name);
+            row.IsSelected = selectedInterfaces.Contains(item.Name);
             row.PropertyChanged += OnResourceSelectionChanged;
             LiveInterfaces.Add(row);
         }
@@ -986,7 +986,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         {
             var inProject = projectNames.Contains(item.Name);
             var row = new LiveTunnelRowViewModel(item, inProject, GetTunnelImportIssue(item, inProject));
-            row.IsSelected = row.CanImport && selectedTunnels.Contains(item.Name);
+            row.IsSelected = selectedTunnels.Contains(item.Name);
             row.PropertyChanged += OnResourceSelectionChanged;
             LiveTunnels.Add(row);
         }

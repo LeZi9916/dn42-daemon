@@ -73,6 +73,10 @@ public sealed class NetworkResourceActionsTests
         session.Network.ClearLiveSelectionCommand.Execute(null);
         Assert.False(session.Network.ImportSelectedCommand.CanExecute(null));
         session.Network.SelectLiveCommand.Execute(null);
+        foreach (var row in session.Network.LiveInterfaces.Cast<LiveResourceRowViewModel>().Concat(session.Network.LiveTunnels))
+        {
+            row.IsSelected = true;
+        }
         var changes = 0;
         session.Service.NodesChanged += (_, _) => changes++;
 
@@ -115,6 +119,51 @@ public sealed class NetworkResourceActionsTests
         Assert.Equal(2, session.Service.Snapshot.Nodes["cn1"].Tunnels.Count);
         var saved = Assert.Single(session.Service.Snapshot.Nodes["cn1"].Tunnels, item => item.Name == "wg0");
         Assert.Equal(0xca6cu, saved.WireGuard!.FwMark);
+    }
+
+    /// <summary>Checks selection, refresh, and clearing when every selected live row is ineligible for import.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task IneligibleLiveSelectionsSurviveRefreshAndCanBeClearedPerTable()
+    {
+        using var session = new FrontendTestSession();
+        session.Network.SelectedNodeName = "cn1";
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 0);
+        session.Connection.NetworkState = new NetworkStateResponse
+        {
+            Interfaces = [new NetworkInterfaceState { Name = "missing0", Kind = InterfaceKind.Dummy }],
+            Tunnels = [new TunnelLiveState { Name = "complex0", Kind = TunnelKind.Gre, Exists = true, HasUnsupportedOptions = true }]
+        };
+        await session.Network.RefreshCommand.ExecuteAsync(null);
+        var liveInterface = Assert.Single(session.Network.LiveInterfaces);
+        var liveTunnel = Assert.Single(session.Network.LiveTunnels);
+        Assert.False(liveInterface.CanImport);
+        Assert.False(liveTunnel.CanImport);
+        liveInterface.IsSelected = true;
+        liveTunnel.IsSelected = true;
+
+        Assert.True(session.Network.ClearLiveSelectionCommand.CanExecute(null));
+        Assert.True(session.Network.ClearLiveSelectionCommand.CanExecute(LiveResourceKind.Interface));
+        Assert.True(session.Network.ClearLiveSelectionCommand.CanExecute(LiveResourceKind.Tunnel));
+        Assert.False(session.Network.ImportSelectedCommand.CanExecute(null));
+        Assert.False(session.Network.ImportSelectedCommand.CanExecute(LiveResourceKind.Interface));
+        Assert.False(session.Network.ImportSelectedCommand.CanExecute(LiveResourceKind.Tunnel));
+        session.Network.ImportSelectedCommand.Execute(null);
+        Assert.Empty(session.Service.Snapshot!.Nodes["cn1"].Interfaces);
+        Assert.Empty(session.Service.Snapshot.Nodes["cn1"].Tunnels);
+
+        await session.Network.RefreshCommand.ExecuteAsync(null);
+        Assert.True(Assert.Single(session.Network.LiveInterfaces).IsSelected);
+        Assert.True(Assert.Single(session.Network.LiveTunnels).IsSelected);
+        Assert.False(session.Network.ImportSelectedCommand.CanExecute(null));
+        session.Network.ClearLiveSelectionCommand.Execute(LiveResourceKind.Interface);
+        Assert.False(Assert.Single(session.Network.LiveInterfaces).IsSelected);
+        Assert.True(Assert.Single(session.Network.LiveTunnels).IsSelected);
+        Assert.False(session.Network.ClearLiveSelectionCommand.CanExecute(LiveResourceKind.Interface));
+        Assert.True(session.Network.ClearLiveSelectionCommand.CanExecute(LiveResourceKind.Tunnel));
+        session.Network.ClearLiveSelectionCommand.Execute(null);
+        Assert.False(Assert.Single(session.Network.LiveTunnels).IsSelected);
+        Assert.False(session.Network.ClearLiveSelectionCommand.CanExecute(null));
     }
 
     /// <summary>Checks that the editor retains an imported mark and parses edited values.</summary>

@@ -443,7 +443,7 @@
                         <Border Classes="tableRow">
                           <Grid ColumnDefinitions="136,84,64,60,*,88,114">
                             <Grid ColumnDefinitions="28,*">
-                              <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
+                              <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                         ToolTip.Tip="{Binding ImportIssue}" ToolTip.ShowOnDisabled="True"
                                         AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
                               <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Foreground="{DynamicResource AppTextPrimary}" />
@@ -521,7 +521,7 @@
                           <StackPanel Spacing="6">
                             <Grid ColumnDefinitions="136,84,64,60,*,88,114">
                               <Grid ColumnDefinitions="28,*">
-                                <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
+                                <CheckBox Classes="networkSelection" IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                           ToolTip.Tip="{Binding ImportIssue}" ToolTip.ShowOnDisabled="True"
                                           AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" Foreground="{DynamicResource AppTextPrimary}" />
