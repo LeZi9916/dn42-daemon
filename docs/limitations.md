@@ -51,7 +51,7 @@
 7. **接口持久化依赖 backend**：`ifupdown` 写入 `interfaces.d`；`systemd-networkd`/`netplan`/`networkmanager` 写各自原生片段；`runtime-only` 重启后状态丢失。
 8. **必须 root**：写 `/etc/bird`、执行 `birdc`、改接口都需要 root。
 9. **Linux 专用运行**：Windows 只能构建/分析，不能运行守护进程（桌面端除外）。
-10. **AOT 与 libc 绑定**：Linux 产物依赖构建机 glibc 下限；跨发行版需重编。
+10. **AOT 与 libc 绑定**：Linux 分为 glibc 和 musl 产物，目标节点需匹配其 libc 和 CPU 架构。glibc 产物还受构建环境的 glibc 版本下限约束。
 11. **JSON 严格模式**：未知字段导致反序列化失败，升级配置时可能「突然不兼容」。
 12. **生成文件不可手改**：对 `/etc/bird/bird.conf`、`blocks/`、`assets/` 的手工修改会在下次 apply 被覆盖。
 13. **块内容即 Bird 语法**：守护进程只做 `bird -p` 校验；坏块会导致 apply 失败（写盘前）。

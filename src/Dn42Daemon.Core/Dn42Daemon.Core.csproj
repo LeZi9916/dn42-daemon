@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Dn42Daemon.Contracts\Dn42Daemon.Contracts.csproj" />
+    <InternalsVisibleTo Include="Dn42Daemon.Core.Tests" />
   </ItemGroup>
 </Project>

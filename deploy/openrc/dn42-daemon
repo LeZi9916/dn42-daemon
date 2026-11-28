@@ -1,0 +1,34 @@
+#!/sbin/openrc-run
+
+description="dn42 BIRD configuration and network manager"
+supervisor="supervise-daemon"
+command="/usr/local/bin/dn42-daemon"
+dn42_config="/etc/dn42-daemon/daemon.json"
+if [ -f /etc/dn42-daemon/openrc-config-path ]; then
+    IFS= read -r dn42_config < /etc/dn42-daemon/openrc-config-path
+fi
+command_args="run --config '${dn42_config}'"
+respawn_delay=5
+respawn_max=5
+respawn_period=300
+retry="SIGINT/30/SIGKILL/5"
+output_log="/var/log/dn42-daemon/daemon.log"
+error_log="${output_log}"
+umask=0077
+
+depend() {
+    need net
+    after bird firewall
+    use logger
+}
+
+start_pre() {
+    if [ ! -f "${dn42_config}" ]; then
+        eerror "Configuration file not found: ${dn42_config}"
+        return 1
+    fi
+
+    checkpath --directory --mode 0700 --owner root:root /var/log/dn42-daemon || return 1
+    checkpath --file --mode 0600 --owner root:root "${output_log}" || return 1
+    "${command}" doctor --config "${dn42_config}" >>"${output_log}" 2>&1 || ewarn "See ${output_log} for doctor diagnostics"
+}

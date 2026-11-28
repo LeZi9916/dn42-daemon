@@ -16,6 +16,11 @@ public sealed class BirdIncludePolicyTests
         OperatingSystem.IsLinux() &&
         Environment.GetEnvironmentVariable("DN42_BIRD_SANDBOX_SMOKE") == "1";
 
+    /// <summary>Gets whether to run the real Bubblewrap worker on this disposable Linux host.</summary>
+    public static bool RunBubblewrapSmoke =>
+        OperatingSystem.IsLinux() &&
+        Environment.GetEnvironmentVariable("DN42_BIRD_BUBBLEWRAP_SMOKE") == "1";
+
     /// <summary>Registers files individually and replays their captured contents on historical apply.</summary>
     /// <returns>A task that completes once the regression assertions have run.</returns>
     [Fact(Skip = "BIRD include paths require Unix.", SkipUnless = nameof(UnixPlatform))]
@@ -145,6 +150,44 @@ public sealed class BirdIncludePolicyTests
     [Fact(Skip = "Requires an isolated Linux systemd host, sudo/root and BIRD2.", SkipUnless = nameof(RunLinuxSandboxSmoke))]
     public async Task LinuxSystemdWorkerReadsOnlyStagedBirdInputs()
     {
+        Assert.True(BirdConfigValidator.UsesSystemd);
+        await AssertWorkerReadsOnlyStagedInputs();
+    }
+
+    /// <summary>Exercises the non-systemd worker with real BIRD and mount/network namespaces.</summary>
+    /// <returns>A task that completes once the Bubblewrap smoke checks have run.</returns>
+    [Fact(Skip = "Requires Linux without systemd, Bubblewrap, prlimit and BIRD2.", SkipUnless = nameof(RunBubblewrapSmoke))]
+    public async Task LinuxBubblewrapWorkerReadsOnlyStagedBirdInputs()
+    {
+        Assert.False(BirdConfigValidator.UsesSystemd);
+        await AssertWorkerReadsOnlyStagedInputs();
+    }
+
+    /// <summary>Checks that sandbox errors and timeouts fail validation and remove staged inputs.</summary>
+    /// <param name="timedOut">Whether the fake worker reports a timeout instead of an error.</param>
+    /// <returns>A task that completes once the assertions have run.</returns>
+    [Theory(Skip = "Uses Unix executable paths.", SkipUnless = nameof(UnixPlatform))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BubblewrapWorkerFailureDoesNotFallBack(bool timedOut)
+    {
+        using var workspace = new Workspace();
+        var timeout = TimeSpan.FromSeconds(3);
+        var runner = new BubblewrapRunner(timedOut, workspace.BirdRoot, timeout);
+        var validator = new BirdConfigValidator(runner, "/usr/sbin/bird", timeout, workspace.Root, useSystemd: false);
+        var validated = await validator.ValidateAsync(
+            Configuration("router id 192.0.2.1;"), workspace.BirdRoot, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, runner.Calls);
+        Assert.False(validated.Success);
+        Assert.Equal(timedOut, validated.TimedOut);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(workspace.Root, "bird-validation")));
+    }
+
+    /// <summary>Checks that real BIRD reads captured includes and cannot read an unstaged host file.</summary>
+    /// <returns>A task that completes once the assertions have run.</returns>
+    private static async Task AssertWorkerReadsOnlyStagedInputs()
+    {
         using var workspace = new Workspace("/run");
         var registered = Path.Combine(workspace.Root, "registered.conf");
         var outside = Path.Combine(workspace.Root, "outside.conf");
@@ -163,6 +206,53 @@ public sealed class BirdIncludePolicyTests
         var rejected = await validator.ValidateAsync(unstaged, workspace.BirdRoot, TestContext.Current.CancellationToken);
         Assert.False(rejected.Success);
         Assert.Contains("Unable to open included file", rejected.StandardError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Checks the mount and process isolation arguments without starting external programs.</summary>
+    /// <param name="timedOut">Whether the fake worker reports a timeout.</param>
+    /// <param name="birdRoot">The virtual BIRD configuration directory.</param>
+    /// <param name="workerTimeout">The configured deadline for Bubblewrap.</param>
+    private sealed class BubblewrapRunner(bool timedOut, string birdRoot, TimeSpan workerTimeout) : IProcessRunner
+    {
+        /// <summary>Gets the number of external commands requested.</summary>
+        internal int Calls { get; private set; }
+
+        /// <inheritdoc/>
+        public Task<ProcessResult> RunAsync(
+            string fileName, IReadOnlyList<string> arguments, TimeSpan timeout, string? workingDirectory,
+            CancellationToken cancellationToken)
+        {
+            Calls++;
+            if (Calls == 1)
+            {
+                Assert.Equal("/usr/bin/ldd", fileName);
+                Assert.Equal(["--", "/usr/sbin/bird"], arguments);
+                return Task.FromResult(new ProcessResult
+                {
+                    StandardError = "/lib/ld-musl-aarch64.so.1 (0x400000)\n",
+                    StandardOutput = "libz.so.1 => /lib/libz.so.1 (0x410000)\n"
+                });
+            }
+
+            Assert.Equal("/usr/bin/prlimit", fileName);
+            Assert.Equal(workerTimeout, timeout);
+            Assert.Contains("/usr/bin/bwrap", arguments);
+            Assert.Contains("--unshare-all", arguments);
+            Assert.Contains("--disable-userns", arguments);
+            Assert.Contains("--clearenv", arguments);
+            Assert.Contains("--die-with-parent", arguments);
+            Assert.DoesNotContain("--bind", arguments);
+            var mounts = arguments.Select((argument, index) => (argument, index))
+                .Where(static entry => entry.argument == "--ro-bind")
+                .Select(entry => (Source: arguments[entry.index + 1], Destination: arguments[entry.index + 2]))
+                .ToArray();
+            Assert.Equal([birdRoot, "/usr/sbin/bird", "/lib/libz.so.1", "/lib/ld-musl-aarch64.so.1"],
+                mounts.Select(static mount => mount.Destination));
+            Assert.Equal("router id 192.0.2.1;", File.ReadAllText(Path.Combine(mounts[0].Source, "bird.conf")));
+            Assert.Equal(["--", "/usr/sbin/bird", "-p", "-c", Path.Combine(birdRoot, "bird.conf")],
+                arguments.TakeLast(5));
+            return Task.FromResult(new ProcessResult { ExitCode = 1, TimedOut = timedOut });
+        }
     }
 
     /// <summary>Builds a one-file candidate for the tests.</summary>

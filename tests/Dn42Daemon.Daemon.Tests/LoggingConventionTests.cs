@@ -1,10 +1,10 @@
-using System.Reflection;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Apply;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Reflection;
 using Xunit;
 
 namespace Dn42Daemon.Daemon.Tests;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# dn42-daemon uninstaller for Linux systemd nodes.
+# dn42-daemon uninstaller for Linux systemd and OpenRC nodes.
 #
 # Default: stop/disable the service, remove the unit and binary.
 #          Keeps /etc/dn42-daemon, /var/lib/dn42-daemon and /etc/bird.
@@ -27,6 +27,8 @@ DRY_RUN=0
 BINARY_PATH="/usr/local/bin/dn42-daemon"
 UNIT_PATH="/etc/systemd/system/dn42-daemon.service"
 PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
+OPENRC_PATH="/etc/init.d/dn42-daemon"
+OPENRC_CONFIG_PATH="/etc/dn42-daemon/openrc-config-path"
 NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
 HOOK_SCRIPT_PATH="/usr/local/lib/dn42-daemon/network-persist.sh"
 SSH_CONFIG_SAMPLE="/usr/local/share/dn42-daemon/sshd_config.conf"
@@ -179,7 +181,15 @@ fi
 
 # ---------------------------------------------------------------- service
 
-if command -v systemctl >/dev/null 2>&1; then
+BIRD_RESTART="systemctl restart bird"
+if [[ -f $OPENRC_PATH ]] && command -v rc-service >/dev/null 2>&1; then
+    BIRD_RESTART="rc-service bird restart"
+    SERVICE_REMOVED="$OPENRC_PATH"
+    run rc-service dn42-daemon stop || warn "OpenRC service was not running or could not be stopped"
+    run rc-update del dn42-daemon default || warn "OpenRC service was not enabled"
+    run rm -f -- "$OPENRC_PATH" "$OPENRC_CONFIG_PATH"
+elif command -v systemctl >/dev/null 2>&1; then
+    SERVICE_REMOVED="$UNIT_PATH and $PERSIST_UNIT_PATH"
     log "stopping ${SERVICE_NAME}"
     run systemctl stop "$SERVICE_NAME" || warn "service was not running or could not be stopped"
 
@@ -207,7 +217,7 @@ if command -v systemctl >/dev/null 2>&1; then
     run systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
     run systemctl reset-failed "$PERSIST_SERVICE_NAME" 2>/dev/null || true
 else
-    warn "systemctl not found; skipping service removal"
+    warn "no installed OpenRC service or systemctl found; skipping service removal"
 fi
 
 log "removing NetworkManager dispatcher and managed hook"
@@ -303,8 +313,10 @@ fi
 
 printf '\n'
 log "uninstall complete"
-printf '  removed : unit %s, binary %s\n' "$UNIT_PATH" "$BINARY_PATH"
-printf '  removed : persistence unit %s, dispatcher %s\n' "$PERSIST_UNIT_PATH" "$NM_DISPATCHER_PATH"
+if [[ -n ${SERVICE_REMOVED:-} ]]; then
+    printf '  removed : service %s\n' "$SERVICE_REMOVED"
+fi
+printf '  removed : binary %s, dispatcher %s\n' "$BINARY_PATH" "$NM_DISPATCHER_PATH"
 if (( PURGE )); then
     printf '  removed : config %s, state %s\n' "$CONFIG_PATH" "$STORAGE_ROOT"
 else
@@ -323,7 +335,7 @@ Notes:
   * ${BIRD_ROOT} itself was not deleted, and legacy conf.d/templates/peers
     files remain. If Bird is still running, reload or restart it as needed:
       birdc configure      # expected to fail after bird.conf removal
-      systemctl restart bird
+      ${BIRD_RESTART}
   * Native backend fragments in /etc/systemd/network, /etc/netplan and
     /etc/NetworkManager/system-connections are intentionally kept because
     deleting them can disconnect the node. Remove dn42-* managed files

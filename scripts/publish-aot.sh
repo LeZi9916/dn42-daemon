@@ -3,12 +3,13 @@
 # Publish the dn42-daemon Native AOT binary for Linux.
 #
 # Must run on Linux: Native AOT cannot cross-compile the operating system from
-# Windows. Use an Ubuntu container/CI runner, or scripts/publish-aot.ps1 for
+# Windows. Use a Linux container/CI runner, or scripts/publish-aot.ps1 for
 # a win-x64 analysis build only.
 #
 # Usage:
 #   scripts/publish-aot.sh                      # linux-x64
 #   scripts/publish-aot.sh --runtime linux-arm64
+#   scripts/publish-aot.sh --runtime linux-musl-x64
 #   scripts/publish-aot.sh --runtime all
 #
 set -euo pipefail
@@ -18,7 +19,7 @@ REPO_ROOT=$(cd -- "${SCRIPT_DIR}/.." && pwd)
 PROJECT="${REPO_ROOT}/src/Dn42Daemon.Daemon/Dn42Daemon.Daemon.csproj"
 ARTIFACTS_ROOT="${REPO_ROOT}/artifacts"
 
-RUNTIME="linux-x64"
+RUNTIME=""
 CONFIGURATION="Release"
 PACKAGE=1
 
@@ -30,7 +31,9 @@ Usage:
   scripts/publish-aot.sh [options]
 
 Options:
-  -r, --runtime <rid>      linux-x64 (default), linux-arm64, or all
+  -r, --runtime <rid>      linux-x64, linux-arm64, linux-musl-x64, linux-musl-arm64, or all
+                           Default: linux-x64 on glibc, native architecture on musl
+                           all: x64 and arm64 for the host libc (requires both toolchains)
   -c, --configuration <c>  Build configuration (default Release)
   -o, --output <dir>       Output directory (default artifacts/aot/<rid>)
       --no-package         Do not create artifacts/dn42-daemon-<rid>.tar.gz
@@ -39,7 +42,7 @@ Options:
 Requirements:
   * Linux host (any distribution with a supported clang/libc toolchain)
   * .NET SDK 10.0.4xx (see global.json)
-  * clang, zlib development headers (zlib1g-dev / zlib-devel)
+  * clang, linker and zlib development headers (Alpine: clang build-base zlib-dev musl-utils)
 EOF
 }
 
@@ -81,18 +84,36 @@ while (($# > 0)); do
 done
 
 case "$RUNTIME" in
-    linux-x64|linux-arm64) RUNTIMES=("$RUNTIME") ;;
-    all) RUNTIMES=("linux-x64" "linux-arm64") ;;
-    *) die "unsupported runtime '${RUNTIME}' (expected linux-x64, linux-arm64, or all)" ;;
+    ""|linux-x64|linux-arm64|linux-musl-x64|linux-musl-arm64|all) ;;
+    *) die "unsupported runtime '${RUNTIME}'" ;;
 esac
 
-if (( ${#RUNTIMES[@]} > 1 )) && [[ -n $OUTPUT_DIR ]]; then
+if [[ $RUNTIME == all && -n $OUTPUT_DIR ]]; then
     die "--output cannot be combined with --runtime all"
 fi
 
 # ---------------------------------------------------------------- preflight
 
 [[ $(uname -s) == "Linux" ]] || die "Native AOT for Linux must be built on Linux (Windows cannot cross-build the OS)."
+
+HOST_ARCH=$(uname -m)
+RID_PREFIX=linux
+LDD_VERSION=$(ldd --version 2>&1 || true)
+if [[ -f /etc/alpine-release || $LDD_VERSION == *"musl libc"* ]]; then
+    RID_PREFIX=linux-musl
+fi
+if [[ -z $RUNTIME ]]; then
+    case "$RID_PREFIX:$HOST_ARCH" in
+        linux-musl:aarch64|linux-musl:arm64) RUNTIME=linux-musl-arm64 ;;
+        linux-musl:*) RUNTIME=linux-musl-x64 ;;
+        *) RUNTIME=linux-x64 ;;
+    esac
+fi
+case "$RUNTIME" in
+    all) RUNTIMES=("${RID_PREFIX}-x64" "${RID_PREFIX}-arm64") ;;
+    "${RID_PREFIX}-x64"|"${RID_PREFIX}-arm64") RUNTIMES=("$RUNTIME") ;;
+    *) die "target '${RUNTIME}' requires a matching libc build host or container" ;;
+esac
 
 command -v dotnet >/dev/null 2>&1 || die "dotnet SDK not found in PATH"
 [[ -f $PROJECT ]] || die "project not found: ${PROJECT}"
@@ -116,7 +137,7 @@ if (( ! ZLIB_OK )) && command -v pkg-config >/dev/null 2>&1 && pkg-config --exis
     ZLIB_OK=1
 fi
 if (( ! ZLIB_OK )); then
-    die "zlib development files not found. Install them, e.g.: apt-get install -y zlib1g-dev (Debian/Ubuntu) or zlib-devel (RHEL/Fedora)"
+    die "zlib development files not found (Alpine: zlib-dev; Debian/Ubuntu: zlib1g-dev; RHEL/Fedora: zlib-devel)"
 fi
 
 if (( EUID == 0 )); then
@@ -163,8 +184,7 @@ for RID in "${RUNTIMES[@]}"; do
         die "published binary is not a Linux ELF file: ${BINARY}"
     fi
 
-    HOST_ARCH=$(uname -m)
-    if [[ ($RID == "linux-x64" && $HOST_ARCH == "x86_64") || ($RID == "linux-arm64" && ($HOST_ARCH == "aarch64" || $HOST_ARCH == "arm64")) ]]; then
+    if [[ (${RID##*-} == x64 && $HOST_ARCH == x86_64) || (${RID##*-} == arm64 && ($HOST_ARCH == aarch64 || $HOST_ARCH == arm64)) ]]; then
         log "smoke check: ${BINARY} version"
         "$BINARY" version || die "published binary failed to run 'version'"
     else
@@ -186,9 +206,10 @@ for RID in "${RUNTIMES[@]}"; do
         install -m 0644 "${DEST}/SHA256SUMS" "${STAGE}/SHA256SUMS"
         install -m 0755 "${REPO_ROOT}/deploy/install.sh" "${STAGE}/install.sh"
         install -m 0755 "${REPO_ROOT}/deploy/uninstall.sh" "${STAGE}/uninstall.sh"
-        install -d -m 0755 "${STAGE}/systemd" "${STAGE}/sshd" "${STAGE}/networkmanager" "${STAGE}/scripts"
+        install -d -m 0755 "${STAGE}/systemd" "${STAGE}/openrc" "${STAGE}/sshd" "${STAGE}/networkmanager" "${STAGE}/scripts"
         install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon.service" "${STAGE}/systemd/dn42-daemon.service"
         install -m 0644 "${REPO_ROOT}/deploy/systemd/dn42-daemon-network-persist.service" "${STAGE}/systemd/dn42-daemon-network-persist.service"
+        install -m 0755 "${REPO_ROOT}/deploy/openrc/dn42-daemon" "${STAGE}/openrc/dn42-daemon"
         install -m 0644 "${REPO_ROOT}/deploy/sshd/dn42-daemon.conf" "${STAGE}/sshd/dn42-daemon.conf"
         install -m 0755 "${REPO_ROOT}/deploy/sshd/check-policy.sh" "${STAGE}/sshd/check-policy.sh"
         install -m 0755 "${REPO_ROOT}/deploy/networkmanager/90-dn42-daemon" "${STAGE}/networkmanager/90-dn42-daemon"

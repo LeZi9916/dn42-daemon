@@ -57,7 +57,7 @@ jobs:
       # .gitattributes/.editorconfig, and both runners check out the same bytes.
       - name: format check
         if: runner.os == 'Linux'
-        run: dotnet format Dn42Daemon.sln --verify-no-changes --no-restore --verbosity minimal
+        run: dotnet format Dn42Daemon.sln --verify-no-changes --no-restore --verbosity minimal --exclude vendor/sshnet/obj
 
       # Tests are unit/integration tests only. No test requires root, opens a
       # listening socket, or changes host network/Bird configuration.
@@ -67,9 +67,10 @@ jobs:
       - name: shell syntax check
         if: runner.os == 'Linux'
         run: |
-          for script in deploy/install.sh deploy/uninstall.sh scripts/publish-aot.sh scripts/smoke-test.sh tests/ssh-api-smoke.sh; do
+          for script in deploy/install.sh deploy/uninstall.sh scripts/publish-aot.sh scripts/smoke-test.sh tests/ssh-api-smoke.sh tests/alpine-openrc-smoke.sh; do
             bash -n "$script"
           done
+          sh -n deploy/openrc/dn42-daemon
 
       - name: powershell syntax check
         if: runner.os == 'Windows'
@@ -147,5 +148,49 @@ jobs:
           path: |
             artifacts/aot/linux-x64/
             artifacts/dn42-daemon-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  aot-alpine:
+    name: aot publish (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    needs: build-test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-musl-x64
+            runner: ubuntu-latest
+          - rid: linux-musl-arm64
+            runner: ubuntu-24.04-arm
+    env:
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish and test in Alpine
+        run: |
+          docker run --rm --privileged --tmpfs /run:rw,exec,mode=0755 \
+            -e RID -e DOTNET_NOLOGO -e DOTNET_CLI_TELEMETRY_OPTOUT \
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0-alpine3.24 sh -ec '
+              apk add --no-progress bash clang build-base zlib-dev musl-utils file coreutils \
+                openrc bubblewrap util-linux-misc openssh sudo shadow bird2 bird2-openrc \
+                ifupdown-ng iproute2 python3 curl jq git
+              printf "%s\n" "rc_sys=docker" >> /etc/rc.conf
+              bash scripts/publish-aot.sh --runtime "$RID"
+              dotnet build tests/Dn42Daemon.Core.Tests/Dn42Daemon.Core.Tests.csproj -c Release
+              DN42_BIRD_BUBBLEWRAP_SMOKE=1 dotnet \
+                tests/Dn42Daemon.Core.Tests/bin/Release/net10.0/Dn42Daemon.Core.Tests.dll \
+                -method Dn42Daemon.Core.Tests.BirdIncludePolicyTests.LinuxBubblewrapWorkerReadsOnlyStagedBirdInputs
+              apk del clang build-base zlib-dev
+              bash tests/alpine-openrc-smoke.sh "artifacts/dn42-daemon-$RID.tar.gz"
+              bash tests/ssh-api-smoke.sh "artifacts/aot/$RID/dn42-daemon"
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dn42-daemon-${{ matrix.rid }}
+          path: |
+            artifacts/aot/${{ matrix.rid }}/
+            artifacts/dn42-daemon-${{ matrix.rid }}.tar.gz
           if-no-files-found: error
           retention-days: 14

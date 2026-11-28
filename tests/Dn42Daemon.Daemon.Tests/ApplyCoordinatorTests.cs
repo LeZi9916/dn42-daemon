@@ -355,7 +355,7 @@ public sealed class ApplyCoordinatorTests
         return runner.Calls.Count(call =>
             string.Equals(call.FileName, birdCtl, StringComparison.Ordinal) &&
             call.Arguments.Count > 0 &&
-            string.Equals(call.Arguments[0], "configure", StringComparison.Ordinal));
+            string.Equals(call.Arguments[^1], "configure", StringComparison.Ordinal));
     }
 
     /// <summary>

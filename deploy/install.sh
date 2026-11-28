@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# dn42-daemon installer for Linux systemd nodes.
+# dn42-daemon installer for Linux systemd and OpenRC nodes.
 #
 # - Installs the Native AOT binary to /usr/local/bin/dn42-daemon
-# - Installs the hardened systemd unit
+# - Installs the service for the active init system
 # - Runs `dn42-daemon init` when no configuration exists
 # - Enables and (re)starts the service
 # - Ships a restricted SSH configuration example for manual installation
@@ -15,6 +15,7 @@ set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon.service"
 PERSIST_UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon-network-persist.service"
+OPENRC_SOURCE="${SCRIPT_DIR}/openrc/dn42-daemon"
 NM_DISPATCHER_SOURCE="${SCRIPT_DIR}/networkmanager/90-dn42-daemon"
 SSH_CONFIG_SOURCE="${SCRIPT_DIR}/sshd/dn42-daemon.conf"
 SSH_POLICY_CHECK_SOURCE="${SCRIPT_DIR}/sshd/check-policy.sh"
@@ -30,6 +31,8 @@ DEFAULT_CONFIG_PATH="/etc/dn42-daemon/daemon.json"
 DEFAULT_STORAGE_ROOT="/var/lib/dn42-daemon"
 UNIT_PATH="/etc/systemd/system/dn42-daemon.service"
 PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
+OPENRC_PATH="/etc/init.d/dn42-daemon"
+OPENRC_CONFIG_PATH="/etc/dn42-daemon/openrc-config-path"
 NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
 HOOK_DIR="/usr/local/lib/dn42-daemon"
 BINARY_PATH="/usr/local/bin/dn42-daemon"
@@ -58,7 +61,9 @@ Options:
   -h, --help             Show this help
 
 Notes:
-  * Linux + systemd + root are required (except --dry-run).
+  * Linux with systemd or OpenRC, and root (except --dry-run).
+  * OpenRC needs Bubblewrap, prlimit, ldd and either ifupdown (ifupdown-ng on
+    Alpine) or the runtime-only backend.
   * Requires: OpenSSH server, bird, birdc, ip, and python3.
   * Native backends additionally need networkctl (systemd-networkd),
     netplan (netplan) or nmcli (networkmanager).
@@ -86,11 +91,16 @@ run() {
 write_file() {
     local dest=$1
     local content=$2
+    local directory_mode=${3:-0755}
     if (( DRY_RUN )); then
         printf '[dry-run] write %s:\n%s\n' "$dest" "$content"
         return 0
     fi
-    install -d -m 0755 "$(dirname -- "$dest")"
+    local directory
+    directory=$(dirname -- "$dest")
+    if [[ ! -d $directory ]]; then
+        install -d -m "$directory_mode" "$directory"
+    fi
     printf '%s\n' "$content" >"$dest"
     chmod 0644 "$dest"
 }
@@ -189,14 +199,34 @@ else
     (( EUID == 0 )) || die "must be run as root (try: sudo $0 ...)"
 fi
 
-[[ -d /run/systemd/system ]] || die "systemd is not the init system on this host"
-check_command "systemctl" systemctl
+if [[ -d /run/systemd/system ]]; then
+    INIT_SYSTEM=systemd
+    STATUS_COMMAND=(systemctl status dn42-daemon)
+    LOG_HINT="journalctl -u dn42-daemon -n 100 --no-pager"
+    check_command "systemctl" systemctl
+    check_command "groupadd" /usr/sbin/groupadd groupadd
+else
+    [[ -f /run/openrc/softlevel ]] || die "could not find an active systemd or OpenRC instance"
+    INIT_SYSTEM=openrc
+    STATUS_COMMAND=(rc-service dn42-daemon status)
+    LOG_HINT="/var/log/dn42-daemon/daemon.log"
+    [[ $CONFIG_PATH != *"'"* && $CONFIG_PATH != *$'\n'* && $CONFIG_PATH != *$'\r'* ]] ||
+        usage_error "--config contains a character unsupported by the OpenRC service"
+    [[ $BACKEND == ifupdown || $BACKEND == runtime-only ]] ||
+        usage_error "OpenRC supports the ifupdown and runtime-only backends"
+    check_command "rc-service" rc-service
+    check_command "rc-update" rc-update
+    check_command "supervise-daemon" supervise-daemon
+    check_command "addgroup" addgroup
+    check_command "Bubblewrap" /usr/bin/bwrap
+    check_command "prlimit" /usr/bin/prlimit
+    check_command "ldd" /usr/bin/ldd
+fi
 
 log "checking dependencies"
 check_command "OpenSSH server" /usr/sbin/sshd sshd
 check_command "python3" python3
 check_command "getent" getent
-check_command "groupadd" /usr/sbin/groupadd groupadd
 check_command "bird" /usr/sbin/bird bird
 check_command "birdc" /usr/sbin/birdc birdc
 check_command "ip" ip /usr/sbin/ip /sbin/ip
@@ -236,26 +266,53 @@ if [[ -f $BINARY ]] && command -v file >/dev/null 2>&1; then
         fi
     fi
 fi
-[[ -f $UNIT_SOURCE ]] || die "systemd unit not found: ${UNIT_SOURCE}"
-[[ -f $PERSIST_UNIT_SOURCE ]] || die "physical persistence unit not found: ${PERSIST_UNIT_SOURCE}"
+if [[ $INIT_SYSTEM == systemd ]]; then
+    [[ -f $UNIT_SOURCE ]] || die "systemd unit not found: ${UNIT_SOURCE}"
+    [[ -f $PERSIST_UNIT_SOURCE ]] || die "physical persistence unit not found: ${PERSIST_UNIT_SOURCE}"
+else
+    [[ -f $OPENRC_SOURCE ]] || die "OpenRC service not found: ${OPENRC_SOURCE}"
+fi
 [[ -f $SSH_CONFIG_SOURCE ]] || die "SSH configuration example not found: ${SSH_CONFIG_SOURCE}"
 [[ -f $SSH_POLICY_CHECK_SOURCE ]] || die "SSH policy checker not found: ${SSH_POLICY_CHECK_SOURCE}"
 if [[ $BACKEND == "networkmanager" ]]; then
     [[ -f $NM_DISPATCHER_SOURCE ]] || die "NetworkManager dispatcher not found: ${NM_DISPATCHER_SOURCE}"
 fi
 
+candidate="$BINARY"
+if [[ $candidate != /* ]]; then
+    candidate="$PWD/$candidate"
+fi
+if [[ $INIT_SYSTEM == openrc ]] && (( ! DRY_RUN )); then
+    "$candidate" version >/dev/null || die "candidate binary could not run; check that it matches this host's libc and architecture"
+fi
+
+EFFECTIVE_BACKEND="$BACKEND"
 if [[ -e $CONFIG_PATH ]] && (( ! DRY_RUN )); then
-    if ! python3 - "$CONFIG_PATH" <<'CHECK_SCHEMA'
+    if ! existing_backend=$(python3 - "$CONFIG_PATH" "$INIT_SYSTEM" <<'CHECK_SCHEMA'
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as handle:
     document = json.load(handle)
-raise SystemExit(0 if isinstance(document, dict) and document.get("schemaVersion") == 2 else 1)
+if not isinstance(document, dict) or document.get("schemaVersion") != 2:
+    raise SystemExit("migrate the configuration to schemaVersion 2")
+if sys.argv[2] == "openrc":
+    backend = (document.get("network") or {}).get("backend", "ifupdown")
+    if not isinstance(backend, str) or backend.strip().lower() not in {"ifupdown", "runtime-only"}:
+        raise SystemExit("OpenRC requires network.backend=ifupdown or runtime-only")
+    print(backend.strip().lower())
 CHECK_SCHEMA
+    )
     then
-        die "migrate ${CONFIG_PATH} to schemaVersion 2 before installing; see docs/migration.md"
+        die "the existing configuration at ${CONFIG_PATH} cannot be installed"
     fi
+    if [[ $INIT_SYSTEM == openrc ]]; then
+        EFFECTIVE_BACKEND="$existing_backend"
+    fi
+fi
+
+if [[ $INIT_SYSTEM == openrc && $EFFECTIVE_BACKEND == ifupdown ]]; then
+    check_command "ifupdown (ifup)" ifup
 fi
 
 if [[ ! -d /etc/bird ]]; then
@@ -263,10 +320,12 @@ if [[ ! -d /etc/bird ]]; then
     run install -d -m 0755 /etc/bird
 fi
 
-case "$BACKEND" in
+case "$EFFECTIVE_BACKEND" in
     ifupdown)
         for dir in /etc/network/interfaces.d /etc/network/if-up.d; do
-            if [[ ! -d $dir ]]; then
+            if [[ $INIT_SYSTEM == openrc ]]; then
+                run install -d -m 0755 "$dir"
+            elif [[ ! -d $dir ]]; then
                 warn "missing ${dir}; interface persistence will not work until it is created"
             fi
         done
@@ -294,10 +353,6 @@ fi
 run install -d -m 0700 "$STORAGE_ROOT"
 
 if [[ -f $CONFIG_PATH ]] && (( ! DRY_RUN )); then
-    candidate="$BINARY"
-    if [[ $candidate != /* ]]; then
-        candidate="$PWD/$candidate"
-    fi
     log "validating the existing configuration with the candidate binary"
     "$candidate" doctor --config "$CONFIG_PATH" ||
         die "the candidate rejected ${CONFIG_PATH}; the installed binary was left in place"
@@ -305,7 +360,11 @@ fi
 
 if ! getent group "$SSH_GROUP" >/dev/null 2>&1; then
     log "creating the SSH API socket group"
-    run groupadd --system "$SSH_GROUP"
+    if [[ $INIT_SYSTEM == openrc ]]; then
+        run addgroup -S "$SSH_GROUP"
+    else
+        run groupadd --system "$SSH_GROUP"
+    fi
 fi
 log "installing the SSH configuration example without changing sshd"
 run install -d -m 0755 "$SSH_CONFIG_SAMPLE_DIR"
@@ -315,11 +374,16 @@ run install -m 0755 "$SSH_POLICY_CHECK_SOURCE" "${SSH_CONFIG_SAMPLE_DIR}/check-s
 log "installing binary to ${BINARY_PATH}"
 run install -m 0755 "$BINARY" "$BINARY_PATH"
 
-log "installing systemd unit to ${UNIT_PATH}"
-run install -m 0644 "$UNIT_SOURCE" "$UNIT_PATH"
-
-log "installing physical persistence unit to ${PERSIST_UNIT_PATH}"
-run install -m 0644 "$PERSIST_UNIT_SOURCE" "$PERSIST_UNIT_PATH"
+if [[ $INIT_SYSTEM == systemd ]]; then
+    log "installing systemd unit to ${UNIT_PATH}"
+    run install -m 0644 "$UNIT_SOURCE" "$UNIT_PATH"
+    log "installing physical persistence unit to ${PERSIST_UNIT_PATH}"
+    run install -m 0644 "$PERSIST_UNIT_SOURCE" "$PERSIST_UNIT_PATH"
+else
+    log "installing OpenRC service to ${OPENRC_PATH}"
+    run install -m 0755 "$OPENRC_SOURCE" "$OPENRC_PATH"
+    write_file "$OPENRC_CONFIG_PATH" "$CONFIG_PATH" 0700
+fi
 
 if [[ $BACKEND == "networkmanager" ]]; then
     log "installing NetworkManager dispatcher to ${NM_DISPATCHER_PATH}"
@@ -346,19 +410,22 @@ ExecStart=
 ExecStart=${BINARY_PATH} run --config ${CONFIG_PATH}
 "
 fi
-if [[ -n $DROPIN ]]; then
+if [[ $INIT_SYSTEM == systemd && -n $DROPIN ]]; then
     log "writing drop-in ${DROPIN_DIR}/10-install.conf"
     write_file "${DROPIN_DIR}/10-install.conf" "$DROPIN"
 fi
 
 # ---------------------------------------------------------------- config
 
-set_initial_backend() {
+set_initial_config() {
     if (( DRY_RUN )); then
         log "[dry-run] would set network.backend=${BACKEND}"
+        if [[ $INIT_SYSTEM == openrc ]]; then
+            log "[dry-run] would set bird.querySocketPath=/run/bird.ctl"
+        fi
         return 0
     fi
-    DN42_BACKEND="$BACKEND" \
+    DN42_BACKEND="$BACKEND" DN42_INIT_SYSTEM="$INIT_SYSTEM" \
     python3 - "$CONFIG_PATH" <<'PY'
 import json
 import os
@@ -369,6 +436,8 @@ with open(path, encoding="utf-8") as handle:
     document = json.load(handle)
 
 document.setdefault("network", {})["backend"] = os.environ["DN42_BACKEND"]
+if os.environ["DN42_INIT_SYSTEM"] == "openrc":
+    document.setdefault("bird", {})["querySocketPath"] = "/run/bird.ctl"
 
 with open(path, "w", encoding="utf-8", newline="\n") as handle:
     json.dump(document, handle, indent=2)
@@ -391,31 +460,41 @@ if [[ -f $CONFIG_PATH ]]; then
 else
     log "creating configuration with dn42-daemon init"
     run "$BINARY_PATH" init --node-name "$NODE_NAME" --config "$CONFIG_PATH" --storage "$STORAGE_ROOT"
-    set_initial_backend
+    set_initial_config
 fi
 
 # ---------------------------------------------------------------- service
 
-log "enabling dn42-daemon.service"
-run systemctl daemon-reload
-run systemctl enable dn42-daemon.service
-log "enabling dn42-daemon-network-persist.service"
-run systemctl enable dn42-daemon-network-persist.service
-
-if systemctl is-active --quiet dn42-daemon.service 2>/dev/null; then
-    log "restarting dn42-daemon.service"
-    run systemctl restart dn42-daemon.service
+if [[ $INIT_SYSTEM == openrc ]]; then
+    run rc-update add dn42-daemon default
+    if rc-service dn42-daemon status >/dev/null 2>&1; then
+        run rc-service dn42-daemon restart
+    else
+        run rc-service dn42-daemon start
+    fi
+    STATUS_CHECK=(rc-service dn42-daemon status)
 else
-    log "starting dn42-daemon.service"
-    run systemctl start dn42-daemon.service
+    log "enabling dn42-daemon.service"
+    run systemctl daemon-reload
+    run systemctl enable dn42-daemon.service
+    log "enabling dn42-daemon-network-persist.service"
+    run systemctl enable dn42-daemon-network-persist.service
+    if systemctl is-active --quiet dn42-daemon.service 2>/dev/null; then
+        log "restarting dn42-daemon.service"
+        run systemctl restart dn42-daemon.service
+    else
+        log "starting dn42-daemon.service"
+        run systemctl start dn42-daemon.service
+    fi
+    STATUS_CHECK=(systemctl is-active --quiet dn42-daemon.service)
 fi
 
 if (( ! DRY_RUN )); then
     sleep 1
-    if systemctl is-active --quiet dn42-daemon.service; then
+    if "${STATUS_CHECK[@]}" >/dev/null 2>&1; then
         log "service is active"
     else
-        warn "service is not active; inspect: journalctl -u dn42-daemon -n 100 --no-pager"
+        warn "service is not active; inspect: ${LOG_HINT}"
     fi
 fi
 
@@ -426,14 +505,19 @@ log "installation complete"
 printf '  binary   : %s\n' "$BINARY_PATH"
 printf '  config   : %s\n' "$CONFIG_PATH"
 printf '  storage  : %s\n' "$STORAGE_ROOT"
-printf '  unit     : %s\n' "$UNIT_PATH"
-printf '  persist  : %s\n' "$PERSIST_UNIT_PATH"
-printf '  backend  : %s (requested)\n' "$BACKEND"
+if [[ $INIT_SYSTEM == openrc ]]; then
+    printf '  service  : %s\n' "$OPENRC_PATH"
+else
+    printf '  unit     : %s\n' "$UNIT_PATH"
+    printf '  persist  : %s\n' "$PERSIST_UNIT_PATH"
+fi
+printf '  backend  : %s\n' "$EFFECTIVE_BACKEND"
 printf '  SSH API  : %s\n' "/run/dn42-daemon-ssh/api.sock"
 printf '  sshd example : %s\n' "${SSH_CONFIG_SAMPLE_DIR}/sshd_config.conf"
 printf '  sshd policy  : %s\n' "${SSH_CONFIG_SAMPLE_DIR}/check-sshd-policy"
 printf '\n'
 
+printf -v CONFIG_ARGUMENT '%q' "$CONFIG_PATH"
 cat <<EOF
 Next steps:
   1. Provision dedicated non-root Unix accounts in the dn42-ssh group.
@@ -441,11 +525,11 @@ Next steps:
   2. Review the sshd configuration example, install the relevant Match block
      and public keys, then run check-sshd-policy before reloading sshd.
   3. Add each exact UID, account and role in sshAccess.principals in
-     ${CONFIG_PATH}, then reload dn42-daemon.service or run:
-       sudo dn42-daemon access-reload --config ${CONFIG_PATH}
+     ${CONFIG_PATH}, then reload the daemon access policy:
+       sudo dn42-daemon access-reload --config ${CONFIG_ARGUMENT}
   4. Verify the node SSH host key out of band and record its SHA256
      fingerprint in the desktop client's local node profile.
-  5. Check systemctl status dn42-daemon and run scripts/smoke-test.sh.
+  5. Check ${STATUS_COMMAND[*]} and run scripts/smoke-test.sh.
 
 This installer leaves the host firewall, live sshd policy and existing Bird
 configuration files in place.

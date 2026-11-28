@@ -172,7 +172,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         _reloader = new BirdReloader(
             processRunner,
             configuration.Bird.Ctl,
-            TimeSpan.FromSeconds(configuration.Bird.ReloadTimeoutSeconds));
+            TimeSpan.FromSeconds(configuration.Bird.ReloadTimeoutSeconds),
+            BirdConfigValidator.UsesSystemd ? null : configuration.Bird.QuerySocketPath);
 
         var tunnelContext = new TunnelContext
         {

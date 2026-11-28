@@ -15,7 +15,7 @@
 
 | 项 | 要求 |
 | --- | --- |
-| 系统 | Linux + systemd（Debian/Ubuntu 优先；支持 ifupdown、systemd-networkd、netplan 或 NetworkManager 后端） |
+| 系统 | Linux + systemd（Debian/Ubuntu 优先）或 Linux + OpenRC（Alpine，见 §2.6） |
 | 权限 | root（需要写 `/etc/bird`、管理接口/Bird 重载） |
 | 依赖 | `sshd`、`bird`/`birdc`、`ip`（远端审计锚定可选 `gpg`）；按后端可选 `ifupdown`（`ifup`/`ifquery`）、`networkctl`、`netplan`、`nmcli`、`wg` |
 | 目录 | `/etc/dn42-daemon`、`/var/lib/dn42-daemon`、`/etc/bird` |
@@ -43,7 +43,7 @@ bash scripts/publish-aot.sh --runtime linux-x64
 # Outputs: artifacts/dn42-daemon-linux-x64.tar.gz
 ```
 
-解包后得到 `dn42-daemon`、`systemd/dn42-daemon.service`、`install.sh`、`uninstall.sh`、`SHA256SUMS`。
+解包后得到 `dn42-daemon`、systemd 和 OpenRC 服务文件、`install.sh`、`uninstall.sh`、`SHA256SUMS`。
 
 ### 2.2 运行安装脚本
 
@@ -163,6 +163,31 @@ sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 经可信渠道核对节点实际使用的 SSH 主机密钥指纹。通过本机控制台可用 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256` 获取该公钥的指纹。若节点使用了不同的主机密钥，改用生效配置中的路径。桌面端编辑该节点的本地连接配置，填写 SSH 地址、账号、凭据和核验后的 SHA-256 指纹。
 
 撤销或换钥时先移除旧账号 UID，执行 `access-reload` 关闭受影响的管理通道，再移除旧公钥并用节点的会话管理工具终止该账号的旧 SSH 登录。为新凭据分配新的专用 UID，通过策略检查后才启用其应用角色。
+
+### 2.6 Alpine Linux（OpenRC）
+
+为节点架构选用 `dn42-daemon-linux-musl-x64.tar.gz` 或 `dn42-daemon-linux-musl-arm64.tar.gz`。从源码构建时，在对应架构的 Alpine 环境安装仓库要求的 .NET SDK 和 `clang build-base zlib-dev musl-utils`，再用 `scripts/publish-aot.sh --runtime <rid>`。
+
+```sh
+apk add bash python3 openssh bird2 bird2-openrc iproute2 ifupdown-ng \
+    bubblewrap util-linux-misc musl-utils
+```
+
+让 BIRD 服务读取 daemon 管理的 `/etc/bird/bird.conf`。新节点可将包自带的 `/etc/bird.conf` 复制到该路径，设置属主 `root:bird`、权限 `0640`。现有节点应先迁移配置和 include，再切换 BIRD 的启动路径。在 `/etc/conf.d/bird` 设置 `CONF_FILE=/etc/bird/bird.conf` 和 `SOCK_PATH=/run/bird.ctl`，然后启动或重启 BIRD。OpenRC 安装生成的 `bird.querySocketPath` 使用 `/run/bird.ctl`，查询和重载共用这个控制 socket。已有 daemon 配置需要核对该值。
+
+默认网络后端为 `ifupdown`，在 Alpine 上使用 ifupdown-ng。确保 `/etc/network/interfaces` 包含 `source /etc/network/interfaces.d/*` 并启用了 ifupdown-ng 兼容 hooks。OpenRC 也支持 `--backend runtime-only`。
+
+```sh
+bash ./install.sh --binary ./dn42-daemon --node-name ca1
+rc-service dn42-daemon status
+rc-update show default
+tail -n 50 /var/log/dn42-daemon/daemon.log
+bash ./scripts/smoke-test.sh --check-bird
+```
+
+安装脚本会把服务加入 OpenRC 的 `default` 运行级别，并启动服务。修改配置后用 `rc-service dn42-daemon restart`。升级沿用安装命令，卸载用 `bash ./uninstall.sh`。SSH 授权仍按 §2.5 配置，重载 OpenSSH 使用 `rc-service sshd reload`。
+
+在 OpenRC 上，BIRD 的候选配置验证使用 Bubblewrap。内核需要允许用户、挂载、PID 和网络命名空间，容器也需要允许创建这些命名空间。沙箱无法启动时，配置校验和下发会报错。
 
 ## 3. 日常操作
 

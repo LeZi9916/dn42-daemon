@@ -1,8 +1,9 @@
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Core.State;
-using Dn42Daemon.Daemon.Versioning;
 using Dn42Daemon.Daemon.Hosting;
+using Dn42Daemon.Daemon.Versioning;
 using System.Globalization;
 
 namespace Dn42Daemon.Daemon.Admin;
@@ -155,6 +156,13 @@ public sealed class DiagnosticsService
             CheckAppliedState(),
             CheckAuditAnchor()
         };
+
+        if (_configuration.Bird.Enabled && !BirdConfigValidator.UsesSystemd)
+        {
+            checks.Add(CheckBirdBinary("bwrap", "/usr/bin/bwrap", "安装 Bubblewrap 并允许创建 Linux 命名空间。"));
+            checks.Add(CheckBirdBinary("prlimit", "/usr/bin/prlimit", "安装 prlimit（Alpine: util-linux-misc）。"));
+            checks.Add(CheckBirdBinary("ldd", "/usr/bin/ldd", "安装 ldd（Alpine: musl-utils）。"));
+        }
 
         if (_configuration.AuditAnchor.Enabled)
         {

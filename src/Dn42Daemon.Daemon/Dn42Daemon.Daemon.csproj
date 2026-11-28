@@ -7,4 +7,8 @@
     <ProjectReference Include="..\Dn42Daemon.Core\Dn42Daemon.Core.csproj" />
     <ProjectReference Include="..\Dn42Daemon.Security\Dn42Daemon.Security.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-musl-x64' Or '$(RuntimeIdentifier)' == 'linux-musl-arm64'">
+    <!-- Bind libc imports at link time so Alpine nodes need only the runtime musl package. -->
+    <DirectPInvoke Include="libc" />
+  </ItemGroup>
 </Project>

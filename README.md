@@ -13,7 +13,7 @@ dn42 多节点 Bird 配置与网络资源管理守护进程。用一个集中的
 | 用途 | 要求 |
 | --- | --- |
 | 构建 | .NET SDK **10.0.401**（见 `global.json`），Windows 10/11 或 Linux |
-| 守护进程运行 | Linux（systemd），root（接口管理另需 `CAP_NET_ADMIN`） |
+| 守护进程运行 | Linux（systemd 或 Alpine OpenRC），root（接口管理另需 `CAP_NET_ADMIN`） |
 | 运行时依赖 | OpenSSH `sshd`、`bird`/`birdc`、`ip`（远端审计锚定启用时另需 `gpg`），可选 `wg`、`ifupdown`；原生后端另需 `networkctl`（systemd-networkd）、`netplan` 或 `nmcli`（NetworkManager） |
 | 桌面客户端 | Windows / Linux 桌面，Avalonia 12.1.4 |
 
@@ -59,8 +59,13 @@ dotnet build Dn42Daemon.sln -c Release
 # Linux AOT (must run on Linux; requires clang and zlib headers)
 bash scripts/publish-aot.sh --runtime linux-x64
 
+# 在 Alpine/musl 上发布（ARM64 使用 linux-musl-arm64）
+bash scripts/publish-aot.sh --runtime linux-musl-x64
+
 # Outputs: artifacts/aot/linux-x64/dn42-daemon and artifacts/dn42-daemon-<rid>.tar.gz
 ```
+
+Alpine 节点的依赖、BIRD 配置路径和 OpenRC 服务用法见 [Alpine 部署](docs/operations.md#26-alpine-linuxopenrc)。
 
 ```powershell
 # Windows PowerShell 5.1+；默认执行策略可能拦截 .ps1，显式 Bypass 一次即可
@@ -111,7 +116,7 @@ sudo dn42-daemon init --node-name ca1 \
 # 自检：配置可解析、存储与 Bird 根存在、后端依赖可用
 sudo dn42-daemon doctor --config /etc/dn42-daemon/daemon.json
 
-# 前台运行（systemd unit 使用同一命令）
+# 前台运行（systemd 和 OpenRC 服务使用同一命令）
 sudo dn42-daemon run --config /etc/dn42-daemon/daemon.json
 
 # 本次启动覆盖网络后端（不修改 daemon.json）
@@ -340,7 +345,7 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 /run/dn42-daemon-ssh/api.sock    # 管理 API（组 dn42-ssh）
 ```
 
-- 日志走 stdout 并由 systemd 收集：`journalctl -u dn42-daemon -f`。每行单行格式、UTC 时间戳。
+- daemon 输出单行 UTC 日志。systemd 节点用 `journalctl -u dn42-daemon -f` 查看，OpenRC 节点用 `tail -f /var/log/dn42-daemon/daemon.log` 查看。
 - 启动、策略热加载、对账修复、BIRD 快照可用/失败/过期、审计锚定失败都会带上下文输出；`logging.level` 目前尚未生效，级别过滤以 `journalctl -p` 为准。
 
 ### 常见错误
@@ -414,7 +419,7 @@ src/
   Dn42Daemon.Frontend       Avalonia 桌面应用
 tests/                      xunit v3 测试项目（Core / Security / Daemon / Frontend）
 refs/                       旧版 Bird 配置基线，用于导入迁移（不再由服务端拉取）
-deploy/                     systemd unit、安装/卸载脚本
+deploy/                     systemd 和 OpenRC 服务、安装/卸载脚本
 scripts/                    AOT / 桌面端发布脚本、冒烟测试
 docs/                       架构、协议、安全、配置、运维、迁移、ADR
 ```
@@ -460,7 +465,7 @@ docs/                       架构、协议、安全、配置、运维、迁移�
 | [docs/limitations.md](docs/limitations.md) | 当前限制与待办（实现中/后续） |
 | [docs/adr/](docs/adr/) | 架构决策记录 001–006（006：多网络持久化后端） |
 
-部署材料：[deploy/systemd/dn42-daemon.service](deploy/systemd/dn42-daemon.service)、[deploy/install.sh](deploy/install.sh)、[deploy/uninstall.sh](deploy/uninstall.sh)。
+部署材料：[systemd unit](deploy/systemd/dn42-daemon.service)、[OpenRC 服务](deploy/openrc/dn42-daemon)、[安装脚本](deploy/install.sh)、[卸载脚本](deploy/uninstall.sh)。
 
 ---
 

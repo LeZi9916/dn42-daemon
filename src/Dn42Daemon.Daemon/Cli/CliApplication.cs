@@ -1,6 +1,7 @@
 using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Networking.Persistence;
 using Dn42Daemon.Daemon.Admin;
 using Dn42Daemon.Daemon.Configuration;
@@ -316,6 +317,13 @@ public static class CliApplication
     {
         var warnings = new List<string>();
         var paths = NetworkBackendPaths.Default;
+        if (configuration.Bird.Enabled && !BirdConfigValidator.UsesSystemd)
+        {
+            AddFileWarning(warnings, "/usr/bin/bwrap", "BIRD validation Bubblewrap executable");
+            AddFileWarning(warnings, "/usr/bin/prlimit", "BIRD validation prlimit executable");
+            AddFileWarning(warnings, "/usr/bin/ldd", "BIRD validation ldd executable");
+        }
+
         switch (kind)
         {
             case NetworkPersistenceBackendKind.Ifupdown:

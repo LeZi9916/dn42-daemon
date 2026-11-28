@@ -54,6 +54,9 @@ public sealed class BirdConfigValidator
     /// <summary>Stores the node runtime directory visible to the system service manager.</summary>
     private readonly string _runtimeDirectory;
 
+    /// <summary>Indicates whether the validator uses transient systemd services.</summary>
+    private readonly bool _useSystemd;
+
     /// <summary>
     /// Initializes a new instance of the BirdConfigValidator class.
     /// </summary>
@@ -62,14 +65,30 @@ public sealed class BirdConfigValidator
     /// <param name="timeout">The timeout.</param>
     /// <param name="runtimeDirectory">Optional host-visible runtime directory for staged validation files.</param>
     public BirdConfigValidator(IProcessRunner processRunner, string birdBinary, TimeSpan timeout, string? runtimeDirectory = null)
+        : this(processRunner, birdBinary, timeout, runtimeDirectory, UsesSystemd)
+    {
+    }
+
+    /// <summary>Creates a validator with a specified sandbox backend.</summary>
+    /// <param name="processRunner">The runner for sandbox and dependency commands.</param>
+    /// <param name="birdBinary">The trusted absolute path to the BIRD executable.</param>
+    /// <param name="timeout">The maximum time for the validation command.</param>
+    /// <param name="runtimeDirectory">The directory for private validation inputs.</param>
+    /// <param name="useSystemd">Whether to use a transient systemd service.</param>
+    internal BirdConfigValidator(
+        IProcessRunner processRunner, string birdBinary, TimeSpan timeout, string? runtimeDirectory, bool useSystemd)
     {
         _processRunner = processRunner;
         _birdBinary = birdBinary;
         _timeout = timeout;
         _runtimeDirectory = Path.GetFullPath(runtimeDirectory ?? Path.GetTempPath());
+        _useSystemd = useSystemd;
     }
 
-    /// <summary>Validates the exact bytes that will be installed, in a separate read-only systemd worker.</summary>
+    /// <summary>Gets whether the host uses systemd for BIRD validation.</summary>
+    public static bool UsesSystemd => !OperatingSystem.IsLinux() || Directory.Exists("/run/systemd/system");
+
+    /// <summary>Validates the exact bytes that will be installed, in a separate read-only sandbox.</summary>
     /// <param name="candidate">Prepared configuration bytes, including captured node includes.</param>
     /// <param name="birdRoot">The absolute configuration root referenced by the candidate.</param>
     /// <param name="cancellationToken">Token that cancels the validation and stops its worker.</param>
@@ -110,7 +129,6 @@ public sealed class BirdConfigValidator
         }
 
         CreatePrivateDirectory(sandbox);
-        var unit = "dn42-bird-validate-" + id + ".service";
         try
         {
             Directory.CreateDirectory(image);
@@ -125,34 +143,18 @@ public sealed class BirdConfigValidator
                 SetSandboxInputMode(target, isDirectory: false);
             }
 
-            var mounts = dependencies.Select(static path => QuoteMount(path, path));
-            var timeout = Math.Max(1, (int)Math.Ceiling(_timeout.TotalSeconds));
-            var arguments = new[]
-            {
-                "--wait", "--pipe", "--collect", "--quiet", "--unit=" + unit,
-                "--property=Type=exec", "--property=DynamicUser=yes", "--property=NoNewPrivileges=yes",
-                "--property=PrivateNetwork=yes", "--property=RestrictAddressFamilies=AF_UNIX",
-                "--property=CapabilityBoundingSet=", "--property=UMask=0077", "--property=DevicePolicy=closed",
-                "--property=MemoryMax=256M", "--property=TasksMax=16", "--property=TimeoutStopSec=2s",
-                "--property=RuntimeMaxSec=" + timeout.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s",
-                "--property=RootDirectory=" + image, "--property=WorkingDirectory=" + destination,
-                "--property=ProtectSystem=strict", "--property=MountAPIVFS=no",
-                "--property=BindReadOnlyPaths=" + string.Join(' ', mounts),
-                "--", _birdBinary, "-p", "-c", BirdConfigPaths.ToAbsolutePath(destination, candidate.ConfigFile)
-            };
-            var result = await _processRunner.RunAsync(
-                "/usr/bin/systemd-run", arguments, _timeout + TimeSpan.FromSeconds(5), null, cancellationToken)
-                .ConfigureAwait(false);
-            if (result.TimedOut)
-            {
-                await StopValidationAsync(unit).ConfigureAwait(false);
-            }
+            var config = BirdConfigPaths.ToAbsolutePath(destination, candidate.ConfigFile);
+            var result = _useSystemd
+                ? await RunSystemdAsync(image, destination, config, dependencies, id, cancellationToken).ConfigureAwait(false)
+                : await RunBubblewrapAsync(input, destination, config, dependencies, cancellationToken).ConfigureAwait(false);
 
             var success = result.ExitCode == 0 && !result.TimedOut;
             var error = LimitDiagnostic(result.StandardError);
             if (!success && string.IsNullOrWhiteSpace(error) && string.IsNullOrWhiteSpace(result.StandardOutput))
             {
-                error = "Isolated BIRD validation failed. Inspect the systemd journal for " + unit + ".";
+                error = _useSystemd
+                    ? "Isolated BIRD validation failed. Inspect the systemd journal for dn42-bird-validate-" + id + ".service."
+                    : "Isolated BIRD validation failed. Check the Bubblewrap and kernel namespace configuration.";
             }
 
             return new BirdValidationResult
@@ -164,14 +166,94 @@ public sealed class BirdConfigValidator
                 TimedOut = result.TimedOut
             };
         }
+        finally
+        {
+            DeleteTemporaryDirectory(sandbox);
+        }
+    }
+
+    /// <summary>Runs BIRD in a transient systemd service.</summary>
+    /// <param name="image">The staged root of the worker.</param>
+    /// <param name="destination">The BIRD configuration directory inside the worker.</param>
+    /// <param name="config">The configuration pathname inside the worker.</param>
+    /// <param name="dependencies">The executable and libraries to bind read-only.</param>
+    /// <param name="id">The unique suffix of the transient unit.</param>
+    /// <param name="cancellationToken">The token that cancels validation.</param>
+    /// <returns>A task returning the worker output and status.</returns>
+    /// <exception cref="OperationCanceledException">Validation was canceled.</exception>
+    private async Task<ProcessResult> RunSystemdAsync(
+        string image, string destination, string config, IReadOnlyList<string> dependencies, string id,
+        CancellationToken cancellationToken)
+    {
+        var unit = "dn42-bird-validate-" + id + ".service";
+        var mounts = dependencies.Select(static path => QuoteMount(path, path));
+        var timeout = Math.Max(1, (int)Math.Ceiling(_timeout.TotalSeconds));
+        var arguments = new[]
+        {
+            "--wait", "--pipe", "--collect", "--quiet", "--unit=" + unit,
+            "--property=Type=exec", "--property=DynamicUser=yes", "--property=NoNewPrivileges=yes",
+            "--property=PrivateNetwork=yes", "--property=RestrictAddressFamilies=AF_UNIX",
+            "--property=CapabilityBoundingSet=", "--property=UMask=0077", "--property=DevicePolicy=closed",
+            "--property=MemoryMax=256M", "--property=TasksMax=16", "--property=TimeoutStopSec=2s",
+            "--property=RuntimeMaxSec=" + timeout.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s",
+            "--property=RootDirectory=" + image, "--property=WorkingDirectory=" + destination,
+            "--property=ProtectSystem=strict", "--property=MountAPIVFS=no",
+            "--property=BindReadOnlyPaths=" + string.Join(' ', mounts),
+            "--", _birdBinary, "-p", "-c", config
+        };
+        try
+        {
+            var result = await _processRunner.RunAsync(
+                "/usr/bin/systemd-run", arguments, _timeout + TimeSpan.FromSeconds(5), null, cancellationToken)
+                .ConfigureAwait(false);
+            if (result.TimedOut)
+            {
+                await StopValidationAsync(unit).ConfigureAwait(false);
+            }
+
+            return result;
+        }
         catch (OperationCanceledException)
         {
             await StopValidationAsync(unit).ConfigureAwait(false);
             throw;
         }
-        finally
+    }
+
+    /// <summary>Runs BIRD in a Bubblewrap namespace with only captured inputs and runtime files mounted.</summary>
+    /// <param name="input">The staged configuration tree on the host.</param>
+    /// <param name="destination">The BIRD configuration directory inside the worker.</param>
+    /// <param name="config">The configuration pathname inside the worker.</param>
+    /// <param name="dependencies">The executable and libraries to bind read-only.</param>
+    /// <param name="cancellationToken">The token that cancels validation and terminates the sandbox.</param>
+    /// <returns>A task returning the worker output and status.</returns>
+    /// <exception cref="BirdConfigurationException">The sandbox launcher could not start.</exception>
+    /// <exception cref="OperationCanceledException">Validation was canceled.</exception>
+    private async Task<ProcessResult> RunBubblewrapAsync(
+        string input, string destination, string config, IReadOnlyList<string> dependencies,
+        CancellationToken cancellationToken)
+    {
+        var arguments = new List<string>
         {
-            DeleteTemporaryDirectory(sandbox);
+            "--as=268435456", "--nofile=64", "--core=0", "--fsize=0", "--", "/usr/bin/bwrap",
+            "--unshare-all", "--unshare-user", "--disable-userns", "--uid", "65534", "--gid", "65534",
+            "--cap-drop", "ALL", "--clearenv", "--die-with-parent", "--new-session", "--as-pid-1",
+            "--ro-bind", input, destination
+        };
+        foreach (var path in dependencies)
+        {
+            arguments.AddRange(["--ro-bind", path, path]);
+        }
+
+        arguments.AddRange(["--remount-ro", "/", "--chdir", destination, "--", _birdBinary, "-p", "-c", config]);
+        try
+        {
+            return await _processRunner.RunAsync("/usr/bin/prlimit", arguments, _timeout, null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or IOException)
+        {
+            throw new BirdConfigurationException("Cannot launch isolated BIRD validation. Install prlimit and Bubblewrap.");
         }
     }
 
@@ -193,7 +275,7 @@ public sealed class BirdConfigValidator
             throw new BirdConfigurationException("Cannot resolve the BIRD executable and its shared libraries for isolated validation.");
         }
 
-        foreach (var rawLine in result.StandardOutput.Split('\n'))
+        foreach (var rawLine in text.Split('\n'))
         {
             var line = rawLine.Trim();
             var assignment = line.IndexOf("=>", StringComparison.Ordinal);

@@ -1,5 +1,5 @@
-using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
 

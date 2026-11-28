@@ -113,7 +113,7 @@ public sealed class BirdApplyTests
     public async Task ValidatorReportsProcessFailure()
     {
         var runner = new BirdTestProcessRunner(new ProcessResult { ExitCode = 1, StandardError = "syntax error" });
-        var validator = new BirdConfigValidator(runner, "/usr/sbin/bird", TimeSpan.FromSeconds(1));
+        var validator = new BirdConfigValidator(runner, "/usr/sbin/bird", TimeSpan.FromSeconds(1), null, useSystemd: true);
 
         var result = await validator.ValidateAsync(
             CreateGeneratedConfig(),
@@ -141,6 +141,20 @@ public sealed class BirdApplyTests
         var reloader = new BirdReloader(runner, "/usr/sbin/birdc", TimeSpan.FromSeconds(1));
 
         await Assert.ThrowsAsync<BirdConfigurationException>(() => reloader.ReloadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(["configure"], runner.LastArguments);
+    }
+
+    /// <summary>Verifies the configured control socket is used for BIRD reloads.</summary>
+    /// <returns>A task that completes once the command arguments have been verified.</returns>
+    [Fact]
+    public async Task ReloaderUsesConfiguredSocket()
+    {
+        var runner = new BirdTestProcessRunner(new ProcessResult());
+        var reloader = new BirdReloader(runner, "/usr/sbin/birdc", TimeSpan.FromSeconds(1), "/run/bird-custom.ctl");
+
+        await reloader.ReloadAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["-s", "/run/bird-custom.ctl", "configure"], runner.LastArguments);
     }
 
     /// <summary>

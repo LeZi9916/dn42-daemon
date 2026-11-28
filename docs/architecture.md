@@ -193,8 +193,8 @@ NetworkPersistenceBackendFactory
 
 ### 平台
 
-- Linux Native AOT 需在 Linux 上构建（需要 `clang`、`zlib1g-dev`，由 CI 的 Ubuntu 任务或 `scripts/publish-aot.sh` 完成）。Windows 只能产出 `win-x64`（`scripts/publish-aot.ps1` 会明确拒绝 Linux RID）。
-- 目标 RID：`linux-x64`、`linux-arm64`。
+- Linux Native AOT 需在匹配目标 libc 的 Linux 环境构建。Ubuntu 使用 `clang`、`zlib1g-dev`，Alpine 使用 `clang`、`build-base`、`zlib-dev`。Windows 的 `scripts/publish-aot.ps1` 只用于 `win-x64`。
+- glibc 目标为 `linux-x64`、`linux-arm64`，musl 目标为 `linux-musl-x64`、`linux-musl-arm64`。
 - 桌面端不使用 AOT，按 `win-x64`/`linux-x64` 自包含发布。
 
 ---

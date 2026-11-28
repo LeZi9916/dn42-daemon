@@ -20,6 +20,9 @@ public sealed class BirdReloader
     /// </summary>
     private readonly TimeSpan _timeout;
 
+    /// <summary>Stores the optional BIRD control socket.</summary>
+    private readonly string? _socketPath;
+
     /// <summary>
     /// Initializes a new instance of the BirdReloader class.
     /// </summary>
@@ -27,10 +30,21 @@ public sealed class BirdReloader
     /// <param name="birdCtlBinary">The bird ctl binary.</param>
     /// <param name="timeout">The timeout.</param>
     public BirdReloader(IProcessRunner processRunner, string birdCtlBinary, TimeSpan timeout)
+        : this(processRunner, birdCtlBinary, timeout, null)
+    {
+    }
+
+    /// <summary>Creates a reloader for a specific BIRD control socket.</summary>
+    /// <param name="processRunner">The runner for birdc.</param>
+    /// <param name="birdCtlBinary">The path to birdc.</param>
+    /// <param name="timeout">The deadline for the reload command.</param>
+    /// <param name="socketPath">The control socket, or null to let birdc use its default.</param>
+    public BirdReloader(IProcessRunner processRunner, string birdCtlBinary, TimeSpan timeout, string? socketPath)
     {
         _processRunner = processRunner;
         _birdCtlBinary = birdCtlBinary;
         _timeout = timeout;
+        _socketPath = socketPath;
     }
 
     /// <summary>
@@ -43,7 +57,7 @@ public sealed class BirdReloader
     {
         var result = await _processRunner.RunAsync(
             _birdCtlBinary,
-            ["configure"],
+            _socketPath is null ? ["configure"] : ["-s", _socketPath, "configure"],
             _timeout,
             null,
             cancellationToken).ConfigureAwait(false);
