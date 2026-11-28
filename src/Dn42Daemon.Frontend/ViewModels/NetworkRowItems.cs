@@ -610,6 +610,9 @@ public sealed class LiveTunnelRowViewModel : LiveResourceRowViewModel
     /// </summary>
     public bool HasPeers => Peers.Count > 0;
 
+    /// <summary>Gets whether the WireGuard tunnel has no reported peers.</summary>
+    public bool HasNoWireGuardPeers => State.Kind == TunnelKind.WireGuard && !HasPeers;
+
     /// <summary>
     /// Gets or sets the name.
     /// </summary>

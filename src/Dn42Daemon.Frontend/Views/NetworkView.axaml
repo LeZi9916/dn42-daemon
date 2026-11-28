@@ -117,7 +117,7 @@
                         </Grid>
                       </Border>
 
-                      <ItemsControl ItemsSource="{Binding Interfaces}">
+                      <ItemsControl x:Name="DesiredInterfacesList" ItemsSource="{Binding Interfaces}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:InterfaceRowViewModel">
                             <Border Classes="tableRow">
@@ -169,6 +169,9 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                      <TextBlock Classes="listEmpty"
+                                 Text="暂无期望接口。"
+                                 IsVisible="{Binding !#DesiredInterfacesList.ItemCount}" />
                     </StackPanel>
                   </ScrollViewer>
                 </Grid>
@@ -201,7 +204,7 @@
                         </Grid>
                       </Border>
 
-                      <ItemsControl ItemsSource="{Binding Tunnels}">
+                      <ItemsControl x:Name="DesiredTunnelsList" ItemsSource="{Binding Tunnels}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:TunnelRowViewModel">
                             <Border Classes="tableRow">
@@ -250,6 +253,9 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                      <TextBlock Classes="listEmpty"
+                                 Text="暂无期望隧道。"
+                                 IsVisible="{Binding !#DesiredTunnelsList.ItemCount}" />
                     </StackPanel>
                   </ScrollViewer>
                 </Grid>
@@ -273,7 +279,7 @@
                     </Grid>
                   </Border>
 
-                  <ListBox Grid.Row="2"
+                  <ListBox x:Name="SecretReferencesList" Grid.Row="2"
                            Classes="table"
                            ItemsSource="{Binding Secrets}"
                            SelectedItem="{Binding SelectedSecret, Mode=TwoWay}"
@@ -309,6 +315,9 @@
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
+                  <TextBlock Grid.Row="2" Classes="listEmpty"
+                             Text="暂无密钥引用。"
+                             IsVisible="{Binding !#SecretReferencesList.ItemCount}" />
                 </Grid>
               </Border>
 
@@ -344,7 +353,7 @@
                     </Grid>
                   </Border>
 
-                  <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Drift}" MaxHeight="220">
+                  <ListBox x:Name="DriftList" Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Drift}" MaxHeight="220">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:DriftRowViewModel">
                         <Border Padding="16,7"
@@ -359,6 +368,9 @@
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
+                  <TextBlock Grid.Row="2" Classes="listEmpty"
+                             Text="暂无网络漂移记录。"
+                             IsVisible="{Binding !#DriftList.ItemCount}" />
                 </Grid>
               </Border>
             </StackPanel>
@@ -402,7 +414,7 @@
                 </Grid>
               </Border>
 
-              <ItemsControl Grid.Row="2" ItemsSource="{Binding LiveInterfaces}">
+              <ItemsControl x:Name="LiveInterfacesList" Grid.Row="2" ItemsSource="{Binding LiveInterfaces}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:LiveInterfaceRowViewModel">
                     <Border Padding="16,7"
@@ -434,6 +446,9 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <TextBlock Grid.Row="2" Classes="listEmpty"
+                         Text="暂无实况接口。"
+                         IsVisible="{Binding !#LiveInterfacesList.ItemCount}" />
 
               <Border Grid.Row="3" Classes="divider" />
             </Grid>
@@ -460,7 +475,7 @@
                 </Grid>
               </Border>
 
-              <ItemsControl Grid.Row="2" ItemsSource="{Binding LiveTunnels}">
+              <ItemsControl x:Name="LiveTunnelsList" Grid.Row="2" ItemsSource="{Binding LiveTunnels}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:LiveTunnelRowViewModel">
                     <Border Classes="tableRow">
@@ -503,11 +518,17 @@
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <TextBlock Text="节点未回报 WireGuard 对端。"
+                                   Classes="helper"
+                                   IsVisible="{Binding HasNoWireGuardPeers}" />
                       </StackPanel>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <TextBlock Grid.Row="2" Classes="listEmpty"
+                         Text="暂无实况隧道。"
+                         IsVisible="{Binding !#LiveTunnelsList.ItemCount}" />
             </Grid>
           </Border>
         </StackPanel>

@@ -66,50 +66,55 @@
                         IsVisible="{Binding HasNode}"
                         VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Variables}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:NodeVariableRowViewModel">
-                  <Border Padding="16,7"
-                          BorderBrush="{DynamicResource AppDividerBrush}"
-                          BorderThickness="0,0,0,1">
-                    <Grid ColumnDefinitions="1.05*,10,1.5*,148,70,34">
-                      <TextBox Text="{Binding Name, Mode=TwoWay}"
-                               IsReadOnly="{Binding !IsNameEditable}"
-                               Classes="mono"
-                               PlaceholderText="变量名" />
-                      <TextBox Grid.Column="2"
-                               Text="{Binding Value, Mode=TwoWay}"
-                               IsReadOnly="{Binding !IsEditable}"
-                               Classes="mono"
-                               PlaceholderText="变量值" />
-                      <TextBlock Grid.Column="3"
-                                 Text="{Binding Label}"
-                                 ToolTip.Tip="{Binding Hint}"
-                                 VerticalAlignment="Center"
-                                 TextTrimming="CharacterEllipsis"
-                                 Classes="helper" />
-                      <Border Grid.Column="4"
-                              Classes="chip"
-                              Classes.accent="{Binding IsIdentity}"
-                              HorizontalAlignment="Left"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding KindLabel}" />
-                      </Border>
-                      <Button Grid.Column="5"
-                              Classes="ghost icon"
-                              Width="30"
-                              Height="30"
-                              Command="{Binding RemoveCommand}"
-                              IsVisible="{Binding IsCustom}"
-                              ToolTip.Tip="删除变量"
-                              AutomationProperties.Name="删除变量">
-                        <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
-                      </Button>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <Panel>
+              <ItemsControl x:Name="VariablesList" ItemsSource="{Binding Variables}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NodeVariableRowViewModel">
+                    <Border Padding="16,7"
+                            BorderBrush="{DynamicResource AppDividerBrush}"
+                            BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="1.05*,10,1.5*,148,70,34">
+                        <TextBox Text="{Binding Name, Mode=TwoWay}"
+                                 IsReadOnly="{Binding !IsNameEditable}"
+                                 Classes="mono"
+                                 PlaceholderText="变量名" />
+                        <TextBox Grid.Column="2"
+                                 Text="{Binding Value, Mode=TwoWay}"
+                                 IsReadOnly="{Binding !IsEditable}"
+                                 Classes="mono"
+                                 PlaceholderText="变量值" />
+                        <TextBlock Grid.Column="3"
+                                   Text="{Binding Label}"
+                                   ToolTip.Tip="{Binding Hint}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Classes="helper" />
+                        <Border Grid.Column="4"
+                                Classes="chip"
+                                Classes.accent="{Binding IsIdentity}"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center">
+                          <TextBlock Text="{Binding KindLabel}" />
+                        </Border>
+                        <Button Grid.Column="5"
+                                Classes="ghost icon"
+                                Width="30"
+                                Height="30"
+                                Command="{Binding RemoveCommand}"
+                                IsVisible="{Binding IsCustom}"
+                                ToolTip.Tip="删除变量"
+                                AutomationProperties.Name="删除变量">
+                          <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="listEmpty"
+                         Text="当前节点没有可显示的变量。"
+                         IsVisible="{Binding !#VariablesList.ItemCount}" />
+            </Panel>
           </ScrollViewer>
 
           <StackPanel Grid.Row="2"

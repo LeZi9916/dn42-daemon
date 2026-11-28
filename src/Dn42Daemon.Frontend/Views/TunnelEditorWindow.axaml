@@ -202,7 +202,7 @@
 
             <TextBlock Text="尚未添加 peer。"
                        IsVisible="{Binding !HasPeers}"
-                       Classes="helper" />
+                       Classes="listEmpty" />
           </StackPanel>
         </Border>
 

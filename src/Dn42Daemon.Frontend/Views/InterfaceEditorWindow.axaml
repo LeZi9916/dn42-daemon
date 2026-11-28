@@ -136,7 +136,7 @@
 
             <TextBlock Text="尚未添加地址。"
                        IsVisible="{Binding !HasAddresses}"
-                       Classes="helper" />
+                       Classes="listEmpty" />
           </StackPanel>
         </Border>
       </StackPanel>

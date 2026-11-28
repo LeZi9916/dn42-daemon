@@ -63,7 +63,7 @@
                 </Grid>
               </Border>
 
-              <ListBox Grid.Row="1" Classes="table readonly" ItemsSource="{Binding AuditEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox x:Name="AuditEntriesList" Grid.Row="1" Classes="table readonly" ItemsSource="{Binding AuditEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:AuditRowViewModel">
                     <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
@@ -91,6 +91,9 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+              <TextBlock Grid.Row="1" Classes="listEmpty"
+                         Text="暂无审计条目。"
+                         IsVisible="{Binding !#AuditEntriesList.ItemCount}" />
             </Grid>
           </ScrollViewer>
         </Grid>
@@ -116,7 +119,7 @@
               </Grid>
             </Border>
 
-            <ListBox Grid.Row="2"
+            <ListBox x:Name="GenerationsList" Grid.Row="2"
                      Classes="table"
                      MaxHeight="240"
                      ItemsSource="{Binding Generations}"
@@ -141,6 +144,9 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <TextBlock Grid.Row="2" Classes="listEmpty"
+                       Text="暂无配置代次。"
+                       IsVisible="{Binding !#GenerationsList.ItemCount}" />
           </Grid>
         </Border>
 
@@ -177,7 +183,7 @@
                     Padding="2">
               <ScrollViewer>
                 <StackPanel Spacing="8" Margin="10,8">
-                  <ItemsControl ItemsSource="{Binding GenerationFiles}">
+                  <ItemsControl x:Name="GenerationFilesList" ItemsSource="{Binding GenerationFiles}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:GenerationFileRowViewModel">
                         <StackPanel Spacing="2" Margin="0,0,0,10">
@@ -193,6 +199,9 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
+                  <TextBlock Classes="listEmpty"
+                             Text="暂无代次文件。"
+                             IsVisible="{Binding !#GenerationFilesList.ItemCount}" />
                 </StackPanel>
               </ScrollViewer>
             </Border>

@@ -265,7 +265,7 @@
                           ItemsSource="{Binding Fleet.Nodes}"
                           SelectedItem="{Binding Fleet.SelectedNode, Mode=TwoWay}"
                           IsEnabled="{Binding IsProjectLoaded}"
-                          PlaceholderText="未加载项目"
+                          PlaceholderText="暂无可选节点"
                           HorizontalAlignment="Stretch"
                           AutomationProperties.Name="选择节点">
                   <ComboBox.ItemTemplate>

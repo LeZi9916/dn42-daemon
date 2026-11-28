@@ -161,7 +161,7 @@
                     <TextBlock Grid.Column="2" Text="说明 / 处理建议" Classes="th" />
                   </Grid>
                 </Border>
-                <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Drift}">
+                <ListBox x:Name="DriftList" Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Drift}">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:DriftRowViewModel">
                       <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
@@ -177,6 +177,9 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+                <TextBlock Grid.Row="2" Classes="listEmpty"
+                           Text="暂无配置漂移记录。"
+                           IsVisible="{Binding !#DriftList.ItemCount}" />
               </Grid>
             </Border>
           </StackPanel>
@@ -210,7 +213,7 @@
                 <TextBlock Grid.Column="6" Text="信息 / 状态时间" Classes="th" />
               </Grid>
             </Border>
-            <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Protocols}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox x:Name="ProtocolsList" Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Protocols}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ProtocolRowViewModel">
                   <Border Padding="16,8" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
@@ -236,6 +239,9 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <TextBlock Grid.Row="2" Classes="listEmpty"
+                       Text="暂无协议状态。"
+                       IsVisible="{Binding !#ProtocolsList.ItemCount}" />
           </Grid>
         </Border>
       </TabItem>
@@ -300,7 +306,7 @@
               </Grid>
             </Border>
             <Grid Grid.Row="1" RowDefinitions="*,Auto">
-              <ListBox Classes="table readonly" ItemsSource="{Binding Routes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox x:Name="RoutesList" Classes="table readonly" ItemsSource="{Binding Routes}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:RouteRowViewModel">
                     <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
@@ -319,6 +325,9 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
+              <TextBlock Classes="listEmpty"
+                         Text="暂无路由查询结果。"
+                         IsVisible="{Binding !#RoutesList.ItemCount}" />
               <Border Grid.Row="1"
                       IsVisible="{Binding ShowRouteRaw}"
                       Background="{DynamicResource AppCodeBackground}"
@@ -486,7 +495,7 @@
                     <TextBlock Grid.Column="4" Text="代次 / 摘要" Classes="th" />
                   </Grid>
                 </Border>
-                <ListBox Grid.Row="1"
+                <ListBox x:Name="HistoryList" Grid.Row="1"
                          Classes="table readonly"
                          ItemsSource="{Binding History}"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -524,6 +533,9 @@
                     </DataTemplate>
                   </ListBox.ItemTemplate>
                 </ListBox>
+                <TextBlock Grid.Row="1" Classes="listEmpty"
+                           Text="暂无操作历史。"
+                           IsVisible="{Binding !#HistoryList.ItemCount}" />
               </Grid>
             </Border>
 

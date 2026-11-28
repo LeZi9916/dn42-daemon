@@ -202,7 +202,7 @@
 
                         <TextBlock Text="还没有自定义列。"
                                    IsVisible="{Binding !HasCustomColumns}"
-                                   Classes="helper" />
+                                   Classes="listEmpty" />
 
                         <Grid ColumnDefinitions="Auto,Auto,*">
                           <Button Classes="primary sm"
@@ -372,6 +372,9 @@
               </ListBox>
             </Grid>
           </ScrollViewer>
+          <TextBlock Grid.Row="2" Classes="listEmpty"
+                     Text="暂无节点。打开项目或添加节点后在此查看。"
+                     IsVisible="{Binding !#NodeTable.ItemCount}" />
         </Grid>
       </Border>
 

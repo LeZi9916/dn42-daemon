@@ -48,7 +48,7 @@
           <Border Classes="card" Padding="16" VerticalAlignment="Top">
             <StackPanel Spacing="8">
               <TextBlock Text="链路概况" Classes="cardTitle" />
-              <ItemsControl ItemsSource="{Binding Overview}">
+              <ItemsControl x:Name="OverviewList" ItemsSource="{Binding Overview}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NetworkDetailField">
                     <Grid ColumnDefinitions="82,*" ColumnSpacing="8" Margin="0,4">
@@ -58,13 +58,16 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <TextBlock Classes="listEmpty"
+                         Text="暂无链路概况。"
+                         IsVisible="{Binding !#OverviewList.ItemCount}" />
             </StackPanel>
           </Border>
 
           <Border Grid.Column="1" Classes="card" Padding="16" VerticalAlignment="Top">
             <StackPanel Spacing="8">
               <TextBlock Text="IP 地址" Classes="cardTitle" />
-              <TextBlock Text="节点未回报地址。" Classes="helper" IsVisible="{Binding !HasAddresses}" />
+              <TextBlock Text="节点未回报地址。" Classes="listEmpty" IsVisible="{Binding !HasAddresses}" />
               <ItemsControl ItemsSource="{Binding Addresses}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:NetworkDetailField">
@@ -84,14 +87,17 @@
         <Border Classes="card" Padding="16" IsVisible="{Binding HasProtocol}">
           <StackPanel Spacing="6">
             <TextBlock Text="{Binding ProtocolTitle}" Classes="cardTitle" />
-            <ItemsControl ItemsSource="{Binding Protocol}" ItemTemplate="{StaticResource DetailField}" />
+            <ItemsControl x:Name="ProtocolFieldsList" ItemsSource="{Binding Protocol}" ItemTemplate="{StaticResource DetailField}" />
+            <TextBlock Classes="listEmpty"
+                       Text="暂无协议属性。"
+                       IsVisible="{Binding !#ProtocolFieldsList.ItemCount}" />
           </StackPanel>
         </Border>
 
         <Border Classes="card" Padding="16" IsVisible="{Binding IsWireGuard}">
           <StackPanel Spacing="10">
             <TextBlock Text="WireGuard 对端" Classes="cardTitle" />
-            <TextBlock Text="节点未回报对端。" Classes="helper" IsVisible="{Binding !HasPeers}" />
+            <TextBlock Text="节点未回报对端。" Classes="listEmpty" IsVisible="{Binding !HasPeers}" />
             <ItemsControl ItemsSource="{Binding Peers}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:NetworkPeerDetails">

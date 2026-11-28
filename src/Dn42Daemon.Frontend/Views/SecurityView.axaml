@@ -124,7 +124,7 @@
               </Grid>
             </Border>
 
-            <ListBox Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Diagnostics}" MaxHeight="260" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox x:Name="DiagnosticChecksList" Grid.Row="2" Classes="table readonly" ItemsSource="{Binding Diagnostics}" MaxHeight="260" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:DiagnosticRowViewModel">
                   <Border Padding="16,7" BorderBrush="{DynamicResource AppDividerBrush}" BorderThickness="0,0,0,1">
@@ -143,6 +143,9 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
+            <TextBlock Grid.Row="2" Classes="listEmpty"
+                       Text="暂无诊断结果。运行诊断后在此查看。"
+                       IsVisible="{Binding !#DiagnosticChecksList.ItemCount}" />
           </Grid>
         </Border>
 
