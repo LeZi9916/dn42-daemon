@@ -602,19 +602,20 @@ public sealed class ApplyCoordinatorTests
     }
 
     /// <summary>
-    /// Drift compares the installed tree with the generation snapshot, so a block descriptor
-    /// hash that no longer matches the installed block after include rewriting is not drift.
+    /// Verifies drift is computed from the recorded generation tree rather than from the block
+    /// descriptor hashes in state.json, so a descriptor hash rewritten outside the daemon
+    /// (for example after a node include is embedded) does not raise drift on its own.
     /// </summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
     [Fact]
-    public async Task DriftIgnoresDescriptorHashRewrittenByIncludeCapture()
+    public async Task DriftFollowsGenerationSnapshotNotDescriptorHash()
     {
         var root = CreateTempDirectory();
         try
         {
             var configuration = CreateConfiguration(root, birdEnabled: true);
             var store = new StateStore(root);
-            var coordinator = new ApplyCoordinator(
+            await using var coordinator = new ApplyCoordinator(
                 configuration,
                 store,
                 new NoopProcessRunner(),
@@ -672,7 +673,6 @@ public sealed class ApplyCoordinatorTests
             var missing = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
             Assert.NotNull(missing);
             Assert.Contains(missing.Drift, static item => string.Equals(item.Kind, "missing_file", StringComparison.Ordinal));
-            await coordinator.DisposeAsync();
         }
         finally
         {
