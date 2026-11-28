@@ -165,17 +165,27 @@ public sealed class DaemonConfigLoaderTests
         }
     }
 
-    /// <summary>
-    /// Partial nested section fails validation instead of throwing null reference.
-    /// </summary>
+    /// <summary>Loads omitted BIRD settings from the model defaults.</summary>
     [Fact]
-    public void PartialNestedSectionFailsValidationInsteadOfThrowingNullReference()
+    public void PartialBirdSectionRetainsDefaults()
     {
-        // Known limitation: the source generator binds init-only properties like a constructor, so
-        // a section that is present but incomplete loses that section's own defaults. The loader
-        // must still fail with a clear validation error rather than a NullReferenceException.
         var config = DaemonConfigLoader.Normalize(JsonSerializer.Deserialize(
-            """{"schemaVersion":2,"nodeName":"cn1","bird":{}}""",
+            """{"schemaVersion":2,"nodeName":"cn1","bird":{"queryRefreshSeconds":30}}""",
+            Dn42JsonContext.Default.DaemonConfiguration)!);
+
+        DaemonConfigLoader.Validate(config);
+        Assert.Equal("bird.conf", config.Bird.ConfigFile);
+        Assert.Equal("/etc/bird", config.Bird.Root);
+        Assert.Equal("/run/bird/bird.ctl", config.Bird.QuerySocketPath);
+        Assert.Equal(30, config.Bird.QueryRefreshSeconds);
+    }
+
+    /// <summary>Rejects an explicitly empty BIRD configuration file name.</summary>
+    [Fact]
+    public void ExplicitEmptyBirdConfigFileFailsValidation()
+    {
+        var config = DaemonConfigLoader.Normalize(JsonSerializer.Deserialize(
+            """{"schemaVersion":2,"nodeName":"cn1","bird":{"configFile":""}}""",
             Dn42JsonContext.Default.DaemonConfiguration)!);
 
         var exception = Assert.Throws<InvalidDataException>(() => DaemonConfigLoader.Validate(config));

@@ -12,7 +12,7 @@ dn42 多节点 Bird 配置与网络资源管理守护进程。用一个集中的
 
 | 用途 | 要求 |
 | --- | --- |
-| 构建 | .NET SDK **10.0.401**（见 `global.json`），Windows 10/11 或 Linux |
+| 构建 | .NET SDK **11.0.100**（见 `global.json`），Windows 10/11 或 Linux |
 | 守护进程运行 | Linux（systemd 或 Alpine OpenRC），root（接口管理另需 `CAP_NET_ADMIN`） |
 | 运行时依赖 | OpenSSH `sshd`、`bird`/`birdc`、`ip`（远端审计锚定启用时另需 `gpg`），可选 `wg`、`ifupdown`；原生后端另需 `networkctl`（systemd-networkd）、`netplan` 或 `nmcli`（NetworkManager） |
 | 桌面客户端 | Windows / Linux 桌面，Avalonia 12.1.4 |
@@ -38,15 +38,15 @@ CI 使用 `dotnet test`。在受限 Windows 沙箱中 VSTest 主机可能被拦�
 
 ```powershell
 dotnet build Dn42Daemon.sln -c Release
-.\tests\Dn42Daemon.Core.Tests\bin\Release\net10.0\Dn42Daemon.Core.Tests.exe
-.\tests\Dn42Daemon.Security.Tests\bin\Release\net10.0\Dn42Daemon.Security.Tests.exe
-.\tests\Dn42Daemon.Daemon.Tests\bin\Release\net10.0\Dn42Daemon.Daemon.Tests.exe
-.\tests\Dn42Daemon.Frontend.Tests\bin\Release\net10.0\Dn42Daemon.Frontend.Tests.exe
+.\tests\Dn42Daemon.Core.Tests\bin\Release\net11.0\Dn42Daemon.Core.Tests.exe
+.\tests\Dn42Daemon.Security.Tests\bin\Release\net11.0\Dn42Daemon.Security.Tests.exe
+.\tests\Dn42Daemon.Daemon.Tests\bin\Release\net11.0\Dn42Daemon.Daemon.Tests.exe
+.\tests\Dn42Daemon.Frontend.Tests\bin\Release\net11.0\Dn42Daemon.Frontend.Tests.exe
 ```
 
 ```bash
 # Linux
-./tests/Dn42Daemon.Core.Tests/bin/Release/net10.0/Dn42Daemon.Core.Tests
+./tests/Dn42Daemon.Core.Tests/bin/Release/net11.0/Dn42Daemon.Core.Tests
 ```
 
 ### Linux 集成验证
@@ -83,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-frontend.p
 - **请运行目录发布版**：`artifacts/frontend/win-x64/Dn42Daemon.Frontend.exe`（或 `scripts/publish-frontend.ps1` 生成的对应目录）；也可以分发 `artifacts/dn42-daemon-frontend-win-x64.zip`，解压后运行。不要把 `PublishSingleFile=true` 的单文件包作为默认分发方式。
 - 如果双击单文件包后立即退出，并提示 `Failure processing application bundle` / `Failed to create directory ... for extracting bundled files. Error code: 5`，这是单文件宿主解压到 `%TEMP%\.net` 失败，不是 Avalonia UI 崩溃。改用目录发布版；或把 `TEMP`/`TMP` 指向可写目录，并设置 `DOTNET_BUNDLE_EXTRACT_BASE_DIR` 后重试。
 - 目录发布版启动后主窗口标题应为 `dn42-daemon 控制台`，进程保持运行。
-- 开发时可直接 `dotnet run --project src/Dn42Daemon.Frontend`；需要 .NET 10 Desktop Runtime（或用 self-contained 目录版）。
+- 开发时可直接 `dotnet run --project src/Dn42Daemon.Frontend`；需要 .NET 11 Desktop Runtime（或用 self-contained 目录版）。
 - 若仍无窗口，请查看 Windows 事件查看器 `.NET Runtime`/`Application Error`，或临时设置 `DOTNET_DbgEnableMiniDump=1` 收集转储。
 
 ---

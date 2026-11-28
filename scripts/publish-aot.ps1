@@ -81,8 +81,8 @@ if ($null -eq $dotnet) {
 
 Write-Step "dotnet: $(dotnet --version)"
 $sdks = dotnet --list-sdks
-if (-not ($sdks | Where-Object { $_ -match '^10\.' })) {
-    Write-Warn 'no .NET 10 SDK detected; global.json requires 10.0.401 (rollForward latestFeature)'
+if (-not ($sdks | Where-Object { $_ -match '^11\.' })) {
+    Write-Warn 'no .NET 11 SDK detected; global.json requires 11.0.100 (rollForward latestFeature)'
 }
 
 # Native AOT on Windows needs the MSVC toolchain + Windows SDK.

@@ -34,7 +34,7 @@ jobs:
       - name: setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       - name: cache NuGet packages
         uses: actions/cache@v4
@@ -67,7 +67,7 @@ jobs:
       - name: shell syntax check
         if: runner.os == 'Linux'
         run: |
-          for script in deploy/install.sh deploy/uninstall.sh scripts/publish-aot.sh scripts/smoke-test.sh tests/ssh-api-smoke.sh tests/alpine-openrc-smoke.sh; do
+          for script in deploy/install.sh deploy/uninstall.sh scripts/publish-aot.sh scripts/smoke-test.sh tests/ssh-api-smoke.sh tests/alpine-openrc-smoke.sh tests/native-aot-restore-smoke.sh; do
             bash -n "$script"
           done
           sh -n deploy/openrc/dn42-daemon
@@ -101,7 +101,7 @@ jobs:
       - name: setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
 
       - name: install AOT toolchain
         run: |
@@ -116,8 +116,8 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-
 
-      - name: restore
-        run: dotnet restore src/Dn42Daemon.Daemon/Dn42Daemon.Daemon.csproj
+      - name: audit Native AOT restore
+        run: bash tests/native-aot-restore-smoke.sh linux-x64
 
       - name: publish linux-x64 AOT
         run: |
@@ -138,7 +138,7 @@ jobs:
         run: |
           dotnet build tests/Dn42Daemon.Core.Tests/Dn42Daemon.Core.Tests.csproj -c Release
           sudo env DN42_BIRD_SANDBOX_SMOKE=1 "$(command -v dotnet)" \
-            tests/Dn42Daemon.Core.Tests/bin/Release/net10.0/Dn42Daemon.Core.Tests.dll \
+            tests/Dn42Daemon.Core.Tests/bin/Release/net11.0/Dn42Daemon.Core.Tests.dll \
             -method Dn42Daemon.Core.Tests.BirdIncludePolicyTests.LinuxSystemdWorkerReadsOnlyStagedBirdInputs
 
       - name: upload artifacts
@@ -172,15 +172,16 @@ jobs:
         run: |
           docker run --rm --privileged --tmpfs /run:rw,exec,mode=0755 \
             -e RID -e DOTNET_NOLOGO -e DOTNET_CLI_TELEMETRY_OPTOUT \
-            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0-alpine3.24 sh -ec '
+            -v "$PWD:/src" -w /src mcr.microsoft.com/dotnet/sdk:11.0-alpine3.24 sh -ec '
               apk add --no-progress bash clang build-base zlib-dev musl-utils file coreutils \
                 openrc bubblewrap util-linux-misc openssh sudo shadow bird2 bird2-openrc \
                 ifupdown-ng iproute2 python3 curl jq git
               printf "%s\n" "rc_sys=docker" >> /etc/rc.conf
+              bash tests/native-aot-restore-smoke.sh "$RID"
               bash scripts/publish-aot.sh --runtime "$RID"
               dotnet build tests/Dn42Daemon.Core.Tests/Dn42Daemon.Core.Tests.csproj -c Release
               DN42_BIRD_BUBBLEWRAP_SMOKE=1 dotnet \
-                tests/Dn42Daemon.Core.Tests/bin/Release/net10.0/Dn42Daemon.Core.Tests.dll \
+                tests/Dn42Daemon.Core.Tests/bin/Release/net11.0/Dn42Daemon.Core.Tests.dll \
                 -method Dn42Daemon.Core.Tests.BirdIncludePolicyTests.LinuxBubblewrapWorkerReadsOnlyStagedBirdInputs
               apk del clang build-base zlib-dev
               bash tests/alpine-openrc-smoke.sh "artifacts/dn42-daemon-$RID.tar.gz"

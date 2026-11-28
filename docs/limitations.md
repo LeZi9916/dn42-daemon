@@ -69,8 +69,6 @@
 26. **桌面端密钥仓库为本地明文文件**：项目、节点与 SSH 主机指纹关联的本机目录（Unix 下 0600），只防项目/git/日志泄漏，不防同一账户的本地读取；不随项目同步。
 27. **代次内容预览依赖 blob 保留**：`generations/get` 只返回描述符，块内容需仍在 `blobs/` 中；超出 `keepGenerations` 或手工清理后会显示“内容缺失”。
 29. **手动对账与 apply 串行**：`/v2/reconcile` 与 apply 共用同一把闸门；节点正在应用时请求会等待，客户端应设置超时。
-30. **手写 `daemon.json` 的部分 section 会丢失该 section 的默认值**：源码生成器把 `init`-only 属性当作构造参数，JSON 中缺失的成员会被显式赋成 `null`/`0` 并覆盖属性初始值（`set` 访问器不受影响）。`DaemonConfigLoader.Normalize` 补齐**顶层缺失**的 section，并对 `network` section 的 backend/路径做逐字段兜底；其他 section 存在但不完整时仍会在校验阶段以明确错误被拒绝（不是 NRE）。建议先 `init` 生成完整配置再改值，或整段省略某个 section。
-31. **同一反序列化行为影响其它 DTO**：`state.json`、`ApplyManifest`、项目文件等同样使用 `init` 属性；由本仓库的写端生成的文件是完整的，但手工编辑/旧版本文件缺少新字段时可能得到 `null` 集合。
 32. **物理接口使用共享 hook，而非后端原生配置**：systemd-networkd 只应用第一个匹配的 `.network`，netplan 无法安全合并 `match:` 物理定义，NetworkManager profile 会替换已有连接；因此物理接口的附加地址/MTU/up-down 由 `/usr/local/lib/dn42-daemon/network-persist.sh` 在 boot（以及 NM dispatcher up 事件）执行。该 hook 只增量替换 owned 地址，不删除非 owned 地址。
 33. **原生后端的版本要求**：`systemd-networkd` 后端需要 systemd ≥ 248（`ActivationPolicy`）；`netplan` 后端需要 netplan ≥ 0.107（`dummy-devices`）并使用 networkd renderer。低版本节点请继续使用 `ifupdown` 或 `runtime-only`。
 34. **NetworkManager 的 MTU 由 hook 持久化**：`NMSettingDummy` 没有 MTU 属性，因此虚拟 Dummy 的 MTU 和 desired-down 由共享 hook 在启动/dispatcher 事件后设置，NM profile 只负责创建和地址。
@@ -86,7 +84,6 @@
 
 2. 远端锚点接收端参考实现/验证工具与链头长期归档。
 3. 打包：`.deb`/`.rpm`、校验和签名、发布流水线。
-4. 统一反序列化默认值：把可被外部编辑/旧版本读取的 DTO（`DaemonConfiguration`、`StateSnapshot`、`ApplyManifest`、项目文件）改为 `set` 访问器或提供显式默认，消除「缺失成员覆盖初始值」的行为（见限制 30/31）。
 
 ---
 

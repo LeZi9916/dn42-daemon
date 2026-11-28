@@ -91,14 +91,7 @@ public static class DaemonConfigLoader
 
     /// <summary>
     /// Fills in section defaults for properties the JSON omitted.
-    /// <para>
-    /// The source-generated deserializer binds <see cref="DaemonConfiguration"/> through a
-    /// parameterized creator (the type has a <c>required</c> member), so an absent JSON member is
-    /// passed as <c>null</c> and explicitly assigned, overwriting the property initializer. A
-    /// hand-written <c>daemon.json</c> that omits e.g. <c>auditAnchor</c> would otherwise
-    /// dereference null during validation. <c>init</c>-only properties cannot be mutated, hence the
-    /// copy.
-    /// </para>
+    /// Explicitly null sections use the same defaults as omitted sections.
     /// </summary>
     /// <param name="parsed">The deserialized configuration to normalize.</param>
     /// <returns>A configuration with all omitted sections populated with defaults.</returns>
@@ -124,9 +117,7 @@ public static class DaemonConfigLoader
     }
 
     /// <summary>
-    /// Fills missing network paths and the backend name with their defaults. The source
-    /// generator binds an incomplete JSON section with null or zero values, so a partial
-    /// <c>network</c> section must not make an ifupdown path null.
+    /// Replaces a missing network section or blank backend and path values with defaults.
     /// </summary>
     /// <param name="network">The deserialized network section, or null when it was omitted.</param>
     /// <returns>A network section with string defaults applied.</returns>

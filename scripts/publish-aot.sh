@@ -41,7 +41,7 @@ Options:
 
 Requirements:
   * Linux host (any distribution with a supported clang/libc toolchain)
-  * .NET SDK 10.0.4xx (see global.json)
+  * .NET SDK 11.0 (see global.json)
   * clang, linker and zlib development headers (Alpine: clang build-base zlib-dev musl-utils)
 EOF
 }
@@ -120,8 +120,8 @@ command -v dotnet >/dev/null 2>&1 || die "dotnet SDK not found in PATH"
 [[ -f ${REPO_ROOT}/global.json ]] || warn "global.json not found; SDK version is not pinned"
 
 log "dotnet: $(dotnet --version)"
-if ! dotnet --list-sdks | grep -q '^10\.'; then
-    warn "no .NET 10 SDK detected; global.json requires 10.0.401 (rollForward latestFeature)"
+if ! dotnet --list-sdks | grep -q '^11\.'; then
+    warn "no .NET 11 SDK detected; global.json requires 11.0.100 (rollForward latestFeature)"
 fi
 
 command -v clang >/dev/null 2>&1 || die "clang not found. Install it, e.g.: apt-get install -y clang"
