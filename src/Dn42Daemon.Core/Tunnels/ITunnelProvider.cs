@@ -17,6 +17,20 @@ public interface ITunnelProvider
     /// <summary>Reads live state, or returns <see langword="null"/> when the interface does not exist.</summary>
     Task<TunnelLiveState?> ReadAsync(string name, CancellationToken cancellationToken = default);
 
+    /// <summary>Verifies that an existing tunnel can be registered without modifying its live configuration.</summary>
+    /// <param name="desired">The tunnel to compare with the live link.</param>
+    /// <param name="resolveSecret">Resolves the key values the operation would install.</param>
+    /// <param name="cancellationToken">Cancels live reads.</param>
+    /// <returns>Whether the verified link and protocol settings match the declaration.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="TunnelConfigurationException">The target name is invalid.</exception>
+    /// <exception cref="OperationCanceledException">A live read was canceled.</exception>
+    Task<bool> MatchesForAdoptionAsync(TunnelDesired desired, Func<string, string?> resolveSecret,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(false);
+    }
+
     /// <summary>
     /// Applies the configuration.
     /// </summary>

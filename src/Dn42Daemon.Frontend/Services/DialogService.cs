@@ -240,34 +240,39 @@ public sealed class DialogService : IDialogService
 
         var closeButton = new Button
         {
-            Content = "确定",
+            Content = "关闭",
             HorizontalAlignment = HorizontalAlignment.Right,
-            MinWidth = 88
+            MinWidth = 88,
+            IsCancel = true,
+            IsDefault = true
         };
-
+        var text = new ScrollViewer
+        {
+            Content = new SelectableTextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+        var layout = new Grid
+        {
+            Margin = new Thickness(24),
+            RowDefinitions = new RowDefinitions("*,16,Auto"),
+            Children = { text, closeButton }
+        };
+        Grid.SetRow(closeButton, 2);
         var window = new Window
         {
             Title = title,
-            Width = 520,
-            Height = 240,
-            CanResize = false,
+            Width = 620,
+            Height = 500,
+            MinWidth = 380,
+            MinHeight = 260,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(24),
-                Spacing = 16,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = message,
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    closeButton
-                }
-            }
+            Content = layout
         };
 
+        window.Opened += (_, _) => WindowChrome.ApplyTheme(window);
         closeButton.Click += (_, _) => window.Close();
         await window.ShowDialog(owner);
     }

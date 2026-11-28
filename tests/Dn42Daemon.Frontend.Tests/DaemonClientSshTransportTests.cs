@@ -67,6 +67,7 @@ public sealed class DaemonClientSshTransportTests
 
         var request = Assert.Single(ssh.Requests.Skip(1));
         Assert.Equal("POST /v2/network/state HTTP/1.1", request.RequestLine);
+        Assert.Equal("1", request.Headers[SshApiProtocol.NetworkDetailsHeader]);
         Assert.Equal("{}", request.Body);
         var device = Assert.Single(state.Interfaces);
         Assert.Equal("eth0", device.Name);

@@ -117,6 +117,95 @@ public sealed class ApiRouterAdminEndpointTests
         }
     }
 
+    /// <summary>Verifies discovery, secret redaction, and the original strict client response.</summary>
+    /// <returns>The asynchronous endpoint test.</returns>
+    [Fact]
+    public async Task NetworkDetailsDiscoverExistingTunnelsWithoutChangingTheLegacyResponse()
+    {
+        await using var harness = new Harness("ReadOnly", runner: new TunnelInventoryProcessRunner());
+        harness.State.SaveState(new StateSnapshot
+        {
+            NodeName = "cn1",
+            CurrentGeneration = 1,
+            CurrentGenerationId = "generation",
+            Resources = new DesiredResources
+            {
+                Tunnels =
+                [
+                    new TunnelDesired { Id = "managed", Name = "wg0", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up },
+                    new TunnelDesired { Id = "missing", Name = "missing0", Kind = TunnelKind.Gre, DesiredState = DesiredPresence.Up }
+                ]
+            }
+        });
+
+        var legacyRequest = Harness.CreateRequest("/v2/network/state", new StateRequest());
+        await harness.Router.HandleAsync(legacyRequest);
+        Assert.Equal(StatusCodes.Status200OK, legacyRequest.Response.StatusCode);
+        legacyRequest.Response.Body.Position = 0;
+        using (var response = await JsonDocument.ParseAsync(legacyRequest.Response.Body))
+        {
+            var legacy = response.RootElement;
+            Assert.Equal(2, legacy.GetProperty("tunnels").GetArrayLength());
+            var wg = legacy.GetProperty("tunnels")[0];
+            Assert.Equal("wg0", wg.GetProperty("name").GetString());
+            Assert.False(wg.TryGetProperty("wireGuardListenPort", out _));
+            Assert.False(wg.TryGetProperty("hasUnsupportedOptions", out _));
+            Assert.False(wg.GetProperty("peers")[0].TryGetProperty("hasPresharedKey", out _));
+            Assert.False(legacy.GetProperty("interfaces")[0].TryGetProperty("linkKind", out _));
+        }
+
+        var request = Harness.CreateRequest("/v2/network/state", new StateRequest());
+        request.Request.Headers[SshApiProtocol.NetworkDetailsHeader] = "1";
+        await harness.Router.HandleAsync(request);
+        Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
+        request.Response.Body.Position = 0;
+        using (var reader = new StreamReader(request.Response.Body, leaveOpen: true))
+        {
+            var json = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+            Assert.DoesNotContain("test-private-key", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("test-peer-psk", json, StringComparison.Ordinal);
+        }
+
+        request.Response.Body.Position = 0;
+        var inventory = await JsonSerializer.DeserializeAsync(
+            request.Response.Body, Dn42JsonContext.Default.NetworkStateResponse, TestContext.Current.CancellationToken);
+        Assert.NotNull(inventory);
+        var devices = inventory.Interfaces.ToDictionary(static device => device.Name, StringComparer.Ordinal);
+        Assert.Equal("wireguard", devices["wg0"].LinkKind);
+        Assert.Equal("UP", devices["wg0"].OperationalState);
+        Assert.True(devices["missing0"].Exists);
+        Assert.Equal("dummy", devices["missing0"].LinkKind);
+
+        var tunnels = inventory.Tunnels.ToDictionary(static tunnel => tunnel.Name, StringComparer.Ordinal);
+        Assert.Equal(4, tunnels.Count);
+        Assert.False(tunnels["missing0"].Exists);
+        var wireGuard = tunnels["wg0"];
+        Assert.Equal(51820, wireGuard.WireGuardListenPort);
+        Assert.Equal("test-public-key", wireGuard.WireGuardPublicKey);
+        var peer = Assert.Single(wireGuard.Peers);
+        Assert.True(peer.HasPresharedKey);
+        Assert.Equal(25, peer.PersistentKeepalive);
+        Assert.Equal(12, peer.TransferRx);
+        Assert.Equal(34, peer.TransferTx);
+        Assert.Equal(["fd00::/8"], peer.AllowedIps);
+
+        var gre = tunnels["gre1"];
+        Assert.Equal(TunnelKind.Gre, gre.Kind);
+        Assert.Equal("192.0.2.1", gre.LocalEndpoint);
+        Assert.Equal("192.0.2.2", gre.RemoteEndpoint);
+        Assert.Equal("eth0", gre.UnderlayInterface);
+        Assert.Equal(64, gre.Ttl);
+        Assert.Equal(42u, gre.GreKey);
+        Assert.False(gre.HasUnsupportedOptions);
+
+        var ipip = tunnels["tunl1"];
+        Assert.Equal(TunnelKind.IpIp, ipip.Kind);
+        Assert.Equal("198.51.100.1", ipip.LocalEndpoint);
+        Assert.Equal("198.51.100.2", ipip.RemoteEndpoint);
+        Assert.Null(ipip.Ttl);
+        Assert.True(ipip.HasUnsupportedOptions);
+    }
+
     /// <summary>Checks both authorized roles and strict older clients against the BIRD snapshot endpoints.</summary>
     /// <param name="role">Authorized SSH role receiving the API responses.</param>
     /// <returns>The asynchronous test.</returns>
@@ -423,6 +512,49 @@ public sealed class ApiRouterAdminEndpointTests
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, request.Response.StatusCode);
     }
 
+    /// <summary>Verifies that the normal apply endpoint accepts matching adoptions and reports drift as a conflict.</summary>
+    /// <param name="matching">Whether the GRE key in the project matches the running link.</param>
+    /// <returns>The asynchronous apply response assertions.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ApplyCanAdoptAnExistingTunnelThroughTheApi(bool matching)
+    {
+        await using var harness = new Harness("Admin", runner: new TunnelInventoryProcessRunner());
+        var request = Harness.CreateRequest("/v2/apply", new ApplyRequest
+        {
+            OperationId = Guid.NewGuid().ToString("N"),
+            Manifest = CreateChangedManifest("adopt-gre", new DesiredResources
+            {
+                Tunnels =
+                [
+                    new TunnelDesired
+                    {
+                        Id = "gre1", Name = "gre1", Kind = TunnelKind.Gre, DesiredState = DesiredPresence.Up,
+                        AdoptExisting = true, Mtu = 1476, Addresses = ["2001:db8::1/64"], UnderlayInterface = "eth0",
+                        Gre = new GreSettings { Local = "192.0.2.1", Remote = "192.0.2.2", Ttl = 64, Key = matching ? 42u : 43u }
+                    }
+                ]
+            })
+        });
+
+        await harness.Router.HandleAsync(request);
+
+        Assert.Equal(matching ? StatusCodes.Status200OK : StatusCodes.Status409Conflict, request.Response.StatusCode);
+        if (matching)
+        {
+            Assert.Equal("gre1", Assert.Single(harness.State.LoadState()!.Resources.Tunnels).Name);
+        }
+        else
+        {
+            Assert.Null(harness.State.LoadState());
+            request.Response.Body.Position = 0;
+            var error = await JsonSerializer.DeserializeAsync(
+                request.Response.Body, Dn42JsonContext.Default.ErrorResponse, TestContext.Current.CancellationToken);
+            Assert.Equal("tunnel_adoption_mismatch", error?.Code);
+        }
+    }
+
     /// <summary>Checks that durable apply attempts survive restart and prevent replay with a different body.</summary>
     [Fact]
     public async Task ApplyIdempotencySurvivesCoordinatorRestart()
@@ -635,8 +767,9 @@ public sealed class ApiRouterAdminEndpointTests
 
     /// <summary>Builds a small apply that creates a generation.</summary>
     /// <param name="requestId">Identifier of the test request.</param>
+    /// <param name="resources">An optional set of desired network resources.</param>
     /// <returns>A manifest containing an enabled BIRD block.</returns>
-    private static ApplyManifest CreateChangedManifest(string requestId)
+    private static ApplyManifest CreateChangedManifest(string requestId, DesiredResources? resources = null)
     {
         var data = "define EXAMPLE_VALUE = 42;\n"u8.ToArray();
         var hash = ContentHash.Sha256Hex(data);
@@ -644,6 +777,7 @@ public sealed class ApiRouterAdminEndpointTests
         {
             NodeName = "cn1",
             RequestId = requestId,
+            Resources = resources ?? new DesiredResources(),
             Bird = new BirdDesiredState
             {
                 Blocks =
@@ -816,6 +950,79 @@ public sealed class ApiRouterAdminEndpointTests
                     ]
                     """
             });
+        }
+    }
+
+    /// <summary>Emulates iproute2 and wg inventory without invoking host networking commands.</summary>
+    private sealed class TunnelInventoryProcessRunner : IProcessRunner
+    {
+        /// <inheritdoc />
+        public Task<ProcessResult> RunAsync(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            TimeSpan timeout,
+            string? workingDirectory,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (arguments)
+            {
+                case ["-j", "-d", "addr", "show"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """
+                            [
+                              {"ifname":"wg0","mtu":1420,"flags":["UP"],"operstate":"UP","linkinfo":{"info_kind":"wireguard"}},
+                              {"ifname":"gre1","mtu":1476,"flags":["UP"],"linkinfo":{"info_kind":"gre"}},
+                              {"ifname":"tunl1","mtu":1480,"flags":[],"linkinfo":{"info_kind":"ipip"}},
+                              {"ifname":"missing0","mtu":1500,"flags":[],"linkinfo":{"info_kind":"dummy"}}
+                            ]
+                            """
+                    });
+                case ["-j", "-d", "link", "show", "dev", "missing0"]:
+                    return Task.FromResult(new ProcessResult { ExitCode = 1 });
+                case ["-j", "-d", "link", "show", "dev", "wg0"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """
+                            [{"ifname":"wg0","mtu":1420,"flags":["UP"],"linkinfo":{"info_kind":"wireguard"}}]
+                            """
+                    });
+                case ["-j", "-d", "link", "show", "dev", "gre1"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """
+                            [{"ifname":"gre1","mtu":1476,"flags":["UP"],"linkinfo":{"info_kind":"gre","info_data":{
+                              "local":"192.0.2.1","remote":"192.0.2.2","link":"eth0","ttl":64,
+                              "ikey":"0.0.0.42","okey":"0.0.0.42","pmtudisc":true
+                            }}}]
+                            """
+                    });
+                case ["-j", "-d", "link", "show", "dev", "tunl1"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """
+                            [{"ifname":"tunl1","mtu":1480,"flags":[],"linkinfo":{"info_kind":"ipip","info_data":{
+                              "local":"198.51.100.1","remote":"198.51.100.2","ttl":0,"proto":"mplsip"
+                            }}}]
+                            """
+                    });
+                case ["-j", "addr", "show", "dev", _]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """
+                            [{"addr_info":[{"family":"inet6","local":"2001:db8::1","prefixlen":64}]}]
+                            """
+                    });
+                case ["show", "wg0", "dump"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = "test-private-key\ttest-public-key\t51820\toff\n" +
+                                         "test-peer-public\ttest-peer-psk\t192.0.2.2:51820\tfd00::/8\t0\t12\t34\t25\n"
+                    });
+                default:
+                    throw new InvalidOperationException($"Unexpected test command {fileName} {string.Join(' ', arguments)}");
+            }
         }
     }
 

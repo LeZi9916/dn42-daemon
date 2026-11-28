@@ -337,7 +337,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     public Task<BirdStatusResponse> GetBirdStatusAsync(CancellationToken cancellationToken)
     {
         return SendAsync<BirdStatusRequest, BirdStatusResponse>(
-            "/v2/bird/status", new BirdStatusRequest(), cancellationToken, includeBirdDetails: true);
+            "/v2/bird/status", new BirdStatusRequest(), cancellationToken, detailsHeader: SshApiProtocol.BirdDetailsHeader);
     }
 
     /// <summary>
@@ -357,7 +357,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     }
 
     /// <summary>
-    /// Reads the node's interface inventory and the state of configured tunnels.
+    /// Reads the node's interface inventory and available tunnel details.
     /// </summary>
     /// <param name="cancellationToken">A token used to cancel the operation.</param>
     /// <returns>A task that resolves to the network state response.</returns>
@@ -369,7 +369,8 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         return SendAsync<StateRequest, NetworkStateResponse>(
             "/v2/network/state",
             new StateRequest(),
-            cancellationToken);
+            cancellationToken,
+            detailsHeader: SshApiProtocol.NetworkDetailsHeader);
     }
 
     /// <summary>
@@ -468,7 +469,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
             "/v2/bird/protocols",
             new BirdProtocolsRequest { IncludeAll = includeAll, ProtocolName = protocolName },
             cancellationToken,
-            includeBirdDetails: true);
+            detailsHeader: SshApiProtocol.BirdDetailsHeader);
     }
 
     /// <summary>
@@ -501,7 +502,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken)
     {
         return SendAsync<BirdRawRequest, BirdRawResponse>(
-            "/v2/bird/raw", request, cancellationToken, includeBirdDetails: true);
+            "/v2/bird/raw", request, cancellationToken, detailsHeader: SshApiProtocol.BirdDetailsHeader);
     }
 
     /// <summary>
@@ -599,7 +600,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
             "/v2/daemon/config",
             new EmptyRequest(),
             cancellationToken,
-            includeBirdDetails: true);
+            detailsHeader: SshApiProtocol.BirdDetailsHeader);
     }
 
     /// <summary>Closes the client and releases its transport.</summary>
@@ -712,7 +713,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
     /// <param name="cancellationToken">The caller's cancellation token.</param>
     /// <param name="operationId">An operation identifier to surface if the outcome is uncertain.</param>
     /// <param name="expectedNode">The manifest target, when the operation sends a manifest.</param>
-    /// <param name="includeBirdDetails">Whether the request accepts extended BIRD response fields.</param>
+    /// <param name="detailsHeader">The header used to request extended response fields, if any.</param>
     /// <returns>The daemon's operation response.</returns>
     /// <exception cref="DaemonClientException">The connected node differs from the manifest target or the request fails.</exception>
     private async Task<TResponse> SendAsync<TRequest, TResponse>(
@@ -721,7 +722,7 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         CancellationToken cancellationToken,
         string? operationId = null,
         string? expectedNode = null,
-        bool includeBirdDetails = false)
+        string? detailsHeader = null)
     {
         var connection = RequireConnection();
         if (expectedNode is not null &&
@@ -734,9 +735,9 @@ public sealed class DaemonClient : IAsyncDisposable, IBatchNodeClient
         {
             Content = CreateJsonContent(body, GetTypeInfo<TRequest>())
         };
-        if (includeBirdDetails)
+        if (detailsHeader is not null)
         {
-            request.Headers.Add(SshApiProtocol.BirdDetailsHeader, "1");
+            request.Headers.Add(detailsHeader, "1");
         }
 
         return await SendHttpAsync<TResponse>(connection.Http, request, cancellationToken, operationId).ConfigureAwait(false);

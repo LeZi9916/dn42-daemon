@@ -544,7 +544,9 @@ public sealed partial class ApiRouter : IDisposable
                     return;
                 }
 
-                var network = await _apply.GetNetworkStateAsync(context.RequestAborted).ConfigureAwait(false);
+                var includeDetails = string.Equals(
+                    context.Request.Headers[SshApiProtocol.NetworkDetailsHeader].ToString(), "1", StringComparison.Ordinal);
+                var network = await _apply.GetNetworkStateAsync(context.RequestAborted, includeDetails).ConfigureAwait(false);
                 await WriteJsonAsync(context, StatusCodes.Status200OK, network).ConfigureAwait(false);
                 return;
             }
@@ -619,7 +621,7 @@ public sealed partial class ApiRouter : IDisposable
             {
                 "forbidden" => StatusCodes.Status403Forbidden,
                 "operation_not_found" or "generation_not_found" => StatusCodes.Status404NotFound,
-                "generation_conflict" or "pending_confirmation" or "drift_detected" or "operation_conflict" or "recovery_required" => StatusCodes.Status409Conflict,
+                "generation_conflict" or "pending_confirmation" or "drift_detected" or "operation_conflict" or "recovery_required" or "tunnel_adoption_mismatch" => StatusCodes.Status409Conflict,
                 "operation_journal_full" => StatusCodes.Status503ServiceUnavailable,
                 "body_too_large" or "file_budget_exceeded" => StatusCodes.Status413PayloadTooLarge,
                 "validation_failed" or "invalid_manifest" or "invalid_blob" or "schema_unsupported" or "missing_secret" => StatusCodes.Status422UnprocessableEntity,

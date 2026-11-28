@@ -81,6 +81,15 @@
         <StackPanel Spacing="16">
           <Grid ColumnDefinitions="1.35*,16,1*">
             <StackPanel Spacing="16">
+              <Border Classes="section" Padding="12,8">
+                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
+                  <Button Classes="secondary sm" Content="全选期望资源" Command="{Binding SelectDesiredCommand}" />
+                  <Button Classes="ghost sm" Content="取消选择" Command="{Binding ClearDesiredSelectionCommand}" />
+                  <Button Classes="secondary sm" Content="批量启用" Command="{Binding EnableSelectedDesiredCommand}" />
+                  <Button Classes="secondary sm" Content="批量停用" Command="{Binding DisableSelectedDesiredCommand}" />
+                  <Button Classes="secondary sm" Content="批量移除" Command="{Binding RemoveSelectedDesiredCommand}" />
+                </WrapPanel>
+              </Border>
               <!-- Desired interfaces -->
               <Border Classes="card flush">
                 <Grid RowDefinitions="Auto,Auto,*">
@@ -113,12 +122,16 @@
                           <DataTemplate x:DataType="vm:InterfaceRowViewModel">
                             <Border Classes="tableRow">
                               <Grid ColumnDefinitions="1.1*,84,70,1.2*,132,92">
-                                <StackPanel Spacing="1" VerticalAlignment="Center">
-                                  <TextBlock Text="{Binding Name}"
-                                             FontWeight="SemiBold"
-                                             Foreground="{DynamicResource AppTextPrimary}" />
-                                  <TextBlock Text="{Binding FlagsLabel}" FontSize="10" Classes="subtle" />
-                                </StackPanel>
+                                <Grid ColumnDefinitions="28,*">
+                                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="0" MinWidth="0"
+                                            VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                                  <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AppTextPrimary}" />
+                                    <TextBlock Text="{Binding FlagsLabel}" FontSize="10" Classes="subtle" />
+                                  </StackPanel>
+                                </Grid>
                                 <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
                                 <Border Grid.Column="2" Classes="chip" HorizontalAlignment="Left"
                                         Classes.success="{Binding IsDesiredUp}" Classes.danger="{Binding IsDesiredDown}">
@@ -193,12 +206,16 @@
                           <DataTemplate x:DataType="vm:TunnelRowViewModel">
                             <Border Classes="tableRow">
                               <Grid ColumnDefinitions="1.1*,88,70,1.1*,132,92">
-                                <StackPanel Spacing="1" VerticalAlignment="Center">
-                                  <TextBlock Text="{Binding Name}"
-                                             FontWeight="SemiBold"
-                                             Foreground="{DynamicResource AppTextPrimary}" />
-                                  <TextBlock Text="{Binding AddressSummary}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                <Grid ColumnDefinitions="28,*">
+                                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Padding="0" MinWidth="0"
+                                            VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                                  <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AppTextPrimary}" />
+                                    <TextBlock Text="{Binding AddressSummary}" FontSize="10" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                  </StackPanel>
+                                </Grid>
                                 <TextBlock Grid.Column="1" Text="{Binding KindLabel}" VerticalAlignment="Center" FontSize="11" Classes="muted" />
                                 <TextBlock Grid.Column="2" Text="{Binding DesiredStateLabel}" VerticalAlignment="Center" Classes="mono" FontSize="11" />
                                 <StackPanel Grid.Column="3" Spacing="1" VerticalAlignment="Center">
@@ -350,7 +367,7 @@
           <!-- Live state -->
           <Border Classes="card flush">
             <Grid x:Name="LiveStateGrid" RowDefinitions="Auto,Auto,Auto,Auto">
-              <Grid Margin="16,14" ColumnDefinitions="*,Auto">
+              <Grid Margin="16,14" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <Border Classes="iconChip">
                     <Path Classes="icon" Data="{StaticResource IconGlobe}" />
@@ -366,16 +383,22 @@
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            Classes="helper" />
+                <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" ItemSpacing="6" LineSpacing="6">
+                  <Button Classes="secondary sm" Content="全选可导入资源" Command="{Binding SelectLiveCommand}" />
+                  <Button Classes="ghost sm" Content="取消选择" Command="{Binding ClearLiveSelectionCommand}" />
+                  <Button Classes="primary sm" Content="批量导入项目" Command="{Binding ImportSelectedCommand}" />
+                </WrapPanel>
               </Grid>
 
               <Border Grid.Row="1" Classes="tableHeader">
-                <Grid ColumnDefinitions="1.1*,84,64,60,1.2*,1*">
+                <Grid ColumnDefinitions="1.1*,84,64,60,1.2*,1*,114">
                   <TextBlock Text="接口" Classes="th" />
                   <TextBlock Grid.Column="1" Text="类型" Classes="th" />
                   <TextBlock Grid.Column="2" Text="状态" Classes="th" />
                   <TextBlock Grid.Column="3" Text="MTU" Classes="th" />
                   <TextBlock Grid.Column="4" Text="地址" Classes="th" />
                   <TextBlock Grid.Column="5" Text="来源" Classes="th" />
+                  <TextBlock Grid.Column="6" Text="操作" Classes="th" />
                 </Grid>
               </Border>
 
@@ -385,8 +408,13 @@
                     <Border Padding="16,7"
                             BorderBrush="{DynamicResource AppDividerBrush}"
                             BorderThickness="0,0,0,1">
-                      <Grid ColumnDefinitions="1.1*,84,64,60,1.2*,1*">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />
+                      <Grid ColumnDefinitions="1.1*,84,64,60,1.2*,1*,114">
+                        <Grid ColumnDefinitions="28,*">
+                          <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
+                                    Padding="0" MinWidth="0" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />
+                        </Grid>
                         <TextBlock Grid.Column="1" Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
                         <Border Grid.Column="2" Classes="chip" HorizontalAlignment="Left"
                                 Classes.success="{Binding IsUp}" Classes.danger="{Binding IsDown}">
@@ -395,6 +423,12 @@
                         <TextBlock Grid.Column="3" Text="{Binding MtuLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
                         <TextBlock Grid.Column="4" Text="{Binding AddressSummary}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ManagedAddressSummary}" />
                         <TextBlock Grid.Column="5" Text="{Binding OriginLabel}" FontSize="11" VerticalAlignment="Center" Classes="subtle" />
+                        <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding ImportIssue}">
+                          <Button Classes="ghost sm" Content="详情" CommandParameter="{Binding}"
+                                  Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ShowInterfaceDetailsCommand}" />
+                          <Button Classes="secondary sm" Content="导入" CommandParameter="{Binding}"
+                                  Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ImportLiveResourceCommand}" />
+                        </StackPanel>
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -415,13 +449,14 @@
               </Grid>
 
               <Border Grid.Row="1" Classes="tableHeader">
-                <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*">
+                <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*,114">
                   <TextBlock Text="链路" Classes="th" />
                   <TextBlock Grid.Column="1" Text="类型" Classes="th" />
                   <TextBlock Grid.Column="2" Text="状态" Classes="th" />
                   <TextBlock Grid.Column="3" Text="MTU" Classes="th" />
                   <TextBlock Grid.Column="4" Text="地址" Classes="th" />
                   <TextBlock Grid.Column="5" Text="来源" Classes="th" />
+                  <TextBlock Grid.Column="6" Text="操作" Classes="th" />
                 </Grid>
               </Border>
 
@@ -430,8 +465,13 @@
                   <DataTemplate x:DataType="vm:LiveTunnelRowViewModel">
                     <Border Classes="tableRow">
                       <StackPanel Spacing="6">
-                        <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*">
-                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />
+                        <Grid ColumnDefinitions="1.1*,90,64,60,1.1*,1*,114">
+                          <Grid ColumnDefinitions="28,*">
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" IsEnabled="{Binding CanImport}"
+                                      Padding="0" MinWidth="0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="{Binding Name, StringFormat='选择 {0}'}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AppTextPrimary}" />
+                          </Grid>
                           <TextBlock Grid.Column="1" Text="{Binding KindLabel}" FontSize="11" VerticalAlignment="Center" Classes="muted" />
                           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                             <Ellipse Classes="dot" Width="6" Height="6" Classes.success="{Binding !HasIssue}" Classes.danger="{Binding HasIssue}" />
@@ -440,6 +480,12 @@
                           <TextBlock Grid.Column="3" Text="{Binding MtuLabel}" FontSize="11" VerticalAlignment="Center" Classes="mono" />
                           <TextBlock Grid.Column="4" Text="{Binding AddressSummary}" FontSize="11" VerticalAlignment="Center" Classes="mono" TextTrimming="CharacterEllipsis" />
                           <TextBlock Grid.Column="5" Text="{Binding OriginLabel}" FontSize="11" VerticalAlignment="Center" Classes="subtle" />
+                          <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="4" ToolTip.Tip="{Binding ImportIssue}">
+                            <Button Classes="ghost sm" Content="详情" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ShowTunnelDetailsCommand}" />
+                            <Button Classes="secondary sm" Content="导入" CommandParameter="{Binding}"
+                                    Command="{Binding $parent[UserControl].((vm:NetworkViewModel)DataContext).ImportLiveResourceCommand}" />
+                          </StackPanel>
                         </Grid>
 
                         <ItemsControl ItemsSource="{Binding Peers}" IsVisible="{Binding HasPeers}">

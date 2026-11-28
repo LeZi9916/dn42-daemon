@@ -39,6 +39,12 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// Backing field that stores the remote State.
     /// </summary>
     private StateSnapshot? _remoteState;
+
+    /// <summary>Tracks the project scope that owns the live inventory.</summary>
+    private ProjectSnapshot? _liveProject;
+
+    /// <summary>Tracks the active connection target for the live inventory.</summary>
+    private string? _liveNodeName;
     /// <summary>
     /// Backing field that stores the is Loading.
     /// </summary>
@@ -247,6 +253,11 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <summary>Loads the desired side from the project snapshot.</summary>
     public void Load(ProjectSnapshot? snapshot)
     {
+        if (!ReferenceEquals(_liveProject, snapshot))
+        {
+            ResetLiveState();
+        }
+
         _isLoading = true;
         try
         {
@@ -292,35 +303,57 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private async Task RefreshAsync()
     {
-        if (!HasNode)
+        if (!CanRefresh())
         {
             return;
         }
 
+        var nodeName = SelectedNodeName;
+        var project = _project.Snapshot;
+        var tracker = _connection as ITrackedDaemonOperations;
+        var target = tracker?.ActiveOperationTarget;
         IsBusy = true;
         ClearError();
-        StatusText = "正在拉取 " + SelectedNodeName + " 的网络实况 ...";
+        StatusText = "正在拉取 " + nodeName + " 的网络实况 ...";
         try
         {
-            _remoteState = await _connection.GetStateAsync(CancellationToken.None);
-            UpdateRemoteState(_remoteState);
+            var state = await _connection.GetStateAsync(CancellationToken.None);
+            if (!IsOriginalTarget() || !string.Equals(state.NodeName, nodeName, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             var live = await _connection.GetNetworkStateAsync(CancellationToken.None);
+            if (!IsOriginalTarget())
+            {
+                return;
+            }
+
+            _remoteState = state;
+            UpdateRemoteState(state);
             ApplyLiveState(live);
-            ClearError();
-            StatusText = IsLiveLoaded
-                ? $"已刷新实况（{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}）。"
-                : StatusText;
+            StatusText = $"已刷新实况（{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}）。";
             Notify("网络资源", "已刷新网络实况。");
         }
         catch (Exception exception)
         {
-            SetError("刷新网络实况失败：" + ConnectionErrors.Describe(exception));
-            StatusText = "刷新失败，已保留上次数据。";
+            if (IsOriginalTarget())
+            {
+                SetError("刷新网络实况失败：" + ConnectionErrors.Describe(exception));
+                StatusText = "刷新失败，已保留上次数据。";
+            }
         }
         finally
         {
             IsBusy = false;
-            RefreshCommands();
+        }
+
+        bool IsOriginalTarget()
+        {
+            return ReferenceEquals(project, _project.Snapshot) &&
+                   string.Equals(SelectedNodeName, nodeName, StringComparison.Ordinal) &&
+                   string.Equals(_connection.NodeName, nodeName, StringComparison.Ordinal) &&
+                   tracker?.ActiveOperationTarget == target;
         }
     }
 
@@ -332,6 +365,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     private async Task ReconcileAsync()
     {
         var nodeName = _connection.NodeName;
+        var project = _project.Snapshot;
         var tracker = _connection as ITrackedDaemonOperations;
         var target = tracker?.ActiveOperationTarget;
         IsBusy = true;
@@ -400,7 +434,9 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
 
         bool IsOriginalTarget()
         {
-            return string.Equals(_connection.NodeName, nodeName, StringComparison.Ordinal) &&
+            return ReferenceEquals(project, _project.Snapshot) &&
+                   string.Equals(SelectedNodeName, nodeName, StringComparison.Ordinal) &&
+                   string.Equals(_connection.NodeName, nodeName, StringComparison.Ordinal) &&
                    (tracker is null || (target is not null && tracker.ActiveOperationTarget == target));
         }
     }
@@ -668,13 +704,13 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     {
         OnPropertyChanged(nameof(HasNode));
         OnPropertyChanged(nameof(CanEditResources));
+        ResetLiveState();
         if (_isLoading)
         {
             return;
         }
 
         RebuildDesired();
-        ResetLiveState();
         RefreshCommands();
     }
 
@@ -723,23 +759,25 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
 
         foreach (var item in node.Interfaces.OrderBy(static item => item.Name, StringComparer.Ordinal))
         {
-            Interfaces.Add(new InterfaceRowViewModel(
-                item,
-                row => EditInterfaceAsync(row),
-                row => DeleteInterfaceAsync(row)));
+            var row = new InterfaceRowViewModel(item, EditInterfaceAsync, DeleteInterfaceAsync);
+            row.PropertyChanged += OnResourceSelectionChanged;
+            Interfaces.Add(row);
         }
 
         foreach (var item in node.Tunnels.OrderBy(static item => item.Name, StringComparer.Ordinal))
         {
-            Tunnels.Add(new TunnelRowViewModel(
-                item,
-                row => EditTunnelAsync(row),
-                row => DeleteTunnelAsync(row)));
+            var row = new TunnelRowViewModel(item, EditTunnelAsync, DeleteTunnelAsync);
+            row.PropertyChanged += OnResourceSelectionChanged;
+            Tunnels.Add(row);
         }
 
         DesiredSummary =
             $"接口 {node.Interfaces.Count} · 隧道 {node.Tunnels.Count} · 自动启动接口 {node.Interfaces.Count(static item => item.AutoStart && item.DesiredState != DesiredPresence.Absent)}";
         RebuildSecrets(node);
+        if (_liveState is { } live)
+        {
+            ApplyLiveState(live);
+        }
     }
 
     /// <summary>
@@ -780,17 +818,19 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <param name="interfaces">The interfaces.</param>
     /// <param name="tunnels">The tunnels.</param>
     /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
+    /// <param name="status">An optional success message specific to the operation.</param>
     /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
     private void ApplyResources(
         NodeConfiguration node,
         IReadOnlyList<InterfaceDesired> interfaces,
-        IReadOnlyList<TunnelDesired> tunnels)
+        IReadOnlyList<TunnelDesired> tunnels,
+        string? status = null)
     {
         try
         {
             _project.UpdateNodeResources(node.Name, interfaces, tunnels);
             ClearError();
-            StatusText = $"已更新 {node.Name} 的期望资源（保存项目后写入磁盘）。";
+            StatusText = status ?? $"已更新 {node.Name} 的期望资源（保存项目后写入磁盘）。";
             Notify("网络资源", StatusText);
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
@@ -799,7 +839,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             StatusText = "更新失败。";
         }
 
-        RebuildDesired();
         RefreshCommands();
     }
 
@@ -857,22 +896,31 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             row.ApplyLive(liveTunnels.GetValueOrDefault(row.Name));
         }
 
+        var projectNames = Interfaces.Select(static row => row.Name)
+            .Concat(Tunnels.Select(static row => row.Name)).ToHashSet(StringComparer.Ordinal);
+
         LiveInterfaces.Clear();
         foreach (var item in live.Interfaces.OrderBy(static item => item.Name, StringComparer.Ordinal))
         {
-            LiveInterfaces.Add(new LiveInterfaceRowViewModel(
-                item,
-                Interfaces.Any(row => string.Equals(row.Name, item.Name, StringComparison.Ordinal))));
+            var inProject = projectNames.Contains(item.Name);
+            var row = new LiveInterfaceRowViewModel(
+                item, inProject, GetInterfaceImportIssue(item, inProject, liveTunnels.ContainsKey(item.Name)));
+            row.PropertyChanged += OnResourceSelectionChanged;
+            LiveInterfaces.Add(row);
         }
 
         LiveTunnels.Clear();
         foreach (var item in live.Tunnels.OrderBy(static item => item.Name, StringComparer.Ordinal))
         {
-            LiveTunnels.Add(new LiveTunnelRowViewModel(
-                item,
-                Tunnels.Any(row => string.Equals(row.Name, item.Name, StringComparison.Ordinal))));
+            var inProject = projectNames.Contains(item.Name);
+            var row = new LiveTunnelRowViewModel(item, inProject, GetTunnelImportIssue(item, inProject));
+            row.PropertyChanged += OnResourceSelectionChanged;
+            LiveTunnels.Add(row);
         }
 
+        _liveState = live;
+        _liveProject = _project.Snapshot;
+        _liveNodeName = SelectedNodeName;
         IsLiveLoaded = true;
         var mismatch = Interfaces.Count(static row => row.HasIssue) + Tunnels.Count(static row => row.HasIssue);
         LiveSummary =
@@ -885,6 +933,9 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     private void ResetLiveState()
     {
+        _liveState = null;
+        _liveProject = null;
+        _liveNodeName = null;
         LiveInterfaces.Clear();
         LiveTunnels.Clear();
         Drift.Clear();
@@ -934,7 +985,8 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
     private bool CanRefresh()
     {
-        return IsConnected && !IsBusy && HasNode;
+        return IsConnected && !IsBusy && HasNode &&
+               string.Equals(SelectedNodeName, _connection.NodeName, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1000,6 +1052,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         DeleteTunnelCommand.NotifyCanExecuteChanged();
         SaveSecretCommand.NotifyCanExecuteChanged();
         ClearSecretCommand.NotifyCanExecuteChanged();
+        RefreshResourceActionCommands();
     }
 
     /// <summary>
@@ -1021,7 +1074,8 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         ConnectionSummary = IsConnected
             ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
             : "未连接 daemon";
-        if (!IsConnected)
+        if (!IsConnected || (_liveNodeName is not null &&
+                             !string.Equals(_liveNodeName, _connection.NodeName, StringComparison.Ordinal)))
         {
             ResetLiveState();
         }

@@ -23,6 +23,15 @@ public sealed class ApplyRecoveryTests
     /// <summary>The replacement value submitted with provisional interface changes.</summary>
     private const string CandidateSecret = "fixture-new-secret";
 
+    /// <summary>A synthetic key that represents the live private key in the fixture.</summary>
+    private static readonly string s_privateKey = Convert.ToBase64String(Enumerable.Repeat((byte)17, 32).ToArray());
+
+    /// <summary>A synthetic key that represents the live peer PSK in the fixture.</summary>
+    private static readonly string s_peerPsk = Convert.ToBase64String(Enumerable.Repeat((byte)34, 32).ToArray());
+
+    /// <summary>The fixture peer's public key.</summary>
+    private static readonly string s_peerPublicKey = Convert.ToBase64String(Enumerable.Repeat((byte)51, 32).ToArray());
+
     /// <summary>
     /// A provisional change retains the old generation even with retention set to one. A restarted
     /// coordinator restores expired changes or finalizes an unexpired change after confirmation.
@@ -224,6 +233,187 @@ public sealed class ApplyRecoveryTests
         Assert.False(File.Exists(fixture.JournalPath));
     }
 
+    /// <summary>Checks that first push registers each supported tunnel without touching the existing device.</summary>
+    /// <param name="kind">The existing tunnel protocol.</param>
+    /// <returns>The asynchronous apply and persistence assertions.</returns>
+    [Theory]
+    [InlineData(TunnelKind.Gre)]
+    [InlineData(TunnelKind.IpIp)]
+    [InlineData(TunnelKind.WireGuard)]
+    public async Task AdoptionRegistersMatchingLiveTunnelWithoutRecreatingIt(TunnelKind kind)
+    {
+        using var fixture = new RecoveryFixture();
+        await using var coordinator = fixture.StartCoordinator();
+        var token = TestContext.Current.CancellationToken;
+        var manifest = AdoptionManifest(kind);
+
+        var result = await coordinator.ApplyAsync(manifest, Actor, token);
+
+        Assert.Equal(OperationState.Succeeded, result.State);
+        var applied = Assert.Single(fixture.Store.LoadState()!.Resources.Tunnels);
+        Assert.Equal(kind, applied.Kind);
+        Assert.Equal(applied.Name, Assert.Single(fixture.Store.LoadGeneration(1)!.Resources.Tunnels).Name);
+        Assert.Equal(0, fixture.Runner.TunnelWrites);
+        Assert.False(File.Exists(fixture.JournalPath));
+        if (kind == TunnelKind.WireGuard)
+        {
+            Assert.True(fixture.Store.TryGetSecret("adopt-private", out var privateKey));
+            Assert.Equal(s_privateKey, privateKey);
+        }
+    }
+
+    /// <summary>Checks that adoption rejects unverified settings and secrets before any mutation.</summary>
+    /// <param name="kind">The current protocol being adopted.</param>
+    /// <param name="difference">The configuration input that disagrees with the observation.</param>
+    /// <returns>The asynchronous rejection assertions.</returns>
+    [Theory]
+    [InlineData(TunnelKind.Gre, "key")]
+    [InlineData(TunnelKind.IpIp, "underlay")]
+    [InlineData(TunnelKind.Gre, "address")]
+    [InlineData(TunnelKind.WireGuard, "private")]
+    [InlineData(TunnelKind.WireGuard, "psk")]
+    [InlineData(TunnelKind.WireGuard, "endpoint")]
+    [InlineData(TunnelKind.Gre, "read-failed")]
+    [InlineData(TunnelKind.Gre, "no-opt-in")]
+    public async Task AdoptionRejectsDifferencesBeforeWriting(TunnelKind kind, string difference)
+    {
+        using var fixture = new RecoveryFixture();
+        await using var coordinator = fixture.StartCoordinator();
+        var token = TestContext.Current.CancellationToken;
+        var manifest = AdoptionManifest(kind, difference);
+        if (difference == "read-failed")
+        {
+            fixture.Runner.UnreadableTunnel = "gre42";
+        }
+
+        var error = await Assert.ThrowsAsync<ApplyException>(() => coordinator.ApplyAsync(manifest, Actor, token));
+
+        Assert.Equal(difference == "no-opt-in" ? "tunnel_state_unverifiable" : "tunnel_adoption_mismatch", error.Code);
+        Assert.Null(fixture.Store.LoadState());
+        Assert.Null(fixture.ReadSecret());
+        Assert.False(fixture.Store.TryGetSecret("adopt-private", out _));
+        Assert.Empty(fixture.Runner.Changes);
+        Assert.Equal(0, fixture.Runner.TunnelWrites);
+        Assert.False(File.Exists(fixture.JournalPath));
+    }
+
+    /// <summary>Checks automatic and restarted compensation for an apply that attempted adoption.</summary>
+    /// <param name="abortBeforeConfirmation">Whether a later interface command should fail immediately.</param>
+    /// <returns>The asynchronous apply and recovery assertions.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnsuccessfulAdoptionLeavesTheOriginalTunnelAndRestoresNodeState(bool abortBeforeConfirmation)
+    {
+        using var fixture = new RecoveryFixture();
+        var token = TestContext.Current.CancellationToken;
+        var operationId = Guid.NewGuid().ToString("N");
+        await using (var coordinator = fixture.StartCoordinator())
+        {
+            await coordinator.ApplyAsync(Manifest(0, PreviousSecret), Actor, token);
+            if (abortBeforeConfirmation)
+            {
+                fixture.Runner.FailAfterChanging = ("eth0", 1400);
+            }
+
+            var result = await coordinator.ApplyFromApiAsync(
+                AdoptionManifest(TunnelKind.WireGuard, generation: 1, changeInterface: true),
+                Actor, operationId, static () => true, token);
+            Assert.Equal(abortBeforeConfirmation ? OperationState.RolledBack : OperationState.AwaitingConfirmation, result.State);
+            if (!abortBeforeConfirmation)
+            {
+                Assert.Single(fixture.Store.LoadState()!.Resources.Tunnels);
+                using var journal = JsonDocument.Parse(File.ReadAllBytes(fixture.JournalPath));
+                Assert.Equal(0, journal.RootElement.GetProperty("tunnels").GetArrayLength());
+            }
+        }
+
+        if (!abortBeforeConfirmation)
+        {
+            await using var restarted = fixture.StartCoordinator();
+            await restarted.InitializeAsync(token);
+            var result = await restarted.RollbackAsync(operationId, token, static () => true);
+            Assert.Equal(OperationState.RolledBack, result.State);
+        }
+
+        var state = fixture.Store.LoadState();
+        Assert.NotNull(state);
+        Assert.Equal(1, state.CurrentGeneration);
+        Assert.Empty(state.Resources.Tunnels);
+        Assert.Null(fixture.Store.LoadGeneration(2));
+        Assert.False(fixture.Store.TryGetSecret("adopt-private", out _));
+        Assert.False(fixture.Store.TryGetSecret("adopt-psk", out _));
+        Assert.Equal(PreviousSecret, fixture.ReadSecret());
+        Assert.Equal(1500, fixture.Runner.GetMtu("eth0"));
+        Assert.Equal(0, fixture.Runner.TunnelWrites);
+        Assert.False(File.Exists(fixture.JournalPath));
+    }
+
+    /// <summary>Builds the declaration that would be produced by importing a fixture tunnel.</summary>
+    /// <param name="kind">The tunnel protocol.</param>
+    /// <param name="difference">An optional modification used to test rejection.</param>
+    /// <param name="generation">The current node generation.</param>
+    /// <param name="changeInterface">Whether to include a live physical link update.</param>
+    /// <returns>The desired manifest with the matching proposed keys.</returns>
+    private static ApplyManifest AdoptionManifest(TunnelKind kind, string? difference = null,
+        long generation = 0, bool changeInterface = false)
+    {
+        var name = kind switch
+        {
+            TunnelKind.Gre => "gre42",
+            TunnelKind.IpIp => "ipip42",
+            _ => "wg0"
+        };
+        var tunnel = new TunnelDesired
+        {
+            Id = name,
+            Name = name,
+            Kind = kind,
+            DesiredState = DesiredPresence.Up,
+            AdoptExisting = difference != "no-opt-in",
+            Mtu = 1420,
+            Addresses = difference == "address" ? [] : ["2001:db8::1/64"],
+            UnderlayInterface = kind == TunnelKind.WireGuard ? null : difference == "underlay" ? "eth1" : "eth0",
+            Gre = kind == TunnelKind.Gre ? new GreSettings
+            {
+                Local = "192.0.2.1",
+                Remote = "198.51.100.1",
+                Ttl = 64,
+                Key = difference == "key" ? 99u : 42u
+            } : null,
+            IpIp = kind == TunnelKind.IpIp ? new IpIpSettings
+            {
+                Local = "192.0.2.1",
+                Remote = "198.51.100.1"
+            } : null,
+            WireGuard = kind == TunnelKind.WireGuard ? new WireGuardSettings
+            {
+                ListenPort = 51820,
+                PrivateKeyRef = "adopt-private",
+                Peers =
+                [
+                    new WireGuardPeer
+                    {
+                        PublicKey = s_peerPublicKey,
+                        PresharedKeyRef = "adopt-psk",
+                        Endpoint = difference == "endpoint" ? "192.0.2.5:51820" : "192.0.2.2:51820",
+                        AllowedIps = ["fd00::/8"],
+                        PersistentKeepalive = 25
+                    }
+                ]
+            } : null
+        };
+        var keys = new Dictionary<string, string>();
+        if (kind == TunnelKind.WireGuard)
+        {
+            keys.Add("adopt-private", difference == "private" ? s_peerPsk : s_privateKey);
+            keys.Add("adopt-psk", difference == "psk" ? s_privateKey : s_peerPsk);
+        }
+
+        return BuildManifest(generation, CandidateSecret, new ManifestOptions(),
+            changeInterface ? [Physical("eth0", 1400)] : [], [tunnel], keys);
+    }
+
     /// <summary>Creates an enabled physical interface with an observable MTU.</summary>
     /// <param name="name">The fixture's interface name.</param>
     /// <param name="mtu">The desired MTU.</param>
@@ -256,12 +446,17 @@ public sealed class ApplyRecoveryTests
     /// <param name="secret">The fixture's secret value.</param>
     /// <param name="options">The optional confirmation override.</param>
     /// <param name="interfaces">The intended physical interfaces.</param>
+    /// <param name="tunnels">The optional desired tunnels.</param>
+    /// <param name="keys">The optional WireGuard key values submitted with the manifest.</param>
     /// <returns>The manifest used to exercise durable mutations.</returns>
     private static ApplyManifest BuildManifest(long generation, string secret, ManifestOptions options,
-        IReadOnlyList<InterfaceDesired> interfaces)
+        IReadOnlyList<InterfaceDesired> interfaces, IReadOnlyList<TunnelDesired>? tunnels = null,
+        IReadOnlyDictionary<string, string>? keys = null)
     {
         var block = "define RECOVERY_SITE = 1;"u8.ToArray();
         var hash = ContentHash.Sha256Hex(block);
+        var values = keys is null ? new Dictionary<string, string>() : new Dictionary<string, string>(keys);
+        values.Add("fixture", secret);
         return new ApplyManifest
         {
             NodeName = "recovery-test",
@@ -282,9 +477,11 @@ public sealed class ApplyRecoveryTests
             Resources = new DesiredResources
             {
                 Interfaces = [.. interfaces],
-                Secrets = [new SecretDescriptor { Id = "fixture", Label = "fixture", Sha256 = ContentHash.Sha256Hex(secret) }]
+                Tunnels = tunnels is null ? [] : [.. tunnels],
+                Secrets = [.. values.Select(static pair =>
+                    new SecretDescriptor { Id = pair.Key, Label = pair.Key, Sha256 = ContentHash.Sha256Hex(pair.Value) })]
             },
-            SecretValues = new Dictionary<string, string> { ["fixture"] = secret },
+            SecretValues = values,
             Options = options
         };
     }
@@ -379,6 +576,12 @@ public sealed class ApplyRecoveryTests
         /// <summary>Gets the ordered successful and partial MTU mutations.</summary>
         internal List<(string Name, int Mtu)> Changes { get; } = [];
 
+        /// <summary>Gets the number of attempted live tunnel mutations.</summary>
+        internal int TunnelWrites { get; private set; }
+
+        /// <summary>Gets or sets a tunnel whose per-device link query fails.</summary>
+        internal string? UnreadableTunnel { get; set; }
+
         /// <summary>Reads the active MTU of the fixture link.</summary>
         /// <param name="name">The interface name.</param>
         /// <returns>The current simulated MTU.</returns>
@@ -394,6 +597,36 @@ public sealed class ApplyRecoveryTests
             cancellationToken.ThrowIfCancellationRequested();
             switch (arguments)
             {
+                case ["-j", "-d", "addr", "show"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """[{"ifname":"gre42","linkinfo":{"info_kind":"gre"}}]"""
+                    });
+                case ["-j", "-d", "link", "show", "dev", ("gre42" or "ipip42" or "wg0") and var name]:
+                    return Task.FromResult(name == UnreadableTunnel
+                        ? new ProcessResult { ExitCode = 1 }
+                        : new ProcessResult { StandardOutput = TunnelLink(name) });
+                case ["-j", "addr", "show", "dev", "gre42" or "ipip42" or "wg0"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = """
+                            [{"addr_info":[
+                              {"family":"inet6","local":"2001:db8::1","prefixlen":64,"scope":"global"},
+                              {"family":"inet6","local":"fe80::1","prefixlen":64,"scope":"link"}
+                            ]}]
+                            """
+                    });
+                case ["show", "wg0", "dump"]:
+                    return Task.FromResult(new ProcessResult
+                    {
+                        StandardOutput = $"{s_privateKey}\tfixture-public\t51820\toff\n" +
+                                         $"{s_peerPublicKey}\t{s_peerPsk}\t192.0.2.2:51820\tfd00::/8\t0\t0\t0\t25\n"
+                    });
+                case ["link", "del" or "set" or "add", "dev", "gre42" or "ipip42" or "wg0", ..]:
+                case ["tunnel", _, "gre42" or "ipip42", ..]:
+                case ["setconf" or "syncconf", "wg0", ..]:
+                    TunnelWrites++;
+                    throw new InvalidOperationException("Adoption attempted to write an existing tunnel.");
                 case ["-j", "-d", "link", "show", "dev", var name]:
                     return Task.FromResult(new ProcessResult
                     {
@@ -420,6 +653,27 @@ public sealed class ApplyRecoveryTests
                 default:
                     throw new InvalidOperationException($"Unexpected fixture command: {fileName} {string.Join(' ', arguments)}");
             }
+        }
+
+        /// <summary>Provides the detailed iproute2 output for the requested fixture tunnel.</summary>
+        /// <param name="name">The live link name.</param>
+        /// <returns>The kernel link attributes.</returns>
+        private static string TunnelLink(string name)
+        {
+            return name switch
+            {
+                "gre42" => """
+                    [{"ifname":"gre42","flags":["UP"],"mtu":1420,"linkinfo":{"info_kind":"gre","info_data":{
+                      "local":"192.0.2.1","remote":"198.51.100.1","ttl":64,"link":"eth0","ikey":"0.0.0.42","okey":"0.0.0.42"
+                    }}}]
+                    """,
+                "ipip42" => """
+                    [{"ifname":"ipip42","flags":["UP"],"mtu":1420,"linkinfo":{"info_kind":"ipip","info_data":{
+                      "local":"192.0.2.1","remote":"198.51.100.1","ttl":0,"link":"eth0","proto":"ipip"
+                    }}}]
+                    """,
+                _ => """[{"ifname":"wg0","flags":["UP"],"mtu":1420,"linkinfo":{"info_kind":"wireguard"}}]"""
+            };
         }
     }
 }

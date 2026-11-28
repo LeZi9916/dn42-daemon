@@ -1,6 +1,7 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Dn42Daemon.Core.Tunnels;
@@ -42,7 +43,7 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             return null;
         }
 
-        var peers = await ReadPeersAsync(name, cancellationToken).ConfigureAwait(false);
+        var (publicKey, port, unsupported, peers, _) = await ReadConfigurationAsync(name, cancellationToken).ConfigureAwait(false);
         return new TunnelLiveState
         {
             Name = state.Name,
@@ -51,8 +52,42 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             Up = state.Up,
             Mtu = state.Mtu,
             Addresses = state.Addresses,
-            Peers = [.. peers]
+            WireGuardPublicKey = publicKey,
+            WireGuardListenPort = port,
+            HasUnsupportedOptions = unsupported,
+            Peers = peers
         };
+    }
+
+    /// <inheritdoc />
+    protected override async Task<bool> MatchesAdoptionSettingsAsync(TunnelLinkSnapshot link, TunnelDesired desired,
+        Func<string, string?> resolveSecret, CancellationToken cancellationToken)
+    {
+        if (desired.WireGuard is not { } settings)
+        {
+            return false;
+        }
+
+        var (_, port, unsupported, peers, secretsMatch) =
+            await ReadConfigurationAsync(link.Name, cancellationToken, settings, resolveSecret).ConfigureAwait(false);
+        if (!secretsMatch || unsupported || port != (settings.ListenPort ?? 0) || peers.Count != settings.Peers.Count)
+        {
+            return false;
+        }
+
+        var expectedPeers = settings.Peers.ToDictionary(static peer => peer.PublicKey, StringComparer.Ordinal);
+        foreach (var peer in peers)
+        {
+            if (!expectedPeers.Remove(peer.PublicKey, out var expected) ||
+                peer.Endpoint != expected.Endpoint ||
+                peer.PersistentKeepalive != (expected.PersistentKeepalive ?? 0) ||
+                !peer.AllowedIps.ToHashSet(StringComparer.Ordinal).SetEquals(expected.AllowedIps))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -347,53 +382,97 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
         return path;
     }
 
-    /// <summary>
-    /// Reads the peers.
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
-    private async Task<IReadOnlyList<WireGuardPeerState>> ReadPeersAsync(
-        string name,
-        CancellationToken cancellationToken)
+    /// <summary>Reads public WireGuard settings and peer telemetry without returning secret values.</summary>
+    /// <param name="name">The WireGuard device name.</param>
+    /// <param name="cancellationToken">The token that cancels the wg query.</param>
+    /// <param name="expected">The desired settings, when verifying key values for adoption.</param>
+    /// <param name="resolveSecret">Resolves desired key references when verification is requested.</param>
+    /// <returns>Public settings, a null port for incomplete data, and the result of any key verification.</returns>
+    private async Task<(string? PublicKey, int? Port, bool Unsupported, List<WireGuardPeerState> Peers, bool SecretsMatch)>
+        ReadConfigurationAsync(string name, CancellationToken cancellationToken,
+            WireGuardSettings? expected = null, Func<string, string?>? resolveSecret = null)
     {
         var result = await RunWgAsync(["show", name, "dump"], cancellationToken).ConfigureAwait(false);
         if (result.TimedOut || result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
         {
-            return [];
+            return (null, null, false, [], false);
         }
 
-        var peers = new List<WireGuardPeerState>();
         var lines = result.StandardOutput.Split(
             '\n',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-        // The first line describes the interface itself; peers follow as tab-separated fields.
+        var header = lines[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var publicKey = header.Length >= 2 ? NormalizeNone(header[1]) : null;
+        int? port = header.Length >= 4 && !result.OutputTruncated &&
+                    int.TryParse(header[2], NumberStyles.None, CultureInfo.InvariantCulture, out var listenPort)
+            ? listenPort
+            : null;
+        var unsupported = header.Length >= 4 && header[3] is not ("off" or "0" or "0x0");
+        var secretsMatch = expected?.PrivateKeyRef is { } privateKey && resolveSecret is not null &&
+                           port is not null && MatchesKey(header[0], resolveSecret(privateKey));
+        var expectedPeers = expected?.Peers.ToDictionary(static peer => peer.PublicKey, StringComparer.Ordinal);
+        var peers = new List<WireGuardPeerState>();
         for (var index = 1; index < lines.Length; index++)
         {
-            var fields = lines[index].Split('\t');
-            if (fields.Length < 8)
+            var fields = lines[index].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length != 8)
             {
-                fields = lines[index].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                port = null;
+                continue;
             }
 
-            if (fields.Length < 8)
+            int? keepalive = fields[7] == "off"
+                ? 0
+                : int.TryParse(fields[7], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ? seconds : null;
+            if (keepalive is null)
             {
-                continue;
+                port = null;
+            }
+
+            if (secretsMatch && expectedPeers is not null && resolveSecret is not null)
+            {
+                secretsMatch = expectedPeers.TryGetValue(fields[0], out var expectedPeer) &&
+                    (expectedPeer.PresharedKeyRef is { } reference
+                        ? MatchesKey(fields[1], resolveSecret(reference))
+                        : NormalizeNone(fields[1]) is null);
             }
 
             peers.Add(new WireGuardPeerState
             {
                 PublicKey = fields[0],
+                HasPresharedKey = NormalizeNone(fields[1]) is not null,
                 Endpoint = NormalizeNone(fields[2]),
                 AllowedIps = ParseAllowedIps(fields[3]),
                 LatestHandshake = FormatHandshake(fields[4]),
                 TransferRx = ParseInt64(fields[5]),
-                TransferTx = ParseInt64(fields[6])
+                TransferTx = ParseInt64(fields[6]),
+                PersistentKeepalive = keepalive
             });
         }
 
-        return peers;
+        return (publicKey, port, unsupported, peers, secretsMatch);
+    }
+
+    /// <summary>Compares a kernel key with the proposed key without exposing either value.</summary>
+    /// <param name="observed">The base64 key observed in the live configuration.</param>
+    /// <param name="expected">The proposed base64 key from the secret resolver.</param>
+    /// <returns>Whether both decode to the same WireGuard key bytes.</returns>
+    private static bool MatchesKey(string observed, string? expected)
+    {
+        Span<byte> liveKey = stackalloc byte[32];
+        Span<byte> expectedKey = stackalloc byte[32];
+        try
+        {
+            return expected is not null &&
+                   Convert.TryFromBase64String(observed, liveKey, out var liveLength) && liveLength == liveKey.Length &&
+                   Convert.TryFromBase64String(expected, expectedKey, out var expectedLength) && expectedLength == expectedKey.Length &&
+                   CryptographicOperations.FixedTimeEquals(liveKey, expectedKey);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(liveKey);
+            CryptographicOperations.ZeroMemory(expectedKey);
+        }
     }
 
     /// <summary>

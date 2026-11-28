@@ -95,6 +95,8 @@ public static class ConnectionErrors
             "not_implemented" => "daemon 尚未实现该接口，请升级 daemon。",
             "reconcile_failed" => "触发对账失败：节点可能正在应用其他变更，或无法读写受管文件。请稍后重试并查看节点日志。",
             "generation_not_found" => "该代次已不存在（可能被保留策略清理）。请刷新代次列表后重试。",
+            "tunnel_adoption_mismatch" => "无法接管隧道。请刷新网络实况，核对项目中的链路参数和密钥与节点匹配后重试。" +
+                AppendDetail(exception.Message),
             "missing_secret" => "清单缺少密钥值：请先在“网络资源”页为被隧道引用的密钥设置值，再重新推送。",
             "diagnostics_failed" => "诊断执行失败：daemon 无法读取配置或路径。请查看节点日志。",
             "body_too_large" => "请求体过大，请减少单次推送的内容。",

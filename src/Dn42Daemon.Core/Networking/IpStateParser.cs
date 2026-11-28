@@ -113,6 +113,9 @@ internal static class IpStateParser
             Exists = true,
             Up = IsUp(link.Flags),
             Mtu = link.Mtu,
+            LinkKind = link.LinkInfo?.InfoKind,
+            LinkType = link.LinkType,
+            OperationalState = link.OperState,
             Addresses = addresses,
             ManagedAddresses = desired is null ? [] : ComputeManagedAddresses(desired, kind, addresses)
         };

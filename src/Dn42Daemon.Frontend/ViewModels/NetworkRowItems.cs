@@ -6,11 +6,30 @@ using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
+/// <summary>A network resource row that can participate in a batch operation.</summary>
+public abstract partial class NetworkResourceRowViewModel : ObservableObject
+{
+    /// <summary>Tracks whether the row is selected for a batch operation.</summary>
+    [ObservableProperty]
+    private bool _isSelected;
+}
+
+/// <summary>A live resource row with its eligibility for project import.</summary>
+/// <param name="importIssue">The reason import is unavailable, or null when import is allowed.</param>
+public abstract class LiveResourceRowViewModel(string? importIssue) : NetworkResourceRowViewModel
+{
+    /// <summary>Gets the reason import is unavailable for this row.</summary>
+    public string? ImportIssue { get; } = importIssue;
+
+    /// <summary>Gets whether this row can be imported into the project.</summary>
+    public bool CanImport => ImportIssue is null;
+}
+
 /// <summary>
 /// One desired interface compared against what the node reported. The row is the primary list on
 /// the network page: it is editable offline and shows the live diff once state has been fetched.
 /// </summary>
-public sealed partial class InterfaceRowViewModel : ObservableObject
+public sealed partial class InterfaceRowViewModel : NetworkResourceRowViewModel
 {
     /// <summary>
     /// Initializes a new instance of the InterfaceRowViewModel class.
@@ -183,7 +202,7 @@ public sealed partial class InterfaceRowViewModel : ObservableObject
 }
 
 /// <summary>One desired tunnel compared against the node's live link.</summary>
-public sealed partial class TunnelRowViewModel : ObservableObject
+public sealed partial class TunnelRowViewModel : NetworkResourceRowViewModel
 {
     /// <summary>
     /// Initializes a new instance of the TunnelRowViewModel class.
@@ -476,17 +495,20 @@ public sealed partial class SecretRowViewModel : ObservableObject
 }
 
 /// <summary>A live interface reported by the node, shown in the read-only live section.</summary>
-public sealed class LiveInterfaceRowViewModel
+public sealed class LiveInterfaceRowViewModel : LiveResourceRowViewModel
 {
     /// <summary>
     /// Initializes a new instance of the LiveInterfaceRowViewModel class.
     /// </summary>
     /// <param name="state">The state.</param>
     /// <param name="isManaged">Whether is Managed should be applied.</param>
+    /// <param name="importIssue">The reason the resource cannot be imported, when applicable.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public LiveInterfaceRowViewModel(NetworkInterfaceState state, bool isManaged)
+    public LiveInterfaceRowViewModel(NetworkInterfaceState state, bool isManaged, string? importIssue = null)
+        : base(importIssue)
     {
         ArgumentNullException.ThrowIfNull(state);
+        State = state;
         Name = state.Name;
         KindLabel = state.Kind switch
         {
@@ -503,6 +525,9 @@ public sealed class LiveInterfaceRowViewModel
         ManagedAddressSummary = ViewModelFormat.JoinOrDash(state.ManagedAddresses);
         OriginLabel = isManaged ? "期望中" : "仅节点";
     }
+
+    /// <summary>Gets the full observation from the node.</summary>
+    public NetworkInterfaceState State { get; }
 
     /// <summary>
     /// Gets or sets the name.
@@ -547,17 +572,20 @@ public sealed class LiveInterfaceRowViewModel
 }
 
 /// <summary>A live tunnel reported by the node, including WireGuard peer counters.</summary>
-public sealed class LiveTunnelRowViewModel
+public sealed class LiveTunnelRowViewModel : LiveResourceRowViewModel
 {
     /// <summary>
     /// Initializes a new instance of the LiveTunnelRowViewModel class.
     /// </summary>
     /// <param name="state">The state.</param>
     /// <param name="isManaged">Whether is Managed should be applied.</param>
+    /// <param name="importIssue">The reason the resource cannot be imported, when applicable.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public LiveTunnelRowViewModel(TunnelLiveState state, bool isManaged)
+    public LiveTunnelRowViewModel(TunnelLiveState state, bool isManaged, string? importIssue = null)
+        : base(importIssue)
     {
         ArgumentNullException.ThrowIfNull(state);
+        State = state;
         Name = state.Name;
         KindLabel = state.Kind switch
         {
@@ -573,6 +601,9 @@ public sealed class LiveTunnelRowViewModel
         HasIssue = !isManaged || !state.Exists;
         Peers = [.. state.Peers.Select(static peer => new WireGuardPeerRowViewModel(peer))];
     }
+
+    /// <summary>Gets the full observation from the node.</summary>
+    public TunnelLiveState State { get; }
 
     /// <summary>
     /// Gets a value indicating whether peers is available.

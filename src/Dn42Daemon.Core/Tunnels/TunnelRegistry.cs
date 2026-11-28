@@ -94,6 +94,20 @@ public sealed class TunnelRegistry
         return _providers.TryGetValue(kind, out provider);
     }
 
+    /// <summary>Resolves the tunnel protocol from a kernel link kind.</summary>
+    /// <param name="linkKind">The link kind reported by iproute2.</param>
+    /// <returns>The supported tunnel protocol, or null for other links.</returns>
+    public static TunnelKind? ResolveLinkKind(string? linkKind)
+    {
+        return linkKind switch
+        {
+            "wireguard" => TunnelKind.WireGuard,
+            "gre" => TunnelKind.Gre,
+            "ipip" => TunnelKind.IpIp,
+            _ => null
+        };
+    }
+
     /// <summary>
     /// Creates the default providers.
     /// </summary>

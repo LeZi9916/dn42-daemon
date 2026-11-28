@@ -1,7 +1,11 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Networking;
 using Dn42Daemon.Core.Process;
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace Dn42Daemon.Core.Tunnels;
@@ -21,6 +25,10 @@ public abstract class TunnelProviderBase : ITunnelProvider
         CommentHandling = JsonCommentHandling.Skip,
         MaxDepth = 32
     };
+
+    /// <summary>Lists tunnel flags the project format cannot express.</summary>
+    private static readonly string[] s_unsupportedFlags =
+        ["external", "ignore_df", "iseq", "oseq", "icsum", "ocsum"];
 
     /// <summary>
     /// Initializes a new instance of the TunnelProviderBase class.
@@ -78,8 +86,68 @@ public abstract class TunnelProviderBase : ITunnelProvider
             Exists = true,
             Up = link.Up,
             Mtu = link.Mtu,
-            Addresses = [.. addresses]
+            Addresses = [.. addresses],
+            LocalEndpoint = link.LocalEndpoint,
+            RemoteEndpoint = link.RemoteEndpoint,
+            Ttl = link.Ttl,
+            UnderlayInterface = link.UnderlayInterface,
+            GreKey = link.GreKey,
+            HasUnsupportedOptions = link.HasUnsupportedOptions
         };
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> MatchesForAdoptionAsync(TunnelDesired desired, Func<string, string?> resolveSecret,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(desired);
+        ArgumentNullException.ThrowIfNull(resolveSecret);
+        ValidateName(desired.Name);
+        if (desired.DesiredState is not (DesiredPresence.Up or DesiredPresence.Down))
+        {
+            return false;
+        }
+
+        var link = await ReadLinkAsync(desired.Name, cancellationToken).ConfigureAwait(false);
+        if (link is null || link.Name != desired.Name || link.Kind != desired.Kind ||
+            link.Up != (desired.DesiredState == DesiredPresence.Up) || link.Mtu != desired.Mtu ||
+            link.HasUnsupportedOptions || link.UnderlayInterface != desired.UnderlayInterface)
+        {
+            return false;
+        }
+
+        var addresses = await TryReadAddressesAsync(desired.Name, cancellationToken).ConfigureAwait(false);
+        if (addresses is null ||
+            !addresses.Select(CidrValues.Normalize).ToHashSet(StringComparer.Ordinal)
+                .SetEquals(desired.Addresses.Select(CidrValues.Normalize)))
+        {
+            return false;
+        }
+
+        return await MatchesAdoptionSettingsAsync(link, desired, resolveSecret, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Verifies protocol-specific settings before a tunnel can be adopted without a live write.</summary>
+    /// <param name="link">The observed link and its kernel options.</param>
+    /// <param name="desired">The desired tunnel declaration.</param>
+    /// <param name="resolveSecret">Resolves proposed WireGuard key values for WireGuard providers.</param>
+    /// <param name="cancellationToken">Cancels protocol-specific reads.</param>
+    /// <returns>Whether the protocol options match the live link.</returns>
+    protected virtual Task<bool> MatchesAdoptionSettingsAsync(TunnelLinkSnapshot link, TunnelDesired desired,
+        Func<string, string?> resolveSecret, CancellationToken cancellationToken)
+    {
+        var (local, remote, ttl, key) = desired.Kind switch
+        {
+            TunnelKind.Gre when desired.Gre is { } gre => (gre.Local, gre.Remote, gre.Ttl, gre.Key),
+            TunnelKind.IpIp when desired.IpIp is { } ipip => (ipip.Local, ipip.Remote, ipip.Ttl, (uint?)null),
+            _ => ((string?)null, (string?)null, (int?)null, (uint?)null)
+        };
+        return Task.FromResult(
+            NetworkRules.TryParseAddress(link.LocalEndpoint, out var liveLocal) &&
+            NetworkRules.TryParseAddress(local, out var desiredLocal) && liveLocal.Equals(desiredLocal) &&
+            NetworkRules.TryParseAddress(link.RemoteEndpoint, out var liveRemote) &&
+            NetworkRules.TryParseAddress(remote, out var desiredRemote) && liveRemote.Equals(desiredRemote) &&
+            link.Ttl == ttl && link.GreKey == key);
     }
 
     /// <summary>
@@ -347,7 +415,7 @@ public abstract class TunnelProviderBase : ITunnelProvider
     protected async Task<TunnelLinkSnapshot?> ReadLinkAsync(string name, CancellationToken cancellationToken)
     {
         var result = await RunIpAsync(["-j", "-d", "link", "show", "dev", name], cancellationToken).ConfigureAwait(false);
-        if (result.TimedOut || result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
+        if (result.TimedOut || result.OutputTruncated || result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
         {
             return null;
         }
@@ -367,13 +435,7 @@ public abstract class TunnelProviderBase : ITunnelProvider
                     continue;
                 }
 
-                return new TunnelLinkSnapshot
-                {
-                    Name = GetString(element, "ifname") ?? name,
-                    Kind = ParseKind(GetNestedString(element, "linkinfo", "info_kind")),
-                    Mtu = GetNullableInt32(element, "mtu"),
-                    Up = HasFlag(element, "UP")
-                };
+                return ParseLink(element, name);
             }
 
             return null;
@@ -384,77 +446,71 @@ public abstract class TunnelProviderBase : ITunnelProvider
         }
     }
 
-    /// <summary>
-    /// Reads the addresses.
-    /// </summary>
-    /// <param name="name">The name.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
-    protected async Task<IReadOnlyList<string>> ReadAddressesAsync(
+    /// <summary>Reads the addresses available for a live tunnel summary.</summary>
+    /// <param name="name">The tunnel name.</param>
+    /// <param name="cancellationToken">The token that cancels the address query.</param>
+    /// <returns>The observed addresses, or an empty list when unavailable.</returns>
+    /// <exception cref="OperationCanceledException">The address query was canceled.</exception>
+    protected async Task<IReadOnlyList<string>> ReadAddressesAsync(string name, CancellationToken cancellationToken)
+    {
+        return await TryReadAddressesAsync(name, cancellationToken).ConfigureAwait(false) ?? [];
+    }
+
+    /// <summary>Reads and validates the address snapshot of a single tunnel.</summary>
+    /// <param name="name">The tunnel name.</param>
+    /// <param name="cancellationToken">The token that cancels the address query.</param>
+    /// <returns>The observed addresses, or null when the command or address snapshot is incomplete.</returns>
+    /// <exception cref="OperationCanceledException">The address query was canceled.</exception>
+    private async Task<List<string>?> TryReadAddressesAsync(
         string name,
         CancellationToken cancellationToken)
     {
         var result = await RunIpAsync(["-j", "addr", "show", "dev", name], cancellationToken).ConfigureAwait(false);
-        if (result.TimedOut || result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
+        if (result.TimedOut || result.OutputTruncated || result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
         {
-            return [];
+            return null;
         }
 
         var addresses = new List<string>();
         try
         {
             using var document = JsonDocument.Parse(result.StandardOutput, s_jsonOptions);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() != 1)
             {
-                return [];
+                return null;
             }
 
-            foreach (var element in document.RootElement.EnumerateArray())
+            var element = root[0];
+            if (element.ValueKind != JsonValueKind.Object ||
+                !element.TryGetProperty("addr_info", out var addressInfo) || addressInfo.ValueKind != JsonValueKind.Array)
             {
-                if (element.ValueKind != JsonValueKind.Object ||
-                    !element.TryGetProperty("addr_info", out var addressInfo) ||
-                    addressInfo.ValueKind != JsonValueKind.Array)
+                return null;
+            }
+
+            foreach (var info in addressInfo.EnumerateArray())
+            {
+                var family = GetString(info, "family");
+                var scope = GetString(info, "scope");
+                if (family is not ("inet" or "inet6") || scope is "link" or "host")
                 {
                     continue;
                 }
 
-                foreach (var info in addressInfo.EnumerateArray())
+                var local = GetString(info, "local");
+                var prefix = GetNullableInt32(info, "prefixlen");
+                if (!NetworkRules.TryParseAddress(local, out var address) ||
+                    prefix is not { } length || length < 0 || length > (family == "inet" ? 32 : 128))
                 {
-                    if (info.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    var family = GetString(info, "family");
-                    if (!string.Equals(family, "inet", StringComparison.Ordinal) &&
-                        !string.Equals(family, "inet6", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    var local = GetString(info, "local");
-                    if (string.IsNullOrWhiteSpace(local))
-                    {
-                        continue;
-                    }
-
-                    var scope = GetString(info, "scope");
-                    if (string.Equals(scope, "link", StringComparison.Ordinal) ||
-                        string.Equals(scope, "host", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    var prefix = GetNullableInt32(info, "prefixlen");
-                    addresses.Add(prefix is { } length
-                        ? string.Concat(local, "/", length.ToString(CultureInfo.InvariantCulture))
-                        : local);
+                    return null;
                 }
+
+                addresses.Add(CidrValues.Format(address, length));
             }
         }
         catch (JsonException)
         {
-            return [];
+            return null;
         }
 
         addresses.Sort(StringComparer.Ordinal);
@@ -489,20 +545,54 @@ public abstract class TunnelProviderBase : ITunnelProvider
         return result;
     }
 
-    /// <summary>
-    /// Parses the kind.
-    /// </summary>
-    /// <param name="infoKind">The info kind.</param>
-    /// <returns>The result of the operation.</returns>
-    private static TunnelKind? ParseKind(string? infoKind)
+    /// <summary>Reads the link and the GRE or IPIP options representable in a project.</summary>
+    /// <param name="element">The JSON object describing one kernel link.</param>
+    /// <param name="name">The queried device name used as a fallback.</param>
+    /// <returns>The parsed link and any supported tunnel settings.</returns>
+    private static TunnelLinkSnapshot ParseLink(JsonElement element, string name)
     {
-        return infoKind switch
+        var info = GetObject(element, "linkinfo");
+        var kind = TunnelRegistry.ResolveLinkKind(GetString(info, "info_kind"));
+        var data = GetObject(info, "info_data");
+        var inputKey = GetGreKey(data, "ikey");
+        var outputKey = GetGreKey(data, "okey");
+        var ttl = GetNullableInt32(data, "ttl");
+        var protocol = GetString(data, "proto");
+        var unsupported = data.ValueKind == JsonValueKind.Object &&
+            (inputKey != outputKey ||
+             ((data.TryGetProperty("ikey", out _) || data.TryGetProperty("okey", out _)) && inputKey is null) ||
+             (kind == TunnelKind.IpIp && protocol is not (null or "ipip")) ||
+             (data.TryGetProperty("encap", out var encapsulation) &&
+              encapsulation.ValueKind != JsonValueKind.Null && GetString(data, "encap") != "none") ||
+             data.TryGetProperty("tos", out _) || data.TryGetProperty("fwmark", out _) ||
+             (data.TryGetProperty("pmtudisc", out var pmtu) && pmtu.ValueKind == JsonValueKind.False) ||
+             s_unsupportedFlags.Any(
+                 key => data.TryGetProperty(key, out var flag) && flag.ValueKind == JsonValueKind.True));
+        return new TunnelLinkSnapshot
         {
-            "wireguard" => TunnelKind.WireGuard,
-            "gre" => TunnelKind.Gre,
-            "ipip" => TunnelKind.IpIp,
-            _ => null
+            Name = GetString(element, "ifname") ?? name,
+            Kind = kind,
+            Mtu = GetNullableInt32(element, "mtu"),
+            Up = HasFlag(element, "UP"),
+            LocalEndpoint = GetString(data, "local"),
+            RemoteEndpoint = GetString(data, "remote"),
+            Ttl = ttl is > 0 ? ttl : null,
+            UnderlayInterface = GetString(data, "link"),
+            GreKey = inputKey == outputKey ? inputKey : null,
+            HasUnsupportedOptions = unsupported
         };
+    }
+
+    /// <summary>Reads a GRE key encoded as an IPv4 address by iproute2.</summary>
+    /// <param name="element">The tunnel options object.</param>
+    /// <param name="propertyName">The input or output key property.</param>
+    /// <returns>The numeric key or null when unavailable.</returns>
+    private static uint? GetGreKey(JsonElement element, string propertyName)
+    {
+        return IPAddress.TryParse(GetString(element, propertyName), out var address) &&
+               address.AddressFamily == AddressFamily.InterNetwork
+            ? BinaryPrimitives.ReadUInt32BigEndian(address.GetAddressBytes())
+            : null;
     }
 
     /// <summary>
@@ -513,26 +603,22 @@ public abstract class TunnelProviderBase : ITunnelProvider
     /// <returns>The result of the operation.</returns>
     private static string? GetString(JsonElement element, string propertyName)
     {
-        return element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+        return element.ValueKind == JsonValueKind.Object &&
+               element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
     }
 
-    /// <summary>
-    /// Gets the nested string.
-    /// </summary>
-    /// <param name="element">The element.</param>
-    /// <param name="objectName">The object name.</param>
-    /// <param name="propertyName">The property name.</param>
-    /// <returns>The result of the operation.</returns>
-    private static string? GetNestedString(JsonElement element, string objectName, string propertyName)
+    /// <summary>Gets a nested JSON object.</summary>
+    /// <param name="element">The parent JSON element.</param>
+    /// <param name="propertyName">The child property name.</param>
+    /// <returns>The object or an undefined element when unavailable.</returns>
+    private static JsonElement GetObject(JsonElement element, string propertyName)
     {
-        if (!element.TryGetProperty(objectName, out var nested) || nested.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        return GetString(nested, propertyName);
+        return element.ValueKind == JsonValueKind.Object &&
+               element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.Object
+            ? value
+            : default;
     }
 
     /// <summary>
@@ -543,8 +629,8 @@ public abstract class TunnelProviderBase : ITunnelProvider
     /// <returns>The result of the operation.</returns>
     private static int? GetNullableInt32(JsonElement element, string propertyName)
     {
-        return element.TryGetProperty(propertyName, out var value) &&
-               value.ValueKind == JsonValueKind.Number &&
+        return element.ValueKind == JsonValueKind.Object &&
+               element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.Number &&
                value.TryGetInt32(out var result)
             ? result
             : null;
@@ -599,5 +685,23 @@ public abstract class TunnelProviderBase : ITunnelProvider
         /// Gets or initializes the mtu.
         /// </summary>
         public int? Mtu { get; init; }
+
+        /// <summary>Gets the local IP tunnel endpoint.</summary>
+        public string? LocalEndpoint { get; init; }
+
+        /// <summary>Gets the remote IP tunnel endpoint.</summary>
+        public string? RemoteEndpoint { get; init; }
+
+        /// <summary>Gets the configured IP tunnel TTL.</summary>
+        public int? Ttl { get; init; }
+
+        /// <summary>Gets the tunnel underlay interface.</summary>
+        public string? UnderlayInterface { get; init; }
+
+        /// <summary>Gets the shared numeric GRE key.</summary>
+        public uint? GreKey { get; init; }
+
+        /// <summary>Gets whether any options are unsupported by project declarations.</summary>
+        public bool HasUnsupportedOptions { get; init; }
     }
 }

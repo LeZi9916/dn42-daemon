@@ -278,7 +278,9 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 - 隧道支持 WireGuard（peer 的公钥、endpoint、allowed IPs、keepalive、PSK 引用）、GRE 与 IPIP。私钥和 PSK 只以 `<storage>/secrets/<id>` 保存，清单中只出现描述符与 SHA-256，已有值不会回显。
 - commit-confirm：接口变更在 apply 后进入待确认窗口，长度为 `network.commitConfirmSeconds`（默认 120 秒，范围 1–3600），可用 manifest 的 `options.commitConfirmSeconds` 单次覆盖。窗口内用 `/v2/apply/confirm` 提交；`/v2/apply/rollback` 或超时执行逆序补偿。窗口未结束时新写入返回 `409 pending_confirmation`。
 - 持久化后端由 `network.backend` 选择：`ifupdown`（默认）、`systemd-networkd`、`netplan`、`networkmanager`、`runtime-only`；`runtime-only` 重启后接口状态丢失。切换后端后，重启、一次对账或下一次 apply 会让新后端重写托管文件，诊断项 `network.inactiveFiles` 会列出其他后端遗留的托管文件。
-- `/v2/network/state` 返回节点当前的全部设备接口、已声明但缺失的接口和已声明隧道的实况。BIRD 文件层面的差异出现在 `/v2/state` 的 `drift` 中。
+- `/v2/network/state` 返回节点的设备接口、已声明但缺失的接口及已声明隧道的实况。桌面端带 `X-Dn42-Network-Details: 1` 请求扩展字段，同时发现未受管的 WireGuard、GRE 和 IPIP 隧道。BIRD 文件层面的差异出现在 `/v2/state` 的 `drift` 中。
+- 桌面端「网络资源」刷新后，可通过「详情」查看单条实况，或将单条及选中的多条资源导入项目。期望资源支持多选后批量启用、停用和移除。导入及批量操作更新项目草稿，按原流程保存和推送。
+- 导入未受管的 WireGuard 隧道时会生成密钥引用，推送前需在本地密钥库填入私钥和所需的预共享密钥。导入时会启用接管。首次推送核对节点实况与项目中的链路参数和密钥，匹配后将现有链路登记到新代次。推送失败或待确认操作回滚时，原有隧道继续运行，项目推送产生的节点状态和密钥变更按原流程恢复。参数不匹配时，刷新实况并核对项目配置后即可重试。
 
 ### 周期对账（reconcile）
 

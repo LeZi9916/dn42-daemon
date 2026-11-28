@@ -17,6 +17,9 @@ public static class SshApiProtocol
     /// <summary>Gets the opt-in header accepting additional BIRD response fields.</summary>
     public const string BirdDetailsHeader = "X-Dn42-Bird-Details";
 
+    /// <summary>Opts in to detailed interface and tunnel inventory fields.</summary>
+    public const string NetworkDetailsHeader = "X-Dn42-Network-Details";
+
     /// <summary>Gets the maximum encoded response size supported by the desktop client.</summary>
     public const int MaxResponseBytes = 16 * 1024 * 1024;
 }

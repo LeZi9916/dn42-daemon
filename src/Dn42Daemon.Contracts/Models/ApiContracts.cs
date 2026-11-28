@@ -625,6 +625,15 @@ public sealed class NetworkInterfaceState
     /// </summary>
     public int? Mtu { get; init; }
 
+    /// <summary>Gets the kernel link kind, such as dummy, vlan, or wireguard.</summary>
+    public string? LinkKind { get; init; }
+
+    /// <summary>Gets the kernel link-layer type, such as ether or loopback.</summary>
+    public string? LinkType { get; init; }
+
+    /// <summary>Gets the operational state reported by the kernel.</summary>
+    public string? OperationalState { get; init; }
+
     /// <summary>
     /// Gets or initializes all addresses assigned to the interface.
     /// </summary>
@@ -670,6 +679,12 @@ public sealed class WireGuardPeerState
     /// Gets or initializes the peer's allowed IP ranges.
     /// </summary>
     public List<string> AllowedIps { get; init; } = [];
+
+    /// <summary>Gets the configured keepalive interval in seconds when reported.</summary>
+    public int? PersistentKeepalive { get; init; }
+
+    /// <summary>Gets whether a preshared key is configured, when known.</summary>
+    public bool? HasPresharedKey { get; init; }
 }
 
 /// <summary>
@@ -706,6 +721,31 @@ public sealed class TunnelLiveState
     /// Gets or initializes the assigned addresses.
     /// </summary>
     public List<string> Addresses { get; init; } = [];
+
+    /// <summary>Gets the local IP tunnel endpoint.</summary>
+    public string? LocalEndpoint { get; init; }
+
+    /// <summary>Gets the remote IP tunnel endpoint.</summary>
+    public string? RemoteEndpoint { get; init; }
+
+    /// <summary>Gets the IP tunnel time-to-live, or null when inherited or unavailable.</summary>
+    public int? Ttl { get; init; }
+
+    /// <summary>Gets the interface carrying the outer tunnel packets, when bound.</summary>
+    public string? UnderlayInterface { get; init; }
+
+    /// <summary>Gets the shared GRE key when both directions use the same key.</summary>
+    public uint? GreKey { get; init; }
+
+    /// <summary>Gets whether the observed configuration uses options the project cannot express.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasUnsupportedOptions { get; init; }
+
+    /// <summary>Gets the WireGuard interface public key when reported.</summary>
+    public string? WireGuardPublicKey { get; init; }
+
+    /// <summary>Gets the WireGuard listen port, or null when the configuration could not be read.</summary>
+    public int? WireGuardListenPort { get; init; }
 
     /// <summary>
     /// Gets or initializes the observed WireGuard peer states.

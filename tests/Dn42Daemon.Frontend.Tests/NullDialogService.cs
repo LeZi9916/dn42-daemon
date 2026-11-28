@@ -49,6 +49,9 @@ internal sealed class NullDialogService : IDialogService
         return PassphrasePrompt?.Invoke(nodeName, cancellationToken) ?? Task.FromResult<string?>(null);
     }
 
+    /// <summary>Gets the last title and message presented by the view model.</summary>
+    public (string Title, string Message)? LastMessage { get; private set; }
+
     /// <summary>
     /// Performs show message async.
     /// </summary>
@@ -57,6 +60,7 @@ internal sealed class NullDialogService : IDialogService
     /// <returns>A task that represents the asynchronous operation.</returns>
     public Task ShowMessageAsync(string title, string message)
     {
+        LastMessage = (title, message);
         return Task.CompletedTask;
     }
 

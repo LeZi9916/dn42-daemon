@@ -113,6 +113,77 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
+    /// <summary>Verifies buttons in both live row templates and their full detail content.</summary>
+    /// <returns>The asynchronous layout test.</returns>
+    [AvaloniaFact]
+    public async Task LiveDetailButtonsOpenDetailsAndCheckboxesSelectResources()
+    {
+        using var session = new FrontendTestSession();
+        session.Network.SelectedNodeName = "cn1";
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 0);
+        session.Connection.NetworkState = new NetworkStateResponse
+        {
+            Interfaces = [new NetworkInterfaceState
+            {
+                Name = "dummy0", Kind = InterfaceKind.Dummy, Exists = true, OperationalState = "UNKNOWN",
+                Addresses = ["192.0.2.5/32"], ManagedAddresses = ["192.0.2.5/32"]
+            }],
+            Tunnels = [new TunnelLiveState
+            {
+                Name = "wg0", Kind = TunnelKind.WireGuard, Exists = true, WireGuardListenPort = 51820,
+                Peers = [new WireGuardPeerState
+                {
+                    PublicKey = Convert.ToBase64String(new byte[32]), HasPresharedKey = false,
+                    Endpoint = "192.0.2.2:51820", AllowedIps = ["2001:db8::/64"],
+                    LatestHandshake = "2026-05-01T08:00:00Z", TransferRx = 1234, TransferTx = 5678
+                }]
+            }]
+        };
+        await session.Network.RefreshCommand.ExecuteAsync(null);
+        var view = new NetworkView { DataContext = session.Network };
+        var window = new Window { Content = view, Width = 1440, Height = 900 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var detailButtons = view.GetVisualDescendants().OfType<Button>().Where(button => Equals(button.Content, "详情")).ToList();
+            Assert.Equal(2, detailButtons.Count);
+            var interfaceButton = Assert.Single(detailButtons, button => button.DataContext is LiveInterfaceRowViewModel);
+            Assert.Same(session.Network.ShowInterfaceDetailsCommand, interfaceButton.Command);
+            interfaceButton.Command!.Execute(interfaceButton.CommandParameter);
+            var details = session.Dialogs.LastMessage!.Value;
+            Assert.Contains("dummy0", details.Title, StringComparison.Ordinal);
+            Assert.Contains("UNKNOWN", details.Message, StringComparison.Ordinal);
+            Assert.Contains("受管地址：192.0.2.5/32", details.Message, StringComparison.Ordinal);
+
+            var tunnelButton = Assert.Single(detailButtons, button => button.DataContext is LiveTunnelRowViewModel);
+            Assert.Same(session.Network.ShowTunnelDetailsCommand, tunnelButton.Command);
+            tunnelButton.Command!.Execute(tunnelButton.CommandParameter);
+            details = session.Dialogs.LastMessage!.Value;
+            Assert.Contains("wg0", details.Title, StringComparison.Ordinal);
+            Assert.Contains("2001:db8::/64", details.Message, StringComparison.Ordinal);
+            Assert.Contains("2026-05-01T08:00:00Z", details.Message, StringComparison.Ordinal);
+            Assert.Contains("发送：5678 字节", details.Message, StringComparison.Ordinal);
+
+            var checkBox = Assert.Single(view.GetVisualDescendants().OfType<CheckBox>(),
+                item => item.DataContext is LiveInterfaceRowViewModel);
+            checkBox.IsChecked = true;
+            Assert.True(Assert.Single(session.Network.LiveInterfaces).IsSelected);
+            var import = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                button => Equals(button.Content, "批量导入项目"));
+            Assert.True(import.IsEnabled);
+            Assert.Same(session.Network.ImportSelectedCommand, import.Command);
+            import.Command!.Execute(null);
+            Assert.Equal("dummy0", Assert.Single(session.Network.Interfaces).Name);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Locates the chip for a specific interface state in the chosen table.</summary>
     /// <typeparam name="TRow">The view model type of the table row.</typeparam>
     /// <param name="view">The layout that contains the interface tables.</param>

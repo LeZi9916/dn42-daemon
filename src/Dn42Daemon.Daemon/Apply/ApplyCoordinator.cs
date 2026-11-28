@@ -1348,10 +1348,13 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// Reads all kernel interfaces, along with the state of declared interfaces and tunnels.
     /// </summary>
     /// <param name="cancellationToken">Token passed to interface and tunnel readers.</param>
+    /// <param name="includeDetails">Whether to discover unmanaged tunnels and expose extended fields.</param>
     /// <returns>Response containing live interface and tunnel states.</returns>
     /// <exception cref="NetworkManagementException">The interface inventory cannot be read.</exception>
     /// <exception cref="OperationCanceledException">A network read is canceled.</exception>
-    public async Task<NetworkStateResponse> GetNetworkStateAsync(CancellationToken cancellationToken)
+    public async Task<NetworkStateResponse> GetNetworkStateAsync(
+        CancellationToken cancellationToken,
+        bool includeDetails = false)
     {
         var state = _state.LoadState();
         var interfaces = await _interfaces.ReadAllAsync(
@@ -1359,31 +1362,86 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             new InterfaceApplyContext { IpExecutablePath = _configuration.Tools.IpBinary },
             cancellationToken).ConfigureAwait(false);
 
-        var tunnels = new List<TunnelLiveState>();
-        if (state is not null)
+        var declared = state?.Resources.Tunnels
+            .Where(static item => item.DesiredState != DesiredPresence.Absent)
+            .ToDictionary(static item => item.Name, static item => item.Kind, StringComparer.Ordinal) ??
+            new Dictionary<string, TunnelKind>(StringComparer.Ordinal);
+        var candidates = includeDetails ? new Dictionary<string, TunnelKind>(StringComparer.Ordinal) : declared;
+        if (includeDetails)
         {
-            foreach (var desired in state.Resources.Tunnels)
+            foreach (var device in interfaces)
             {
-                if (desired.DesiredState == DesiredPresence.Absent)
+                if (device.Exists && TunnelRegistry.ResolveLinkKind(device.LinkKind) is { } kind &&
+                    PathRules.IsValidInterfaceName(device.Name))
                 {
-                    continue;
+                    candidates.Add(device.Name, kind);
                 }
-
-                var provider = _tunnels.Get(desired.Kind);
-                var live = await provider.ReadAsync(desired.Name, cancellationToken).ConfigureAwait(false);
-                tunnels.Add(live ?? new TunnelLiveState
-                {
-                    Name = desired.Name,
-                    Kind = desired.Kind,
-                    Exists = false
-                });
             }
         }
 
+        var tunnels = new List<TunnelLiveState>();
+        foreach (var (name, kind) in candidates)
+        {
+            var provider = _tunnels.Get(kind);
+            var live = await provider.ReadAsync(name, cancellationToken).ConfigureAwait(false);
+            if (live is null || (includeDetails && live.Kind != kind))
+            {
+                live = new TunnelLiveState { Name = name, Kind = kind, Exists = false };
+            }
+
+            tunnels.Add(includeDetails ? live : ToLegacyTunnelState(live));
+        }
+
+        if (includeDetails)
+        {
+            foreach (var (name, kind) in declared)
+            {
+                if (!candidates.ContainsKey(name))
+                {
+                    tunnels.Add(new TunnelLiveState { Name = name, Kind = kind, Exists = false });
+                }
+            }
+        }
+
+        LogNetworkInventoryRead(_logger, _configuration.NodeName, interfaces.Count, tunnels.Count);
         return new NetworkStateResponse
         {
-            Interfaces = interfaces,
+            Interfaces = includeDetails ? interfaces : [.. interfaces.Select(static state => new NetworkInterfaceState
+            {
+                Name = state.Name,
+                Kind = state.Kind,
+                Exists = state.Exists,
+                Up = state.Up,
+                Mtu = state.Mtu,
+                Addresses = state.Addresses,
+                ManagedAddresses = state.ManagedAddresses
+            })],
             Tunnels = tunnels
+        };
+    }
+
+    /// <summary>Formats a tunnel observation for clients that expect the original v2 JSON contract.</summary>
+    /// <param name="live">The complete tunnel observation.</param>
+    /// <returns>The fields supported by older v2 clients.</returns>
+    private static TunnelLiveState ToLegacyTunnelState(TunnelLiveState live)
+    {
+        return new TunnelLiveState
+        {
+            Name = live.Name,
+            Kind = live.Kind,
+            Exists = live.Exists,
+            Up = live.Up,
+            Mtu = live.Mtu,
+            Addresses = live.Addresses,
+            Peers = [.. live.Peers.Select(static peer => new WireGuardPeerState
+            {
+                PublicKey = peer.PublicKey,
+                Endpoint = peer.Endpoint,
+                LatestHandshake = peer.LatestHandshake,
+                TransferRx = peer.TransferRx,
+                TransferTx = peer.TransferTx,
+                AllowedIps = peer.AllowedIps
+            })]
         };
     }
 
@@ -2059,4 +2117,13 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// <param name="operationId">Identifier of the apply operation.</param>
     [LoggerMessage(EventId = 119, Level = LogLevel.Error, Message = "Could not persist the result of apply operation {OperationId}.")]
     private static partial void LogApplyOutcomeWriteFailed(ILogger logger, Exception exception, string operationId);
+
+    /// <summary>Logs the size of a node's network inventory at debug level.</summary>
+    /// <param name="logger">The logger receiving the inventory summary.</param>
+    /// <param name="nodeName">The node that provided the inventory.</param>
+    /// <param name="interfaceCount">The number of interface states returned.</param>
+    /// <param name="tunnelCount">The number of tunnel states returned.</param>
+    [LoggerMessage(EventId = 121, Level = LogLevel.Debug,
+        Message = "Read network inventory for {NodeName} ({InterfaceCount} interfaces, {TunnelCount} tunnels).")]
+    private static partial void LogNetworkInventoryRead(ILogger logger, string nodeName, int interfaceCount, int tunnelCount);
 }

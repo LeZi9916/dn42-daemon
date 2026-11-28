@@ -563,12 +563,12 @@ public sealed partial class ApplyCoordinator
         return await _interfaces.ApplyAsync(desired, snapshot, context, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Plans a recoverable transition for each changed or removed tunnel.</summary>
+    /// <summary>Verifies read-only adoptions and plans recoverable mutations for the other tunnels.</summary>
     /// <param name="state">Previously applied state.</param>
     /// <param name="manifest">New desired model.</param>
     /// <param name="cancellationToken">Token for live-state reads.</param>
     /// <returns>Tunnel changes whose prior state can be recovered.</returns>
-    /// <exception cref="ApplyException">A tunnel already exists outside the managed recovery data.</exception>
+    /// <exception cref="ApplyException">A tunnel cannot be adopted or does not have recoverable managed settings.</exception>
     private async Task<List<TunnelRecoveryRecord>> PrepareTunnelsAsync(
         StateSnapshot? state, ApplyManifest manifest, CancellationToken cancellationToken)
     {
@@ -579,6 +579,7 @@ public sealed partial class ApplyCoordinator
             .Where(static tunnel => tunnel.DesiredState != DesiredPresence.Absent)
             .ToDictionary(static tunnel => tunnel.Name, StringComparer.Ordinal);
         var result = new List<TunnelRecoveryRecord>();
+        HashSet<string>? liveNames = null;
         foreach (var name in desired.Keys.Concat(previous.Keys).Distinct(StringComparer.Ordinal))
         {
             var old = previous.GetValueOrDefault(name);
@@ -589,7 +590,35 @@ public sealed partial class ApplyCoordinator
                 throw new ApplyException("tunnel_kind_conflict", "Remove a tunnel before changing its protocol.");
             }
 
-            var live = await _tunnels.Get(target.Kind).ReadAsync(name, cancellationToken).ConfigureAwait(false);
+            var provider = _tunnels.Get(target.Kind);
+            var live = await provider.ReadAsync(name, cancellationToken).ConfigureAwait(false);
+            if (old is null && target.AdoptExisting)
+            {
+                if (live is null && liveNames is null)
+                {
+                    var inventory = await _interfaces.ReadAllAsync([], new InterfaceApplyContext
+                    {
+                        IpExecutablePath = _configuration.Tools.IpBinary
+                    }, cancellationToken).ConfigureAwait(false);
+                    liveNames = inventory.Select(static item => item.Name).ToHashSet(StringComparer.Ordinal);
+                }
+
+                if (live is not null || liveNames?.Contains(name) == true)
+                {
+                    var wasManagedAsInterface = state?.Resources.Interfaces.Any(item =>
+                        item.Name == name && item.DesiredState != DesiredPresence.Absent) == true;
+                    if (wasManagedAsInterface ||
+                        !await provider.MatchesForAdoptionAsync(target, ResolveProposedSecret, cancellationToken).ConfigureAwait(false))
+                    {
+                        throw new ApplyException("tunnel_adoption_mismatch",
+                            $"Tunnel '{name}' could not be verified against the proposed settings and keys.");
+                    }
+
+                    // The generation registers ownership. With no live write, rollback only restores the prior generation.
+                    continue;
+                }
+            }
+
             if (live is not null && (old is null || !MatchesRecoverableTunnel(live, old)))
             {
                 throw new ApplyException("tunnel_state_unverifiable", "The existing tunnel does not have a recoverable managed state.");
@@ -604,6 +633,16 @@ public sealed partial class ApplyCoordinator
         }
 
         return result;
+
+        string? ResolveProposedSecret(string id)
+        {
+            if (manifest.SecretValues.TryGetValue(id, out var proposed))
+            {
+                return proposed;
+            }
+
+            return _state.TryGetSecret(id, out var stored) ? stored : null;
+        }
     }
 
     /// <summary>Checks the observable part of a managed tunnel against its saved configuration.</summary>
