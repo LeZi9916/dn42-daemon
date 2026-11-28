@@ -83,8 +83,32 @@ public static class ProjectStore
             nodes[nodeName] = node;
         }
 
+        var catalog = globalDocument.PeerTemplates;
+        foreach (var peer in catalog?.Peers ?? [])
+        {
+            var block = peer.Block;
+            if (!nodeBlocks.TryGetValue(peer.NodeName, out var nodeSet) ||
+                !PathRules.IsValidBlockId(block.Id) || block.Kind != BirdBlockKind.Peer ||
+                nodeSet.Blocks.Any(existing => existing.Id == block.Id))
+            {
+                throw new InvalidDataException($"Invalid linked peer '{peer.NodeName}/{block.Id}'.");
+            }
+
+            nodeSet.Blocks.Add(new BirdBlockDefinition
+            {
+                Id = block.Id,
+                Title = block.Title,
+                Kind = block.Kind,
+                Order = block.Order,
+                Enabled = block.Enabled,
+                ReplacesGlobalBlockId = block.ReplacesGlobalBlockId,
+                PeerTemplate = peer.Binding
+            });
+        }
+
         return new ProjectSnapshot
         {
+            PeerTemplates = catalog?.Templates ?? [],
             Project = project,
             GlobalBlocks = globalBlocks,
             NodeBlocks = nodeBlocks,
@@ -120,10 +144,28 @@ public static class ProjectStore
 
         var sharedBirdPath = ProjectPaths.GetSharedBirdPath(root);
         Directory.CreateDirectory(sharedBirdPath);
+        var linkedPeers = new List<StoredLinkedPeer>();
+        foreach (var nodeName in project.Nodes)
+        {
+            if (snapshot.NodeBlocks.TryGetValue(nodeName, out var nodeSet))
+            {
+                foreach (var block in nodeSet.Blocks)
+                {
+                    if (block.PeerTemplate is { } binding)
+                    {
+                        linkedPeers.Add(new StoredLinkedPeer { NodeName = nodeName, Block = block, Binding = binding });
+                    }
+                }
+            }
+        }
+
         var globalDocument = new BirdProjectDocument
         {
             Blocks = [.. snapshot.GlobalBlocks.Blocks],
-            Assets = [.. snapshot.Assets]
+            Assets = [.. snapshot.Assets],
+            PeerTemplates = snapshot.PeerTemplates.Count == 0 && linkedPeers.Count == 0
+                ? null
+                : new PeerTemplateCatalog { Templates = [.. snapshot.PeerTemplates], Peers = linkedPeers }
         };
         WriteJson(Path.Combine(sharedBirdPath, ProjectPaths.BirdDocumentFile), globalDocument);
         SaveBlocks(root, BirdBlockScope.Global, null, snapshot.GlobalBlocks.Blocks);
@@ -150,11 +192,11 @@ public static class ProjectStore
             Directory.CreateDirectory(nodeBirdPath);
             var nodeDocument = new BirdProjectDocument
             {
-                Blocks = [.. nodeBlocks.Blocks],
+                Blocks = nodeBlocks.Blocks.Where(static block => block.PeerTemplate is null).ToList(),
                 DisabledGlobalBlockIds = [.. nodeBlocks.DisabledGlobalBlockIds]
             };
             WriteJson(Path.Combine(nodeBirdPath, ProjectPaths.BirdDocumentFile), nodeDocument);
-            SaveBlocks(root, BirdBlockScope.Node, nodeName, nodeBlocks.Blocks);
+            SaveBlocks(root, BirdBlockScope.Node, nodeName, nodeDocument.Blocks);
         }
 
         // Write the project manifest last: if a node payload or block file fails, the

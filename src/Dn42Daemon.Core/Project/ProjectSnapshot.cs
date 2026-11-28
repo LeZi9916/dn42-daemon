@@ -31,4 +31,7 @@ public sealed class ProjectSnapshot
     /// Gets or initializes the assets.
     /// </summary>
     public List<BirdAssetDefinition> Assets { get; init; } = [];
+
+    /// <summary>Gets the shared and node-specific templates used for peer authoring.</summary>
+    public List<PeerTemplateDefinition> PeerTemplates { get; init; } = [];
 }

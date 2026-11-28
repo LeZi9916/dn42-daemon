@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
 using System;
 using System.Globalization;
 
@@ -64,12 +65,14 @@ public sealed partial class BlockRowViewModel : ObservableObject
     /// <param name="scope">The scope.</param>
     /// <param name="nodeName">The optional node Name.</param>
     /// <param name="onEdited">The on Edited.</param>
+    /// <param name="render">The current rendering of a linked peer, if applicable.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     public BlockRowViewModel(
         BirdBlockDefinition block,
         BirdBlockScope scope,
         string? nodeName,
-        Action<BlockRowViewModel> onEdited)
+        Action<BlockRowViewModel> onEdited,
+        BirdVariableRenderResult? render = null)
     {
         ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(onEdited);
@@ -79,7 +82,11 @@ public sealed partial class BlockRowViewModel : ObservableObject
         _kind = block.Kind;
         _order = block.Order;
         _enabled = block.Enabled;
-        _content = block.Content;
+        _content = render?.Text ?? block.Content;
+        PeerTemplate = block.PeerTemplate;
+        PeerTemplateError = render is { Success: false }
+            ? string.Join(Environment.NewLine, render.Issues.Select(static issue => issue.Message))
+            : string.Empty;
         Scope = scope;
         NodeName = nodeName;
         ReplacesGlobalBlockId = block.ReplacesGlobalBlockId;
@@ -90,6 +97,12 @@ public sealed partial class BlockRowViewModel : ObservableObject
     /// Gets or sets the id.
     /// </summary>
     public string Id { get; }
+
+    /// <summary>Gets the binding for a linked peer.</summary>
+    public PeerTemplateBinding? PeerTemplate { get; }
+
+    /// <summary>Gets any errors from rendering the linked peer for this node.</summary>
+    public string PeerTemplateError { get; }
 
     /// <summary>
     /// Gets or sets the scope.

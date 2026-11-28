@@ -90,6 +90,41 @@ dn42-daemon 不再把整份 Bird 配置当作一个文件，而是拆成**带顺
 
 非 `.conf` 的配套文件（如 `suspended_routes_custom.json`），按 `path`（`assets/...`）落到 `/etc/bird/assets/...`，可由块内容引用。作为 include 输入的资产会在引用处展开，资产仍按其原始路径部署。
 
+### 1.4 参数化 Peer 模板
+
+在「Bird 配置块 → Peer 模板」中新增共享模板或节点模板。共享模板可在任何节点使用，节点模板只出现在所属节点的「新增 Peer」列表。选「空白 Peer」可直接创建普通 Peer。模板和关联数据保存在共享 `bird/blocks.json` 的可选 `peerTemplates` 字段，下发时按目标节点展开为普通的 BGP 配置。
+
+以下示例沿用已有的原生 `template bgp dnpeers`，包括它的 BFD、路由表、扩展下一跳和通道设置。把原生模板保存在常规的 `Template` 配置块，再在「Peer 模板」页签新增一个名为「DN42 双栈 Peer」的参数化模板，使用下面的变量和正文。项目需要有示例用到的 `dn42_route_default_import` 与 `dn42_route_default_export` 过滤函数，以及 `NODE_REGION` 和 `NODE_COUNTRY` 常量。
+
+| 变量 | 默认值 | 示例填写值 |
+| --- | --- | --- |
+| `REMOTE_AS` | 必填 | `4242420028` |
+| `REMOTE_IP` | 必填 | `fe80::28` |
+| `LINK_INTERFACE` | 必填 | `0028-cn-can` |
+| `POLICY_ARG1` | `2` | 使用默认值 |
+| `POLICY_ARG3` | `34` | 使用默认值 |
+| `MIN_BANDWIDTH` | `{{NODE_MIN_BANDWIDTH}}` | 使用当前节点的值 |
+
+```bird
+protocol bgp DN42_{{peer.REMOTE_AS}}_CN_v6 from dnpeers {
+    neighbor {{peer.REMOTE_IP}} % '{{peer.LINK_INTERFACE}}' as {{peer.REMOTE_AS}};
+
+    ipv4 {
+        import where dn42_route_default_import({{peer.POLICY_ARG1}}, {{peer.MIN_BANDWIDTH}}, {{peer.POLICY_ARG3}}, NODE_REGION, NODE_COUNTRY, {{peer.REMOTE_AS}});
+        export where dn42_route_default_export({{peer.POLICY_ARG1}}, {{peer.MIN_BANDWIDTH}}, {{peer.POLICY_ARG3}}, NODE_REGION, NODE_COUNTRY, {{peer.REMOTE_AS}});
+    };
+
+    ipv6 {
+        import where dn42_route_default_import({{peer.POLICY_ARG1}}, {{peer.MIN_BANDWIDTH}}, {{peer.POLICY_ARG3}}, NODE_REGION, NODE_COUNTRY, {{peer.REMOTE_AS}});
+        export where dn42_route_default_export({{peer.POLICY_ARG1}}, {{peer.MIN_BANDWIDTH}}, {{peer.POLICY_ARG3}}, NODE_REGION, NODE_COUNTRY, {{peer.REMOTE_AS}});
+    };
+}
+```
+
+选择模板后只填写一次远端 ASN。生成预览会把该值同时写入协议名、邻居声明和四处策略调用。模板参数用 `{{peer.NAME}}` 引用，正文、默认值和覆盖值中可用 `{{NAME}}` 引用节点变量。取消「覆盖默认值」会恢复使用模板值。
+
+关联 Peer 可以保留自己的 BIRD 正文修改。编辑器显示带占位符的正文和目标节点的生成预览。更新模板时，独立的文本修改自动合并，重叠修改可逐段选择模板版本、Peer 版本或手动合并。模板保存前验证每个关联 Peer，错误会列出节点和 Peer。模板被引用时需要先移除关联 Peer 才能删除模板。
+
 ---
 
 ## 2. 合并算法

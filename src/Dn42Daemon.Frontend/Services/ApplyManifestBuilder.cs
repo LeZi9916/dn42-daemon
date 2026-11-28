@@ -163,12 +163,12 @@ public static class ApplyManifestBuilder
         var blockIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in snapshot.GlobalBlocks.Blocks)
         {
-            AddBlock(block, BirdBlockScope.Global, blocks, desiredBlobs, blockIds, variables);
+            AddBlock(snapshot, nodeName, block, BirdBlockScope.Global, blocks, desiredBlobs, blockIds, variables);
         }
 
         foreach (var block in nodeBlocks.Blocks)
         {
-            AddBlock(block, BirdBlockScope.Node, blocks, desiredBlobs, blockIds, variables);
+            AddBlock(snapshot, nodeName, block, BirdBlockScope.Node, blocks, desiredBlobs, blockIds, variables);
         }
 
         var assets = new List<BirdAssetDescriptor>();
@@ -350,6 +350,8 @@ public static class ApplyManifestBuilder
     /// <summary>
     /// Adds the block.
     /// </summary>
+    /// <param name="snapshot">The desktop project.</param>
+    /// <param name="nodeName">The target node.</param>
     /// <param name="block">The block.</param>
     /// <param name="scope">The scope.</param>
     /// <param name="descriptors">The descriptors.</param>
@@ -358,6 +360,8 @@ public static class ApplyManifestBuilder
     /// <param name="variables">The variables.</param>
     /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
     private static void AddBlock(
+        ProjectSnapshot snapshot,
+        string nodeName,
         BirdBlockDefinition block,
         BirdBlockScope scope,
         List<BirdBlockDescriptor> descriptors,
@@ -370,12 +374,12 @@ public static class ApplyManifestBuilder
             throw new InvalidOperationException($"配置块 ID 重复：“{block.Id}”，请先在“配置块”页修改。");
         }
 
-        var rendered = BirdVariableRenderer.Render(block.Content, variables);
+        var rendered = PeerTemplates.RenderBlock(snapshot, nodeName, block, variables);
         if (!rendered.Success)
         {
             var detail = string.Join("；", rendered.Issues.Select(static issue => issue.Message));
             throw new InvalidOperationException(
-                $"配置块“{block.Id}”包含无法解析的节点变量：{detail}");
+                $"配置块“{block.Id}”渲染失败：{detail}");
         }
 
         var bytes = Encoding.UTF8.GetBytes(rendered.Text);

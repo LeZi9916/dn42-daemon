@@ -205,9 +205,11 @@ public sealed partial class PeerRowViewModel : ObservableObject
             Template = "—";
             Description = string.Empty;
             IsManaged = false;
-            ParseWarning = result.Warnings.Count == 0
-                ? "无法识别为单个 protocol bgp 块。"
-                : string.Join("；", result.Warnings);
+            ParseWarning = Block.PeerTemplateError.Length > 0
+                ? Block.PeerTemplateError
+                : result.Warnings.Count == 0
+                    ? "无法识别为单个 protocol bgp 块。"
+                    : string.Join("；", result.Warnings);
         }
 
         OnPropertyChanged(nameof(IsManaged));

@@ -31,7 +31,7 @@ internal static class DeployedConfigurationSync
             Path.Combine(ProjectPaths.GetNodeBirdPath(root, nodeName), ProjectPaths.BirdDocumentFile),
             Path.Combine(ProjectPaths.GetSharedBirdPath(root), ProjectPaths.BirdDocumentFile)
         };
-        paths.AddRange(snapshot.NodeBlocks[nodeName].Blocks.Select(block =>
+        paths.AddRange(snapshot.NodeBlocks[nodeName].Blocks.Where(static block => block.PeerTemplate is null).Select(block =>
             ProjectPaths.GetBlockContentPath(root, BirdBlockScope.Node, nodeName, block.Id)));
         paths.AddRange(snapshot.GlobalBlocks.Blocks.Select(block =>
             ProjectPaths.GetBlockContentPath(root, BirdBlockScope.Global, null, block.Id)));
@@ -63,7 +63,7 @@ internal static class DeployedConfigurationSync
         var sharedAssets = generation.Assets.ToDictionary(static asset => asset.Id, StringComparer.Ordinal);
         var sharedDiffers = shared.Count != snapshot.GlobalBlocks.Blocks.Count ||
             snapshot.GlobalBlocks.Blocks.Any(block => !shared.TryGetValue(block.Id, out var descriptor) ||
-                !MatchesBlock(block, descriptor, variables)) ||
+                !MatchesBlock(snapshot, node.Name, block, descriptor, variables)) ||
             sharedAssets.Count != snapshot.Assets.Count || snapshot.Assets.Any(asset =>
                 !sharedAssets.TryGetValue(asset.Id, out var descriptor) || descriptor.Path != asset.Path ||
                 descriptor.Sha256 != ContentHash.Sha256Hex(Encoding.UTF8.GetBytes(asset.Content)));
@@ -92,10 +92,21 @@ internal static class DeployedConfigurationSync
             throw new InvalidDataException("Invalid deployed BIRD block identifiers.");
         }
 
+        var remoteById = remoteBlocks.ToDictionary(static block => block.Id, StringComparer.Ordinal);
+        var linkedConflicts = local.Blocks.Where(block => block.PeerTemplate is not null &&
+            (!remoteById.TryGetValue(block.Id, out var remote) || remote.Kind != BirdBlockKind.Peer ||
+              RenderedHash(snapshot, node.Name, block, variables) != remote.Sha256))
+            .Select(static block => block.Title).ToArray();
+        if (linkedConflicts.Length > 0)
+        {
+            return (local, resourcesChanged, "已保留本地 BIRD 配置。以下关联 Peer 与远端冲突：" +
+                string.Join("、", linkedConflicts));
+        }
+
         var changedBlocks = remoteBlocks.Where(block => !localById.TryGetValue(block.Id, out var existing) ||
-            !MatchesBlock(existing, block, variables)).ToList();
+            !MatchesBlock(snapshot, node.Name, existing, block, variables)).ToList();
         var hashes = changedBlocks.Where(block => !localById.TryGetValue(block.Id, out var existing) ||
-            RenderedHash(existing, variables) != block.Sha256)
+            RenderedHash(snapshot, node.Name, existing, variables) != block.Sha256)
             .Select(static block => block.Sha256).Distinct(StringComparer.Ordinal);
         var contents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var batch in hashes.Chunk(200))
@@ -117,7 +128,7 @@ internal static class DeployedConfigurationSync
         {
             var existing = localById.GetValueOrDefault(block.Id);
             string content;
-            if (existing is not null && RenderedHash(existing, variables) == block.Sha256)
+            if (existing is not null && RenderedHash(snapshot, node.Name, existing, variables) == block.Sha256)
             {
                 content = existing.Content;
             }
@@ -138,7 +149,8 @@ internal static class DeployedConfigurationSync
                 Enabled = block.Enabled,
                 Order = block.Order,
                 ReplacesGlobalBlockId = block.ReplacesGlobalBlockId,
-                Content = content
+                Content = content,
+                PeerTemplate = existing?.PeerTemplate
             };
         }, StringComparer.Ordinal);
 
@@ -154,24 +166,29 @@ internal static class DeployedConfigurationSync
     }
 
     /// <summary>Checks the deployable metadata and rendered content of a local BIRD block.</summary>
+    /// <param name="snapshot">The desktop project.</param>
+    /// <param name="nodeName">The target node.</param>
     /// <param name="block">The local project block.</param>
     /// <param name="descriptor">The daemon's deployed descriptor.</param>
     /// <param name="variables">The selected node's variable values.</param>
     /// <returns>Whether the local block produces the same deployed block.</returns>
     private static bool MatchesBlock(
-        BirdBlockDefinition block, BirdBlockDescriptor descriptor, IReadOnlyDictionary<string, string> variables)
+        ProjectSnapshot snapshot, string nodeName, BirdBlockDefinition block, BirdBlockDescriptor descriptor, IReadOnlyDictionary<string, string> variables)
     {
         return block.Kind == descriptor.Kind && block.Enabled == descriptor.Enabled && block.Order == descriptor.Order &&
-               block.ReplacesGlobalBlockId == descriptor.ReplacesGlobalBlockId && RenderedHash(block, variables) == descriptor.Sha256;
+               block.ReplacesGlobalBlockId == descriptor.ReplacesGlobalBlockId && RenderedHash(snapshot, nodeName, block, variables) == descriptor.Sha256;
     }
 
     /// <summary>Computes the content address used by the manifest builder for a local block.</summary>
+    /// <param name="snapshot">The desktop project.</param>
+    /// <param name="nodeName">The target node.</param>
     /// <param name="block">The local project block.</param>
     /// <param name="variables">The selected node's variable values.</param>
     /// <returns>The rendered hash, or null when the template cannot be rendered.</returns>
-    private static string? RenderedHash(BirdBlockDefinition block, IReadOnlyDictionary<string, string> variables)
+    private static string? RenderedHash(
+        ProjectSnapshot snapshot, string nodeName, BirdBlockDefinition block, IReadOnlyDictionary<string, string> variables)
     {
-        var rendered = BirdVariableRenderer.Render(block.Content, variables);
+        var rendered = PeerTemplates.RenderBlock(snapshot, nodeName, block, variables);
         return rendered.Success ? ContentHash.Sha256Hex(Encoding.UTF8.GetBytes(rendered.Text)) : null;
     }
 }

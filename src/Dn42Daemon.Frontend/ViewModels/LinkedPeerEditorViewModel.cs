@@ -1,0 +1,332 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
+using Dn42Daemon.Core.Project;
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+
+namespace Dn42Daemon.Frontend.ViewModels;
+
+/// <summary>Identifies a selectable template or the ordinary Peer entry point.</summary>
+/// <param name="Definition">The catalog entry, or null for a blank peer.</param>
+/// <param name="Label">The label and scope visible in the chooser.</param>
+public sealed record PeerTemplateChoice(PeerTemplateDefinition? Definition, string Label)
+{
+    /// <summary>Creates a choice with its owning scope visible.</summary>
+    /// <param name="definition">The catalog entry.</param>
+    /// <returns>A selectable template.</returns>
+    public static PeerTemplateChoice From(PeerTemplateDefinition definition)
+    {
+        return new(definition, $"{definition.Title} · {definition.NodeName ?? "项目共享"}");
+    }
+}
+
+/// <summary>Edits a linked peer's parameters and symbolic source before committing it.</summary>
+public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewModel
+{
+    /// <summary>The current project.</summary>
+    private readonly ProjectSnapshot _snapshot;
+
+    /// <summary>The owning node.</summary>
+    private readonly string _nodeName;
+
+    /// <summary>The block being edited, when updating an existing peer.</summary>
+    private readonly BirdBlockDefinition? _block;
+
+    /// <summary>Applies a validated binding. A null binding selects the ordinary workflow.</summary>
+    private readonly Func<PeerTemplateBinding?, string, bool, bool> _onSaved;
+
+    /// <summary>Deletes the block after confirmation.</summary>
+    private readonly Func<bool>? _onDeleted;
+
+    /// <summary>Prevents redundant previews while the fields are reloaded.</summary>
+    private bool _loading;
+
+    /// <summary>The chosen template.</summary>
+    [ObservableProperty]
+    private PeerTemplateChoice? _selectedTemplate;
+
+    /// <summary>The symbolic BGP source.</summary>
+    [ObservableProperty]
+    private string _content = string.Empty;
+
+    /// <summary>The rendered preview.</summary>
+    [ObservableProperty]
+    private string _preview = string.Empty;
+
+    /// <summary>The current diagnostics.</summary>
+    [ObservableProperty]
+    private string _status = string.Empty;
+
+    /// <summary>Whether the block participates in deployment.</summary>
+    [ObservableProperty]
+    private bool _enabled = true;
+
+    /// <summary>Whether peer deletion is awaiting confirmation.</summary>
+    [ObservableProperty]
+    private bool _confirmingDelete;
+
+    /// <summary>Creates a draft for a new or existing linked peer.</summary>
+    /// <param name="snapshot">The current project.</param>
+    /// <param name="nodeName">The peer's target node.</param>
+    /// <param name="block">The existing peer, if any.</param>
+    /// <param name="onSaved">The callback for accepting the validated binding or the blank option.</param>
+    /// <param name="onDeleted">The callback for deleting the existing peer.</param>
+    public LinkedPeerEditorViewModel(
+        ProjectSnapshot snapshot, string nodeName, BirdBlockDefinition? block,
+        Func<PeerTemplateBinding?, string, bool, bool> onSaved, Func<bool>? onDeleted = null)
+    {
+        _snapshot = snapshot;
+        _nodeName = nodeName;
+        _block = block;
+        _onSaved = onSaved;
+        _onDeleted = onDeleted;
+        _enabled = block?.Enabled ?? true;
+        AvailableTemplates = block is null
+            ? [new(null, "空白 Peer"), .. PeerTemplates.Available(snapshot, nodeName).Select(PeerTemplateChoice.From)]
+            : block.PeerTemplate is { } binding && PeerTemplates.Find(snapshot, nodeName, binding) is { } template
+                ? [PeerTemplateChoice.From(template)]
+                : [];
+        SelectedTemplate = AvailableTemplates.Count > 0 ? AvailableTemplates[0] : null;
+        if (AvailableTemplates.Count == 0)
+        {
+            Status = "找不到关联的 Peer 模板。";
+        }
+    }
+
+    /// <summary>Gets the templates visible in this dialog.</summary>
+    public IReadOnlyList<PeerTemplateChoice> AvailableTemplates { get; }
+
+    /// <summary>Gets the editable parameters for the chosen definition.</summary>
+    public ObservableCollection<LinkedPeerVariableRow> Variables { get; } = [];
+
+    /// <summary>Gets whether the dialog can switch between templates.</summary>
+    public bool CanChooseTemplate => _block is null;
+
+    /// <summary>Gets whether an existing block may be deleted.</summary>
+    public bool CanDelete => _onDeleted is not null;
+
+    /// <summary>Gets whether to show the template inputs.</summary>
+    public bool HasTemplate => SelectedTemplate?.Definition is not null;
+
+    /// <summary>Gets whether the accept button is available.</summary>
+    public bool HasSelection => SelectedTemplate is not null;
+
+    /// <summary>Loads the draft source and parameter rows for a selection.</summary>
+    /// <param name="value">The user's selected template or blank option.</param>
+    partial void OnSelectedTemplateChanged(PeerTemplateChoice? value)
+    {
+        _loading = true;
+        try
+        {
+            Variables.Clear();
+            Content = string.Empty;
+            if (value?.Definition is { } template)
+            {
+                var binding = _block?.PeerTemplate;
+                foreach (var (name, fallback) in template.Variables)
+                {
+                    Variables.Add(new LinkedPeerVariableRow(name, fallback,
+                        binding?.Overrides.GetValueOrDefault(name), UpdatePreview));
+                }
+
+                Content = binding is null
+                    ? template.Content
+                    : PeerTemplates.GetSource(template, binding) ?? binding.EditedContent ?? template.Content;
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        OnPropertyChanged(nameof(HasTemplate));
+        OnPropertyChanged(nameof(HasSelection));
+        UpdatePreview();
+    }
+
+    /// <summary>Refreshes the preview when the symbolic source changes.</summary>
+    /// <param name="value">The updated source.</param>
+    partial void OnContentChanged(string value)
+    {
+        UpdatePreview();
+    }
+
+    /// <summary>Restores the entire template's source while keeping variable overrides.</summary>
+    [RelayCommand]
+    private void ResetSource()
+    {
+        if (SelectedTemplate?.Definition is { } template)
+        {
+            Content = template.Content;
+        }
+    }
+
+    /// <summary>Applies the peer if the current draft validates.</summary>
+    [RelayCommand]
+    private void Save()
+    {
+        if (SelectedTemplate is null)
+        {
+            return;
+        }
+
+        if (SelectedTemplate.Definition is not { } template)
+        {
+            if (_block is null && _onSaved(null, string.Empty, Enabled))
+            {
+                Accept();
+            }
+
+            return;
+        }
+
+        var binding = BuildBinding(template);
+        if (!TryPreview(template, binding, out var name))
+        {
+            return;
+        }
+
+        if (PeerTemplates.HasPeerName(_snapshot, _nodeName, name, _block?.Id))
+        {
+            Status = $"{_nodeName} · 协议名称“{name}”已在使用。";
+            return;
+        }
+
+        if (_onSaved(binding, name, Enabled))
+        {
+            Accept();
+        }
+        else
+        {
+            Status = "项目或节点已变化，无法保存该 Peer。";
+        }
+    }
+
+    /// <summary>Requests confirmation before deleting the peer.</summary>
+    [RelayCommand]
+    private void RequestDelete()
+    {
+        ConfirmingDelete = true;
+    }
+
+    /// <summary>Returns to editing the peer.</summary>
+    [RelayCommand]
+    private void CancelDelete()
+    {
+        ConfirmingDelete = false;
+    }
+
+    /// <summary>Deletes the peer after the user confirms.</summary>
+    [RelayCommand]
+    private void Delete()
+    {
+        if (ConfirmingDelete && _onDeleted?.Invoke() == true)
+        {
+            Accept();
+        }
+    }
+
+    /// <summary>Renders the current draft using the target node.</summary>
+    private void UpdatePreview()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        if (SelectedTemplate?.Definition is { } template)
+        {
+            TryPreview(template, BuildBinding(template), out _);
+        }
+        else
+        {
+            Preview = string.Empty;
+            Status = string.Empty;
+        }
+    }
+
+    /// <summary>Builds a binding containing only enabled overrides.</summary>
+    /// <param name="template">The selected definition.</param>
+    /// <returns>The prospective binding.</returns>
+    private PeerTemplateBinding BuildBinding(PeerTemplateDefinition template)
+    {
+        var overrides = Variables.Where(static row => row.IsOverridden)
+            .ToDictionary(static row => row.Name, static row => row.Value.Trim(), StringComparer.Ordinal);
+        return PeerTemplates.CreateBinding(template, overrides, Content);
+    }
+
+    /// <summary>Validates the rendered declaration.</summary>
+    /// <param name="template">The chosen definition.</param>
+    /// <param name="binding">The prospective peer binding.</param>
+    /// <param name="name">The rendered protocol name.</param>
+    /// <returns>Whether the draft can be saved.</returns>
+    private bool TryPreview(PeerTemplateDefinition template, PeerTemplateBinding binding, out string name)
+    {
+        var variables = BirdVariableRenderer.BuildValues(_snapshot.Nodes[_nodeName]);
+        var result = PeerTemplates.RenderPeer(template, binding, _nodeName, _block?.Title ?? template.Title, variables);
+        Preview = result.Text;
+        Status = string.Join(Environment.NewLine, result.Issues.Select(static issue => issue.Message));
+        name = string.Empty;
+        if (!result.Success)
+        {
+            return false;
+        }
+
+        name = BirdConfigSyntaxChecker.Analyze(result.Text).Symbols
+            .First(static symbol => symbol.Kind == BirdSymbolKind.Protocol).Name.Trim('\'');
+        return true;
+    }
+}
+
+/// <summary>Tracks an optional override and the template default it replaces.</summary>
+public sealed partial class LinkedPeerVariableRow : ObservableObject
+{
+    /// <summary>Notifies the editor of a changed override.</summary>
+    private readonly Action _onChanged;
+
+    /// <summary>The override expression or value.</summary>
+    [ObservableProperty]
+    private string _value;
+
+    /// <summary>Whether this peer uses an explicit value.</summary>
+    [ObservableProperty]
+    private bool _isOverridden;
+
+    /// <summary>Creates a draft parameter.</summary>
+    /// <param name="name">The declared variable name.</param>
+    /// <param name="fallback">The template default, if supplied.</param>
+    /// <param name="value">The stored override, if supplied.</param>
+    /// <param name="onChanged">Refreshes the peer's generated preview.</param>
+    public LinkedPeerVariableRow(string name, string? fallback, string? value, Action onChanged)
+    {
+        Name = name;
+        DefaultValue = fallback ?? "必填";
+        _value = value ?? string.Empty;
+        _isOverridden = value is not null || fallback is null;
+        _onChanged = onChanged;
+    }
+
+    /// <summary>Gets the template variable name.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets the template default or required status.</summary>
+    public string DefaultValue { get; }
+
+    /// <summary>Refreshes the preview on text changes.</summary>
+    /// <param name="value">The new draft value.</param>
+    partial void OnValueChanged(string value)
+    {
+        _onChanged();
+    }
+
+    /// <summary>Refreshes the preview when the override is enabled or reset.</summary>
+    /// <param name="value">Whether the override is enabled.</param>
+    partial void OnIsOverriddenChanged(bool value)
+    {
+        _onChanged();
+    }
+}

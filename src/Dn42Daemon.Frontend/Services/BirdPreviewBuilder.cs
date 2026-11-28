@@ -14,6 +14,8 @@ namespace Dn42Daemon.Frontend.Services;
 /// </summary>
 public sealed class BirdPreviewBlock
 {
+    /// <summary>Gets the saved block when its content is generated from a peer template.</summary>
+    internal BirdBlockDefinition? LinkedPeer { get; init; }
     /// <summary>
     /// Gets or sets the id.
     /// </summary>
@@ -284,10 +286,12 @@ public static class BirdPreviewBuilder
         var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var block in blocks)
         {
-            var render = BirdVariableRenderer.Render(block.Content, values);
+            var render = block.LinkedPeer is { } linked
+                ? PeerTemplates.RenderBlock(request.Snapshot, nodeName, linked, values)
+                : BirdVariableRenderer.Render(block.Content, values);
             if (!render.Success)
             {
-                return Failure($"配置块“{block.Id}”中的变量无法解析：{DescribeVariableIssues(render.Issues)}");
+                return Failure($"配置块“{block.Id}”渲染失败：{DescribeVariableIssues(render.Issues)}");
             }
 
             var renderedContent = render.Text;
@@ -479,6 +483,7 @@ public static class BirdPreviewBuilder
                 Order = definition.Order,
                 Enabled = definition.Enabled,
                 ReplacesGlobalBlockId = definition.ReplacesGlobalBlockId,
+                LinkedPeer = definition.PeerTemplate is null ? null : definition,
                 Content = definition.Content,
                 RenderedContent = definition.Content,
                 IsDraft = false,

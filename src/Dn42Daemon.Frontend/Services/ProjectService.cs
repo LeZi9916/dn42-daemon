@@ -397,6 +397,7 @@ public sealed class ProjectService : IProjectService
         snapshot.Project.Nodes.RemoveAll(name => string.Equals(name, nodeName, StringComparison.Ordinal));
         snapshot.Nodes.Remove(nodeName);
         snapshot.NodeBlocks.Remove(nodeName);
+        snapshot.PeerTemplates.RemoveAll(template => template.NodeName == nodeName);
         _deletedNodeNames.Add(nodeName);
 
         MarkDirty();

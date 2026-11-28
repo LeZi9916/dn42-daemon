@@ -155,12 +155,14 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// <param name="settings">The settings.</param>
     /// <param name="editor">The editor.</param>
     /// <param name="blockEditorService">The block editor window service.</param>
+    /// <param name="peerTemplateDialogs">The optional template dialog service.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     public BirdBlocksViewModel(
         IProjectService project,
         AppSettings settings,
         BlockEditorViewModel editor,
-        IBlockEditorService blockEditorService)
+        IBlockEditorService blockEditorService,
+        PeerTemplateDialogService? peerTemplateDialogs = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(settings);
@@ -171,6 +173,7 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         _settings = settings;
         _editor = editor;
         _blockEditorService = blockEditorService;
+        _peerTemplateDialogs = peerTemplateDialogs ?? new PeerTemplateDialogService();
         _editor.Saved += OnEditorSaved;
         Preview = new BirdPreviewViewModel(BuildPreviewResult);
         SelectedTemplate = BlockTemplateOption.All[0];
@@ -306,6 +309,12 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             return;
         }
 
+        if (SelectedBlock.PeerTemplate is not null)
+        {
+            await EditLinkedPeerAsync(SelectedBlock);
+            return;
+        }
+
         await _blockEditorService.ShowAsync(_editor);
     }
 
@@ -322,13 +331,23 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// Adds a block to the selected node, or to the shared global set. Used by the
     /// Peer manager as well as the Bird Blocks page.
     /// </summary>
+    /// <param name="kind">The new block's category.</param>
+    /// <param name="title">The display title.</param>
+    /// <param name="content">The BIRD source for a regular block.</param>
+    /// <param name="global">Whether the regular block is shared.</param>
+    /// <param name="peerTemplate">The optional template association for a node Peer.</param>
+    /// <param name="enabled">Whether to enable the new block.</param>
+    /// <returns>The new row, or null when the target is unavailable.</returns>
     public BlockRowViewModel? AddBlock(
         BirdBlockKind kind,
         string title,
         string content,
-        bool global = false)
+        bool global = false,
+        PeerTemplateBinding? peerTemplate = null,
+        bool enabled = true)
     {
-        if (_snapshot is null || (!global && SelectedNodeName is null))
+        if (_snapshot is null || (!global && SelectedNodeName is null) ||
+            (peerTemplate is not null && (global || kind != BirdBlockKind.Peer)))
         {
             return null;
         }
@@ -359,8 +378,9 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             Title = string.IsNullOrWhiteSpace(title) ? id : title,
             Kind = kind,
             Order = maxOrder + 10,
-            Enabled = true,
-            Content = content
+            Enabled = enabled,
+            Content = content,
+            PeerTemplate = peerTemplate
         });
 
         _project.MarkDirty();
@@ -463,7 +483,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
                     Kind = block.Kind,
                     Order = block.Order,
                     Enabled = block.Enabled,
-                    Content = block.Content
+                    Content = block.Content,
+                    PeerTemplate = block.PeerTemplate
                 };
             }
         }
@@ -624,6 +645,7 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// </summary>
     private void LoadNodeBlocks()
     {
+        RefreshPeerTemplateCatalog();
         SelectedBlock = null;
         Blocks.Clear();
 
@@ -656,7 +678,12 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         {
             foreach (var block in nodeSet.Blocks)
             {
-                rows.Add(new BlockRowViewModel(block, BirdBlockScope.Node, SelectedNodeName, OnRowEdited));
+                var render = block.PeerTemplate is not null
+                    ? PeerTemplates.RenderBlock(_snapshot, SelectedNodeName, block,
+                        BirdVariableRenderer.BuildValues(_snapshot.Nodes.GetValueOrDefault(SelectedNodeName)
+                            ?? new NodeConfiguration { Name = SelectedNodeName }))
+                    : null;
+                rows.Add(new BlockRowViewModel(block, BirdBlockScope.Node, SelectedNodeName, OnRowEdited, render));
             }
         }
 
@@ -915,7 +942,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             Order = row.Order,
             Enabled = row.Enabled,
             ReplacesGlobalBlockId = row.ReplacesGlobalBlockId,
-            Content = row.Content
+            Content = row.PeerTemplate is null ? row.Content : string.Empty,
+            PeerTemplate = row.PeerTemplate
         };
     }
 
@@ -1168,8 +1196,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
                 : BirdVariableRenderer.BuildValues(new NodeConfiguration { Name = nodeName });
             var descriptors = new List<BirdBlockDescriptor>();
             var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            AddBlockDescriptors(_snapshot.GlobalBlocks.Blocks, BirdBlockScope.Global, descriptors, blobs, variables);
-            AddBlockDescriptors(nodeSet.Blocks, BirdBlockScope.Node, descriptors, blobs, variables);
+            AddBlockDescriptors(_snapshot, nodeName, _snapshot.GlobalBlocks.Blocks, BirdBlockScope.Global, descriptors, blobs, variables);
+            AddBlockDescriptors(_snapshot, nodeName, nodeSet.Blocks, BirdBlockScope.Node, descriptors, blobs, variables);
 
             var assets = new List<BirdAssetDescriptor>();
             foreach (var asset in _snapshot.Assets)
@@ -1251,6 +1279,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// <summary>
     /// Adds the block Descriptors.
     /// </summary>
+    /// <param name="snapshot">The desktop project.</param>
+    /// <param name="nodeName">The target node.</param>
     /// <param name="blocks">The blocks.</param>
     /// <param name="scope">The scope.</param>
     /// <param name="descriptors">The descriptors.</param>
@@ -1258,6 +1288,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// <param name="variables">The variables.</param>
     /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
     private static void AddBlockDescriptors(
+        ProjectSnapshot snapshot,
+        string nodeName,
         IEnumerable<BirdBlockDefinition> blocks,
         BirdBlockScope scope,
         List<BirdBlockDescriptor> descriptors,
@@ -1266,11 +1298,11 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     {
         foreach (var block in blocks)
         {
-            var rendered = BirdVariableRenderer.Render(block.Content, variables);
+            var rendered = PeerTemplates.RenderBlock(snapshot, nodeName, block, variables);
             if (!rendered.Success)
             {
                 var detail = string.Join("；", rendered.Issues.Select(static issue => issue.Message));
-                throw new InvalidOperationException($"配置块“{block.Id}”包含无法解析的节点变量：{detail}");
+                throw new InvalidOperationException($"配置块“{block.Id}”渲染失败：{detail}");
             }
 
             var bytes = Encoding.UTF8.GetBytes(rendered.Text);

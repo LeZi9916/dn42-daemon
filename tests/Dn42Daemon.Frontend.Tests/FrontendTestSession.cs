@@ -16,7 +16,8 @@ internal sealed class FrontendTestSession : IDisposable
     /// <summary>
     /// Initializes a new instance of the FrontendTestSession class.
     /// </summary>
-    public FrontendTestSession()
+    /// <param name="peerTemplateDialogs">The optional test dialog host for parameterized peers.</param>
+    public FrontendTestSession(PeerTemplateDialogService? peerTemplateDialogs = null)
     {
         _project = new TemporaryProject();
         Service = new ProjectService();
@@ -40,7 +41,7 @@ internal sealed class FrontendTestSession : IDisposable
         Push = new PushViewModel(Connection, SecretVault);
         Status = new StatusViewModel(Connection, Service, Settings);
         Editor = new BlockEditorViewModel(Service);
-        Blocks = new BirdBlocksViewModel(Service, Settings, Editor, BlockEditorService);
+        Blocks = new BirdBlocksViewModel(Service, Settings, Editor, BlockEditorService, peerTemplateDialogs);
         Variables = new NodeVariablesViewModel(Service);
         Network = new NetworkViewModel(Service, Connection, SecretVault, ResourceEditor, Dialogs);
         Audit = new AuditViewModel(Connection, Dialogs);

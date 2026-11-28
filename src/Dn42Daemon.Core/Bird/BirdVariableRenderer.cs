@@ -395,7 +395,7 @@ public static class BirdVariableRenderer
     /// <param name="name">The name.</param>
     /// <param name="value">The value.</param>
     /// <returns>The result of the operation.</returns>
-    private static string? DescribeValueProblem(string name, string? value)
+    internal static string? DescribeValueProblem(string name, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {

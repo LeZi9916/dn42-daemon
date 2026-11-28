@@ -79,6 +79,10 @@ public sealed class BirdBlockDefinition
     /// </summary>
     [JsonIgnore]
     public string Content { get; init; } = string.Empty;
+
+    /// <summary>Gets the project-local association for a generated peer.</summary>
+    [JsonIgnore]
+    public PeerTemplateBinding? PeerTemplate { get; init; }
 }
 
 /// <summary>
@@ -201,6 +205,9 @@ public sealed class BirdAssetDescriptor
 /// </summary>
 public sealed class BirdProjectDocument
 {
+    /// <summary>Gets the project-local templates and linked peers in the shared document.</summary>
+    public PeerTemplateCatalog? PeerTemplates { get; init; }
+
     /// <summary>
     /// Gets or initializes the schema version of the document.
     /// </summary>

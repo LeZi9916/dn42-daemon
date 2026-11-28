@@ -87,6 +87,17 @@ public partial class BirdConfigEditor : UserControl
         UpdateCaretLabel();
     }
 
+    /// <summary>Identifies the property controlling placeholder masking for template syntax checks.</summary>
+    public static readonly StyledProperty<bool> MaskPlaceholdersProperty =
+        AvaloniaProperty.Register<BirdConfigEditor, bool>(nameof(MaskPlaceholders));
+
+    /// <summary>Gets or sets whether to substitute symbolic positions before syntax checks.</summary>
+    public bool MaskPlaceholders
+    {
+        get => GetValue(MaskPlaceholdersProperty);
+        set => SetValue(MaskPlaceholdersProperty, value);
+    }
+
     /// <summary>
     /// Gets or sets the text.
     /// </summary>
@@ -215,7 +226,8 @@ public partial class BirdConfigEditor : UserControl
     /// </summary>
     private void RunAnalysis()
     {
-        _analysis = BirdConfigSyntaxChecker.Analyze(Editor.Text ?? string.Empty);
+        var text = Editor.Text ?? string.Empty;
+        _analysis = BirdConfigSyntaxChecker.Analyze(MaskPlaceholders ? BirdVariableRenderer.MaskForSyntaxCheck(text) : text);
         _colorizer.UpdateAnalysis(_analysis.Tokens, _analysis.Diagnostics);
         Editor.TextArea.TextView.Redraw();
 

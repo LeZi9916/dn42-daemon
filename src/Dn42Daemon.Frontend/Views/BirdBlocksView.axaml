@@ -264,7 +264,8 @@
               <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="4">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="配置内容（只读预览）" Classes="label" />
-                  <TextBlock Grid.Column="1" Text="点击“编辑配置块”在新窗口修改" FontSize="10" Classes="subtle" />
+                  <TextBlock Grid.Column="1" Text="{Binding SelectedBlock.PeerTemplateError}"
+                             FontSize="11" TextWrapping="Wrap" MaxWidth="250" Classes="subtle" />
                 </Grid>
                 <Border Grid.Row="1"
                         Background="{DynamicResource AppCodeBackground}"
@@ -291,6 +292,29 @@
         </Grid>
       </TabItem>
 
+      <TabItem Header="Peer 模板">
+        <Border Classes="card" Margin="0,12,0,0" Padding="16">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="primary" Content="新增共享模板" Command="{Binding NewSharedPeerTemplateCommand}"
+                      IsEnabled="{Binding HasNode}" Margin="0,0,8,0" />
+              <Button Classes="secondary" Content="新增节点模板" Command="{Binding NewNodePeerTemplateCommand}"
+                      IsEnabled="{Binding HasNode}" Margin="0,0,8,0" />
+              <Button Classes="secondary" Content="编辑模板" Command="{Binding EditPeerTemplateCommand}" Margin="0,0,8,0" />
+              <Button Classes="ghost" Content="删除模板" Command="{Binding DeletePeerTemplateCommand}" />
+            </WrapPanel>
+            <ListBox Grid.Row="1" ItemsSource="{Binding PeerTemplateOptions}"
+                     SelectedItem="{Binding SelectedPeerTemplate, Mode=TwoWay}" AutomationProperties.Name="Peer 模板目录">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PeerTemplateChoice">
+                  <TextBlock Text="{Binding Label}" Margin="8" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Grid.Row="2" Text="{Binding PeerTemplateStatus}" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
+      </TabItem>
       <TabItem Header="bird.conf 预览">
         <controls:BirdConfigPreview DataContext="{Binding Preview}" Margin="0,12,0,0" />
       </TabItem>

@@ -295,7 +295,7 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
 
         foreach (var block in _blocks.Blocks)
         {
-            if (!BirdPeerConfigParser.LooksLikeBgppPeer(block.Content))
+            if (block.PeerTemplate is null && !BirdPeerConfigParser.LooksLikeBgppPeer(block.Content))
             {
                 continue;
             }
@@ -340,13 +340,35 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
     /// <summary>
     /// Adds the peer.
     /// </summary>
+    /// <returns>The task that represents the creation dialog.</returns>
     [RelayCommand(CanExecute = nameof(CanAddPeerCommand))]
-    private void AddPeer()
+    private Task AddPeer()
+    {
+        if (_blocks.PeerTemplateOptions.Count > 0)
+        {
+            return _blocks.AddTemplatedPeerAsync(AddBlankPeer, row =>
+            {
+                if (SelectedScopeFilter.Value == BlockScopeFilter.Global)
+                {
+                    SelectedScopeFilter = ScopeFilterOption.Default;
+                }
+
+                RebuildPeers(row.Key);
+            });
+        }
+
+        AddBlankPeer();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Creates an ordinary Peer using the existing starter configuration.</summary>
+    /// <returns>Whether the block was added.</returns>
+    private bool AddBlankPeer()
     {
         if (!_project.IsLoaded || _blocks.SelectedNodeName is null)
         {
             StatusText = "尚未加载项目或未选择节点。";
-            return;
+            return false;
         }
 
         var nodeName = _blocks.SelectedNodeName;
@@ -376,7 +398,7 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
         {
             StatusText = "新增 Peer 失败：无法创建配置块。";
             Notify("节点 Peer", StatusText, NotificationSeverity.Error);
-            return;
+            return false;
         }
 
         if (SelectedScopeFilter.Value == BlockScopeFilter.Global)
@@ -387,6 +409,7 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
         RebuildPeers(block.Key);
         StatusText = "已创建 Peer 占位配置，请修改远端地址和 ASN 后点击“应用 Peer”。";
         Notify("节点 Peer", StatusText);
+        return true;
     }
 
     /// <summary>
@@ -413,7 +436,15 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
             return;
         }
 
-        await _peerEditor.ShowAsync(Editor);
+        if (SelectedPeer.Block.PeerTemplate is not null)
+        {
+            await _blocks.EditLinkedPeerAsync(SelectedPeer.Block);
+        }
+        else
+        {
+            await _peerEditor.ShowAsync(Editor);
+        }
+
         RefreshDetails();
     }
 

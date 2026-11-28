@@ -205,7 +205,7 @@ public sealed partial class MainWindowViewModel
         bool CanImport()
         {
             return !_project.IsDirty && !_push.IsBusy && !_audit.IsBusy && !_network.IsBusy &&
-                   _network.SecretValueDraft.Length == 0 && canSynchronize();
+                   _network.SecretValueDraft.Length == 0 && !_blocks.IsPeerTemplateEditorOpen && canSynchronize();
         }
     }
 }
