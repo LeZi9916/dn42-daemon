@@ -1,5 +1,7 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Bird;
@@ -198,6 +200,145 @@ public sealed class PeerTemplateWorkflowTests
         {
             window.Close();
         }
+    }
+
+    /// <summary>Verifies that each Bird Blocks tab shows only its own creation controls.</summary>
+    [AvaloniaFact]
+    public void BirdBlocksShowsCreationControlsOnlyForTheActiveTab()
+    {
+        using var session = new FrontendTestSession();
+        var view = new BirdBlocksView { DataContext = session.Blocks };
+        var window = new Window { Content = view, Width = 1280, Height = 800 };
+        window.Show();
+        try
+        {
+            UpdateLayout(window);
+            var tabs = Assert.Single(view.GetVisualDescendants().OfType<TabControl>());
+            var addBlock = FindNamedControl<Button>(view, "新增配置块");
+            var blockTemplates = FindNamedControl<ComboBox>(view, "配置块模板");
+            var addSharedTemplate = FindNamedControl<Button>(view, "新增共享模板");
+            var addNodeTemplate = FindNamedControl<Button>(view, "新增节点模板");
+            Assert.True(addBlock.IsEffectivelyVisible);
+            Assert.True(blockTemplates.IsEffectivelyVisible);
+            Assert.False(addSharedTemplate.IsEffectivelyVisible);
+            Assert.False(addNodeTemplate.IsEffectivelyVisible);
+
+            SelectTab(tabs, "Peer 模板", window);
+            Assert.False(addBlock.IsEffectivelyVisible);
+            Assert.False(blockTemplates.IsEffectivelyVisible);
+            Assert.True(addSharedTemplate.IsEffectivelyVisible);
+            Assert.True(addNodeTemplate.IsEffectivelyVisible);
+
+            SelectTab(tabs, "bird.conf 预览", window);
+            Assert.False(addBlock.IsEffectivelyVisible);
+            Assert.False(blockTemplates.IsEffectivelyVisible);
+            Assert.False(addSharedTemplate.IsEffectivelyVisible);
+            Assert.False(addNodeTemplate.IsEffectivelyVisible);
+
+            SelectTab(tabs, "配置块", window);
+            Assert.True(addBlock.IsEffectivelyVisible);
+            Assert.True(blockTemplates.IsEffectivelyVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Checks the template table and read-only preview use the block catalog's two-column layout.</summary>
+    [AvaloniaFact]
+    public void PeerTemplateCatalogUsesTheBlockCatalogLayoutAndPreviewsSelection()
+    {
+        using var session = new FrontendTestSession();
+        var view = new BirdBlocksView { DataContext = session.Blocks };
+        var window = new Window { Content = view, Width = 1280, Height = 800 };
+        window.Show();
+        try
+        {
+            UpdateLayout(window);
+            var tabs = Assert.Single(view.GetVisualDescendants().OfType<TabControl>());
+            var blocks = Assert.Single(view.GetVisualDescendants().OfType<ListBox>(),
+                static list => list.Classes.Contains("table") && list.IsEffectivelyVisible);
+            var blockDetail = FindNamedControl<BirdConfigPreviewText>(view, "配置块内容预览");
+            var listWidth = FindCard(blocks).Bounds.Width;
+            var detailWidth = FindCard(blockDetail).Bounds.Width;
+
+            SelectTab(tabs, "Peer 模板", window);
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+                static text => text.Text == "没有可用的 Peer 模板" && text.IsEffectivelyVisible);
+
+            var shared = RegisterTemplate(session);
+            var node = shared with
+            {
+                Id = "node-example",
+                NodeName = "cn1",
+                Title = "节点模板示例",
+                Content = shared.Content.Replace("protocol bgp ui_", "protocol bgp node_", StringComparison.Ordinal)
+            };
+            Assert.True(PeerTemplates.Save(session.Service.Snapshot!, node).Success);
+            session.Blocks.Load(session.Service.Snapshot);
+            UpdateLayout(window);
+
+            var templates = FindNamedControl<ListBox>(view, "Peer 模板目录");
+            var templateDetail = FindNamedControl<BirdConfigPreviewText>(view, "Peer 模板正文预览");
+            Assert.True(templates.IsEffectivelyVisible);
+            Assert.Contains("table", templates.Classes);
+            Assert.Equal(listWidth, FindCard(templates).Bounds.Width, precision: 1);
+            Assert.Equal(detailWidth, FindCard(templateDetail).Bounds.Width, precision: 1);
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+                static text => text.Text == "全局" && text.IsEffectivelyVisible);
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+                static text => text.Text == "节点" && text.IsEffectivelyVisible);
+
+            templates.SelectedItem = Assert.Single(session.Blocks.PeerTemplateOptions,
+                static choice => choice.IsNodeSpecific);
+            UpdateLayout(window);
+            Assert.Equal(node.Content.ReplaceLineEndings("\n"), templateDetail.Text);
+            Assert.True(templateDetail.IsEffectivelyVisible);
+            Assert.True(FindNamedControl<Button>(view, "编辑模板").IsEffectivelyVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Selects a tab and lets its content finish layout.</summary>
+    /// <param name="tabs">The Bird Blocks tab control.</param>
+    /// <param name="header">The tab header.</param>
+    /// <param name="window">The view's host window.</param>
+    private static void SelectTab(TabControl tabs, string header, Window window)
+    {
+        tabs.SelectedItem = Assert.Single(tabs.Items.OfType<TabItem>(), tab => Equals(tab.Header, header));
+        UpdateLayout(window);
+    }
+
+    /// <summary>Finds a control by its accessibility name.</summary>
+    /// <typeparam name="T">The expected control type.</typeparam>
+    /// <param name="view">The search root.</param>
+    /// <param name="name">The accessibility name.</param>
+    /// <returns>The named control.</returns>
+    private static T FindNamedControl<T>(Control view, string name) where T : Control
+    {
+        return Assert.Single(view.GetVisualDescendants().OfType<T>(),
+            control => AutomationProperties.GetName(control) == name);
+    }
+
+    /// <summary>Finds the card framing a list or detail pane.</summary>
+    /// <param name="control">The content of the card.</param>
+    /// <returns>The nearest card ancestor.</returns>
+    private static Border FindCard(Control control)
+    {
+        return control.GetVisualAncestors().OfType<Border>().First(static border => border.Classes.Contains("card"));
+    }
+
+    /// <summary>Flushes binding and layout work for a headless window.</summary>
+    /// <param name="window">The window to refresh.</param>
+    private static void UpdateLayout(Window window)
+    {
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        Dispatcher.UIThread.RunJobs();
     }
 
     /// <summary>Adds the native BGP template and registers the parameterized definition.</summary>

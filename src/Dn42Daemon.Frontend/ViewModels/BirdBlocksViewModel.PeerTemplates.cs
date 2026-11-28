@@ -20,6 +20,7 @@ public sealed partial class BirdBlocksViewModel
 
     /// <summary>The selected template in the catalog tab.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedPeerTemplate))]
     private PeerTemplateChoice? _selectedPeerTemplate;
 
     /// <summary>Catalog operation feedback.</summary>
@@ -28,6 +29,12 @@ public sealed partial class BirdBlocksViewModel
 
     /// <summary>Gets the shared templates and those belonging to the current node.</summary>
     public ObservableCollection<PeerTemplateChoice> PeerTemplateOptions { get; } = [];
+
+    /// <summary>Gets whether the current catalog contains any templates.</summary>
+    public bool HasPeerTemplateOptions => PeerTemplateOptions.Count > 0;
+
+    /// <summary>Gets whether the catalog has a selection to preview or edit.</summary>
+    public bool HasSelectedPeerTemplate => SelectedPeerTemplate?.Definition is not null;
 
     /// <summary>Gets whether a template or linked Peer has an open draft.</summary>
     internal bool IsPeerTemplateEditorOpen { get; private set; }
@@ -231,6 +238,7 @@ public sealed partial class BirdBlocksViewModel
         SelectedPeerTemplate = PeerTemplateOptions.FirstOrDefault(choice =>
             choice.Definition?.NodeName == selected?.NodeName && choice.Definition?.Id == selected?.Id)
             ?? PeerTemplateOptions.FirstOrDefault();
+        OnPropertyChanged(nameof(HasPeerTemplateOptions));
     }
 
     /// <summary>Marks a successful change dirty and refreshes dependent views.</summary>

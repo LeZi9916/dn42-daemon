@@ -15,6 +15,9 @@ namespace Dn42Daemon.Frontend.ViewModels;
 /// <param name="Label">The label and scope visible in the chooser.</param>
 public sealed record PeerTemplateChoice(PeerTemplateDefinition? Definition, string Label)
 {
+    /// <summary>Gets whether the template is available on only one node.</summary>
+    public bool IsNodeSpecific => Definition?.NodeName is not null;
+
     /// <summary>Creates a choice with its owning scope visible.</summary>
     /// <param name="definition">The catalog entry.</param>
     /// <returns>A selectable template.</returns>

@@ -11,9 +11,12 @@
         <TextBlock Text="{Binding NodeSummary}" Classes="pageSubtitle" />
       </StackPanel>
 
-      <WrapPanel Classes="workspaceActions wrapBelow" Orientation="Horizontal">
+      <WrapPanel Classes="workspaceActions wrapBelow"
+                 Orientation="Horizontal"
+                 IsVisible="{Binding #BlockCatalogTab.IsSelected}">
         <TextBlock Text="模板" VerticalAlignment="Center" Classes="label" />
         <ComboBox Width="188"
+                  AutomationProperties.Name="配置块模板"
                   ItemsSource="{Binding Templates}"
                   SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}">
           <ComboBox.ItemTemplate>
@@ -22,17 +25,38 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <Button Classes="primary" Command="{Binding AddBlockCommand}">
+        <Button Classes="primary"
+                Command="{Binding AddBlockCommand}"
+                AutomationProperties.Name="新增配置块">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
             <TextBlock Text="新增配置块" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </WrapPanel>
+
+      <WrapPanel Classes="workspaceActions wrapBelow"
+                 Orientation="Horizontal"
+                 IsVisible="{Binding #PeerTemplateCatalogTab.IsSelected}">
+        <Button Classes="secondary" Command="{Binding NewNodePeerTemplateCommand}"
+                IsEnabled="{Binding HasNode}" AutomationProperties.Name="新增节点模板">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+            <TextBlock Text="新增节点模板" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary" Command="{Binding NewSharedPeerTemplateCommand}"
+                IsEnabled="{Binding HasNode}" AutomationProperties.Name="新增共享模板">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Path Classes="icon sm" Data="{StaticResource IconPlus}" />
+            <TextBlock Text="新增共享模板" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
     </Grid>
 
     <TabControl Grid.Row="2">
-      <TabItem Header="配置块">
+      <TabItem x:Name="BlockCatalogTab" Header="配置块">
         <Grid ColumnDefinitions="1.35*,16,1*" Margin="0,12,0,0">
           <Border Classes="card flush" MinWidth="460">
             <Grid RowDefinitions="Auto,Auto,*">
@@ -292,28 +316,131 @@
         </Grid>
       </TabItem>
 
-      <TabItem Header="Peer 模板">
-        <Border Classes="card" Margin="0,12,0,0" Padding="16">
-          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-            <WrapPanel Orientation="Horizontal">
-              <Button Classes="primary" Content="新增共享模板" Command="{Binding NewSharedPeerTemplateCommand}"
-                      IsEnabled="{Binding HasNode}" Margin="0,0,8,0" />
-              <Button Classes="secondary" Content="新增节点模板" Command="{Binding NewNodePeerTemplateCommand}"
-                      IsEnabled="{Binding HasNode}" Margin="0,0,8,0" />
-              <Button Classes="secondary" Content="编辑模板" Command="{Binding EditPeerTemplateCommand}" Margin="0,0,8,0" />
-              <Button Classes="ghost" Content="删除模板" Command="{Binding DeletePeerTemplateCommand}" />
-            </WrapPanel>
-            <ListBox Grid.Row="1" ItemsSource="{Binding PeerTemplateOptions}"
-                     SelectedItem="{Binding SelectedPeerTemplate, Mode=TwoWay}" AutomationProperties.Name="Peer 模板目录">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:PeerTemplateChoice">
-                  <TextBlock Text="{Binding Label}" Margin="8" />
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-            <TextBlock Grid.Row="2" Text="{Binding PeerTemplateStatus}" TextWrapping="Wrap" />
-          </Grid>
-        </Border>
+      <TabItem x:Name="PeerTemplateCatalogTab" Header="Peer 模板">
+        <Grid ColumnDefinitions="1.35*,16,1*" Margin="0,12,0,0">
+          <Border Classes="card flush" MinWidth="460">
+            <Grid RowDefinitions="Auto,Auto,*">
+              <TextBlock Margin="16,14" Text="Peer 模板列表" Classes="cardTitle" />
+
+              <Border Grid.Row="1" Classes="tableHeader">
+                <Grid ColumnDefinitions="70,*">
+                  <TextBlock Text="范围" Classes="th" />
+                  <TextBlock Grid.Column="1" Text="模板名称" Classes="th" />
+                </Grid>
+              </Border>
+
+              <ListBox Grid.Row="2"
+                       Classes="table"
+                       ItemsSource="{Binding PeerTemplateOptions}"
+                       SelectedItem="{Binding SelectedPeerTemplate, Mode=TwoWay}"
+                       IsVisible="{Binding HasPeerTemplateOptions}"
+                       AutomationProperties.Name="Peer 模板目录"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PeerTemplateChoice">
+                    <Border Padding="16,8"
+                            BorderBrush="{DynamicResource AppDividerBrush}"
+                            BorderThickness="0,0,0,1">
+                      <Grid ColumnDefinitions="70,*">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Classes="badge"
+                                  Background="{DynamicResource AppBadgeGlobalBackground}"
+                                  IsVisible="{Binding !IsNodeSpecific}">
+                            <TextBlock Text="全局"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource AppBadgeForeground}" />
+                          </Border>
+                          <Border Classes="badge"
+                                  Background="{DynamicResource AppBadgeNodeBackground}"
+                                  IsVisible="{Binding IsNodeSpecific}">
+                            <TextBlock Text="节点"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource AppBadgeForeground}" />
+                          </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                          <TextBlock Text="{Binding Definition.Title}"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip.Tip="{Binding Definition.Title}"
+                                     Foreground="{DynamicResource AppTextPrimary}" />
+                          <TextBlock Text="{Binding Definition.NodeName}"
+                                     IsVisible="{Binding IsNodeSpecific}"
+                                     FontSize="10"
+                                     TextTrimming="CharacterEllipsis"
+                                     Classes="subtle" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+
+              <StackPanel Grid.Row="2"
+                          IsVisible="{Binding !HasPeerTemplateOptions}"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          Spacing="10"
+                          Margin="24">
+                <Border Classes="iconChip lg">
+                  <Path Classes="icon" Data="{StaticResource IconBlocks}" />
+                </Border>
+                <TextBlock Text="没有可用的 Peer 模板" Classes="emptyState" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="2" Classes="card" MinWidth="420">
+            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <Border Classes="iconChip" VerticalAlignment="Center">
+                  <Path Classes="icon" Data="{StaticResource IconBlocks}" />
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SelectedPeerTemplate.Definition.Title, FallbackValue='未选择 Peer 模板'}"
+                             Classes="cardTitle" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding SelectedPeerTemplate.Definition.Title}" />
+                  <TextBlock Text="{Binding SelectedPeerTemplate.Definition.NodeName, TargetNullValue='项目共享'}"
+                             IsVisible="{Binding HasSelectedPeerTemplate}" Classes="helper" />
+                </StackPanel>
+              </Grid>
+
+              <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="4"
+                    IsVisible="{Binding HasSelectedPeerTemplate}">
+                <TextBlock Text="模板正文（只读预览）" Classes="label" />
+                <Border Grid.Row="1"
+                        Background="{DynamicResource AppCodeBackground}"
+                        BorderBrush="{DynamicResource AppCardBorder}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusMd}"
+                        Padding="2">
+                  <controls:BirdConfigPreviewText Text="{Binding SelectedPeerTemplate.Definition.Content, Mode=OneWay}"
+                                                  AutomationProperties.Name="Peer 模板正文预览" />
+                </Border>
+              </Grid>
+
+              <TextBlock Grid.Row="2" Text="{Binding PeerTemplateStatus}" Classes="helper" TextWrapping="Wrap" />
+
+              <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                          IsVisible="{Binding HasSelectedPeerTemplate}">
+                <Button Classes="ghost" Command="{Binding DeletePeerTemplateCommand}"
+                        AutomationProperties.Name="删除模板">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="icon sm" Data="{StaticResource IconTrash}" />
+                    <TextBlock Text="删除模板" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="primary" Command="{Binding EditPeerTemplateCommand}"
+                        AutomationProperties.Name="编辑模板">
+                  <StackPanel Orientation="Horizontal" Spacing="7">
+                    <Path Classes="icon sm" Data="{StaticResource IconSettings}" />
+                    <TextBlock Text="编辑模板" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
       </TabItem>
       <TabItem Header="bird.conf 预览">
         <controls:BirdConfigPreview DataContext="{Binding Preview}" Margin="0,12,0,0" />
