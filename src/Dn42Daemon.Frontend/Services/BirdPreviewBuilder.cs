@@ -92,6 +92,9 @@ public sealed class BirdPreviewRequest
     /// <summary>Optional in-memory node configuration (variables, connection). Falls back to the snapshot.</summary>
     public NodeConfiguration? Node { get; init; }
 
+    /// <summary>Gets whether the result should use the daemon's standalone layout for comparison.</summary>
+    public bool Standalone { get; init; }
+
     /// <summary>Optional unsaved blocks; matched to project blocks by scope and id.</summary>
     public IReadOnlyList<BirdPreviewBlock>? DraftBlocks { get; init; }
 
@@ -363,6 +366,11 @@ public static class BirdPreviewBuilder
             disabledGlobalBlockIds,
             assets,
             blobs);
+
+        if (request.Standalone)
+        {
+            generated = BirdIncludePolicy.PrepareStandalone(generated, nodeName, request.BirdRoot, []);
+        }
 
         var peers = ParsePeers(renderedBlocks, merge, warnings);
 

@@ -752,7 +752,8 @@ public sealed partial class ApplyCoordinator
     private BirdGeneratedConfig PrepareBirdCandidate(
         BirdGeneratedConfig candidate, IReadOnlyDictionary<string, byte[]>? recorded = null)
     {
-        return BirdIncludePolicy.Prepare(candidate, _configuration.Bird.Root, _configuration.Bird.AllowedNodeIncludes, recorded);
+        return BirdIncludePolicy.PrepareStandalone(
+            candidate, _configuration.NodeName, _configuration.Bird.Root, _configuration.Bird.AllowedNodeIncludes, recorded);
     }
 
     /// <summary>Checks whether a candidate has the same bytes as the current generation, including node-local inputs.</summary>

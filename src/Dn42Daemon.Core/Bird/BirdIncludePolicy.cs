@@ -238,7 +238,7 @@ public static partial class BirdIncludePolicy
     {
         try
         {
-            return s_utf8.GetString(bytes);
+            return s_utf8.GetString(bytes).TrimStart('\uFEFF');
         }
         catch (DecoderFallbackException exception)
         {

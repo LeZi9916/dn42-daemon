@@ -585,7 +585,7 @@ public sealed class BirdRawResponse
 public sealed class GeneratedBirdConfResponse
 {
     /// <summary>
-    /// Gets or initializes the generated configuration text.
+    /// Gets or initializes the generated configuration text or a placeholder for node-local inputs.
     /// </summary>
     public string Content { get; init; } = string.Empty;
 

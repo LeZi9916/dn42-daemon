@@ -93,7 +93,7 @@
 | `bird.querySocketPath` | `/run/bird/bird.ctl` | Looking Glass 只读查询使用的 BIRD Unix socket，使用自定义路径时填写绝对路径 |
 | `bird.queryRefreshSeconds` | `15` | BIRD 状态和协议快照的刷新间隔，允许 5–60 秒 |
 | `bird.root` | `/etc/bird` | Bird 配置根；生成文件都限制在此目录内 |
-| `bird.configFile` | `bird.conf` | 生成的 include-only 配置文件名（简单文件名，不含 `/`） |
+| `bird.configFile` | `bird.conf` | 生成的单文件 BIRD 配置文件名（简单文件名，不含 `/`） |
 | `bird.allowedNodeIncludes` | `[]` | 允许由节点单独维护的外部文件绝对路径列表，逐个登记，不能使用通配符 |
 | `bird.configReadGroup` | `bird` | BIRD 服务读取生成配置所需的本地组 |
 | `bird.blocksDirectory` / `assetsDirectory` | `blocks` / `assets` | 相对 `bird.root` 的目录名（当前生成器固定使用这两个值） |

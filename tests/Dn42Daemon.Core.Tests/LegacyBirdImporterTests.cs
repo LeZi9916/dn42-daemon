@@ -113,6 +113,12 @@ public sealed class LegacyBirdImporterTests
         Assert.Contains("include \"/etc/bird/blocks/global/", generated.BirdConf, StringComparison.Ordinal);
         Assert.True(generated.Files.Count > 5);
 
+        var standalone = BirdIncludePolicy.PrepareStandalone(generated, nodeName, "/etc/bird", []);
+        Assert.Equal(2, standalone.Files.Count);
+        Assert.DoesNotContain("include ", standalone.BirdConf, StringComparison.Ordinal);
+        Assert.Contains("router id ", standalone.BirdConf, StringComparison.Ordinal);
+        Assert.Equal(generated.MergedBlocks.Count, standalone.MergedBlocks.Count);
+
         _output.WriteLine($"Global blocks: {imported.GlobalBlocks.Blocks.Count}");
         _output.WriteLine($"Node blocks: {imported.NodeBlocks[nodeName].Blocks.Count}");
         _output.WriteLine($"Assets: {imported.Assets.Count}");

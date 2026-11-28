@@ -360,6 +360,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                         : string.Empty;
                     var generated = new BirdGeneratedConfig
                     {
+                        ConfigFile = configKey,
                         Files = new Dictionary<string, byte[]>(files, StringComparer.Ordinal),
                         BirdConf = birdConf,
                         BirdConfHash = ContentHash.Sha256Hex(
@@ -661,12 +662,33 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             _state.TryGetBlob(hash, out var content)
                 ? content
                 : manifest.Blobs.TryGetValue(hash, out var provided) ? provided : null);
-        return DesiredStatePlanner.Plan(
-            current,
-            manifest,
-            resolver,
-            _configuration.Bird.Root,
-            _configuration.Bird.ConfigFile);
+        return PlanManifest(current, manifest, resolver, candidate => PrepareBirdCandidate(candidate));
+    }
+
+    /// <summary>Builds the plan with the same BIRD candidate preparation used by validate and apply.</summary>
+    /// <param name="current">The currently applied state, if any.</param>
+    /// <param name="manifest">The desired configuration.</param>
+    /// <param name="resolveBlob">Resolves stored and supplied configuration bytes.</param>
+    /// <param name="prepare">Prepares the generated BIRD candidate for deployment.</param>
+    /// <returns>The plan for the resulting configuration and network resources.</returns>
+    private PlanResult PlanManifest(
+        StateSnapshot? current,
+        ApplyManifest manifest,
+        Func<string, byte[]?> resolveBlob,
+        Func<BirdGeneratedConfig, BirdGeneratedConfig> prepare)
+    {
+        return DesiredStatePlanner.Plan(new PlannerContext
+        {
+            Current = current,
+            Manifest = manifest,
+            BlobResolver = resolveBlob,
+            BirdRoot = _configuration.Bird.Root,
+            BirdConfigFile = _configuration.Bird.ConfigFile,
+            CurrentDisabledGlobalBlockIds = current is null
+                ? null
+                : _state.LoadGeneration(current.CurrentGeneration)?.DisabledGlobalBlockIds,
+            PrepareBirdConfig = prepare
+        });
     }
 
     /// <summary>
@@ -684,7 +706,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(manifest);
         ValidateManifest(manifest, _state.LoadState(), allowDeferredSecrets: true);
         var blobs = MergeBlobs(manifest, requireAll: true);
-        var production = Generate(manifest, blobs, _configuration.Bird.Root);
+        var production = GenerateStandalone(manifest, blobs);
         if (!_configuration.Bird.Enabled)
         {
             return new ValidateResponse
@@ -695,7 +717,6 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             };
         }
 
-        production = PrepareBirdCandidate(production);
         var validation = await _validator.ValidateAsync(production, _configuration.Bird.Root, cancellationToken)
             .ConfigureAwait(false);
 
@@ -915,27 +936,23 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             EnsureWritesAvailable(current);
             ValidateManifest(manifest, current);
             var blobs = MergeBlobs(manifest, requireAll: true);
-            var plan = DesiredStatePlanner.Plan(
-                current, manifest, hash => blobs.GetValueOrDefault(hash), _configuration.Bird.Root,
-                _configuration.Bird.ConfigFile);
-            BirdGeneratedConfig? production = null;
-            var birdReloadNeeded = plan.BirdConfChanged || plan.BlocksChanged > 0;
+            BirdGeneratedConfig? candidate = null;
+            var plan = PlanManifest(current, manifest, hash => blobs.GetValueOrDefault(hash),
+                input => candidate = PrepareBirdCandidate(input, recordedBirdFiles));
+            var birdReloadNeeded = false;
             if (_configuration.Bird.Enabled || plan.Changed)
             {
-                production = Generate(manifest, blobs, _configuration.Bird.Root);
-                if (_configuration.Bird.Enabled)
+                candidate ??= GenerateStandalone(manifest, blobs, recordedBirdFiles);
+                birdReloadNeeded = _configuration.Bird.Enabled &&
+                    (plan.BirdConfChanged || plan.BlocksChanged > 0 || !CandidateMatchesGeneration(current, candidate));
+                if (_configuration.Bird.Enabled && (plan.Changed || birdReloadNeeded))
                 {
-                    production = PrepareBirdCandidate(production, recordedBirdFiles);
-                    birdReloadNeeded |= !CandidateMatchesGeneration(current, production);
-                    if (plan.Changed || birdReloadNeeded)
+                    var validation = await _validator.ValidateAsync(candidate, _configuration.Bird.Root, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!validation.Success)
                     {
-                        var validation = await _validator.ValidateAsync(
-                            production, _configuration.Bird.Root, cancellationToken).ConfigureAwait(false);
-                        if (!validation.Success)
-                        {
-                            var diagnostic = string.Join(" | ", SplitDiagnostics(validation.StandardError, validation.StandardOutput));
-                            throw new ApplyException("validation_failed", "Bird configuration validation failed: " + diagnostic);
-                        }
+                        var diagnostic = string.Join(" | ", SplitDiagnostics(validation.StandardError, validation.StandardOutput));
+                        throw new ApplyException("validation_failed", "Bird configuration validation failed: " + diagnostic);
                     }
                 }
             }
@@ -962,7 +979,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 return unchanged;
             }
 
-            var output = production!;
+            var output = candidate!;
             recovery = CreateRecovery(operationId, current);
             recovery.CandidateGeneration = (current?.CurrentGeneration ?? 0) + 1;
             foreach (var id in manifest.SecretValues.Keys)
@@ -1011,7 +1028,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 Assets = [.. manifest.Bird.Assets],
                 DisabledGlobalBlockIds = [.. manifest.Bird.DisabledGlobalBlockIds],
                 Resources = manifest.Resources
-            }, output.Files);
+            }, output.Files, output.IncludeSnapshots);
             DurableApplyFile.SyncDirectory(Path.Combine(_state.Root, "generations"));
 
             if (plan.RequiresConfirmation && interfaceResults.Exists(static result => result.Changed))
@@ -1195,9 +1212,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         }
 
         var drift = new List<DriftItem>();
-        foreach (var block in state.Blocks)
+        var installedFiles = _state.LoadGenerationFiles(state.CurrentGeneration);
+        foreach (var (relative, expected) in installedFiles)
         {
-            var relative = BirdConfigPaths.GetBlockRelativePath(block.Scope, _configuration.NodeName, block.Id);
             var path = BirdConfigPaths.ToAbsolutePath(_configuration.Bird.Root, relative);
             if (!File.Exists(path))
             {
@@ -1205,72 +1222,18 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 {
                     Kind = "missing_file",
                     Target = relative,
-                    Detail = "Managed Bird block file is missing."
+                    Detail = "A file recorded in the applied BIRD generation is missing."
                 });
                 continue;
             }
 
-            var actual = ContentHash.Sha256Hex(File.ReadAllBytes(path));
-            if (!string.Equals(actual, block.Sha256, StringComparison.Ordinal))
+            if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
             {
                 drift.Add(new DriftItem
                 {
                     Kind = "changed_file",
                     Target = relative,
-                    Detail = "Managed Bird block content differs from the applied generation."
-                });
-            }
-        }
-
-        foreach (var asset in state.Assets)
-        {
-            var relative = BirdConfigPaths.GetAssetRelativePath(asset.Path);
-            var path = BirdConfigPaths.ToAbsolutePath(_configuration.Bird.Root, relative);
-            if (!File.Exists(path))
-            {
-                drift.Add(new DriftItem
-                {
-                    Kind = "missing_file",
-                    Target = relative,
-                    Detail = "Managed Bird asset is missing."
-                });
-                continue;
-            }
-
-            var actual = ContentHash.Sha256Hex(File.ReadAllBytes(path));
-            if (!string.Equals(actual, asset.Sha256, StringComparison.Ordinal))
-            {
-                drift.Add(new DriftItem
-                {
-                    Kind = "changed_file",
-                    Target = relative,
-                    Detail = "Managed Bird asset content differs from the applied generation."
-                });
-            }
-        }
-
-        var configPath = BirdConfigPaths.ToAbsolutePath(
-            _configuration.Bird.Root,
-            BirdConfigPaths.GetBirdConfRelativePath(_configuration.Bird.ConfigFile));
-        if (!File.Exists(configPath))
-        {
-            drift.Add(new DriftItem
-            {
-                Kind = "missing_file",
-                Target = _configuration.Bird.ConfigFile,
-                Detail = "Generated bird.conf is missing."
-            });
-        }
-        else
-        {
-            var actual = ContentHash.Sha256Hex(File.ReadAllBytes(configPath));
-            if (!string.Equals(actual, state.GeneratedBirdConfHash, StringComparison.Ordinal))
-            {
-                drift.Add(new DriftItem
-                {
-                    Kind = "changed_file",
-                    Target = _configuration.Bird.ConfigFile,
-                    Detail = "Generated bird.conf differs from the applied generation."
+                    Detail = "Managed BIRD content differs from the applied generation."
                 });
             }
         }
@@ -1294,13 +1257,11 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         return Task.FromResult<StateSnapshot?>(snapshot);
     }
 
-    /// <summary>
-    /// Regenerates the effective bird.conf from applied state and stored blocks.
-    /// An empty response is returned when no state has been applied.
-    /// </summary>
-    /// <param name="cancellationToken">Token checked before state is read.</param>
-    /// <returns>Generated Bird configuration text and its SHA-256 hash.</returns>
-    /// <exception cref="OperationCanceledException">The token is canceled before state is read.</exception>
+    /// <summary>Reads the exact BIRD configuration recorded for the active generation.</summary>
+    /// <param name="cancellationToken">Token checked before reading the current state.</param>
+    /// <returns>The recorded hash and a displayable copy that omits root-managed inputs.</returns>
+    /// <exception cref="ApplyException">The active configuration snapshot is unavailable.</exception>
+    /// <exception cref="OperationCanceledException">The read was canceled.</exception>
     public Task<GeneratedBirdConfResponse> GetGeneratedBirdConfigAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1310,37 +1271,18 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             return Task.FromResult(new GeneratedBirdConfResponse());
         }
 
-        var record = _state.LoadGeneration(state.CurrentGeneration);
-        var disabled = record?.DisabledGlobalBlockIds ?? [];
-        var blobs = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var block in state.Blocks)
-        {
-            if (_state.TryGetBlob(block.Sha256, out var content))
-            {
-                blobs[block.Sha256] = content;
-            }
-        }
-
-        foreach (var asset in state.Assets)
-        {
-            if (_state.TryGetBlob(asset.Sha256, out var content))
-            {
-                blobs[asset.Sha256] = content;
-            }
-        }
-
-        var generated = BirdConfigGenerator.Generate(
-            _configuration.NodeName,
-            _configuration.Bird.Root,
-            _configuration.Bird.ConfigFile,
-            state.Blocks,
-            disabled,
-            state.Assets,
-            blobs);
+        var content = _state.LoadGenerationFile(state.CurrentGeneration, _configuration.Bird.ConfigFile)
+            ?? throw new ApplyException("generation_not_found", "The active generation has no recorded BIRD configuration.");
+        var text = System.Text.Encoding.UTF8.GetString(content);
+        var firstNewline = text.IndexOf('\n');
+        var containsNodeInputs = firstNewline >= 0 &&
+            text.AsSpan(firstNewline + 1).StartsWith(BirdIncludePolicy.EmbeddedNodeInputsHeader, StringComparison.Ordinal);
         return Task.FromResult(new GeneratedBirdConfResponse
         {
-            Content = generated.BirdConf,
-            Sha256 = generated.BirdConfHash
+            Content = containsNodeInputs
+                ? "# The installed BIRD configuration embeds node-local inputs. Inspect it on the node."
+                : text,
+            Sha256 = ContentHash.Sha256Hex(content)
         });
     }
 
@@ -1516,7 +1458,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         };
         return await ApplyCoreAsync(manifest, actor, operationId ?? Guid.NewGuid().ToString("N"),
             cancellationToken, authorize, persist: operationId is not null,
-            requestDigest: digest, recordedBirdFiles: _state.LoadGenerationFiles(generation)).ConfigureAwait(false);
+            requestDigest: digest, recordedBirdFiles: _state.LoadGenerationIncludes(generation)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1745,25 +1687,34 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     }
 
     /// <summary>
-    /// Generates Bird configuration files from a manifest and verified blobs.
+    /// Generates the deployable single BIRD configuration from a manifest and verified blobs.
     /// </summary>
-    /// <param name="manifest">Manifest containing desired blocks, assets, and disabled global block identifiers.</param>
-    /// <param name="blobs">Verified content blobs keyed by SHA-256 hash.</param>
-    /// <param name="birdRoot">Bird configuration root used to resolve generated file paths.</param>
-    /// <returns>Generated Bird files, bird.conf text, and configuration hash.</returns>
-    private BirdGeneratedConfig Generate(
+    /// <param name="manifest">Manifest with desired blocks, assets and disabled global block identifiers.</param>
+    /// <param name="blobs">Verified source bytes keyed by SHA-256 hash.</param>
+    /// <param name="recordedIncludes">Archived node inputs for historical replay, when applicable.</param>
+    /// <returns>The flattened configuration and its retained node inputs.</returns>
+    /// <exception cref="ApplyException">BIRD configuration cannot be assembled.</exception>
+    private BirdGeneratedConfig GenerateStandalone(
         ApplyManifest manifest,
         IReadOnlyDictionary<string, byte[]> blobs,
-        string birdRoot)
+        IReadOnlyDictionary<string, byte[]>? recordedIncludes = null)
     {
-        return BirdConfigGenerator.Generate(
-            _configuration.NodeName,
-            birdRoot,
-            _configuration.Bird.ConfigFile,
-            manifest.Bird.Blocks,
-            manifest.Bird.DisabledGlobalBlockIds,
-            manifest.Bird.Assets,
-            blobs);
+        try
+        {
+            var generated = BirdConfigGenerator.Generate(
+                _configuration.NodeName,
+                _configuration.Bird.Root,
+                _configuration.Bird.ConfigFile,
+                manifest.Bird.Blocks,
+                manifest.Bird.DisabledGlobalBlockIds,
+                manifest.Bird.Assets,
+                blobs);
+            return PrepareBirdCandidate(generated, recordedIncludes);
+        }
+        catch (Exception exception) when (exception is BirdConfigurationException or IOException or UnauthorizedAccessException)
+        {
+            throw new ApplyException("validation_failed", exception.Message, exception);
+        }
     }
 
     /// <summary>

@@ -27,6 +27,9 @@ public sealed class BirdGeneratedConfig
     /// </summary>
     public Dictionary<string, byte[]> Files { get; init; } = [];
 
+    /// <summary>Gets captured node include files retained for historical generation replay.</summary>
+    public Dictionary<string, byte[]> IncludeSnapshots { get; init; } = [];
+
     /// <summary>
     /// Gets or initializes the merged blocks.
     /// </summary>
@@ -156,7 +159,7 @@ public static class BirdConfigGenerator
     /// <returns>The resulting string.</returns>
     private static string CombineRoot(string birdRoot, string relativePath)
     {
-        var root = birdRoot.TrimEnd('/');
+        var root = birdRoot.Replace(Path.DirectorySeparatorChar, '/').TrimEnd('/');
         return $"{root}/{relativePath}";
     }
 }

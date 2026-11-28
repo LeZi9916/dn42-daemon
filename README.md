@@ -91,7 +91,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-frontend.p
 | --- | --- | --- |
 | 初始化与自检 | `init`、`doctor`、`version` | 生成 `daemon.json` 与存储布局；检查路径、后端与依赖 |
 | SSH 访问控制 | `sshAccess.principals`、`access-reload` | 内核 UID → 账号 → `Admin`/`ReadOnly`，逐请求复核 |
-| BIRD 配置下发 | `/v2/plan`、`/v2/validate`、`/v2/apply` | 块合并 → 生成 include-only `bird.conf` → `bird -p` → 落盘 → `birdc configure` |
+| BIRD 配置下发 | `/v2/plan`、`/v2/validate`、`/v2/apply` | 块合并、依赖排序与 include 展开 → 生成单文件 `bird.conf` → `bird -p` → 落盘 → `birdc configure` |
 | 接口与隧道 | `/v2/apply`、`/v2/network/state` | physical/dummy/anycast 接口，WireGuard/GRE/IPIP 隧道，commit-confirm |
 | 周期对账 | 后台 `ReconcileService`、`/v2/reconcile` | 修复被手工改动或丢失的托管文件，补齐 autostart 资源 |
 | 代次与回滚 | `/v2/generations/*`、`/v2/files` | 每次 apply 生成快照，可按代次重新应用 |
@@ -239,7 +239,7 @@ printf 'GET /v2/info HTTP/1.1\r\nHost: dn42.local\r\nConnection: close\r\n\r\n' 
 | `POST /generations/rollback` | Admin | 以历史代次重新应用，产生新代次 |
 | `POST /audit` | Admin | 审计条目与哈希链校验结果 |
 | `POST /history` | ReadOnly、Admin | 分页操作历史 |
-| `POST /bird/config` | ReadOnly、Admin | 由当前状态重新生成的 `bird.conf` 文本与 SHA-256 |
+| `POST /bird/config` | ReadOnly、Admin | 当前代次的 `bird.conf` 及 SHA-256。内嵌节点本机输入时，文本位置显示说明 |
 | `POST /network/state` | ReadOnly、Admin | 接口与隧道实况 |
 | `POST /bird/status`、`/bird/protocols`、`/bird/routes`、`/bird/raw` | ReadOnly、Admin | BIRD Looking Glass |
 | `POST /diagnostics` | Admin | 节点诊断检查 |
@@ -266,7 +266,7 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 - `baseGeneration` 必须等于节点当前代次，否则返回 `409 generation_conflict`；重新拉取 `/v2/state` 后再重算 manifest。
 - 块/资产内容随 `blobs`（`sha256 → base64`）提交；缺失返回 `400 missing_blob`，也可先用 `/v2/files` 按哈希取回已有内容。
 - `secretValues` 只在 `/v2/apply` 被接受，`/plan`、`/validate` 携带会被 `422 invalid_manifest` 拒绝。隧道引用的 secret 若既未声明也未存储在节点，返回 `422 missing_secret`，此时接口尚未改动。
-- 执行顺序：校验 → 写 secrets → 接口 → 隧道 → 写 BIRD 块/资产/`bird.conf` → 仅在生成哈希变化时 `birdc configure` → 写代次快照、`state.json`、`history.jsonl` 与审计条目。
+- 执行顺序：校验 → 写 secrets → 接口 → 隧道 → 写单文件 `bird.conf` 和运行时资产 → 在部署内容变化时 `birdc configure` → 写代次快照、`state.json`、`history.jsonl` 与审计条目。
 - 内容与当前代次一致时 `changed=false`，不产生新代次；重复 apply 相同内容是幂等的。
 - `operationId` 是写操作的幂等键（32 位小写 GUID）。同账号、相同内容重复提交返回已记录的结果；同 ID 不同内容返回 `409 operation_conflict`。连接中断后用 `/v2/operations/get` 查询原 ID，不要重发。持久回执预算耗尽时新写入返回 `503 operation_journal_full`，既有 ID 的查询与去重仍然可用。
 - 涉及接口的变更会进入待确认窗口（见下节），此时返回 `AwaitingConfirmation`；窗口内确认，超时自动补偿。
@@ -292,7 +292,7 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 
 ### 代次与回滚
 
-- 每次内容有变化的 apply 生成一个代次：`<storage>/generations/<n>/` 保存当时的 BIRD 文件，`state.json` 记录当前代次、块/资产哈希、资源、`lastBirdReloadAt` 与 `lastReconciledAt`。
+- 每次内容有变化的 apply 生成一个代次。`<storage>/blobs/` 保存前端推送的原始块和资产，`<storage>/generations/<n>/` 保存当时的单文件 BIRD 配置、运行时资产及已捕获的节点输入，`state.json` 记录当前代次及资源信息。`storage.root` 默认是 `/var/lib/dn42-daemon`。
 - 保留数量由 `storage.keepGenerations`（默认 10，≥1）控制；提交新代次后自动清理更旧的代次。
 - `POST /v2/generations/list`（可选 `limit`）列出代次摘要；`POST /v2/generations/get {generation}` 返回单个代次描述，再配合 `/v2/files` 取回内容——桌面端「审计与代次」页正是这三步。
 - `POST /v2/generations/rollback {generation, operationId}` 会把该代次的 BIRD 与资源重新 apply 一次，产生**新**代次，而不是删除中间代次；它同样受 `bird -p` 校验与确认窗口约束。
@@ -382,7 +382,7 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 └───────┬────────────────────┬──────────────────────┬──────────┘
         │                    │                      │
   /etc/bird            /var/lib/dn42-daemon     ip / wg
-  生成 include-only     state.json, generations  接口与隧道
+  生成单文件配置          state.json, generations  接口与隧道
   bird.conf + blocks/   blobs/, secrets/, audit/
   + assets/             （已实现）
         │
@@ -426,7 +426,7 @@ docs/                       架构、协议、安全、配置、运维、迁移�
 - **后端 Native AOT**：`Microsoft.NET.Sdk.Web` + `CreateSlimBuilder` + 自定义 Router + 源生成 JSON，无反射、无运行时 JIT；守护进程依赖图内**不含 BouncyCastle**。
 - **SSH 管理通道**：节点由系统 OpenSSH 接管 SSH 登录。守护进程只绑定管理 Unix socket，基于内核对端 UID 授予 Admin 或 ReadOnly。公钥和角色由节点运维管理。
 
-- **Bird 配置由块生成**：全局块 + 节点块，每块是带 `order` 的顶层 Bird 片段；节点块可替换/禁用全局块；守护进程生成 **include-only** 的 `bird.conf`，块文件写入 `/etc/bird/blocks/global|nodes/<node>/`。
+- **Bird 配置由块生成**：全局块 + 节点块，每块是带 `order` 的顶层 Bird 片段；节点块可替换/禁用全局块；守护进程按引用排序并展开 include，将生效的配置写到单个 `/etc/bird/bird.conf`；原始块保存在状态目录。升级后再次推送即可切换到单文件布局。
 - **旧配置可迁移**：`refs/bird.conf` 的 include 展开为全局块，`static.conf` 的嵌套 include 变成节点 `protocol static` 块，`suspended_routes_custom.json` 变成资产。
 - **网络改动可回滚**：物理接口变更使用 commit-confirm（默认 120s）；Bird 文件失败后需从 generation 快照手工恢复。
 

@@ -127,16 +127,19 @@ public sealed class ApplyCoordinatorTests
 
             var operation = await coordinator.ApplyAsync(manifest, "admin", TestContext.Current.CancellationToken);
             Assert.Equal(OperationState.Succeeded, operation.State);
-            var blockPath = Path.Combine(root, "bird", "blocks", "nodes", "cn1", "node.id.conf");
-            Assert.True(File.Exists(blockPath));
-            File.Delete(blockPath);
+            var configPath = Path.Combine(root, "bird", "bird.conf");
+            Assert.False(Directory.Exists(Path.Combine(root, "bird", "blocks")));
+            Assert.True(store.TryGetBlob(hash, out var originalBlock));
+            Assert.Equal(content, originalBlock);
+            Assert.True(File.Exists(configPath));
+            File.Delete(configPath);
             var drift = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
             Assert.NotNull(drift);
             Assert.NotEmpty(drift.Drift);
 
             var repaired = await coordinator.ReconcileAsync("test", TestContext.Current.CancellationToken);
             Assert.True(repaired);
-            Assert.True(File.Exists(blockPath));
+            Assert.True(File.Exists(configPath));
             var after = await coordinator.GetStateWithDriftAsync(TestContext.Current.CancellationToken);
             Assert.NotNull(after);
             Assert.Empty(after.Drift);
@@ -222,11 +225,10 @@ public sealed class ApplyCoordinatorTests
             time.SetUtcNow(time.GetUtcNow().AddMinutes(1));
             var secondManifest = CreateManifest(1, "define OWNIP = 172.22.137.98;\n");
 
-            // Changing block content does not alter the bird.conf include list, so only the
-            // block list changes; Bird still has to re-read the include file.
+            // Changing a block changes the content and hash of the standalone configuration.
             var plan = coordinator.Plan(secondManifest);
             Assert.Equal(1, plan.BlocksChanged);
-            Assert.False(plan.BirdConfChanged);
+            Assert.True(plan.BirdConfChanged);
 
             var second = await coordinator.ApplyAsync(
                 secondManifest,
@@ -242,6 +244,64 @@ public sealed class ApplyCoordinatorTests
             Assert.Equal(time.GetUtcNow(), state.LastBirdReloadAt.Value);
             Assert.True(state.LastBirdReloadAt.Value > firstReload!.Value);
             await coordinator.DisposeAsync();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Checks that a historical replay uses persisted source and the archived node include.</summary>
+    /// <returns>A task completing after apply, a node-file edit, and rollback.</returns>
+    [Fact]
+    public async Task RollbackRegeneratesStandaloneConfigFromTheRetainedSources()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var configuration = CreateConfiguration(root, birdEnabled: true);
+            var include = Path.Combine(root, "node-input.conf");
+            configuration.Bird.AllowedNodeIncludes.Add(include);
+            await File.WriteAllTextAsync(include, "define LOCAL_AS = 64512;\n", token);
+            var store = new StateStore(root);
+            await using var coordinator = new ApplyCoordinator(configuration, store, new NoopProcessRunner(),
+                new OperationManager(), NullLogger<ApplyCoordinator>.Instance);
+            var firstManifest = CreateManifest(0, $"include \"{include}\";\ndefine EFFECTIVE_AS = LOCAL_AS;\n");
+            var plan = coordinator.Plan(firstManifest);
+            var validation = await coordinator.ValidateAsync(firstManifest, token);
+            Assert.True(validation.Valid);
+            var first = await coordinator.ApplyAsync(firstManifest, "admin", token);
+            Assert.Equal(OperationState.Succeeded, first.State);
+            var saved = await coordinator.GetGeneratedBirdConfigAsync(token);
+            Assert.Equal(plan.GeneratedBirdConfHash, saved.Sha256);
+            Assert.Equal(validation.GeneratedBirdConfHash, saved.Sha256);
+            Assert.Contains("node-local inputs", saved.Content, StringComparison.Ordinal);
+            Assert.DoesNotContain("LOCAL_AS", saved.Content, StringComparison.Ordinal);
+            Assert.Equal("bird.conf", Assert.Single(store.LoadGenerationFiles(1).Keys));
+            var installed = await File.ReadAllTextAsync(Path.Combine(configuration.Bird.Root, "bird.conf"), token);
+            Assert.Contains("define LOCAL_AS = 64512;", installed, StringComparison.Ordinal);
+            Assert.DoesNotContain("include", installed, StringComparison.Ordinal);
+            Assert.Equal(saved.Sha256, ContentHash.Sha256Hex(installed));
+            Assert.Single(store.LoadGenerationIncludes(1));
+            var original = Assert.Single(firstManifest.Blobs);
+            Assert.True(store.TryGetBlob(original.Key, out var persisted));
+            Assert.Equal(original.Value, persisted);
+
+            await File.WriteAllTextAsync(include, "define LOCAL_AS = 64513;\n", token);
+            Assert.Equal(saved.Content, (await coordinator.GetGeneratedBirdConfigAsync(token)).Content);
+            var next = CreateManifest(1, "define EFFECTIVE_AS = 64514;\n");
+            Assert.Equal(OperationState.Succeeded, (await coordinator.ApplyAsync(next, "admin", token)).State);
+            File.Delete(include);
+
+            var restored = await coordinator.RollbackToGenerationAsync(1, "admin", token);
+            Assert.Equal(OperationState.Succeeded, restored.State);
+            var effective = await coordinator.GetGeneratedBirdConfigAsync(token);
+            Assert.Equal(saved.Content, effective.Content);
+            Assert.Equal(saved.Sha256, effective.Sha256);
+            Assert.Equal(installed, await File.ReadAllTextAsync(Path.Combine(configuration.Bird.Root, "bird.conf"), token));
+            Assert.False(Directory.Exists(Path.Combine(configuration.Bird.Root, "blocks")));
+            Assert.Equal(3, store.LoadState()!.CurrentGeneration);
         }
         finally
         {
@@ -466,7 +526,7 @@ public sealed class ApplyCoordinatorTests
             Assert.Equal(OperationState.Succeeded, applied.State);
 
             // Delete a managed file so the reconcile pass has something to repair and records it.
-            var blockPath = Path.Combine(configuration.Bird.Root, "blocks", "nodes", "cn1", "node.id.conf");
+            var blockPath = Path.Combine(configuration.Bird.Root, "bird.conf");
             if (File.Exists(blockPath))
             {
                 File.Delete(blockPath);

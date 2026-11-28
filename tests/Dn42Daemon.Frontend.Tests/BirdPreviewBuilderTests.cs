@@ -54,6 +54,28 @@ public sealed class BirdPreviewBuilderTests
         Assert.All(preview.Blocks, static block => Assert.Equal(64, block.Sha256.Length));
     }
 
+    /// <summary>Checks that node status comparisons use the daemon's standalone configuration hash.</summary>
+    [Fact]
+    public void StandaloneComparisonMatchesTheDaemonsCandidate()
+    {
+        var snapshot = CreateSnapshot();
+        var result = BirdPreviewBuilder.Build(new BirdPreviewRequest
+        {
+            Snapshot = snapshot,
+            NodeName = "n1",
+            BirdRoot = BirdRoot,
+            Standalone = true
+        });
+        var manifest = ApplyManifestBuilder.Build(snapshot, "n1", remoteState: null, requestId: "parity").Manifest;
+        var sources = BirdConfigGenerator.Generate("n1", BirdRoot, "bird.conf", manifest.Bird.Blocks,
+            manifest.Bird.DisabledGlobalBlockIds, manifest.Bird.Assets, manifest.Blobs);
+        var expected = BirdIncludePolicy.PrepareStandalone(sources, "n1", BirdRoot, []);
+
+        Assert.True(result.Success, result.ErrorMessage);
+        Assert.Equal(expected.BirdConf, result.BirdConf);
+        Assert.Equal(expected.BirdConfHash, result.BirdConfHash);
+    }
+
     /// <summary>
     /// Global block variables render per node.
     /// </summary>

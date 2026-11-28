@@ -868,6 +868,7 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
             {
                 Snapshot = snapshot,
                 NodeName = nodeName,
+                Standalone = true,
                 BirdRoot = string.IsNullOrWhiteSpace(_settings.BirdRoot) ? AppSettings.DefaultBirdRoot : _settings.BirdRoot
             });
             LocalPreviewHash = string.IsNullOrWhiteSpace(preview.BirdConfHash) ? "—" : preview.BirdConfHash;
@@ -881,7 +882,7 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
             ConfigMatchesLocal = string.Equals(preview.BirdConfHash, ConfigHash, StringComparison.Ordinal);
             ConfigCompareText = ConfigMatchesLocal
                 ? "本地预览与节点生成结果一致。"
-                : "本地预览与节点生成结果不一致：节点的 blocks/assets 或 birdRoot 可能与项目不同（例如有人直接推送或手工改动过）。";
+                : "本地预览与节点生成结果不一致。请核对已应用代次和节点本机的配置输入。";
         }
         catch (Exception exception)
         {

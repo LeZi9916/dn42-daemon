@@ -283,6 +283,7 @@ public static class DesiredStatePlanner
                 desiredAssets.Values.OrderBy(static asset => asset.Id, StringComparer.Ordinal).ToList(),
                 blobs);
 
+            generated = context.PrepareBirdConfig?.Invoke(generated) ?? generated;
             accumulator.GeneratedBirdConfHash = generated.BirdConfHash;
             foreach (var warning in generated.Warnings)
             {
@@ -304,7 +305,7 @@ public static class DesiredStatePlanner
                 });
             }
         }
-        catch (BirdConfigurationException exception)
+        catch (Exception exception) when (exception is BirdConfigurationException or IOException or UnauthorizedAccessException)
         {
             accumulator.AddWarning("Bird configuration is invalid: " + exception.Message);
             accumulator.BirdConfChanged = true;

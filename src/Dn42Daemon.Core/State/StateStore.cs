@@ -2,6 +2,7 @@ using Dn42Daemon.Contracts.Hashing;
 using Dn42Daemon.Contracts.Json;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Bird;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -286,18 +287,34 @@ public sealed class StateStore
     /// </summary>
     /// <param name="record">The record.</param>
     /// <param name="files">The files.</param>
+    /// <param name="includeSnapshots">Captured node inputs retained outside the deployable BIRD tree.</param>
     /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
     /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-    public void SaveGeneration(GenerationRecord record, IReadOnlyDictionary<string, byte[]> files)
+    public void SaveGeneration(GenerationRecord record, IReadOnlyDictionary<string, byte[]> files,
+        IReadOnlyDictionary<string, byte[]>? includeSnapshots = null)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(files);
 
         var directory = GetGenerationDirectory(record.Generation);
         Directory.CreateDirectory(directory);
-        var birdDirectory = Path.Combine(directory, "bird");
-        Directory.CreateDirectory(birdDirectory);
+        SaveGenerationFiles(Path.Combine(directory, "bird"), files);
+        if (includeSnapshots is { Count: > 0 })
+        {
+            SaveGenerationFiles(Path.Combine(directory, "bird-includes"), includeSnapshots);
+        }
 
+        WriteJson(Path.Combine(directory, "generation.json"), record, privateFile: false);
+    }
+
+    /// <summary>Persists each relative path in a generation subtree.</summary>
+    /// <param name="directory">The generation subtree.</param>
+    /// <param name="files">Paths and contents to persist.</param>
+    /// <exception cref="InvalidDataException">A generation path is invalid.</exception>
+    /// <exception cref="IOException">A generation file cannot be written.</exception>
+    private static void SaveGenerationFiles(string directory, IReadOnlyDictionary<string, byte[]> files)
+    {
+        Directory.CreateDirectory(directory);
         foreach (var pair in files)
         {
             if (!PathRules.TryNormalizeRelativePath(pair.Key, out var relativePath))
@@ -305,11 +322,9 @@ public sealed class StateStore
                 throw new InvalidDataException($"Invalid generation file path '{pair.Key}'.");
             }
 
-            var target = Path.Combine(birdDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            var target = Path.Combine(directory, relativePath.Replace('/', Path.DirectorySeparatorChar));
             WriteBytes(target, pair.Value, privateFile: false);
         }
-
-        WriteJson(Path.Combine(directory, "generation.json"), record, privateFile: false);
     }
 
     /// <summary>
@@ -331,17 +346,63 @@ public sealed class StateStore
     /// <returns>The result of the operation.</returns>
     public IReadOnlyDictionary<string, byte[]> LoadGenerationFiles(long generation)
     {
-        var birdDirectory = Path.Combine(GetGenerationDirectory(generation), "bird");
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        if (!Directory.Exists(birdDirectory))
+        return ReadGenerationFiles(Path.Combine(GetGenerationDirectory(generation), "bird"));
+    }
+
+    /// <summary>Loads the exact bytes of a deployed file in a generation.</summary>
+    /// <param name="generation">The generation that owns the file.</param>
+    /// <param name="path">The file path relative to the BIRD root.</param>
+    /// <returns>The stored file, or null if unavailable.</returns>
+    /// <exception cref="InvalidDataException">The requested path is invalid.</exception>
+    /// <exception cref="IOException">The file cannot be read.</exception>
+    public byte[]? LoadGenerationFile(long generation, string path)
+    {
+        if (!PathRules.TryNormalizeRelativePath(path, out var relativePath))
         {
-            return files;
+            throw new InvalidDataException($"Invalid generation file path '{path}'.");
         }
 
-        foreach (var path in Directory.EnumerateFiles(birdDirectory, "*", SearchOption.AllDirectories))
+        var file = Path.Combine(GetGenerationDirectory(generation), "bird", relativePath.Replace('/', Path.DirectorySeparatorChar));
+        try
         {
-            var relative = Path.GetRelativePath(birdDirectory, path).Replace(Path.DirectorySeparatorChar, '/');
-            files[relative] = File.ReadAllBytes(path);
+            return File.ReadAllBytes(file);
+        }
+        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Loads captured node inputs, including the snapshots embedded in older generation trees.</summary>
+    /// <param name="generation">The generation whose inputs are being replayed.</param>
+    /// <returns>The captured files keyed by their reserved BIRD asset paths.</returns>
+    /// <exception cref="IOException">A captured input cannot be read.</exception>
+    public IReadOnlyDictionary<string, byte[]> LoadGenerationIncludes(long generation)
+    {
+        var directory = GetGenerationDirectory(generation);
+        var captured = Path.Combine(directory, "bird-includes");
+        return Directory.Exists(captured)
+            ? ReadGenerationFiles(captured)
+            : ReadGenerationFiles(Path.Combine(directory, "bird",
+                BirdIncludePolicy.SnapshotPrefix.TrimEnd('/').Replace('/', Path.DirectorySeparatorChar)))
+                .ToDictionary(static pair => BirdIncludePolicy.SnapshotPrefix + pair.Key,
+                    static pair => pair.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>Reads all the relative paths and contents in a generation subtree.</summary>
+    /// <param name="directory">The path of the generation subtree.</param>
+    /// <returns>The captured relative paths and file contents.</returns>
+    /// <exception cref="IOException">A generation file cannot be read.</exception>
+    private static Dictionary<string, byte[]> ReadGenerationFiles(string directory)
+    {
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (Directory.Exists(directory))
+        {
+            foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/');
+                files[relative] = File.ReadAllBytes(path);
+            }
         }
 
         return files;

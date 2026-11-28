@@ -1,4 +1,5 @@
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
 
 namespace Dn42Daemon.Core.Planning;
 
@@ -21,7 +22,10 @@ public sealed class PlannerContext
     /// </summary>
     public Func<string, byte[]?>? BlobResolver { get; init; }
 
-    /// <summary>Bird root passed to the generated <c>bird.conf</c> include directives.</summary>
+    /// <summary>Optionally prepares the BIRD candidate as the daemon will install it.</summary>
+    public Func<BirdGeneratedConfig, BirdGeneratedConfig>? PrepareBirdConfig { get; init; }
+
+    /// <summary>Bird root used to resolve paths while assembling the configuration.</summary>
     public string BirdRoot { get; init; } = DesiredStatePlanner.DefaultBirdRoot;
 
     /// <summary>Generated Bird config file name (relative to <see cref="BirdRoot"/>).</summary>
