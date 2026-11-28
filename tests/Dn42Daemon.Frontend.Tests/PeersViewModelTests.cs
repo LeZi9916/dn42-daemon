@@ -64,6 +64,53 @@ public sealed class PeersViewModelTests
         Assert.Equal("198.51.100.10", session.Peers.SelectedPeer.RemoteAddress);
     }
 
+    /// <summary>Applies edits to an imported scoped peer through the structured editor.</summary>
+    [Fact]
+    public void ImportedScopedExternalPeerCanBeEditedAndApplied()
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks;
+        blocks.Add(new BirdBlockDefinition
+        {
+            Id = "test-internal-template",
+            Title = "INTERNAL",
+            Kind = BirdBlockKind.Template,
+            Content = "template bgp INTERNAL { local as 4242420001; ipv6 { import all; export none; }; }"
+        });
+        blocks.Add(new BirdBlockDefinition
+        {
+            Id = "test-link-local",
+            Title = "iBGP_CN_GD",
+            Kind = BirdBlockKind.Protocol,
+            Content = """
+                protocol bgp iBGP_CN_GD from INTERNAL {
+                    neighbor fe80::3377:1%'eth1' external;
+
+                    source address fe80::3377:2;
+                }
+                """
+        });
+        session.Blocks.Load(session.Service.Snapshot);
+        session.Blocks.SelectedNodeName = "cn1";
+        session.Peers.RebuildPeers();
+        session.Peers.SelectedPeer = Assert.Single(session.Peers.Peers, peer => peer.Name == "iBGP_CN_GD");
+
+        var editor = session.Peers.Editor;
+        Assert.True(editor.IsManaged);
+        Assert.Equal("fe80::3377:1%'eth1'", editor.RemoteAddress);
+        Assert.Equal("external", editor.RemoteAs);
+        Assert.Equal("fe80::3377:2", editor.SourceAddress);
+
+        editor.Description = "Scoped uplink";
+        editor.ApplyCommand.Execute(null);
+
+        Assert.False(editor.HasErrors, string.Join(" | ", editor.Issues.Select(issue => issue.Message)));
+        var updated = Assert.Single(blocks, block => block.Id == "test-link-local");
+        Assert.Contains("neighbor fe80::3377:1%'eth1' external;", updated.Content, StringComparison.Ordinal);
+        Assert.Contains("source address fe80::3377:2;", updated.Content, StringComparison.Ordinal);
+        Assert.Contains("description \"Scoped uplink\";", updated.Content, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Invalid peer is not applied.
     /// </summary>

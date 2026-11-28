@@ -407,9 +407,18 @@ public static class BirdPeerConfigParser
             case "neighbor":
                 {
                     var asIndex = FindToken(tokens, start + 1, end, "as");
-                    if (asIndex < 0 || asIndex == start + 1)
+                    var last = end - 1;
+                    if (asIndex < 0 && last > start + 1 && tokens[last - 1].Text != "%" &&
+                        BirdPeerDefinition.IsNeighborType(tokens[last].Text))
                     {
-                        builder.UnsupportedReason = "neighbor 语句缺少 'as' 或地址。";
+                        builder.RemoteAddress = Slice(text, tokens, start + 1, last);
+                        builder.RemoteAs = tokens[last].Text;
+                        return;
+                    }
+
+                    if (asIndex <= start + 1)
+                    {
+                        builder.UnsupportedReason = "neighbor 语句需指定远端地址和 as、internal 或 external。";
                         return;
                     }
 
@@ -422,6 +431,10 @@ public static class BirdPeerConfigParser
                     else if (builder.RemoteAs.Length == 0)
                     {
                         builder.UnsupportedReason = "neighbor 语句缺少远端 AS。";
+                    }
+                    else if (BirdPeerDefinition.IsNeighborType(builder.RemoteAs))
+                    {
+                        builder.UnsupportedReason = "neighbor 使用 internal 或 external 时无需在其前添加 as。";
                     }
 
                     return;

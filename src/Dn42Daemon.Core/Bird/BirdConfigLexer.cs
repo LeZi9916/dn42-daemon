@@ -7,7 +7,7 @@ namespace Dn42Daemon.Core.Bird;
 /// <summary>
 /// A small, allocation-conscious lexer for Bird 2/3 configuration files.
 /// It understands comments, strings, numbers, IPv4/IPv6 addresses, prefixes,
-/// identifiers, the punctuation used by the filter language and <c>{{NAME}}</c>
+/// bare and single-quoted identifiers, the punctuation used by the filter language and <c>{{NAME}}</c>
 /// variable placeholders (emitted as a single <see cref="BirdSyntaxTokenKind.Variable"/> token).
 /// </summary>
 public static class BirdConfigLexer
@@ -89,6 +89,40 @@ public static class BirdConfigLexer
                         Column = startColumn,
                         Length = Math.Max(1, index - start),
                         Code = "BIRD001"
+                    });
+                }
+
+                continue;
+            }
+
+            if (current == '\'')
+            {
+                Consume();
+                var valid = index < text.Length && text[index] != '\'';
+                while (index < text.Length && text[index] is not ('\'' or '\r' or '\n'))
+                {
+                    var character = text[index];
+                    valid &= char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.' or ':';
+                    Consume();
+                }
+
+                var closed = index < text.Length && text[index] == '\'';
+                if (closed)
+                {
+                    Consume();
+                }
+
+                Add(valid && closed ? BirdSyntaxTokenKind.Identifier : BirdSyntaxTokenKind.Unknown);
+                if (!valid || !closed)
+                {
+                    diagnostics?.Add(new BirdSyntaxDiagnostic
+                    {
+                        Severity = BirdSyntaxSeverity.Error,
+                        Message = closed ? "单引号标识符为空或包含无效字符。" : "单引号标识符未闭合。",
+                        Line = startLine,
+                        Column = startColumn,
+                        Length = index - start,
+                        Code = "BIRD006"
                     });
                 }
 

@@ -25,7 +25,7 @@ public sealed class BirdPeerDefinition
     public string RemoteAddress { get; init; } = string.Empty;
 
     /// <summary>
-    /// Gets or initializes the remote as.
+    /// Gets or initializes the remote AS number or expression, or the BIRD <c>internal</c> or <c>external</c> keyword.
     /// </summary>
     public string RemoteAs { get; init; } = string.Empty;
 
@@ -88,6 +88,14 @@ public sealed class BirdPeerDefinition
     /// Gets or initializes the extra config.
     /// </summary>
     public string ExtraConfig { get; init; } = string.Empty;
+
+    /// <summary>Checks whether a neighbor uses a peer type in place of a remote AS.</summary>
+    /// <param name="value">The trimmed AS value or neighbor keyword.</param>
+    /// <returns>True for a BIRD peer type keyword.</returns>
+    internal static bool IsNeighborType(string value)
+    {
+        return value is "internal" or "external";
+    }
 }
 
 /// <summary>

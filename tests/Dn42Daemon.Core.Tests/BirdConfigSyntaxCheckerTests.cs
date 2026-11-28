@@ -8,6 +8,20 @@ namespace Dn42Daemon.Core.Tests;
 /// </summary>
 public sealed class BirdConfigSyntaxCheckerTests
 {
+    /// <summary>Checks that malformed apostrophed symbols receive a lexer diagnostic.</summary>
+    /// <param name="symbol">The malformed BIRD symbol.</param>
+    [Theory]
+    [InlineData("'eth-1")]
+    [InlineData("''")]
+    [InlineData("'eth 1'")]
+    public void ReportsMalformedQuotedSymbols(string symbol)
+    {
+        var result = BirdConfigSyntaxChecker.Analyze($"protocol bgp test {{ neighbor fe80::1%{symbol} external; }}");
+
+        Assert.Contains(result.Diagnostics, diagnostic =>
+            diagnostic.Code == "BIRD006" && diagnostic.Severity == BirdSyntaxSeverity.Error);
+    }
+
     /// <summary>
     /// All reference configs are free of local syntax diagnostics.
     /// </summary>

@@ -47,6 +47,12 @@ public static partial class BirdPeerConfigValidator
                 .ToList();
         }
 
+        if (BirdPeerDefinition.IsNeighborType(resolved.RemoteAs.Trim()) &&
+            BirdVariableRenderer.ContainsVariable(peer.RemoteAs))
+        {
+            Error(issues, "RemoteAs", "用 internal 或 external 指定邻居类型时，请直接填写关键字。");
+        }
+
         peer = resolved;
         var name = peer.Name?.Trim() ?? string.Empty;
         if (name.Length == 0)
@@ -73,7 +79,7 @@ public static partial class BirdPeerConfigValidator
         {
             Error(issues, "RemoteAddress", "远端地址不能为空。");
         }
-        else if (!TryParseAddress(remoteAddress, out var remoteIp))
+        else if (!TryParseAddress(remoteAddress, out _))
         {
             Error(issues, "RemoteAddress", $"无法解析远端地址 '{remoteAddress}'。");
         }
@@ -263,11 +269,11 @@ public static partial class BirdPeerConfigValidator
     }
 
     /// <summary>
-    /// Attempts to parse address.
+    /// Parses a BIRD IP literal with an optional interface symbol after the percent sign.
     /// </summary>
-    /// <param name="value">The value.</param>
-    /// <param name="address">The address.</param>
-    /// <returns>true when the operation succeeds; otherwise, false.</returns>
+    /// <param name="value">The IP literal and optional interface symbol.</param>
+    /// <param name="address">The IP address without the interface name.</param>
+    /// <returns>True when the address and optional interface symbol are syntactically valid.</returns>
     public static bool TryParseAddress(string value, out IPAddress? address)
     {
         address = null;
@@ -280,7 +286,14 @@ public static partial class BirdPeerConfigValidator
         var scope = candidate.IndexOf('%', StringComparison.Ordinal);
         if (scope >= 0)
         {
-            candidate = candidate[..scope];
+            var interfaceTokens = BirdConfigLexer.Tokenize(candidate[(scope + 1)..].Trim());
+            if (interfaceTokens.Count != 1 ||
+                interfaceTokens[0].Kind is not (BirdSyntaxTokenKind.Identifier or BirdSyntaxTokenKind.Constant))
+            {
+                return false;
+            }
+
+            candidate = candidate[..scope].TrimEnd();
         }
 
         return IPAddress.TryParse(candidate, out address);

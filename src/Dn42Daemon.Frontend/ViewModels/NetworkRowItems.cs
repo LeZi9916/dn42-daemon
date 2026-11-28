@@ -79,6 +79,12 @@ public sealed partial class InterfaceRowViewModel : ObservableObject
         _ => Desired.DesiredState.ToString()
     };
 
+    /// <summary>Gets whether the configured interface should be up.</summary>
+    public bool IsDesiredUp => Desired.DesiredState == DesiredPresence.Up;
+
+    /// <summary>Gets whether the configured interface should remain down.</summary>
+    public bool IsDesiredDown => Desired.DesiredState == DesiredPresence.Down;
+
     /// <summary>
     /// Gets or sets the mtu Label.
     /// </summary>
@@ -489,12 +495,13 @@ public sealed class LiveInterfaceRowViewModel
             InterfaceKind.Anycast => "Anycast",
             _ => state.Kind.ToString()
         };
-        StateLabel = state.Exists ? (state.Up ? "up" : "down") : "不存在";
+        IsUp = state.Exists && state.Up;
+        IsDown = state.Exists && !state.Up;
+        StateLabel = IsUp ? "up" : IsDown ? "down" : "不存在";
         MtuLabel = state.Mtu is { } mtu ? mtu.ToString(CultureInfo.InvariantCulture) : ViewModelFormat.Dash;
         AddressSummary = ViewModelFormat.JoinOrDash(state.Addresses);
         ManagedAddressSummary = ViewModelFormat.JoinOrDash(state.ManagedAddresses);
         OriginLabel = isManaged ? "期望中" : "仅节点";
-        HasIssue = !isManaged || !state.Exists;
     }
 
     /// <summary>
@@ -532,10 +539,11 @@ public sealed class LiveInterfaceRowViewModel
     /// </summary>
     public string OriginLabel { get; }
 
-    /// <summary>
-    /// Gets a value indicating whether issue is available.
-    /// </summary>
-    public bool HasIssue { get; }
+    /// <summary>Gets whether the interface exists and is up.</summary>
+    public bool IsUp { get; }
+
+    /// <summary>Gets whether the interface exists and is down.</summary>
+    public bool IsDown { get; }
 }
 
 /// <summary>A live tunnel reported by the node, including WireGuard peer counters.</summary>

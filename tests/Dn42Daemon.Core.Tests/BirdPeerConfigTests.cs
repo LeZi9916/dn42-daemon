@@ -89,6 +89,98 @@ public sealed class BirdPeerConfigTests
         Assert.Equal("filter dn42_export", peer.Ipv4.Export);
     }
 
+    /// <summary>Validates scoped IPv6 neighbors and preserves their remote AS syntax when rewritten.</summary>
+    /// <param name="neighbor">The BIRD neighbor statement following the address.</param>
+    /// <param name="remoteAs">The AS or peer type exposed to the structured editor.</param>
+    [Theory]
+    [InlineData("external", "external")]
+    [InlineData("internal", "internal")]
+    [InlineData("as 4242420002", "4242420002")]
+    public void ScopedIpv6NeighborRoundTripsWithOrWithoutAnExplicitAs(string neighbor, string remoteAs)
+    {
+        var text = $$"""
+            protocol bgp iBGP_CN_GD from INTERNAL {
+                neighbor fe80::3377:1%'eth1' {{neighbor}};
+
+                source address fe80::3377:2;
+            }
+            """;
+        var parsed = BirdPeerConfigParser.Parse(text);
+        Assert.True(parsed.IsSupported, string.Join(" | ", parsed.Warnings));
+        var peer = Assert.IsType<BirdPeerDefinition>(parsed.Peer);
+        Assert.Equal("INTERNAL", peer.Template);
+        Assert.Equal("fe80::3377:1%'eth1'", peer.RemoteAddress);
+        Assert.Equal(remoteAs, peer.RemoteAs);
+        Assert.Equal("fe80::3377:2", peer.SourceAddress);
+
+        var context = new BirdPeerValidationContext
+        {
+            TemplateNames = new HashSet<string>(StringComparer.Ordinal) { "INTERNAL" }
+        };
+        Assert.DoesNotContain(BirdPeerConfigValidator.Validate(peer, context), issue => issue.IsError);
+
+        var written = BirdPeerConfigWriter.Write(peer);
+        Assert.Contains($"neighbor fe80::3377:1%'eth1' {neighbor};", written, StringComparison.Ordinal);
+        Assert.Contains("source address fe80::3377:2;", written, StringComparison.Ordinal);
+        var reparsed = BirdPeerConfigParser.Parse(written);
+        Assert.True(reparsed.IsSupported, string.Join(" | ", reparsed.Warnings));
+        Assert.Equal(remoteAs, reparsed.Peer!.RemoteAs);
+        Assert.Equal(peer.RemoteAddress, reparsed.Peer.RemoteAddress);
+    }
+
+    /// <summary>Rejects neighbor statements without an AS or peer type or with an invalid type prefix.</summary>
+    /// <param name="neighbor">The malformed neighbor expression.</param>
+    [Theory]
+    [InlineData("192.0.2.2")]
+    [InlineData("fe80::1%external")]
+    [InlineData("external")]
+    [InlineData("192.0.2.2 as external")]
+    public void RejectsIncompleteNeighborStatements(string neighbor)
+    {
+        var result = BirdPeerConfigParser.Parse($"protocol bgp test {{ neighbor {neighbor}; }}");
+
+        Assert.False(result.IsSupported);
+        Assert.NotEmpty(result.Warnings);
+    }
+
+    /// <summary>Checks the optional scope and returns only the IP portion to address-family comparisons.</summary>
+    /// <param name="candidate">The address with an optional interface symbol.</param>
+    /// <param name="valid">Whether BIRD can read the scope as a single symbol.</param>
+    [Theory]
+    [InlineData("fe80::1%eth1", true)]
+    [InlineData("fe80::1%'eth1.42'", true)]
+    [InlineData("fe80::1%", false)]
+    [InlineData("fe80::1%'eth1", false)]
+    [InlineData("fe80::1%''", false)]
+    [InlineData("fe80::1%'eth 1'", false)]
+    [InlineData("fe80::1%'eth1' extra", false)]
+    public void ValidatesScopedAddressWithoutDroppingInvalidSuffixes(string candidate, bool valid)
+    {
+        Assert.Equal(valid, BirdPeerConfigValidator.TryParseAddress(candidate, out var address));
+        Assert.Equal(valid ? "fe80::1" : null, address?.ToString());
+    }
+
+    /// <summary>Checks that a variable used after as cannot expand to a standalone neighbor keyword.</summary>
+    [Fact]
+    public void DoesNotAcceptPeerTypeAsAnAsVariableValue()
+    {
+        var peer = new BirdPeerDefinition
+        {
+            Name = "peer_variable",
+            Template = "INTERNAL",
+            RemoteAddress = "192.0.2.2",
+            RemoteAs = "{{REMOTE_AS}}"
+        };
+        var context = new BirdPeerValidationContext
+        {
+            TemplateNames = new HashSet<string>(StringComparer.Ordinal) { "INTERNAL" },
+            Variables = new Dictionary<string, string>(StringComparer.Ordinal) { ["REMOTE_AS"] = "external" }
+        };
+
+        var issue = Assert.Single(BirdPeerConfigValidator.Validate(peer, context), issue => issue.IsError);
+        Assert.Equal("RemoteAs", issue.Field);
+    }
+
     /// <summary>
     /// Writer round trips and produces valid bird syntax.
     /// </summary>

@@ -123,8 +123,8 @@
                       <TextBox Text="{Binding RemoteAddress, Mode=TwoWay}" PlaceholderText="172.20.0.2" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="4">
-                      <TextBlock Text="远端 AS" Classes="label" />
-                      <TextBox Text="{Binding RemoteAs, Mode=TwoWay}" PlaceholderText="4242420002" />
+                      <TextBlock Text="远端 AS 或类型" Classes="label" />
+                      <TextBox Text="{Binding RemoteAs, Mode=TwoWay}" PlaceholderText="ASN / internal / external" />
                     </StackPanel>
                   </Grid>
 

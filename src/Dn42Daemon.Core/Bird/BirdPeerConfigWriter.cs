@@ -39,10 +39,9 @@ public static class BirdPeerConfigWriter
 
         if (!string.IsNullOrWhiteSpace(peer.RemoteAddress) || !string.IsNullOrWhiteSpace(peer.RemoteAs))
         {
-            AppendStatement(
-                builder,
-                1,
-                "neighbor " + peer.RemoteAddress.Trim() + " as " + peer.RemoteAs.Trim());
+            var remoteAs = peer.RemoteAs.Trim();
+            var separator = BirdPeerDefinition.IsNeighborType(remoteAs) ? " " : " as ";
+            AppendStatement(builder, 1, "neighbor " + peer.RemoteAddress.Trim() + separator + remoteAs);
         }
 
         if (!string.IsNullOrWhiteSpace(peer.SourceAddress))
