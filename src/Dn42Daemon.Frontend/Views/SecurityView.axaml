@@ -101,8 +101,11 @@
       </StackPanel>
     </Border>
 
-    <Grid Grid.Row="4">
-      <Grid RowDefinitions="Auto,12,*">
+    <ScrollViewer Grid.Row="4"
+                  x:Name="DetailsScrollViewer"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12">
         <Border Classes="card flush">
           <Grid RowDefinitions="Auto,Auto,*">
             <Grid Margin="16,12" ColumnDefinitions="*,Auto">
@@ -143,31 +146,34 @@
           </Grid>
         </Border>
 
-        <Border Grid.Row="2" Classes="card">
-          <Grid RowDefinitions="Auto,*">
-            <StackPanel Spacing="2" Margin="0,0,0,10">
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="2">
               <TextBlock Text="生效配置" Classes="cardTitle" />
               <TextBlock Text="来自 /v2/daemon/config（不含任何密钥材料）" Classes="helper" />
             </StackPanel>
-            <Border Grid.Row="1"
-                    Background="{DynamicResource AppCodeBackground}"
+            <Border Background="{DynamicResource AppCodeBackground}"
                     BorderBrush="{DynamicResource AppDividerBrush}"
                     BorderThickness="1"
                     CornerRadius="{StaticResource RadiusLg}"
+                    ClipToBounds="True"
                     Padding="2">
-              <TextBox Text="{Binding DaemonConfigText}"
+              <TextBox Text="{Binding DaemonConfigText, Mode=OneWay}"
                        IsReadOnly="True"
                        AcceptsReturn="True"
                        TextWrapping="NoWrap"
+                       MinHeight="192"
+                       MaxHeight="320"
                        Background="Transparent"
                        BorderThickness="0"
                        Classes="mono"
+                       AutomationProperties.Name="生效配置内容"
                        ScrollViewer.VerticalScrollBarVisibility="Auto"
                        ScrollViewer.HorizontalScrollBarVisibility="Auto" />
             </Border>
-          </Grid>
+          </StackPanel>
         </Border>
-      </Grid>
-    </Grid>
+      </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>
