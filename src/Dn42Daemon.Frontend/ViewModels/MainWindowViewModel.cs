@@ -410,6 +410,7 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
         }
 
         _disposed = true;
+        _nodeRefresh?.Cancel();
         _fleet.PropertyChanged -= OnFleetPropertyChanged;
         _blocks.PropertyChanged -= OnBlocksPropertyChanged;
         _variables.PropertyChanged -= OnVariablesPropertyChanged;
@@ -757,6 +758,8 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
     /// </summary>
     private void ApplyLoadedProject()
     {
+        _nodeRefresh?.Cancel();
+        _reviewedGenerations.Clear();
         var snapshot = _project.Snapshot;
         _fleet.Connection.Load(null);
         IsProjectLoaded = snapshot is not null;
@@ -1002,6 +1005,7 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
     /// <param name="e">The event arguments.</param>
     private void OnConnectionChanged(object? sender, EventArgs e)
     {
+        _nodeRefresh?.Cancel();
         UpdateConnectionState();
     }
 
@@ -1074,6 +1078,11 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
     /// <param name="value">The value to assign.</param>
     partial void OnIsBusyChanged(bool value)
     {
+        if (value)
+        {
+            _nodeRefresh?.Cancel();
+        }
+
         RefreshCommandStates();
     }
 

@@ -30,6 +30,17 @@ internal sealed class NullResourceEditorService : IResourceEditorService
     /// </summary>
     public int TunnelShown { get; private set; }
 
+    /// <summary>Gets the most recent details snapshot passed to the dialog service.</summary>
+    public NetworkResourceDetailsViewModel? Details { get; private set; }
+
+    /// <inheritdoc />
+    public Task ShowDetailsAsync(NetworkResourceDetailsViewModel details)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        Details = details;
+        return Task.CompletedTask;
+    }
+
     /// <summary>
     /// Performs show interface async.
     /// </summary>

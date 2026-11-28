@@ -106,6 +106,8 @@
             <StackPanel Spacing="3">
               <TextBlock Text="{Binding RemoteSummary}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource AppTextPrimary}" />
               <TextBlock Text="{Binding RemoteDetail}" FontSize="11" TextWrapping="Wrap" Classes="muted" />
+              <TextBlock Text="{Binding ConfigurationSyncText}" IsVisible="{Binding ConfigurationSyncText.Length}"
+                         TextWrapping="Wrap" Classes="helper" />
             </StackPanel>
 
             <Grid ColumnDefinitions="*,12,*">

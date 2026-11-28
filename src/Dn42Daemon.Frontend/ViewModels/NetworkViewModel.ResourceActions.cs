@@ -2,7 +2,6 @@ using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.Services;
 using System.ComponentModel;
-using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
@@ -19,89 +18,26 @@ public sealed partial class NetworkViewModel
     private IEnumerable<NetworkResourceRowViewModel> DesiredRows =>
         Interfaces.Cast<NetworkResourceRowViewModel>().Concat(Tunnels);
 
-    /// <summary>Displays the full observed configuration of one interface.</summary>
+    /// <summary>Opens the read-only interface snapshot from the live table.</summary>
     /// <param name="row">The interface selected in the live table.</param>
     /// <returns>The task that completes when the window closes.</returns>
     [RelayCommand]
-    private Task ShowInterfaceDetailsAsync(LiveInterfaceRowViewModel row)
+    private Task ShowInterfaceDetailsAsync(LiveInterfaceRowViewModel? row)
     {
-        var state = row.State;
-        return _dialogs.ShowMessageAsync($"接口详情 · {row.Name}", string.Join(Environment.NewLine,
-            $"节点：{SelectedNodeName}",
-            $"接口：{row.Name}",
-            $"类型：{row.KindLabel}",
-            $"链路类型：{state.LinkKind ?? state.LinkType ?? ViewModelFormat.Dash}",
-            $"管理状态：{row.StateLabel}",
-            $"运行状态：{state.OperationalState ?? ViewModelFormat.Dash}",
-            $"MTU：{row.MtuLabel}",
-            $"来源：{row.OriginLabel}",
-            $"地址：{row.AddressSummary}",
-            $"受管地址：{row.ManagedAddressSummary}",
-            row.ImportIssue ?? "可导入项目"));
+        return row is not null && SelectedNodeName is { } node && LiveInterfaces.Contains(row)
+            ? _editor.ShowDetailsAsync(NetworkResourceDetailsViewModel.FromInterface(node, row))
+            : Task.CompletedTask;
     }
 
-    /// <summary>Displays the observed tunnel settings and complete WireGuard peer telemetry.</summary>
+    /// <summary>Opens the read-only tunnel snapshot from the live table.</summary>
     /// <param name="row">The tunnel selected in the live table.</param>
     /// <returns>The task that completes when the window closes.</returns>
     [RelayCommand]
-    private Task ShowTunnelDetailsAsync(LiveTunnelRowViewModel row)
+    private Task ShowTunnelDetailsAsync(LiveTunnelRowViewModel? row)
     {
-        var state = row.State;
-        var lines = new List<string>
-        {
-            $"节点：{SelectedNodeName}",
-            $"隧道：{row.Name}",
-            $"类型：{row.KindLabel}",
-            $"管理状态：{row.StateLabel}",
-            $"MTU：{row.MtuLabel}",
-            $"来源：{row.OriginLabel}",
-            $"地址：{row.AddressSummary}"
-        };
-
-        if (state.Kind == TunnelKind.WireGuard)
-        {
-            lines.Add($"接口公钥：{state.WireGuardPublicKey ?? ViewModelFormat.Dash}");
-            lines.Add($"监听端口：{state.WireGuardListenPort?.ToString(CultureInfo.InvariantCulture) ?? ViewModelFormat.Dash}");
-            lines.Add($"Peer 数量：{row.Peers.Count}");
-            foreach (var peer in state.Peers)
-            {
-                var formatted = new WireGuardPeerRowViewModel(peer);
-                var keyStatus = peer.HasPresharedKey switch
-                {
-                    true => "已设置",
-                    false => "未设置",
-                    null => "未知"
-                };
-                lines.AddRange([
-                    string.Empty,
-                    $"Peer 公钥：{peer.PublicKey}",
-                    $"端点：{formatted.EndpointLabel}",
-                    $"允许的网段：{formatted.AllowedIpsLabel}",
-                    $"最近握手：{formatted.HandshakeLabel}",
-                    $"接收：{peer.TransferRx.ToString(CultureInfo.InvariantCulture)} 字节",
-                    $"发送：{peer.TransferTx.ToString(CultureInfo.InvariantCulture)} 字节",
-                    $"Keepalive：{peer.PersistentKeepalive?.ToString(CultureInfo.InvariantCulture) ?? ViewModelFormat.Dash}",
-                    $"预共享密钥：{keyStatus}"
-                ]);
-            }
-        }
-        else
-        {
-            lines.AddRange([
-                $"本地端点：{state.LocalEndpoint ?? ViewModelFormat.Dash}",
-                $"远端端点：{state.RemoteEndpoint ?? ViewModelFormat.Dash}",
-                $"TTL：{state.Ttl?.ToString(CultureInfo.InvariantCulture) ?? ViewModelFormat.Dash}",
-                $"底层接口：{state.UnderlayInterface ?? ViewModelFormat.Dash}"
-            ]);
-            if (state.Kind == TunnelKind.Gre)
-            {
-                lines.Add($"GRE Key：{state.GreKey?.ToString(CultureInfo.InvariantCulture) ?? ViewModelFormat.Dash}");
-            }
-        }
-
-        lines.Add(string.Empty);
-        lines.Add(row.ImportIssue ?? "可导入项目");
-        return _dialogs.ShowMessageAsync($"隧道详情 · {row.Name}", string.Join(Environment.NewLine, lines));
+        return row is not null && SelectedNodeName is { } node && LiveTunnels.Contains(row)
+            ? _editor.ShowDetailsAsync(NetworkResourceDetailsViewModel.FromTunnel(node, row))
+            : Task.CompletedTask;
     }
 
     /// <summary>Determines whether the current live inventory belongs to an editable project node.</summary>

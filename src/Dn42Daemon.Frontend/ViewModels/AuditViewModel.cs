@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Protocol;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -32,6 +33,9 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
     /// Backing field that stores the disposed.
     /// </summary>
     private bool _disposed;
+
+    /// <summary>The daemon identity associated with the displayed results.</summary>
+    private DaemonInfoResponse? _identity;
 
     /// <summary>
     /// Backing field for the month Text observable property.
@@ -205,24 +209,55 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     /// <returns>The task.</returns>
     [RelayCommand(CanExecute = nameof(CanRefresh))]
-    private async Task RefreshAsync()
+    private Task RefreshAsync()
     {
+        return RefreshAuditAndGenerationsAsync(automatic: false, CancellationToken.None);
+    }
+
+    /// <summary>Refreshes audit entries and generation summaries for the active node.</summary>
+    /// <param name="automatic">Whether this is a background refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    /// <returns>A task that completes when the refresh is finished.</returns>
+    internal async Task RefreshAuditAndGenerationsAsync(bool automatic, CancellationToken cancellationToken)
+    {
+        var identity = _connection.ActiveIdentity;
+        if (!CanRefresh() || !IsCurrentRefresh(identity, cancellationToken))
+        {
+            return;
+        }
+
         IsBusy = true;
         ClearError();
         StatusText = "正在拉取审计与代次 ...";
         var errors = new List<string>();
         try
         {
-            await RefreshAuditAsync(errors);
-            await RefreshGenerationsAsync(errors);
-            if (errors.Count == 0)
+            if (automatic && identity?.Role == TrustRole.ReadOnly)
             {
-                StatusText = $"已刷新（{DateTime.Now:HH:mm:ss}）。";
-                Notify("审计与代次", "已刷新审计与代次。");
+                ChainSummary = "审计需要管理员权限。";
             }
             else
             {
-                SetError(string.Join(Environment.NewLine, errors));
+                await RefreshAuditAsync(errors, identity, cancellationToken);
+            }
+
+            await RefreshGenerationsAsync(errors, identity, cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken))
+            {
+                return;
+            }
+
+            if (errors.Count == 0)
+            {
+                StatusText = $"已刷新（{DateTime.Now:HH:mm:ss}）。";
+                if (!automatic)
+                {
+                    Notify("审计与代次", "已刷新审计与代次。");
+                }
+            }
+            else
+            {
+                SetError(string.Join(Environment.NewLine, errors), notify: !automatic);
                 StatusText = "刷新完成，但部分数据获取失败。";
             }
         }
@@ -471,14 +506,27 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
     /// Refreshes the audit Async.
     /// </summary>
     /// <param name="errors">The errors.</param>
+    /// <param name="identity">The connection at the start of the refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
     /// <returns>The task.</returns>
-    private async Task RefreshAuditAsync(List<string> errors)
+    private async Task RefreshAuditAsync(List<string> errors, DaemonInfoResponse? identity, CancellationToken cancellationToken)
     {
+        if (!IsCurrentRefresh(identity, cancellationToken))
+        {
+            return;
+        }
+
         try
         {
             var limit = ParseLimit(LimitText, 200);
             var month = NormalizeMonth(MonthText);
-            var response = await _connection.GetAuditAsync(month, limit, CancellationToken.None);
+            var response = await _connection.GetAuditAsync(month, limit, cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken) ||
+                limit != ParseLimit(LimitText, 200) || month != NormalizeMonth(MonthText))
+            {
+                return;
+            }
+
             AuditEntries.Clear();
             foreach (var entry in response.Entries)
             {
@@ -497,8 +545,11 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
         }
         catch (Exception exception)
         {
-            errors.Add("审计：" + ConnectionErrors.Describe(exception));
-            ChainSummary = "审计不可用：" + ConnectionErrors.Describe(exception);
+            if (IsCurrentRefresh(identity, cancellationToken))
+            {
+                errors.Add("审计：" + ConnectionErrors.Describe(exception));
+                ChainSummary = "审计不可用：" + ConnectionErrors.Describe(exception);
+            }
         }
     }
 
@@ -506,21 +557,50 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
     /// Refreshes the generations Async.
     /// </summary>
     /// <param name="errors">The errors.</param>
+    /// <param name="identity">The connection at the start of the refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
     /// <returns>The task.</returns>
-    private async Task RefreshGenerationsAsync(List<string> errors)
+    private async Task RefreshGenerationsAsync(List<string> errors, DaemonInfoResponse? identity, CancellationToken cancellationToken)
     {
+        if (!IsCurrentRefresh(identity, cancellationToken))
+        {
+            return;
+        }
+
         try
         {
-            var generations = await _connection.GetGenerationsAsync(limit: 50, CancellationToken.None);
-            var previous = SelectedGeneration?.Generation;
-            Generations.Clear();
-            foreach (var summary in generations)
+            var generations = await _connection.GetGenerationsAsync(limit: 50, cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken))
             {
-                Generations.Add(new GenerationRowViewModel(summary));
+                return;
             }
 
-            SelectedGeneration = previous is { } value
-                ? Generations.FirstOrDefault(row => row.Generation == value) ?? Generations.FirstOrDefault()
+            var selected = SelectedGeneration;
+            for (var index = 0; index < generations.Count; index++)
+            {
+                var summary = generations[index];
+                var existing = Generations.FirstOrDefault(row => row.Summary.GenerationId == summary.GenerationId);
+                if (existing is null)
+                {
+                    Generations.Insert(index, new GenerationRowViewModel(summary));
+                }
+                else
+                {
+                    var oldIndex = Generations.IndexOf(existing);
+                    if (oldIndex != index)
+                    {
+                        Generations.Move(oldIndex, index);
+                    }
+                }
+            }
+
+            while (Generations.Count > generations.Count)
+            {
+                Generations.RemoveAt(Generations.Count - 1);
+            }
+
+            SelectedGeneration = selected is not null && Generations.Contains(selected)
+                ? selected
                 : Generations.FirstOrDefault();
             GenerationSummary = Generations.Count == 0
                 ? "节点上没有保存的代次。"
@@ -528,8 +608,11 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
         }
         catch (Exception exception)
         {
-            errors.Add("代次：" + ConnectionErrors.Describe(exception));
-            GenerationSummary = "代次不可用：" + ConnectionErrors.Describe(exception);
+            if (IsCurrentRefresh(identity, cancellationToken))
+            {
+                errors.Add("代次：" + ConnectionErrors.Describe(exception));
+                GenerationSummary = "代次不可用：" + ConnectionErrors.Describe(exception);
+            }
         }
     }
 
@@ -658,6 +741,23 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
     private void UpdateConnectionState()
     {
         IsConnected = _connection.IsConnected;
+        var identity = _connection.ActiveIdentity;
+        if (!ReferenceEquals(_identity, identity))
+        {
+            _identity = identity;
+            AuditEntries.Clear();
+            Generations.Clear();
+            SelectedGeneration = null;
+            HasChain = false;
+            ChainValid = false;
+            ChainInvalid = false;
+            ChainSummary = "尚未拉取审计。";
+            AuditSummary = "尚未拉取审计。";
+            GenerationSummary = "尚未拉取代次。";
+            ClearError();
+            StatusText = "等待刷新当前节点的审计与代次。";
+        }
+
         ConnectionSummary = IsConnected
             ? "已连接 " + (string.IsNullOrWhiteSpace(_connection.NodeName) ? "daemon" : _connection.NodeName)
             : "未连接 daemon";
@@ -669,14 +769,28 @@ public sealed partial class AuditViewModel : WorkspaceViewModel, IDisposable
         RefreshCommands();
     }
 
+    /// <summary>Checks that a response still belongs to the connected node.</summary>
+    /// <param name="identity">The connection at the start of the refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    /// <returns>Whether the results can still be displayed.</returns>
+    private bool IsCurrentRefresh(DaemonInfoResponse? identity, CancellationToken cancellationToken)
+    {
+        return !_disposed && IsConnected && !cancellationToken.IsCancellationRequested &&
+               ReferenceEquals(identity, _connection.ActiveIdentity);
+    }
+
     /// <summary>
     /// Sets the error.
     /// </summary>
     /// <param name="message">The message.</param>
-    private void SetError(string message)
+    /// <param name="notify">Whether to publish a notification for the error.</param>
+    private void SetError(string message, bool notify = true)
     {
         ErrorText = message;
-        Notify("审计与代次", message, NotificationSeverity.Error);
+        if (notify)
+        {
+            Notify("审计与代次", message, NotificationSeverity.Error);
+        }
         HasError = true;
     }
 

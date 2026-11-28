@@ -1,0 +1,124 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        x:Class="Dn42Daemon.Frontend.Views.NetworkResourceDetailsWindow"
+        x:DataType="vm:NetworkResourceDetailsViewModel"
+        Title="{Binding Title}"
+        Width="780"
+        Height="690"
+        MinWidth="600"
+        MinHeight="410"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppWindowBackground}">
+  <Window.Resources>
+    <DataTemplate x:Key="DetailField" x:DataType="vm:NetworkDetailField">
+      <Grid ColumnDefinitions="110,*" ColumnSpacing="12" Margin="0,4">
+        <TextBlock Text="{Binding Label}" Classes="label" VerticalAlignment="Top" TextWrapping="Wrap" />
+        <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Border Padding="22,16"
+            Background="{DynamicResource AppTopBarBackground}"
+            BorderBrush="{DynamicResource AppCardBorder}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Border Classes="iconChip" Width="42" Height="42" VerticalAlignment="Center">
+          <Path Classes="icon" Data="{StaticResource IconGlobe}" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="3">
+          <TextBlock Text="{Binding ResourceLabel}" Classes="label" />
+          <SelectableTextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold"
+                               FontFamily="{StaticResource AppFontMono}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding NodeName, StringFormat='节点 {0}'}" Classes="helper" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border Classes="chip"><TextBlock Text="{Binding KindLabel}" /></Border>
+          <Border Classes="chip" Classes.success="{Binding IsUp}" Classes.danger="{Binding IsDown}">
+            <TextBlock Text="{Binding StateLabel}" />
+          </Border>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <ScrollViewer x:Name="DetailScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20,16" Spacing="12">
+        <Grid ColumnDefinitions="236,*" ColumnSpacing="12">
+          <Border Classes="card" Padding="16" VerticalAlignment="Top">
+            <StackPanel Spacing="8">
+              <TextBlock Text="链路概况" Classes="cardTitle" />
+              <ItemsControl ItemsSource="{Binding Overview}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NetworkDetailField">
+                    <Grid ColumnDefinitions="82,*" ColumnSpacing="8" Margin="0,4">
+                      <TextBlock Text="{Binding Label}" Classes="label" />
+                      <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Classes="card" Padding="16" VerticalAlignment="Top">
+            <StackPanel Spacing="8">
+              <TextBlock Text="IP 地址" Classes="cardTitle" />
+              <TextBlock Text="节点未回报地址。" Classes="helper" IsVisible="{Binding !HasAddresses}" />
+              <ItemsControl ItemsSource="{Binding Addresses}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NetworkDetailField">
+                    <Border Classes="section" Padding="10,7" Margin="0,0,0,4">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <SelectableTextBlock Text="{Binding Label}" FontFamily="{StaticResource AppFontMono}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" Classes="helper" VerticalAlignment="Center" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Border Classes="card" Padding="16" IsVisible="{Binding HasProtocol}">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding ProtocolTitle}" Classes="cardTitle" />
+            <ItemsControl ItemsSource="{Binding Protocol}" ItemTemplate="{StaticResource DetailField}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" Padding="16" IsVisible="{Binding IsWireGuard}">
+          <StackPanel Spacing="10">
+            <TextBlock Text="WireGuard 对端" Classes="cardTitle" />
+            <TextBlock Text="节点未回报对端。" Classes="helper" IsVisible="{Binding !HasPeers}" />
+            <ItemsControl ItemsSource="{Binding Peers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:NetworkPeerDetails">
+                  <Border Classes="section" Padding="12" Margin="0,0,0,8">
+                    <StackPanel Spacing="5">
+                      <TextBlock Text="对端公钥" Classes="label" />
+                      <SelectableTextBlock Text="{Binding PublicKey}" FontFamily="{StaticResource AppFontMono}" TextWrapping="Wrap" />
+                      <Border Classes="divider" Margin="0,4" />
+                      <ItemsControl ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource DetailField}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="2" Padding="22,12"
+            Background="{DynamicResource AppTopBarBackground}"
+            BorderBrush="{DynamicResource AppCardBorder}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <TextBlock Text="{Binding ImportStatus}" Classes="helper" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button x:Name="CloseButton" Grid.Column="1" Classes="primary" Content="关闭"
+                MinWidth="88" HorizontalContentAlignment="Center" IsCancel="True" IsDefault="True" Click="OnCloseClicked" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

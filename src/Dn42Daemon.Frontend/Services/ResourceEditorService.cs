@@ -59,6 +59,21 @@ public sealed class ResourceEditorService : IResourceEditorService
         return window.Result;
     }
 
+    /// <inheritdoc />
+    public async Task ShowDetailsAsync(NetworkResourceDetailsViewModel details)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        var owner = GetOwner();
+        if (owner is not null)
+        {
+            var window = new NetworkResourceDetailsWindow
+            {
+                DataContext = details
+            };
+            await window.ShowDialog(owner);
+        }
+    }
+
     /// <summary>
     /// Gets the owner.
     /// </summary>

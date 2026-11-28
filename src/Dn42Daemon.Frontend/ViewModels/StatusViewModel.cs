@@ -476,11 +476,26 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     /// <returns>The task.</returns>
     [RelayCommand(CanExecute = nameof(CanRefresh))]
-    private async Task RefreshAsync()
+    private Task RefreshAsync()
     {
         if (!IsConnected)
         {
             SetError("尚未连接 daemon，请先在“连接 daemon”页面建立连接。");
+            return Task.CompletedTask;
+        }
+
+        return RefreshStatusAsync(null, automatic: false, CancellationToken.None);
+    }
+
+    /// <summary>Refreshes runtime telemetry, with an optional shared applied-state read.</summary>
+    /// <param name="state">The applied state, if the shared read succeeded.</param>
+    /// <param name="automatic">Whether this is a background refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    /// <returns>A task that completes when the refresh is finished.</returns>
+    internal async Task RefreshStatusAsync(StateSnapshot? state, bool automatic, CancellationToken cancellationToken)
+    {
+        if (!CanRefresh() || cancellationToken.IsCancellationRequested)
+        {
             return;
         }
 
@@ -490,25 +505,35 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         StatusText = "正在刷新运行状态 ...";
         try
         {
-            await RefreshStateAsync();
-            await RefreshBirdStatusAsync(errors, identity);
-            await RefreshProtocolsAsync(errors, identity);
-            if (!IsCurrentBirdConnection(identity))
+            if (!automatic)
+            {
+                await RefreshStateAsync(identity, cancellationToken);
+            }
+            else if (state is not null)
+            {
+                ApplyState(state);
+            }
+
+            await RefreshBirdStatusAsync(errors, identity, cancellationToken);
+            await RefreshProtocolsAsync(errors, identity, cancellationToken);
+            await RefreshHistoryAsync(errors, identity, cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken))
             {
                 return;
             }
-
-            await RefreshHistoryAsync(errors);
 
             if (errors.Count == 0)
             {
                 ClearError();
                 StatusText = $"已刷新运行状态（{DateTime.Now:HH:mm:ss}）。";
-                Notify("运行状态", "已刷新运行状态。");
+                if (!automatic)
+                {
+                    Notify("运行状态", "已刷新运行状态。");
+                }
             }
             else
             {
-                SetError(string.Join(Environment.NewLine, errors));
+                SetError(string.Join(Environment.NewLine, errors), notify: !automatic);
                 StatusText = "刷新完成，但部分数据获取失败。";
             }
         }
@@ -796,49 +821,59 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         LookupOperationCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>
-    /// Refreshes the state Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    private async Task RefreshStateAsync()
+    /// <summary>Reads and displays the applied state for a manual refresh.</summary>
+    /// <param name="identity">The connection at the start of the refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    /// <returns>A task that completes when the state read finishes.</returns>
+    private async Task RefreshStateAsync(DaemonInfoResponse? identity, CancellationToken cancellationToken)
     {
         try
         {
-            var state = await _connection.GetStateAsync(CancellationToken.None);
-            GenerationText = state.CurrentGeneration.ToString(CultureInfo.InvariantCulture);
-            GenerationIdText = string.IsNullOrWhiteSpace(state.CurrentGenerationId)
-                ? "—"
-                : ViewModelFormat.ShortHash(state.CurrentGenerationId, 16);
-            StateBirdConfHash = ViewModelFormat.ShortHash(state.GeneratedBirdConfHash);
-            LastBirdReloadText = ViewModelFormat.TimeOrDash(state.LastBirdReloadAt);
-            LastReconciledText = ViewModelFormat.TimeOrDash(state.LastReconciledAt);
-            LastApplyText = state.LastApply is null
-                ? "—"
-                : $"{ViewModelFormat.Time(state.LastApply.AppliedAt)} · {state.LastApply.Actor} · {state.LastApply.Result}";
-            HasPending = state.Pending is not null;
-            PendingText = state.Pending is null
-                ? "无待确认操作"
-                : $"待确认 {ViewModelFormat.ShortId(state.Pending.OperationId)} · 截止 {ViewModelFormat.Time(state.Pending.Deadline, "HH:mm:ss")}";
-            Drift.Clear();
-            foreach (var item in state.Drift)
+            var state = await _connection.GetStateAsync(cancellationToken);
+            if (IsCurrentRefresh(identity, cancellationToken))
             {
-                Drift.Add(new DriftRowViewModel(item));
+                ApplyState(state);
             }
-
-            HasDrift = Drift.Count > 0;
-            DriftSummary = HasDrift ? $"{Drift.Count} 项漂移" : "没有检测到漂移。";
-            HasState = true;
-            StateErrorText = string.Empty;
-            HasStateError = false;
         }
         catch (Exception exception)
         {
-            // The applied state is supplementary here; BIRD status/protocols are the primary
-            // signals, so a state failure is surfaced in its own tab instead of the page banner.
-            StateErrorText = "读取节点状态失败：" + ConnectionErrors.Describe(exception);
-            HasStateError = true;
-            DriftSummary = "尚未拉取漂移信息。";
+            if (IsCurrentRefresh(identity, cancellationToken))
+            {
+                StateErrorText = "读取节点状态失败：" + ConnectionErrors.Describe(exception);
+                HasStateError = true;
+            }
         }
+    }
+
+    /// <summary>Displays the applied generation, pending confirmation and drift.</summary>
+    /// <param name="state">The applied state for the current node.</param>
+    private void ApplyState(StateSnapshot state)
+    {
+        GenerationText = state.CurrentGeneration.ToString(CultureInfo.InvariantCulture);
+        GenerationIdText = string.IsNullOrWhiteSpace(state.CurrentGenerationId)
+            ? "—"
+            : ViewModelFormat.ShortHash(state.CurrentGenerationId, 16);
+        StateBirdConfHash = ViewModelFormat.ShortHash(state.GeneratedBirdConfHash);
+        LastBirdReloadText = ViewModelFormat.TimeOrDash(state.LastBirdReloadAt);
+        LastReconciledText = ViewModelFormat.TimeOrDash(state.LastReconciledAt);
+        LastApplyText = state.LastApply is null
+            ? "—"
+            : $"{ViewModelFormat.Time(state.LastApply.AppliedAt)} · {state.LastApply.Actor} · {state.LastApply.Result}";
+        HasPending = state.Pending is not null;
+        PendingText = state.Pending is null
+            ? "无待确认操作"
+            : $"待确认 {ViewModelFormat.ShortId(state.Pending.OperationId)} · 截止 {ViewModelFormat.Time(state.Pending.Deadline, "HH:mm:ss")}";
+        Drift.Clear();
+        foreach (var item in state.Drift)
+        {
+            Drift.Add(new DriftRowViewModel(item));
+        }
+
+        HasDrift = Drift.Count > 0;
+        DriftSummary = HasDrift ? $"{Drift.Count} 项漂移" : "没有检测到漂移。";
+        HasState = true;
+        StateErrorText = string.Empty;
+        HasStateError = false;
     }
 
     /// <summary>
@@ -893,18 +928,19 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
     /// <summary>Refreshes the router status and its snapshot metadata.</summary>
     /// <param name="errors">Refresh errors displayed on the page.</param>
     /// <param name="identity">Verified connection active when the refresh began.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
     /// <returns>A task that completes when this part of the refresh finishes.</returns>
-    private async Task RefreshBirdStatusAsync(List<string> errors, DaemonInfoResponse? identity)
+    private async Task RefreshBirdStatusAsync(List<string> errors, DaemonInfoResponse? identity, CancellationToken cancellationToken)
     {
-        if (!IsCurrentBirdConnection(identity))
+        if (!IsCurrentRefresh(identity, cancellationToken))
         {
             return;
         }
 
         try
         {
-            var response = await _connection.GetBirdStatusAsync(CancellationToken.None);
-            if (!IsCurrentBirdConnection(identity))
+            var response = await _connection.GetBirdStatusAsync(cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken))
             {
                 return;
             }
@@ -922,7 +958,7 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         }
         catch (Exception exception)
         {
-            if (IsCurrentBirdConnection(identity))
+            if (IsCurrentRefresh(identity, cancellationToken))
             {
                 BirdSnapshot = MarkSnapshotReadFailure(BirdSnapshot, exception);
                 errors.Add("BIRD 状态：" + ConnectionErrors.Describe(exception));
@@ -933,10 +969,11 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
     /// <summary>Refreshes protocols with structured BGP details and snapshot metadata.</summary>
     /// <param name="errors">Refresh errors displayed on the page.</param>
     /// <param name="identity">Verified connection active when the refresh began.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
     /// <returns>A task that completes when this part of the refresh finishes.</returns>
-    private async Task RefreshProtocolsAsync(List<string> errors, DaemonInfoResponse? identity)
+    private async Task RefreshProtocolsAsync(List<string> errors, DaemonInfoResponse? identity, CancellationToken cancellationToken)
     {
-        if (!IsCurrentBirdConnection(identity))
+        if (!IsCurrentRefresh(identity, cancellationToken))
         {
             return;
         }
@@ -946,8 +983,8 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
             var response = await _connection.GetBirdProtocolsAsync(
                 includeAll: true,
                 protocolName: null,
-                CancellationToken.None);
-            if (!IsCurrentBirdConnection(identity))
+                cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken))
             {
                 return;
             }
@@ -966,7 +1003,7 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         }
         catch (Exception exception)
         {
-            if (IsCurrentBirdConnection(identity))
+            if (IsCurrentRefresh(identity, cancellationToken))
             {
                 ProtocolSnapshot = MarkSnapshotReadFailure(ProtocolSnapshot, exception);
                 errors.Add("协议列表：" + ConnectionErrors.Describe(exception));
@@ -979,11 +1016,23 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     /// <param name="errors">The errors.</param>
     /// <returns>The task.</returns>
-    private async Task RefreshHistoryAsync(List<string> errors)
+    /// <param name="identity">The connection at the start of the refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    private async Task RefreshHistoryAsync(List<string> errors, DaemonInfoResponse? identity, CancellationToken cancellationToken)
     {
+        if (!IsCurrentRefresh(identity, cancellationToken))
+        {
+            return;
+        }
+
         try
         {
-            var history = await _connection.GetHistoryAsync(limit: 20, CancellationToken.None);
+            var history = await _connection.GetHistoryAsync(limit: 20, cancellationToken);
+            if (!IsCurrentRefresh(identity, cancellationToken))
+            {
+                return;
+            }
+
             History.Clear();
             foreach (var entry in history)
             {
@@ -996,7 +1045,10 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         }
         catch (Exception exception)
         {
-            errors.Add("操作历史：" + ConnectionErrors.Describe(exception));
+            if (IsCurrentRefresh(identity, cancellationToken))
+            {
+                errors.Add("操作历史：" + ConnectionErrors.Describe(exception));
+            }
         }
     }
 
@@ -1033,6 +1085,10 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         {
             _birdIdentity = identity;
             ClearBirdData();
+            History.Clear();
+            HistorySummary = "尚未拉取操作历史。";
+            HasState = false;
+            HasStateError = false;
             ClearError();
             StatusText = "请刷新以查看当前节点的运行状态。";
         }
@@ -1047,6 +1103,15 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
         }
 
         RefreshCommands();
+    }
+
+    /// <summary>Checks whether a refresh can still publish telemetry.</summary>
+    /// <param name="identity">The connection at the start of the refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    /// <returns>Whether the page still represents the same active connection.</returns>
+    private bool IsCurrentRefresh(DaemonInfoResponse? identity, CancellationToken cancellationToken)
+    {
+        return !_disposed && !cancellationToken.IsCancellationRequested && IsCurrentBirdConnection(identity);
     }
 
     /// <summary>Checks whether a BIRD request still belongs to the active verified connection.</summary>
@@ -1159,11 +1224,15 @@ public sealed partial class StatusViewModel : WorkspaceViewModel, IDisposable
     /// Sets the error.
     /// </summary>
     /// <param name="message">The message.</param>
-    private void SetError(string message)
+    /// <param name="notify">Whether to publish a notification for the error.</param>
+    private void SetError(string message, bool notify = true)
     {
         ErrorText = message;
         HasError = true;
-        Notify("运行状态", message, NotificationSeverity.Error);
+        if (notify)
+        {
+            Notify("运行状态", message, NotificationSeverity.Error);
+        }
     }
 
     /// <summary>Resets the previous error before recording an input validation failure.</summary>

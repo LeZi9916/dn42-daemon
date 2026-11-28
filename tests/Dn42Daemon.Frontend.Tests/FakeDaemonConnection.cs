@@ -58,6 +58,9 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     /// </summary>
     public Exception? Failure { get; set; }
 
+    /// <summary>Gets or sets an asynchronous override for applied-state reads.</summary>
+    public Func<CancellationToken, Task<StateSnapshot>>? StateReader { get; set; }
+
     /// <summary>Runs before the plan is returned to a batch caller.</summary>
     public Action? OnPlanReturned { get; set; }
 
@@ -408,7 +411,8 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
         cancellationToken.ThrowIfCancellationRequested();
         PullCount++;
         ThrowIfFailing();
-        return Task.FromResult(State ?? throw new InvalidOperationException("Fake state is not configured."));
+        return StateReader?.Invoke(cancellationToken) ??
+               Task.FromResult(State ?? throw new InvalidOperationException("Fake state is not configured."));
     }
 
     /// <summary>

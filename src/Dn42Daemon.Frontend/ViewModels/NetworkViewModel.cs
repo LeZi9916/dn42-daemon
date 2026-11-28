@@ -49,6 +49,9 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// Backing field that stores the is Loading.
     /// </summary>
     private bool _isLoading;
+
+    /// <summary>Suppresses selection side effects while rebuilding the secret list.</summary>
+    private bool _rebuildingSecrets;
     /// <summary>
     /// Backing field that stores the disposed.
     /// </summary>
@@ -301,15 +304,26 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     /// <returns>The task.</returns>
     [RelayCommand(CanExecute = nameof(CanRefresh))]
-    private async Task RefreshAsync()
+    private Task RefreshAsync()
     {
-        if (!CanRefresh())
+        return RefreshLiveAsync(null, automatic: false, CancellationToken.None);
+    }
+
+    /// <summary>Refreshes network telemetry using the round's shared applied state.</summary>
+    /// <param name="state">The applied state, if the shared read succeeded.</param>
+    /// <param name="automatic">Whether this is a background refresh.</param>
+    /// <param name="cancellationToken">Cancels work for an abandoned selection.</param>
+    /// <returns>A task that completes when the refresh is finished.</returns>
+    internal async Task RefreshLiveAsync(StateSnapshot? state, bool automatic, CancellationToken cancellationToken)
+    {
+        if (!CanRefresh() || cancellationToken.IsCancellationRequested)
         {
             return;
         }
 
         var nodeName = SelectedNodeName;
         var project = _project.Snapshot;
+        var identity = _connection.ActiveIdentity;
         var tracker = _connection as ITrackedDaemonOperations;
         var target = tracker?.ActiveOperationTarget;
         IsBusy = true;
@@ -317,29 +331,40 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         StatusText = "正在拉取 " + nodeName + " 的网络实况 ...";
         try
         {
-            var state = await _connection.GetStateAsync(CancellationToken.None);
-            if (!IsOriginalTarget() || !string.Equals(state.NodeName, nodeName, StringComparison.Ordinal))
+            if (!automatic)
+            {
+                state = await _connection.GetStateAsync(cancellationToken);
+            }
+
+            if (!IsOriginalTarget() || (state is not null && !string.Equals(state.NodeName, nodeName, StringComparison.Ordinal)))
             {
                 return;
             }
 
-            var live = await _connection.GetNetworkStateAsync(CancellationToken.None);
+            if (state is not null)
+            {
+                _remoteState = state;
+                UpdateRemoteState(state);
+            }
+
+            var live = await _connection.GetNetworkStateAsync(cancellationToken);
             if (!IsOriginalTarget())
             {
                 return;
             }
 
-            _remoteState = state;
-            UpdateRemoteState(state);
             ApplyLiveState(live);
             StatusText = $"已刷新实况（{DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}）。";
-            Notify("网络资源", "已刷新网络实况。");
+            if (!automatic)
+            {
+                Notify("网络资源", "已刷新网络实况。");
+            }
         }
         catch (Exception exception)
         {
             if (IsOriginalTarget())
             {
-                SetError("刷新网络实况失败：" + ConnectionErrors.Describe(exception));
+                SetError("刷新网络实况失败：" + ConnectionErrors.Describe(exception), notify: !automatic);
                 StatusText = "刷新失败，已保留上次数据。";
             }
         }
@@ -350,7 +375,9 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
 
         bool IsOriginalTarget()
         {
-            return ReferenceEquals(project, _project.Snapshot) &&
+            return !cancellationToken.IsCancellationRequested && !_disposed && _connection.IsConnected &&
+                   ReferenceEquals(identity, _connection.ActiveIdentity) &&
+                   ReferenceEquals(project, _project.Snapshot) &&
                    string.Equals(SelectedNodeName, nodeName, StringComparison.Ordinal) &&
                    string.Equals(_connection.NodeName, nodeName, StringComparison.Ordinal) &&
                    tracker?.ActiveOperationTarget == target;
@@ -704,6 +731,8 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     {
         OnPropertyChanged(nameof(HasNode));
         OnPropertyChanged(nameof(CanEditResources));
+        SelectedSecret = null;
+        SecretValueDraft = string.Empty;
         ResetLiveState();
         if (_isLoading)
         {
@@ -717,9 +746,15 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <summary>
     /// Handles the selected Secret Changed event or notification.
     /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnSelectedSecretChanged(SecretRowViewModel? value)
+    /// <param name="oldValue">The previous secret selection.</param>
+    /// <param name="newValue">The new secret selection.</param>
+    partial void OnSelectedSecretChanged(SecretRowViewModel? oldValue, SecretRowViewModel? newValue)
     {
+        if (!_rebuildingSecrets && oldValue?.SecretId != newValue?.SecretId)
+        {
+            SecretValueDraft = string.Empty;
+        }
+
         RefreshCommands();
     }
 
@@ -786,7 +821,8 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <param name="node">The node to process.</param>
     private void RebuildSecrets(NodeConfiguration node)
     {
-        Secrets.Clear();
+        var selectedId = SelectedSecret?.SecretId;
+        var rows = new List<SecretRowViewModel>();
         var referenced = NetworkResourceValidator.CollectSecretReferences(node);
         var remoteById = new Dictionary<string, SecretDescriptor>(StringComparer.Ordinal);
         foreach (var descriptor in _remoteState?.Resources?.Secrets ?? [])
@@ -798,10 +834,33 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         {
             var hasLocal = _secretVault.TryGet(node.Name, id, out var value);
             var localFingerprint = hasLocal ? SecretVault.ComputeFingerprint(value) : null;
-            Secrets.Add(new SecretRowViewModel(id, localFingerprint, remoteById.GetValueOrDefault(id)));
+            rows.Add(new SecretRowViewModel(id, localFingerprint, remoteById.GetValueOrDefault(id)));
         }
 
-        SelectedSecret = Secrets.FirstOrDefault();
+        if (!Secrets.Select(DescribeSecret).SequenceEqual(rows.Select(DescribeSecret)))
+        {
+            _rebuildingSecrets = true;
+            try
+            {
+                Secrets.Clear();
+                foreach (var row in rows)
+                {
+                    Secrets.Add(row);
+                }
+
+                var selected = Secrets.FirstOrDefault(row => row.SecretId == selectedId);
+                if (selected is null)
+                {
+                    SecretValueDraft = string.Empty;
+                }
+
+                SelectedSecret = selected ?? Secrets.FirstOrDefault();
+            }
+            finally
+            {
+                _rebuildingSecrets = false;
+            }
+        }
         var missing = Secrets.Count(static row => row.HasIssue);
         SecretSummary = referenced.Count == 0
             ? "未引用密钥。"
@@ -809,6 +868,14 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
                 ? $"引用 {referenced.Count} 个密钥，前置检查通过。"
                 : $"引用 {referenced.Count} 个密钥，其中 {missing} 个缺少值（推送会被拒绝）。";
         OnPropertyChanged(nameof(CanEditResources));
+    }
+
+    /// <summary>Returns the values that determine how the secret row is presented.</summary>
+    /// <param name="row">The secret row to compare.</param>
+    /// <returns>The secret reference and its displayed fingerprint status.</returns>
+    private static (string Id, string? Local, string Remote, string Status) DescribeSecret(SecretRowViewModel row)
+    {
+        return (row.SecretId, row.LocalFingerprint, row.RemoteFingerprintLabel, row.SourceLabel);
     }
 
     /// <summary>
@@ -899,12 +966,17 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         var projectNames = Interfaces.Select(static row => row.Name)
             .Concat(Tunnels.Select(static row => row.Name)).ToHashSet(StringComparer.Ordinal);
 
+        var selectedInterfaces = LiveInterfaces.Where(static row => row.IsSelected)
+            .Select(static row => row.Name).ToHashSet(StringComparer.Ordinal);
+        var selectedTunnels = LiveTunnels.Where(static row => row.IsSelected)
+            .Select(static row => row.Name).ToHashSet(StringComparer.Ordinal);
         LiveInterfaces.Clear();
         foreach (var item in live.Interfaces.OrderBy(static item => item.Name, StringComparer.Ordinal))
         {
             var inProject = projectNames.Contains(item.Name);
             var row = new LiveInterfaceRowViewModel(
                 item, inProject, GetInterfaceImportIssue(item, inProject, liveTunnels.ContainsKey(item.Name)));
+            row.IsSelected = row.CanImport && selectedInterfaces.Contains(item.Name);
             row.PropertyChanged += OnResourceSelectionChanged;
             LiveInterfaces.Add(row);
         }
@@ -914,6 +986,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         {
             var inProject = projectNames.Contains(item.Name);
             var row = new LiveTunnelRowViewModel(item, inProject, GetTunnelImportIssue(item, inProject));
+            row.IsSelected = row.CanImport && selectedTunnels.Contains(item.Name);
             row.PropertyChanged += OnResourceSelectionChanged;
             LiveTunnels.Add(row);
         }
@@ -1099,10 +1172,14 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// Sets the error.
     /// </summary>
     /// <param name="message">The message.</param>
-    private void SetError(string message)
+    /// <param name="notify">Whether to publish a notification for the error.</param>
+    private void SetError(string message, bool notify = true)
     {
         ErrorText = message;
-        Notify("网络资源", message, NotificationSeverity.Error);
+        if (notify)
+        {
+            Notify("网络资源", message, NotificationSeverity.Error);
+        }
         HasError = true;
     }
 

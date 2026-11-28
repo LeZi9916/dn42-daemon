@@ -153,19 +153,20 @@ public sealed class NetworkViewLayoutTests
             var interfaceButton = Assert.Single(detailButtons, button => button.DataContext is LiveInterfaceRowViewModel);
             Assert.Same(session.Network.ShowInterfaceDetailsCommand, interfaceButton.Command);
             interfaceButton.Command!.Execute(interfaceButton.CommandParameter);
-            var details = session.Dialogs.LastMessage!.Value;
+            var details = Assert.IsType<NetworkResourceDetailsViewModel>(session.ResourceEditor.Details);
             Assert.Contains("dummy0", details.Title, StringComparison.Ordinal);
-            Assert.Contains("UNKNOWN", details.Message, StringComparison.Ordinal);
-            Assert.Contains("受管地址：192.0.2.5/32", details.Message, StringComparison.Ordinal);
+            Assert.Contains(new NetworkDetailField("运行状态", "UNKNOWN"), details.Overview);
+            Assert.Contains(new NetworkDetailField("192.0.2.5/32", "受管"), details.Addresses);
 
             var tunnelButton = Assert.Single(detailButtons, button => button.DataContext is LiveTunnelRowViewModel);
             Assert.Same(session.Network.ShowTunnelDetailsCommand, tunnelButton.Command);
             tunnelButton.Command!.Execute(tunnelButton.CommandParameter);
-            details = session.Dialogs.LastMessage!.Value;
+            details = Assert.IsType<NetworkResourceDetailsViewModel>(session.ResourceEditor.Details);
             Assert.Contains("wg0", details.Title, StringComparison.Ordinal);
-            Assert.Contains("2001:db8::/64", details.Message, StringComparison.Ordinal);
-            Assert.Contains("2026-05-01T08:00:00Z", details.Message, StringComparison.Ordinal);
-            Assert.Contains("发送：5678 字节", details.Message, StringComparison.Ordinal);
+            var peer = Assert.Single(details.Peers);
+            Assert.Contains(new NetworkDetailField("AllowedIPs", "2001:db8::/64"), peer.Fields);
+            Assert.Contains(new NetworkDetailField("最近握手", "2026-05-01T08:00:00Z"), peer.Fields);
+            Assert.Contains(new NetworkDetailField("发送", "5,678 字节"), peer.Fields);
 
             var checkBox = Assert.Single(view.GetVisualDescendants().OfType<CheckBox>(),
                 item => item.DataContext is LiveInterfaceRowViewModel);

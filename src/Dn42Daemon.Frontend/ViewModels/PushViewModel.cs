@@ -340,6 +340,10 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
         UpdateConnectionState();
     }
 
+    /// <summary>Stores the outcome of the last configuration synchronization check.</summary>
+    [ObservableProperty]
+    private string _configurationSyncText = string.Empty;
+
     /// <summary>
     /// Gets or sets the node Names.
     /// </summary>
@@ -455,17 +459,9 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
                 return;
             }
 
-            _remoteState = state;
-            UpdateRemoteState();
-            if (state.Pending is not null)
+            ApplyPulledState(state);
+            if (state.Pending is null)
             {
-                StartCountdown(state.Pending);
-                StatusText = "已拉取状态：存在待确认操作，请尽快确认或回滚。";
-            }
-            else
-            {
-                StopCountdown();
-                StatusText = $"已拉取 {nodeName} 状态：当前代次 {state.CurrentGeneration}。";
                 Notify("推送部署", StatusText);
             }
         }
@@ -478,6 +474,58 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
         {
             IsBusy = false;
             RefreshCommands();
+        }
+    }
+
+    /// <summary>Updates deployment state and confirmation controls during a background refresh.</summary>
+    /// <param name="state">The applied state for the selected node.</param>
+    internal void RefreshRemoteState(StateSnapshot state)
+    {
+        if (!_disposed && CanPull() && string.Equals(state.NodeName, SelectedNodeName, StringComparison.Ordinal))
+        {
+            ApplyPulledState(state, automatic: true);
+        }
+    }
+
+    /// <summary>Applies a state read without changing the current plan or operation receipt.</summary>
+    /// <param name="state">The state returned by the daemon.</param>
+    /// <param name="automatic">Whether to keep the last action message if the generation is unchanged.</param>
+    private void ApplyPulledState(StateSnapshot state, bool automatic = false)
+    {
+        var generationChanged = _remoteState?.CurrentGeneration != state.CurrentGeneration ||
+            _remoteState?.CurrentGenerationId != state.CurrentGenerationId;
+        var pendingChanged = _pendingOperationId != state.Pending?.OperationId ||
+            (state.Pending is { } confirmation && confirmation.Deadline != _pendingDeadline);
+        if (_remoteState is not null && generationChanged)
+        {
+            HasPlan = false;
+            PlanOperations.Clear();
+            PlanSummary = "远端代次已更新，请重新生成计划。";
+            HasPlanWarnings = false;
+            HasValidation = false;
+            ValidationMessages.Clear();
+            ValidationSummary = "远端代次已更新，请重新校验。";
+        }
+
+        _remoteState = state;
+        UpdateRemoteState();
+        if (pendingChanged)
+        {
+            if (state.Pending is { } pending)
+            {
+                StartCountdown(pending);
+            }
+            else
+            {
+                StopCountdown();
+            }
+        }
+
+        if (!automatic || generationChanged || pendingChanged)
+        {
+            StatusText = state.Pending is null
+                ? $"已拉取 {state.NodeName} 状态：当前代次 {state.CurrentGeneration}。"
+                : "已拉取状态：存在待确认操作，请尽快确认或回滚。";
         }
     }
 
@@ -1171,6 +1219,7 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
     private void ResetForNode()
     {
         _remoteState = null;
+        ConfigurationSyncText = string.Empty;
         UnknownOperationId = string.Empty;
         StopCountdown();
         ClearError();

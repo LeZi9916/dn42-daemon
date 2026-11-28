@@ -98,6 +98,15 @@ public interface IProjectService
         IReadOnlyList<InterfaceDesired> interfaces,
         IReadOnlyList<TunnelDesired> tunnels);
 
+    /// <summary>Replaces the node-scoped configuration with a verified deployment in memory.</summary>
+    /// <param name="nodeName">The project node that was synchronized.</param>
+    /// <param name="resources">The daemon's applied interfaces and tunnels.</param>
+    /// <param name="blocks">The synchronized node-specific BIRD blocks and overrides.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The resources are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The node does not exist in the loaded project.</exception>
+    void SynchronizeNodeConfiguration(string nodeName, DesiredResources resources, BirdBlockSet blocks);
+
     /// <summary>
     /// Removes a node from the in-memory snapshot. The project must keep at least one node;
     /// the node directory is deleted when the project is saved.

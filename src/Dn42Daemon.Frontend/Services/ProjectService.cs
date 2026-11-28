@@ -304,6 +304,31 @@ public sealed class ProjectService : IProjectService
         IReadOnlyList<InterfaceDesired> interfaces,
         IReadOnlyList<TunnelDesired> tunnels)
     {
+        ApplyNodeResources(nodeName, interfaces, tunnels, blocks: null);
+    }
+
+    /// <inheritdoc />
+    public void SynchronizeNodeConfiguration(string nodeName, DesiredResources resources, BirdBlockSet blocks)
+    {
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(blocks);
+        ApplyNodeResources(nodeName, resources.Interfaces, resources.Tunnels, blocks);
+    }
+
+    /// <summary>Validates and publishes node resources and optional BIRD changes together.</summary>
+    /// <param name="nodeName">The project node to update.</param>
+    /// <param name="interfaces">The desired interfaces.</param>
+    /// <param name="tunnels">The desired tunnels.</param>
+    /// <param name="blocks">The prepared node-specific BIRD changes, if any.</param>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The resources are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The node does not exist in the loaded project.</exception>
+    private void ApplyNodeResources(
+        string nodeName,
+        IReadOnlyList<InterfaceDesired> interfaces,
+        IReadOnlyList<TunnelDesired> tunnels,
+        BirdBlockSet? blocks)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(nodeName);
         ArgumentNullException.ThrowIfNull(interfaces);
         ArgumentNullException.ThrowIfNull(tunnels);
@@ -336,6 +361,11 @@ public sealed class ProjectService : IProjectService
         };
 
         snapshot.Nodes[name] = updated;
+        if (blocks is not null)
+        {
+            snapshot.NodeBlocks[name] = blocks;
+        }
+
         MarkDirty();
         StatusMessage =
             $"已更新节点 {name} 的网络资源（接口 {updated.Interfaces.Count} · 隧道 {updated.Tunnels.Count}，尚未保存到磁盘）。";
