@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
+using Dn42Daemon.Frontend.Controls;
 using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
 using Xunit;
@@ -32,11 +33,9 @@ public sealed class PeerEditorWindowTests
             window.UpdateLayout();
             var textBoxes = window.GetVisualDescendants().OfType<TextBox>().ToList();
             Assert.True(textBoxes.Count > 2);
-            Assert.Contains(
-                textBoxes,
-                textBox => textBox.IsReadOnly &&
-                           textBox.Text is not null &&
-                           textBox.Text.Contains("protocol bgp", StringComparison.Ordinal));
+            var preview = Assert.Single(window.GetVisualDescendants().OfType<BirdConfigPreviewText>());
+            Assert.Contains("protocol bgp", preview.Text, StringComparison.Ordinal);
+            BirdSyntaxColorTests.AssertHighlighted(preview);
             Assert.Contains(
                 window.GetVisualDescendants().OfType<TextBlock>(),
                 textBlock => textBlock.Text is "生成的 protocol");

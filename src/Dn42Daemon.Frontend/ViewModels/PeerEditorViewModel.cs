@@ -63,6 +63,9 @@ public sealed partial class PeerEditorViewModel : ObservableObject
     /// </summary>
     private bool _isUpdatingPreview;
 
+    /// <summary>Stores the active BGP declarations for the selected node.</summary>
+    private BirdPeerInheritance _inheritance = new([]);
+
     /// <summary>
     /// Initializes a new instance of the PeerEditorViewModel class.
     /// </summary>
@@ -333,6 +336,14 @@ public sealed partial class PeerEditorViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<string> Templates => _templates;
 
+    /// <summary>Stores the effective values inherited by the draft.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInheritedSettings))]
+    private string _inheritedSettingsText = string.Empty;
+
+    /// <summary>Gets whether the selected template supplies any displayed settings.</summary>
+    public bool HasInheritedSettings => InheritedSettingsText.Length > 0;
+
     /// <summary>
     /// Gets or sets the local As Hint.
     /// </summary>
@@ -367,23 +378,23 @@ public sealed partial class PeerEditorViewModel : ObservableObject
     /// </summary>
     /// <param name="peer">The peer to process.</param>
     /// <param name="context">The context.</param>
-    /// <param name="templates">The templates.</param>
+    /// <param name="inheritance">The active BGP declarations.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     public void Load(
         PeerRowViewModel? peer,
         BirdPeerValidationContext context,
-        IReadOnlyList<string> templates)
+        BirdPeerInheritance inheritance)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(templates);
+        ArgumentNullException.ThrowIfNull(inheritance);
 
         _isUpdatingPreview = true;
         try
         {
             _peer = peer;
             _context = context;
-            _templates = templates;
-            OnPropertyChanged(nameof(Templates));
+            _inheritance = inheritance;
+            UpdateTemplates(peer?.GetDefinition()?.Template);
             OnPropertyChanged(nameof(LocalAsHint));
             OnPropertyChanged(nameof(SourceAddressHint));
 
@@ -423,9 +434,40 @@ public sealed partial class PeerEditorViewModel : ObservableObject
         finally
         {
             _isUpdatingPreview = false;
+            RefreshProtocolPreview();
+        }
+    }
+
+    /// <summary>Updates inherited information while keeping the user's explicit draft fields.</summary>
+    /// <param name="inheritance">The active BGP declarations.</param>
+    /// <param name="context">The refreshed validation context.</param>
+    internal void RefreshInheritance(BirdPeerInheritance inheritance, BirdPeerValidationContext context)
+    {
+        _isUpdatingPreview = true;
+        try
+        {
+            var template = Template;
+            _context = context;
+            _inheritance = inheritance;
+            UpdateTemplates(template);
+            Template = template;
+        }
+        finally
+        {
+            _isUpdatingPreview = false;
         }
 
         RefreshProtocolPreview();
+    }
+
+    /// <summary>Keeps the selected symbol available even when its declaration is missing.</summary>
+    /// <param name="selected">The currently selected template spelling.</param>
+    private void UpdateTemplates(string? selected)
+    {
+        _templates = !string.IsNullOrWhiteSpace(selected) && !_inheritance.Names.Contains(selected, StringComparer.Ordinal)
+            ? [.. _inheritance.Names, selected]
+            : _inheritance.Names;
+        OnPropertyChanged(nameof(Templates));
     }
 
     /// <summary>
@@ -521,7 +563,7 @@ public sealed partial class PeerEditorViewModel : ObservableObject
             return;
         }
 
-        Load(_peer, _context, _templates);
+        Load(_peer, _context, _inheritance);
         StatusMessage = "已还原为当前块内容。";
     }
 
@@ -590,10 +632,12 @@ public sealed partial class PeerEditorViewModel : ObservableObject
             ProtocolPreviewStatus = "选择一个 Peer 后生成 protocol 预览。";
             ProtocolDiagnosticsText = string.Empty;
             HasProtocolPreviewError = false;
+            InheritedSettingsText = string.Empty;
             return;
         }
 
         var definition = IsManaged ? BuildDefinition() : null;
+        InheritedSettingsText = DescribeInheritedSettings(definition);
         var preview = PeerProtocolPreviewBuilder.Build(definition, _peer.Block.Content, _context.Variables);
         ProtocolPreviewText = preview.Success ? preview.ProtocolText : string.Empty;
         ProtocolPreviewStatus = preview.StatusText;
@@ -601,6 +645,41 @@ public sealed partial class PeerEditorViewModel : ObservableObject
             ? preview.SyntaxText
             : preview.IssuesText + Environment.NewLine + preview.SyntaxText;
         HasProtocolPreviewError = !preview.Success;
+    }
+
+    /// <summary>Lists inherited fields without turning them into explicit editable settings.</summary>
+    /// <param name="draft">The explicit draft, when the block supports structured edits.</param>
+    /// <returns>The inherited values for the editor summary.</returns>
+    private string DescribeInheritedSettings(BirdPeerDefinition? draft)
+    {
+        if (draft is null)
+        {
+            return string.Empty;
+        }
+
+        var effective = _inheritance.Resolve(draft);
+        if (ReferenceEquals(draft, effective))
+        {
+            return string.Empty;
+        }
+
+        var fields = new List<string>();
+        AddIfInherited(draft.RemoteAddress, effective.RemoteAddress, "远端地址");
+        AddIfInherited(draft.RemoteAs, effective.RemoteAs, "远端 AS");
+        AddIfInherited(draft.LocalAs, effective.LocalAs, "本地 AS");
+        AddIfInherited(draft.SourceAddress, effective.SourceAddress, "源地址");
+        AddIfInherited(PeerDetailsViewModel.DescribeChannel(draft.Ipv4), PeerDetailsViewModel.DescribeChannel(effective.Ipv4), "IPv4");
+        AddIfInherited(PeerDetailsViewModel.DescribeChannel(draft.Ipv6), PeerDetailsViewModel.DescribeChannel(effective.Ipv6), "IPv6");
+        return fields.Count == 0 ? string.Empty : "继承自模板：" + string.Join("；", fields);
+
+        void AddIfInherited(string explicitValue, string effectiveValue, string label)
+        {
+            if (!string.IsNullOrWhiteSpace(effectiveValue) && effectiveValue != explicitValue)
+            {
+                var rendered = BirdVariableRenderer.Render(effectiveValue, _context.Variables);
+                fields.Add(label + " " + (rendered.Success ? rendered.Text : effectiveValue));
+            }
+        }
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Dn42Daemon.Frontend.Controls"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              xmlns:bird="using:Dn42Daemon.Core.Bird"
              x:Class="Dn42Daemon.Frontend.Views.PeersView"
@@ -313,17 +314,8 @@
                   <Border Classes="card flush"
                           Background="{DynamicResource AppCodeBackground}"
                           MinHeight="180">
-                    <TextBox Text="{Binding Details.ProtocolText, Mode=OneWay}"
-                             IsReadOnly="True"
-                             AcceptsReturn="True"
-                             TextWrapping="NoWrap"
-                             Classes="mono"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             Padding="12"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                             AutomationProperties.Name="Peer protocol 预览" />
+                    <controls:BirdConfigPreviewText Text="{Binding Details.ProtocolText, Mode=OneWay}"
+                                                    AutomationProperties.Name="Peer protocol 预览" />
                   </Border>
                   <TextBlock Text="{Binding Details.ProtocolStatusText}" Classes="helper" TextWrapping="Wrap" />
                   <TextBlock Text="{Binding Details.ProtocolIssuesText}"

@@ -16,15 +16,20 @@ public sealed partial class PeerRowViewModel : ObservableObject
     /// </summary>
     private BirdPeerDefinition? _definition;
 
+    /// <summary>Stores the selected node's active inheritance declarations.</summary>
+    private BirdPeerInheritance _inheritance;
+
     /// <summary>
     /// Initializes a new instance of the PeerRowViewModel class.
     /// </summary>
     /// <param name="block">The block.</param>
+    /// <param name="inheritance">The active declarations available to the block.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public PeerRowViewModel(BlockRowViewModel block)
+    public PeerRowViewModel(BlockRowViewModel block, BirdPeerInheritance? inheritance = null)
     {
         ArgumentNullException.ThrowIfNull(block);
         Block = block;
+        _inheritance = inheritance ?? new BirdPeerInheritance([]);
         Block.PropertyChanged += OnBlockPropertyChanged;
         Refresh();
     }
@@ -183,10 +188,8 @@ public sealed partial class PeerRowViewModel : ObservableObject
         {
             _definition = peer;
             Name = peer.Name.Length == 0 ? Block.Title : peer.Name.Trim('\'');
-            RemoteAddress = ValueOrDash(peer.RemoteAddress);
-            RemoteAs = ValueOrDash(peer.RemoteAs);
             Template = ValueOrDash(peer.Template);
-            Description = peer.Description;
+            RefreshInheritance(_inheritance);
             IsManaged = true;
             ParseWarning = result.Warnings.Count == 0
                 ? string.Empty
@@ -195,6 +198,7 @@ public sealed partial class PeerRowViewModel : ObservableObject
         else
         {
             _definition = null;
+            EffectiveDefinition = null;
             Name = Block.Title;
             RemoteAddress = "—";
             RemoteAs = "—";
@@ -224,6 +228,20 @@ public sealed partial class PeerRowViewModel : ObservableObject
     public BirdPeerDefinition? GetDefinition()
     {
         return _definition;
+    }
+
+    /// <summary>Gets the peer fields after resolving available ancestors.</summary>
+    internal BirdPeerDefinition? EffectiveDefinition { get; private set; }
+
+    /// <summary>Updates the displayed fields without changing the editable block or session state.</summary>
+    /// <param name="inheritance">The active BGP declarations for the selected node.</param>
+    internal void RefreshInheritance(BirdPeerInheritance inheritance)
+    {
+        _inheritance = inheritance;
+        EffectiveDefinition = _definition is null ? null : inheritance.Resolve(_definition);
+        RemoteAddress = ValueOrDash(EffectiveDefinition?.RemoteAddress);
+        RemoteAs = ValueOrDash(EffectiveDefinition?.RemoteAs);
+        Description = EffectiveDefinition?.Description ?? string.Empty;
     }
 
     /// <summary>

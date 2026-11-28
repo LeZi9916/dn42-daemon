@@ -73,9 +73,9 @@ public sealed class PeersViewModelTests
         blocks.Add(new BirdBlockDefinition
         {
             Id = "test-internal-template",
-            Title = "INTERNAL",
+            Title = "TEST_SCOPED_INTERNAL",
             Kind = BirdBlockKind.Template,
-            Content = "template bgp INTERNAL { local as 4242420001; ipv6 { import all; export none; }; }"
+            Content = "template bgp TEST_SCOPED_INTERNAL { local as 4242420001; ipv6 { import all; export none; }; }"
         });
         blocks.Add(new BirdBlockDefinition
         {
@@ -83,7 +83,7 @@ public sealed class PeersViewModelTests
             Title = "iBGP_CN_GD",
             Kind = BirdBlockKind.Protocol,
             Content = """
-                protocol bgp iBGP_CN_GD from INTERNAL {
+                protocol bgp iBGP_CN_GD from TEST_SCOPED_INTERNAL {
                     neighbor fe80::3377:1%'eth1' external;
 
                     source address fe80::3377:2;
@@ -97,6 +97,10 @@ public sealed class PeersViewModelTests
 
         var editor = session.Peers.Editor;
         Assert.True(editor.IsManaged);
+        Assert.Equal("4242420001", session.Peers.Details.LocalAsText);
+        Assert.Contains("import all", session.Peers.Details.Ipv6ChannelText, StringComparison.Ordinal);
+        Assert.Contains("4242420001", editor.InheritedSettingsText, StringComparison.Ordinal);
+        Assert.Empty(editor.LocalAs);
         Assert.Equal("fe80::3377:1%'eth1'", editor.RemoteAddress);
         Assert.Equal("external", editor.RemoteAs);
         Assert.Equal("fe80::3377:2", editor.SourceAddress);
@@ -109,6 +113,34 @@ public sealed class PeersViewModelTests
         Assert.Contains("neighbor fe80::3377:1%'eth1' external;", updated.Content, StringComparison.Ordinal);
         Assert.Contains("source address fe80::3377:2;", updated.Content, StringComparison.Ordinal);
         Assert.Contains("description \"Scoped uplink\";", updated.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("local as", updated.Content, StringComparison.Ordinal);
+    }
+
+    /// <summary>Refreshes inherited settings when the active template is disabled and reenabled.</summary>
+    [Fact]
+    public void RefreshesTemplateSettingsWithoutReplacingDraftFields()
+    {
+        using var session = new FrontendTestSession();
+        session.Blocks.SelectedNodeName = "cn1";
+        var templateKey = session.Blocks.AddBlock(BirdBlockKind.Template, "inheritance test", """
+            template bgp test_defaults { local as 65000; neighbor 192.0.2.10 as 65001; }
+            """)!.Key;
+        session.Blocks.AddBlock(BirdBlockKind.Peer, "inherited peer", "protocol bgp inherited from test_defaults { }");
+        var template = Assert.Single(session.Blocks.Blocks, block => block.Key == templateKey);
+        session.Peers.SelectedPeer = Assert.Single(session.Peers.Peers, peer => peer.Name == "inherited");
+        session.Peers.Editor.Description = "unsaved draft";
+
+        Assert.Equal("192.0.2.10", session.Peers.SelectedPeer.RemoteAddress);
+        Assert.Contains("65001", session.Peers.Editor.InheritedSettingsText, StringComparison.Ordinal);
+        template.Enabled = false;
+
+        Assert.Equal("—", session.Peers.SelectedPeer.RemoteAddress);
+        Assert.Empty(session.Peers.Editor.InheritedSettingsText);
+        Assert.Equal("unsaved draft", session.Peers.Editor.Description);
+        Assert.Equal("test_defaults", session.Peers.Editor.Template);
+
+        template.Enabled = true;
+        Assert.Equal("65001", session.Peers.Details.RemoteAsText);
     }
 
     /// <summary>Applies edits through the real Peer form without normalizing unedited settings.</summary>

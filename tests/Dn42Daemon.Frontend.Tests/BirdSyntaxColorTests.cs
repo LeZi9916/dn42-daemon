@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
 using Dn42Daemon.Frontend.Controls;
 using Dn42Daemon.Frontend.Services;
 using System.Reflection;
@@ -14,6 +16,49 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class BirdSyntaxColorTests
 {
+    /// <summary>Checks the displayed AvaloniaEdit document uses multiple rendered foreground colors.</summary>
+    /// <param name="preview">The preview attached to a laid-out window.</param>
+    internal static void AssertHighlighted(BirdConfigPreviewText preview)
+    {
+        var editor = Assert.Single(preview.GetVisualDescendants().OfType<TextEditor>());
+        Assert.True(editor.IsReadOnly);
+        editor.TextArea.TextView.EnsureVisualLines();
+        var colors = editor.TextArea.TextView.VisualLines.SelectMany(line => line.Elements)
+            .Select(element => element.TextRunProperties.ForegroundBrush)
+            .OfType<ISolidColorBrush>()
+            .Select(brush => brush.Color)
+            .Distinct()
+            .ToList();
+        Assert.True(colors.Count > 1, "Expected syntax colors in the rendered document.");
+    }
+
+    /// <summary>Checks color ranges after replacing the preview document with a multiline comment.</summary>
+    [AvaloniaFact]
+    public void PreviewColorsUpdatedMultilineSource()
+    {
+        var preview = new BirdConfigPreviewText { Text = "protocol bgp test { }" };
+        var window = new Window { Width = 480, Height = 240, Content = preview };
+        window.Show();
+        try
+        {
+            AssertHighlighted(preview);
+            preview.Text = "/* first line\r\nsecond line */\r\nprotocol bgp replacement { }";
+            window.UpdateLayout();
+
+            var editor = Assert.Single(preview.GetVisualDescendants().OfType<TextEditor>());
+            var view = editor.TextArea.TextView;
+            view.EnsureVisualLines();
+            Assert.Equal(preview.Text, editor.Text);
+            var comment = view.VisualLines[0].Elements[0].TextRunProperties.ForegroundBrush;
+            Assert.Equal(comment, view.VisualLines[1].Elements[0].TextRunProperties.ForegroundBrush);
+            Assert.NotEqual(comment, view.VisualLines[2].Elements[0].TextRunProperties.ForegroundBrush);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>
     /// Reads the colorizer's resolved foreground brush for a token kind.
     /// </summary>

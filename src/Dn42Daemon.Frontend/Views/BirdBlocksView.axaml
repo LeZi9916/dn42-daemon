@@ -272,17 +272,8 @@
                         BorderThickness="1"
                         CornerRadius="{StaticResource RadiusMd}"
                         Padding="2">
-                  <TextBox Text="{Binding SelectedBlock.Content, Mode=OneWay}"
-                           IsReadOnly="True"
-                           AcceptsReturn="True"
-                           TextWrapping="NoWrap"
-                           Classes="mono"
-                           Background="Transparent"
-                           BorderThickness="0"
-                           Padding="10"
-                           ScrollViewer.VerticalScrollBarVisibility="Auto"
-                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                           AutomationProperties.Name="配置块内容预览" />
+                  <controls:BirdConfigPreviewText Text="{Binding SelectedBlock.Content, Mode=OneWay}"
+                                                  AutomationProperties.Name="配置块内容预览" />
                 </Border>
               </Grid>
 

@@ -42,6 +42,9 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
     /// Backing field that stores the attached Peer.
     /// </summary>
     private PeerRowViewModel? _attachedPeer;
+
+    /// <summary>Stores the active BGP declarations for the selected node.</summary>
+    private BirdPeerInheritance _inheritance = new([]);
     /// <summary>
     /// Backing field that stores the disposed.
     /// </summary>
@@ -99,7 +102,7 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
     /// <summary>
     /// Gets or sets the templates.
     /// </summary>
-    public ObservableCollection<string> Templates { get; } = [];
+    public IReadOnlyList<string> Templates => _inheritance.Names;
 
     /// <summary>
     /// Gets or sets the scope Filters.
@@ -271,11 +274,11 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
         SelectedPeer = null;
         Peers.Clear();
         VisiblePeers.Clear();
-        Templates.Clear();
+        RefreshInheritance();
         UpCount = 0;
         DownCount = 0;
         PendingCount = 0;
-        Editor.Load(null, BuildContext(null), Templates);
+        Editor.Load(null, BuildContext(null), _inheritance);
 
         if (!_project.IsLoaded || _blocks.Blocks.Count == 0)
         {
@@ -290,23 +293,14 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
             return;
         }
 
-        var templateNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var block in _blocks.Blocks)
         {
-            foreach (var templateName in BirdPeerConfigParser.GetInheritanceNames(block.Content))
-            {
-                if (templateNames.Add(templateName))
-                {
-                    Templates.Add(templateName);
-                }
-            }
-
             if (!BirdPeerConfigParser.LooksLikeBgppPeer(block.Content))
             {
                 continue;
             }
 
-            Peers.Add(new PeerRowViewModel(block));
+            Peers.Add(new PeerRowViewModel(block, _inheritance));
         }
 
         IsProjectLoaded = true;
@@ -716,7 +710,7 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
     partial void OnSelectedPeerChanged(PeerRowViewModel? value)
     {
         AttachSelectedPeer(value);
-        Editor.Load(value, BuildContext(value), Templates);
+        Editor.Load(value, BuildContext(value), _inheritance);
         OpenInBlocksCommand.NotifyCanExecuteChanged();
         EditPeerCommand.NotifyCanExecuteChanged();
         RefreshGlobalOverrideState();
@@ -868,9 +862,25 @@ public sealed partial class PeersViewModel : WorkspaceViewModel, IDisposable
     /// <param name="e">The event arguments.</param>
     private void OnBlockStateChanged(object? sender, EventArgs e)
     {
+        RefreshInheritance();
+        foreach (var peer in Peers)
+        {
+            peer.RefreshInheritance(_inheritance);
+        }
+
+        Editor.RefreshInheritance(_inheritance, BuildContext(SelectedPeer));
+        RefreshDetails();
         RefreshGlobalOverrideState();
         ApplyPeerStates();
         UpdateSummary();
+    }
+
+    /// <summary>Indexes BGP declarations in the blocks that are effective on the selected node.</summary>
+    private void RefreshInheritance()
+    {
+        _inheritance = new BirdPeerInheritance(_blocks.Blocks
+            .Where(static block => block.Enabled && !block.IsDisabledForSelectedNode && !block.IsReplacedForSelectedNode)
+            .Select(static block => block.Content));
     }
 
     /// <summary>

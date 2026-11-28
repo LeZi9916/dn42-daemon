@@ -67,15 +67,15 @@ public sealed class BlockEditorWindowTests
 
             var blocksView = window.GetVisualDescendants().OfType<BirdBlocksView>().Single();
 
-            // The sidebar preview TextBox is read-only and carries the content preview name.
+            // The sidebar uses the highlighted read-only preview.
             var preview = blocksView.GetVisualDescendants()
-                .OfType<TextBox>()
+                .OfType<BirdConfigPreviewText>()
                 .FirstOrDefault(box => string.Equals(
                     Avalonia.Automation.AutomationProperties.GetName(box),
                     "配置块内容预览",
                     StringComparison.Ordinal));
             Assert.NotNull(preview);
-            Assert.True(preview!.IsReadOnly);
+            BirdSyntaxColorTests.AssertHighlighted(preview);
 
             // The sidebar no longer hosts an editable BirdConfigEditor.
             Assert.Empty(blocksView.GetVisualDescendants().OfType<BirdConfigEditor>());

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Dn42Daemon.Frontend.Controls"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              xmlns:bird="using:Dn42Daemon.Core.Bird"
              x:Class="Dn42Daemon.Frontend.Views.PeerEditorView"
@@ -104,6 +105,10 @@
                         <Path Classes="icon sm" Data="{StaticResource IconClose}" />
                       </Button>
                     </Grid>
+                    <TextBlock Text="{Binding InheritedSettingsText}"
+                               IsVisible="{Binding HasInheritedSettings}"
+                               Classes="helper"
+                               TextWrapping="Wrap" />
                   </StackPanel>
 
                   <CheckBox Content="{Binding EnabledLabel}" IsChecked="{Binding Enabled, Mode=TwoWay}" />
@@ -310,18 +315,8 @@
                   Margin="10,10,10,0"
                   Background="{DynamicResource AppCodeBackground}"
                   MinHeight="260">
-            <TextBox Text="{Binding ProtocolPreviewText, Mode=OneWay}"
-                     IsReadOnly="True"
-                     AcceptsReturn="True"
-                     TextWrapping="NoWrap"
-                     Classes="mono"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     Padding="12"
-                     PlaceholderText="填写 Peer 字段后生成 protocol 预览。"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     AutomationProperties.Name="生成的 protocol 预览" />
+            <controls:BirdConfigPreviewText Text="{Binding ProtocolPreviewText, Mode=OneWay}"
+                                            AutomationProperties.Name="生成的 protocol 预览" />
           </Border>
 
           <StackPanel Grid.Row="2" Margin="10" Spacing="8">

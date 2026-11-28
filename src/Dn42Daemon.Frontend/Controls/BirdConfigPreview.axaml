@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Dn42Daemon.Frontend.Controls"
              xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
              x:Class="Dn42Daemon.Frontend.Controls.BirdConfigPreview"
              x:DataType="vm:BirdPreviewViewModel"
@@ -88,17 +89,8 @@
               Background="{DynamicResource AppCodeBackground}"
               MinHeight="240">
         <Grid>
-          <TextBox Text="{Binding PreviewText, Mode=OneWay}"
-                   IsReadOnly="True"
-                   AcceptsReturn="True"
-                   TextWrapping="NoWrap"
-                   Classes="mono"
-                   Background="Transparent"
-                   BorderThickness="0"
-                   Padding="14"
-                   ScrollViewer.VerticalScrollBarVisibility="Auto"
-                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                   AutomationProperties.Name="生成的 bird.conf 内容" />
+          <controls:BirdConfigPreviewText Text="{Binding PreviewText, Mode=OneWay}"
+                                          AutomationProperties.Name="生成的 bird.conf 内容" />
 
           <StackPanel IsVisible="{Binding IsEmpty}"
                       Spacing="4"

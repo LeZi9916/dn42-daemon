@@ -55,13 +55,19 @@ internal sealed class BirdConfigColorizer : DocumentColorizingTransformer
                 continue;
             }
 
-            if (!_tokensByLine.TryGetValue(token.Line, out var lineTokens))
+            var line = token.Line;
+            AddToken(line, token);
+            if (token.Kind == BirdSyntaxTokenKind.Comment)
             {
-                lineTokens = [];
-                _tokensByLine[token.Line] = lineTokens;
+                for (var index = 0; index < token.Text.Length; index++)
+                {
+                    if (token.Text[index] == '\n' ||
+                        token.Text[index] == '\r' && (index + 1 == token.Text.Length || token.Text[index + 1] != '\n'))
+                    {
+                        AddToken(++line, token);
+                    }
+                }
             }
-
-            lineTokens.Add(token);
         }
 
         _errorLines.Clear();
@@ -72,6 +78,20 @@ internal sealed class BirdConfigColorizer : DocumentColorizingTransformer
                 _errorLines.Add(diagnostic.Line);
             }
         }
+    }
+
+    /// <summary>Registers a token on one document line.</summary>
+    /// <param name="line">The one-based line number.</param>
+    /// <param name="token">The source token that intersects the line.</param>
+    private void AddToken(int line, BirdSyntaxToken token)
+    {
+        if (!_tokensByLine.TryGetValue(line, out var lineTokens))
+        {
+            lineTokens = [];
+            _tokensByLine[line] = lineTokens;
+        }
+
+        lineTokens.Add(token);
     }
 
     /// <summary>

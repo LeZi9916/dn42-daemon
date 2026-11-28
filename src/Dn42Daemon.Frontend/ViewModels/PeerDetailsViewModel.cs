@@ -241,7 +241,7 @@ public sealed partial class PeerDetailsViewModel : ObservableObject
         RawContentText = peer.Block.Content;
 
         var definition = peer.GetDefinition();
-        if (definition is null)
+        if (peer.EffectiveDefinition is not { } effective)
         {
             Ipv4ChannelText = Empty;
             Ipv6ChannelText = Empty;
@@ -249,11 +249,11 @@ public sealed partial class PeerDetailsViewModel : ObservableObject
         }
         else
         {
-            LocalAsText = ValueOrDash(definition.LocalAs);
-            SourceAddressText = ValueOrDash(definition.SourceAddress);
-            Ipv4ChannelText = DescribeChannel(definition.Ipv4);
-            Ipv6ChannelText = DescribeChannel(definition.Ipv6);
-            FlagsText = DescribeFlags(definition);
+            LocalAsText = ValueOrDash(effective.LocalAs);
+            SourceAddressText = ValueOrDash(effective.SourceAddress);
+            Ipv4ChannelText = DescribeChannel(effective.Ipv4);
+            Ipv6ChannelText = DescribeChannel(effective.Ipv6);
+            FlagsText = DescribeFlags(effective);
         }
 
         var preview = PeerProtocolPreviewBuilder.Build(definition, peer.Block.Content, values);
@@ -319,7 +319,7 @@ public sealed partial class PeerDetailsViewModel : ObservableObject
     /// </summary>
     /// <param name="channel">The channel.</param>
     /// <returns>The string.</returns>
-    private static string DescribeChannel(BirdPeerChannel channel)
+    internal static string DescribeChannel(BirdPeerChannel channel)
     {
         if (!channel.Enabled)
         {

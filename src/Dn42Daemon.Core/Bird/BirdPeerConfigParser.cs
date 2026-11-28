@@ -119,8 +119,8 @@ public static class BirdPeerConfigParser
         source.Add(nameof(BirdPeerDefinition.Name), nameToken.Start, name.Length == 0 ? nameToken.Start : nameToken.End);
         source.Add(nameof(BirdPeerDefinition.Template), tokens[templateStart].Start,
             template.Length == 0 ? tokens[templateStart].Start : tokens[templateStart + 1].End);
-        var builder = new PeerBuilder { Name = name, Template = template, Source = source };
-        ParseBody(tokens, headerIndex + 1, closeIndex, content, builder);
+        var builder = new PeerBuilder { Name = name, Template = template };
+        ParseBody(tokens, headerIndex + 1, closeIndex, content, builder, source);
         if (builder.UnsupportedReason is not null)
         {
             return Unsupported(builder.UnsupportedReason, warnings);
@@ -233,6 +233,65 @@ public static class BirdPeerConfigParser
         return names;
     }
 
+    /// <summary>Parses declaration bodies from the root template to the edited protocol.</summary>
+    /// <param name="peer">The explicitly configured peer.</param>
+    /// <param name="declarations">Active declarations indexed by their unquoted name.</param>
+    /// <returns>The effective peer, or the explicit peer if a declaration is unavailable or ambiguous.</returns>
+    internal static BirdPeerDefinition ResolveInheritance(BirdPeerDefinition peer, IReadOnlyDictionary<string, string?> declarations)
+    {
+        if (string.IsNullOrWhiteSpace(peer.Template))
+        {
+            return peer;
+        }
+
+        var layers = new Stack<string>();
+        var visited = new HashSet<string>(StringComparer.Ordinal) { peer.Name.Trim('\'') };
+        var parent = peer.Template;
+        while (parent.Length > 0)
+        {
+            var symbol = parent.Trim('\'');
+            if (!visited.Add(symbol) || !declarations.TryGetValue(symbol, out var declaration) || declaration is null)
+            {
+                return peer;
+            }
+
+            var tokens = BirdConfigLexer.Tokenize(declaration).Where(static token => !token.IsTrivia).ToList();
+            parent = tokens.Count > 4 && tokens[3].Text == "from" ? tokens[4].Text : string.Empty;
+            layers.Push(declaration);
+        }
+
+        string source;
+        try
+        {
+            source = BirdPeerConfigWriter.Write(peer);
+        }
+        catch (ArgumentException)
+        {
+            return peer;
+        }
+
+        var builder = new PeerBuilder { Name = peer.Name, Template = peer.Template };
+        foreach (var layer in layers.Append(source))
+        {
+            var tokens = BirdConfigLexer.Tokenize(layer).Where(static token => !token.IsTrivia).ToList();
+            var open = tokens.FindIndex(static token => token.Text == "{");
+            var close = open < 0 ? -1 : FindMatchingClose(tokens, open);
+            if (close < 0 ||
+                tokens.Any(static token => token.Text == "include"))
+            {
+                return peer;
+            }
+
+            ParseBody(tokens, open + 1, close, layer, builder, source: null);
+            if (builder.UnsupportedReason is not null)
+            {
+                return peer;
+            }
+        }
+
+        return builder.Build();
+    }
+
     /// <summary>
     /// Parses the body.
     /// </summary>
@@ -241,13 +300,17 @@ public static class BirdPeerConfigParser
     /// <param name="end">The end.</param>
     /// <param name="text">The text.</param>
     /// <param name="builder">The builder.</param>
+    /// <param name="source">Optional source ranges for editing a standalone declaration.</param>
     private static void ParseBody(
         List<BirdSyntaxToken> tokens,
         int start,
         int end,
         string text,
-        PeerBuilder builder)
+        PeerBuilder builder,
+        BirdPeerSource? source)
     {
+        var hasIpv4 = false;
+        var hasIpv6 = false;
         var index = start;
         while (index < end)
         {
@@ -275,14 +338,15 @@ public static class BirdPeerConfigParser
             if (first is "ipv4" or "ipv6" &&
                 (index + 1 == statementEnd || tokens[index + 1].Text == "{"))
             {
-                var maybePresent = first == "ipv4" ? builder.Ipv4.Enabled : builder.Ipv6.Enabled;
+                var maybePresent = first == "ipv4" ? hasIpv4 : hasIpv6;
                 if (maybePresent)
                 {
                     builder.UnsupportedReason = "配置块包含重复的 IP 通道，请在 Bird 配置块中编辑。";
                     return;
                 }
 
-                var channel = new BirdPeerChannel { Enabled = true };
+                var inherited = first == "ipv4" ? builder.Ipv4 : builder.Ipv6;
+                var channel = inherited with { Enabled = true };
                 if (index + 1 < statementEnd)
                 {
                     var close = FindMatchingClose(tokens, index + 1);
@@ -292,19 +356,21 @@ public static class BirdPeerConfigParser
                         return;
                     }
 
-                    channel = ParseChannel(tokens, index, close, statementEnd, text);
+                    channel = ParseChannel(tokens, index, close, statementEnd, text, channel);
                 }
 
                 if (first == "ipv4")
                 {
                     builder.Ipv4 = channel;
+                    hasIpv4 = true;
                 }
                 else
                 {
                     builder.Ipv6 = channel;
+                    hasIpv6 = true;
                 }
 
-                builder.Source.Add(first == "ipv4" ? nameof(BirdPeerDefinition.Ipv4) : nameof(BirdPeerDefinition.Ipv6),
+                source?.Add(first == "ipv4" ? nameof(BirdPeerDefinition.Ipv4) : nameof(BirdPeerDefinition.Ipv6),
                     tokens[index].Start, endOffset);
             }
             else
@@ -315,7 +381,7 @@ public static class BirdPeerConfigParser
                     builder.ExtraConfig.Add(text[tokens[index].Start..endOffset]);
                 }
 
-                builder.Source.Add(field, tokens[index].Start, endOffset);
+                source?.Add(field, tokens[index].Start, endOffset);
             }
 
             index = statementEnd + 1;
@@ -328,12 +394,17 @@ public static class BirdPeerConfigParser
     /// <param name="close">The closing brace index.</param>
     /// <param name="terminator">The channel semicolon index.</param>
     /// <param name="text">The complete peer text.</param>
+    /// <param name="channel">The channel settings inherited from earlier declarations.</param>
     /// <returns>The channel fields and their original source.</returns>
-    private static BirdPeerChannel ParseChannel(List<BirdSyntaxToken> tokens, int first, int close, int terminator, string text)
+    private static BirdPeerChannel ParseChannel(
+        List<BirdSyntaxToken> tokens, int first, int close, int terminator, string text, BirdPeerChannel channel)
     {
         var source = new BirdPeerSource(text, tokens[close].Start, "        ");
-        var channel = new BirdPeerChannel { Enabled = true };
         var extra = new List<string>();
+        if (channel.Extra.Length > 0)
+        {
+            extra.Add(channel.Extra);
+        }
         for (var index = first + 2; index < close;)
         {
             var end = FindStatementEnd(tokens, index, close);
@@ -699,9 +770,6 @@ public static class BirdPeerConfigParser
     /// </summary>
     private sealed class PeerBuilder
     {
-        /// <summary>The recorded source ranges and original text.</summary>
-        public required BirdPeerSource Source { get; init; }
-
         /// <summary>The local endpoint IP.</summary>
         public string LocalAddress { get; set; } = string.Empty;
 
