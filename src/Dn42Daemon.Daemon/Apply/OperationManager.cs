@@ -76,6 +76,16 @@ public sealed class OperationManager
         return snapshot;
     }
 
+    /// <summary>Releases the matching completed snapshot after its outcome has been persisted.</summary>
+    /// <param name="snapshot">The exact snapshot recorded in the durable receipt.</param>
+    internal void ReleaseCompleted(OperationSnapshot snapshot)
+    {
+        if (snapshot.CompletedAt is not null)
+        {
+            _operations.TryRemove(new KeyValuePair<string, OperationSnapshot>(snapshot.Id, snapshot));
+        }
+    }
+
     /// <summary>
     /// Gets the snapshot for an operation identifier.
     /// </summary>

@@ -531,6 +531,7 @@ public sealed partial class ApplyCoordinator
         if (_apiJournal.Read(recovery.OperationId) is { } receipt)
         {
             _apiJournal.Write(receipt with { Outcome = operation });
+            _operations.ReleaseCompleted(operation);
         }
 
         return operation;
@@ -759,12 +760,36 @@ public sealed partial class ApplyCoordinator
     /// <summary>Checks whether a candidate has the same bytes as the current generation, including node-local inputs.</summary>
     /// <param name="state">Current generation metadata.</param>
     /// <param name="candidate">The prepared files.</param>
+    /// <param name="cancellationToken">Token checked while comparing files.</param>
     /// <returns>Whether the generated content is identical.</returns>
-    private bool CandidateMatchesGeneration(StateSnapshot? state, BirdGeneratedConfig candidate)
+    /// <exception cref="IOException">A generation file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">A generation file cannot be accessed.</exception>
+    /// <exception cref="OperationCanceledException">The comparison was canceled.</exception>
+    private bool CandidateMatchesGeneration(
+        StateSnapshot? state, BirdGeneratedConfig candidate, CancellationToken cancellationToken)
     {
-        var previous = _state.LoadGenerationFiles(state?.CurrentGeneration ?? 0);
-        return previous.Count == candidate.Files.Count && candidate.Files.All(file =>
-            previous.TryGetValue(file.Key, out var data) && data.AsSpan().SequenceEqual(file.Value));
+        Span<byte> expectedBuffer = stackalloc byte[ComparisonBufferSize];
+        Span<byte> candidateBuffer = stackalloc byte[ComparisonBufferSize];
+        var count = 0;
+        foreach (var (relativePath, storedPath) in _state.EnumerateGenerationFilePaths(state?.CurrentGeneration ?? 0))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!candidate.Files.TryGetValue(relativePath, out var content))
+            {
+                return false;
+            }
+
+            using var expected = File.OpenRead(storedPath);
+            using var proposed = new MemoryStream(content, writable: false);
+            if (!ContentsMatch(expected, proposed, expectedBuffer, candidateBuffer, cancellationToken))
+            {
+                return false;
+            }
+
+            count++;
+        }
+
+        return count == candidate.Files.Count;
     }
 
     /// <summary>Records an interrupted legacy confirmation that cannot be recovered automatically.</summary>

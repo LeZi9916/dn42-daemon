@@ -10,20 +10,83 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class PushViewModelTests
 {
-    /// <summary>A batch stops if the target SSH connection changes after the plan.</summary>
+    /// <summary>A batch stops if the target SSH connection changes after reading applied state.</summary>
     /// <returns>A task representing the test.</returns>
     [Fact]
     public async Task BatchDoesNotApplyAfterTheTargetReconnects()
     {
         using var session = new FrontendTestSession();
-        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 1);
-        session.Connection.OnPlanReturned = () => session.Connection.SimulateConnected("cn1");
+        session.Connection.StateReader = _ =>
+        {
+            session.Connection.SimulateConnected("cn1");
+            return Task.FromResult(FakeDaemonConnection.CreateState("cn1", 1));
+        };
 
         await session.Push.BatchPushCommand.ExecuteAsync(null);
 
-        Assert.Equal(1, session.Connection.PlanCount);
+        Assert.Equal(1, session.Connection.PullCount);
         Assert.Equal(0, session.Connection.ApplyCount);
         Assert.Contains("批量推送已停止", session.Push.StatusText, StringComparison.Ordinal);
+    }
+
+    /// <summary>A batch submits exactly one apply per node and reports the result confirmed by each daemon.</summary>
+    /// <returns>The asynchronous test.</returns>
+    [Fact]
+    public async Task BatchAppliesEachNodeOnceAndReportsUnchangedResults()
+    {
+        using var session = new FrontendTestSession();
+        session.Connection.SimulateConnected("cn2");
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 1);
+        session.Connection.ApplyResponder = manifest => FakeDaemonConnection.CreateOperation(
+            manifest.NodeName, OperationState.Succeeded, new ApplyResult
+            {
+                OperationId = manifest.NodeName,
+                Changed = manifest.NodeName == "cn2"
+            });
+
+        await session.Push.BatchPushCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, session.Connection.PullCount);
+        Assert.Equal(2, session.Connection.ApplyCount);
+        Assert.Equal(0, session.Connection.PlanCount);
+        Assert.Equal(0, session.Connection.ValidateCount);
+        Assert.Contains("cn1: 无变更", session.Push.StatusText, StringComparison.Ordinal);
+        Assert.Contains("cn2: Succeeded", session.Push.StatusText, StringComparison.Ordinal);
+    }
+
+    /// <summary>Reuses the loaded state only when the successful no-op receipt identifies the same generation.</summary>
+    /// <param name="matchingId">Whether the returned generation ID matches the loaded state.</param>
+    /// <returns>The asynchronous test.</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnchangedApplyRefreshesOnlyWhenTheGenerationDiffers(bool matchingId)
+    {
+        using var session = new FrontendTestSession();
+        session.Push.SelectedNodeName = "cn1";
+        var loaded = FakeDaemonConnection.CreateState("cn1", 4);
+        loaded.Drift.Add(new DriftItem { Kind = "changed_file", Target = "bird.conf", Detail = "Detected drift." });
+        session.Connection.State = loaded;
+        await session.Push.PullStateCommand.ExecuteAsync(null);
+
+        session.Connection.ApplyOperation = FakeDaemonConnection.CreateOperation("unchanged", OperationState.Succeeded,
+            new ApplyResult
+            {
+                OperationId = "unchanged",
+                State = new StateSnapshot
+                {
+                    NodeName = loaded.NodeName,
+                    CurrentGeneration = loaded.CurrentGeneration,
+                    CurrentGenerationId = matchingId ? loaded.CurrentGenerationId : "different-id"
+                }
+            });
+
+        await session.Push.ApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, session.Connection.ApplyCount);
+        Assert.Equal(matchingId ? 1 : 2, session.Connection.PullCount);
+        Assert.Contains("无变更", session.Push.StatusText, StringComparison.Ordinal);
+        Assert.Contains("漂移 1", session.Push.RemoteSummary, StringComparison.Ordinal);
     }
 
     /// <summary>Read-only SSH operators can plan without enabling write or validation controls.</summary>

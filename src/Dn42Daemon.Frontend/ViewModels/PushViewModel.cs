@@ -669,7 +669,25 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
             else
             {
                 StopCountdown();
-                await RefreshStateAsync("应用完成");
+                if (operation.State == OperationState.Succeeded && operation.Result is { Changed: false } result)
+                {
+                    if (result.State is { } reported && _remoteState is { } loaded &&
+                        string.Equals(reported.NodeName, build.Manifest.NodeName, StringComparison.Ordinal) &&
+                        loaded.CurrentGeneration == reported.CurrentGeneration &&
+                        string.Equals(loaded.CurrentGenerationId, reported.CurrentGenerationId, StringComparison.Ordinal))
+                    {
+                        StatusText = $"无变更：{reported.NodeName} 当前代次 {reported.CurrentGeneration}。";
+                        Notify("推送部署", StatusText);
+                    }
+                    else
+                    {
+                        await RefreshStateAsync("无变更");
+                    }
+                }
+                else
+                {
+                    await RefreshStateAsync("应用完成");
+                }
             }
         }
         catch (DaemonClientException exception) when (exception.Code == "operation_outcome_unknown")
@@ -743,36 +761,25 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
                         state,
                         _secretVault,
                         BuildOptions());
-                    var validation = await _multiNode.ValidateAsync(node, build.Manifest, CancellationToken.None);
                     if (!IsBatchTargetCurrent(snapshot, node, profile))
                     {
                         return;
-                    }
-
-                    if (!validation.Valid)
-                    {
-                        hadFailure = true;
-                        summary.Add($"{node}: 校验失败");
-                        continue;
-                    }
-
-                    var plan = await _multiNode.PlanAsync(node, build.Manifest, CancellationToken.None);
-                    if (!IsBatchTargetCurrent(snapshot, node, profile))
-                    {
-                        return;
-                    }
-
-                    if (!plan.Changed)
-                    {
-                        summary.Add($"{node}: 无变更");
-                        continue;
                     }
 
                     var operation = await _multiNode.ApplyAsync(node, build.Manifest, CancellationToken.None);
+                    if (!IsBatchTargetCurrent(snapshot, node, profile))
+                    {
+                        return;
+                    }
+
                     if (operation.State is OperationState.Failed or OperationState.RollbackFailed or OperationState.RecoveryRequired)
                     {
                         hadFailure = true;
                         summary.Add($"{node}: 失败 ({operation.Error ?? operation.State.ToString()})");
+                    }
+                    else if (operation.State == OperationState.Succeeded && operation.Result is { Changed: false })
+                    {
+                        summary.Add($"{node}: 无变更");
                     }
                     else
                     {

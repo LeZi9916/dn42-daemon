@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Hashing;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Daemon.Apply;
@@ -540,6 +541,107 @@ public sealed class ApplyCoordinatorTests
             var audit = new AuditLog(root);
             var entries = audit.Read(DateTimeOffset.UtcNow, 10);
             Assert.Contains(entries, static entry => string.Equals(entry.Action, "reconcile", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Checks unchanged and changed pushed configurations when a node-local include is involved.</summary>
+    /// <returns>The asynchronous apply test.</returns>
+    [Fact]
+    public async Task UnchangedPushSkipsBirdCommandsUntilItsLocalIncludeChanges()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var configuration = CreateConfiguration(root, birdEnabled: true);
+            var include = Path.Combine(root, "node-input.conf");
+            configuration.Bird.AllowedNodeIncludes.Add(include);
+            await File.WriteAllTextAsync(include, "define LOCAL_AS = 64512;\n", token);
+            var content = $"include \"{include}\";\ndefine EFFECTIVE_AS = LOCAL_AS;\n";
+            var store = new StateStore(root);
+            var runner = new RecordingProcessRunner();
+            await using var coordinator = new ApplyCoordinator(
+                configuration, store, runner, new OperationManager(), NullLogger<ApplyCoordinator>.Instance);
+            var initial = await coordinator.ApplyAsync(CreateManifest(0, content), "admin", token);
+            Assert.Equal(OperationState.Succeeded, initial.State);
+            var audit = new AuditLog(root);
+            var month = store.LoadState()!.LastApply!.AppliedAt;
+            var commandCount = runner.Calls.Count;
+            var noOpId = Guid.NewGuid().ToString("N");
+            var unchanged = await coordinator.ApplyFromApiAsync(
+                CreateManifest(1, content), "admin", noOpId, static () => true, token);
+
+            Assert.Equal(OperationState.Succeeded, unchanged.State);
+            Assert.False(unchanged.Result?.Changed);
+            Assert.Equal(1, unchanged.Result?.State?.CurrentGeneration);
+            Assert.Equal(commandCount, runner.Calls.Count);
+            Assert.Single(store.ListGenerations());
+            Assert.Single(audit.Read(month, 10));
+            Assert.Single(Directory.EnumerateFiles(Path.Combine(root, "apply-operations")));
+
+            await File.WriteAllTextAsync(include, "define LOCAL_AS = 64513;\n", token);
+            var changed = await coordinator.ApplyFromApiAsync(
+                CreateManifest(1, content), "admin", Guid.NewGuid().ToString("N"), static () => true, token);
+
+            Assert.True(changed.Result?.Changed);
+            Assert.Equal(2, store.LoadState()?.CurrentGeneration);
+            Assert.Equal(2, CountReloads(runner, configuration.Bird.Ctl));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Checks large files in the stored generation tree for exact byte drift.</summary>
+    /// <returns>The asynchronous comparison test.</returns>
+    [Fact]
+    public async Task DriftDetectsChangedAndMissingFilesInAnOlderGenerationTree()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var configuration = CreateConfiguration(root);
+            var store = new StateStore(root);
+            var content = new byte[(1024 * 1024) + 1];
+            var relative = BirdIncludePolicy.SnapshotPrefix + new string('0', 64) + ".conf";
+            store.SaveGeneration(new GenerationRecord
+            {
+                Generation = 1,
+                GenerationId = "legacy",
+                Actor = "admin",
+                BirdConfHash = string.Empty
+            }, new Dictionary<string, byte[]> { [relative] = content });
+            store.SaveState(new StateSnapshot
+            {
+                NodeName = "cn1",
+                CurrentGeneration = 1,
+                CurrentGenerationId = "legacy"
+            });
+            Assert.Equal(relative, Assert.Single(store.LoadGenerationIncludes(1)).Key);
+            var installed = BirdConfigPaths.ToAbsolutePath(configuration.Bird.Root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+            await File.WriteAllBytesAsync(installed, content, token);
+            await using var coordinator = new ApplyCoordinator(
+                configuration, store, new NoopProcessRunner(), new OperationManager(), NullLogger<ApplyCoordinator>.Instance);
+
+            Assert.Empty((await coordinator.GetStateWithDriftAsync(token))!.Drift);
+
+            content[^1] = 1;
+            await File.WriteAllBytesAsync(installed, content, token);
+            var changed = Assert.Single((await coordinator.GetStateWithDriftAsync(token))!.Drift);
+            Assert.Equal("changed_file", changed.Kind);
+            Assert.Equal(relative, changed.Target);
+
+            File.Delete(installed);
+            var missing = Assert.Single((await coordinator.GetStateWithDriftAsync(token))!.Drift);
+            Assert.Equal("missing_file", missing.Kind);
+            Assert.Equal(relative, missing.Target);
         }
         finally
         {

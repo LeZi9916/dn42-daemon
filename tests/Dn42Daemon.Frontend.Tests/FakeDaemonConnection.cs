@@ -61,8 +61,8 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
     /// <summary>Gets or sets an asynchronous override for applied-state reads.</summary>
     public Func<CancellationToken, Task<StateSnapshot>>? StateReader { get; set; }
 
-    /// <summary>Runs before the plan is returned to a batch caller.</summary>
-    public Action? OnPlanReturned { get; set; }
+    /// <summary>Supplies the apply result for a particular manifest when configured.</summary>
+    public Func<ApplyManifest, OperationSnapshot>? ApplyResponder { get; set; }
 
     /// <summary>Gets or sets the role reported for the next connected node.</summary>
     public TrustRole Role { get; set; } = TrustRole.Admin;
@@ -427,7 +427,6 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
         PlanCount++;
         ThrowIfFailing();
         PlannedManifests.Add(manifest);
-        OnPlanReturned?.Invoke();
         return Task.FromResult(Plan);
     }
 
@@ -458,7 +457,7 @@ internal sealed class FakeDaemonConnection : IConnectionService, IMultiNodeConne
         ApplyCount++;
         ThrowIfFailing();
         AppliedManifests.Add(manifest);
-        return Task.FromResult(ApplyOperation);
+        return Task.FromResult(ApplyResponder?.Invoke(manifest) ?? ApplyOperation);
     }
 
     /// <summary>

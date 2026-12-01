@@ -349,6 +349,16 @@ public sealed class StateStore
         return ReadGenerationFiles(Path.Combine(GetGenerationDirectory(generation), "bird"));
     }
 
+    /// <summary>Enumerates deployed files without reading their contents.</summary>
+    /// <param name="generation">The generation whose deployed files are enumerated.</param>
+    /// <returns>The BIRD-relative and stored paths of each deployed file.</returns>
+    /// <exception cref="IOException">The generation directory cannot be enumerated.</exception>
+    /// <exception cref="UnauthorizedAccessException">The generation directory cannot be accessed.</exception>
+    public IEnumerable<(string RelativePath, string StoredPath)> EnumerateGenerationFilePaths(long generation)
+    {
+        return EnumerateFilePaths(Path.Combine(GetGenerationDirectory(generation), "bird"));
+    }
+
     /// <summary>Loads the exact bytes of a deployed file in a generation.</summary>
     /// <param name="generation">The generation that owns the file.</param>
     /// <param name="path">The file path relative to the BIRD root.</param>
@@ -396,16 +406,30 @@ public sealed class StateStore
     private static Dictionary<string, byte[]> ReadGenerationFiles(string directory)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        if (Directory.Exists(directory))
+        foreach (var (relativePath, storedPath) in EnumerateFilePaths(directory))
         {
-            foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-            {
-                var relative = Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/');
-                files[relative] = File.ReadAllBytes(path);
-            }
+            files[relativePath] = File.ReadAllBytes(storedPath);
         }
 
         return files;
+    }
+
+    /// <summary>Enumerates normalized paths under a generation subtree.</summary>
+    /// <param name="directory">The root of the subtree to enumerate.</param>
+    /// <returns>The relative and stored paths in enumeration order.</returns>
+    /// <exception cref="IOException">The directory cannot be enumerated.</exception>
+    /// <exception cref="UnauthorizedAccessException">The directory cannot be accessed.</exception>
+    private static IEnumerable<(string RelativePath, string StoredPath)> EnumerateFilePaths(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            yield break;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+        {
+            yield return (Path.GetRelativePath(directory, path).Replace(Path.DirectorySeparatorChar, '/'), path);
+        }
     }
 
     /// <summary>

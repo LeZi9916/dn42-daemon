@@ -587,6 +587,7 @@ public sealed class ApiRouterAdminEndpointTests
         await harness.Router.HandleAsync(first);
         Assert.Equal(StatusCodes.Status200OK, first.Response.StatusCode);
         var originalGeneration = harness.State.LoadState()!.CurrentGeneration;
+        Assert.Null(harness.Coordinator.Operations.Get(operationId));
 
         await using var restarted = new Harness("Admin", harness.Root);
         var duplicate = Harness.CreateRequest("/v2/apply", payload);
@@ -604,6 +605,97 @@ public sealed class ApiRouterAdminEndpointTests
         });
         await restarted.Router.HandleAsync(conflicting);
         Assert.Equal(StatusCodes.Status409Conflict, conflicting.Response.StatusCode);
+    }
+
+    /// <summary>Verifies streamed hashing matches existing receipts for non-ASCII text and large blobs.</summary>
+    /// <returns>The asynchronous endpoint test.</returns>
+    [Fact]
+    public async Task UnchangedApplyUsesTheExistingDigestAndRemainsQueryableAfterRestart()
+    {
+        await using var harness = new Harness("Admin");
+        var operationId = Guid.NewGuid().ToString("N");
+        var large = new byte[(1024 * 1024) + 1];
+        large[^1] = 0xff;
+        var small = "sample"u8.ToArray();
+        var manifest = new ApplyManifest
+        {
+            NodeName = "cn1",
+            RequestId = "无变更 😀",
+            Blobs = new Dictionary<string, byte[]>
+            {
+                [ContentHash.Sha256Hex(large)] = large,
+                [ContentHash.Sha256Hex(small)] = small
+            }
+        };
+        var oldDigest = ContentHash.Sha256Hex(
+            JsonSerializer.SerializeToUtf8Bytes(manifest, Dn42JsonContext.Default.ApplyManifest));
+        var request = new ApplyRequest { OperationId = operationId, Manifest = manifest };
+        var apply = Harness.CreateRequest("/v2/apply", request);
+
+        await harness.Router.HandleAsync(apply);
+
+        using (var body = ReadResponse(apply))
+        {
+            var operation = body.RootElement.GetProperty("operation");
+            Assert.Equal(operationId, operation.GetProperty("id").GetString());
+            Assert.False(operation.GetProperty("result").GetProperty("changed").GetBoolean());
+            Assert.Equal(0, operation.GetProperty("result").GetProperty("state").GetProperty("currentGeneration").GetInt64());
+        }
+
+        var journal = new ApiApplyJournal(harness.Root);
+        Assert.Equal(oldDigest, journal.Read(operationId)?.RequestDigest);
+        Assert.Null(harness.Coordinator.Operations.Get(operationId));
+        Assert.Single(Directory.EnumerateFiles(Path.Combine(harness.Root, "apply-operations")));
+
+        await using var restarted = new Harness("Admin", harness.Root);
+        var lookup = Harness.CreateRequest("/v2/operations/get", new OperationRequest { OperationId = operationId });
+        await restarted.Router.HandleAsync(lookup);
+        using (var body = ReadResponse(lookup))
+        {
+            Assert.False(body.RootElement.GetProperty("operation").GetProperty("result").GetProperty("changed").GetBoolean());
+        }
+
+        var replay = Harness.CreateRequest("/v2/apply", request);
+        await restarted.Router.HandleAsync(replay);
+        Assert.Equal(StatusCodes.Status200OK, replay.Response.StatusCode);
+
+        var conflict = Harness.CreateRequest("/v2/apply", new ApplyRequest
+        {
+            OperationId = operationId,
+            Manifest = new ApplyManifest { NodeName = "cn1", RequestId = "different" }
+        });
+        await restarted.Router.HandleAsync(conflict);
+        Assert.Equal(StatusCodes.Status409Conflict, conflict.Response.StatusCode);
+        Assert.Single(Directory.EnumerateFiles(Path.Combine(harness.Root, "apply-operations")));
+        Assert.Null(restarted.State.LoadState());
+    }
+
+    /// <summary>Verifies no-op success is returned only after the completed receipt is written.</summary>
+    /// <returns>The asynchronous endpoint test.</returns>
+    [Fact]
+    public async Task UnchangedApplyCanBeRetriedWhenAdmissionCannotWriteTheReceipt()
+    {
+        await using var harness = new Harness("Admin");
+        var receiptDirectory = Path.Combine(harness.Root, "apply-operations");
+        await File.WriteAllTextAsync(receiptDirectory, "blocking file", TestContext.Current.CancellationToken);
+        var id = Guid.NewGuid().ToString("N");
+        var request = new ApplyRequest
+        {
+            OperationId = id,
+            Manifest = new ApplyManifest { NodeName = "cn1", RequestId = "receipt-failure" }
+        };
+        var attempt = Harness.CreateRequest("/v2/apply", request);
+        await harness.Router.HandleAsync(attempt);
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, attempt.Response.StatusCode);
+        Assert.Null(harness.Coordinator.Operations.Get(id));
+        Assert.Null(harness.State.LoadState());
+
+        File.Delete(receiptDirectory);
+        var retry = Harness.CreateRequest("/v2/apply", request);
+        await harness.Router.HandleAsync(retry);
+        Assert.Equal(StatusCodes.Status200OK, retry.Response.StatusCode);
+        Assert.Equal(OperationState.Succeeded, new ApiApplyJournal(harness.Root).Read(id)?.Outcome?.State);
     }
 
     /// <summary>Tests the durable apply boundary independently of the HTTP response stream.</summary>

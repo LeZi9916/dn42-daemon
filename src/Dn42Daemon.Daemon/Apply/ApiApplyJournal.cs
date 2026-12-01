@@ -33,7 +33,7 @@ internal sealed class ApiApplyJournal(string storageRoot)
     }
 
     /// <summary>Admits a new operation before any node side effects and enforces the receipt budget.</summary>
-    /// <param name="record">The stable request identity and digest.</param>
+    /// <param name="record">The stable request identity, digest, and outcome if already known.</param>
     /// <exception cref="ApplyException">The journal cannot admit another operation within its budget.</exception>
     /// <exception cref="IOException">The admission could not be persisted.</exception>
     internal void Admit(ApiApplyRecord record)

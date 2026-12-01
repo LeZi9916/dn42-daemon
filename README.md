@@ -53,6 +53,17 @@ dotnet build Dn42Daemon.sln -c Release
 
 在 Linux 上使用真实 OpenSSH 连接检查管理员和只读账号的权限、SSH 公钥撤销、Unix socket 权限和操作断线恢复。WSL 的运行目录应位于 Linux 文件系统，避免把 Unix socket 放在 `/mnt/c`。
 
+### Linux 内存长测
+
+在装有 BIRD 2 和 OpenSSH 的隔离 Linux VM 上，依次测试同一 RID 的两份 Native AOT 产物：
+
+```bash
+sudo python3 tests/daemon-memory-soak.py --baseline /tmp/baseline/dn42-daemon \
+  --optimized /tmp/optimized/dn42-daemon --output /tmp/dn42-memory-results --gc-comparison
+```
+
+每份产物默认运行 8 小时，生成请求与内存采样 CSV、统计摘要和 PSS 时序图。`--gc-comparison` 追加两组较短的 GC 对照。
+
 ### 发布 AOT / 桌面端
 
 ```bash

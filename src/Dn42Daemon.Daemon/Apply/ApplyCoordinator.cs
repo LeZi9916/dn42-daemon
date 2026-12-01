@@ -23,6 +23,9 @@ namespace Dn42Daemon.Daemon.Apply;
 /// </summary>
 public sealed partial class ApplyCoordinator : IAsyncDisposable
 {
+    /// <summary>Maximum bytes read from each stream in one BIRD file comparison.</summary>
+    private const int ComparisonBufferSize = 8 * 1024;
+
     /// <summary>
     /// Daemon configuration that supplies paths, binary names, limits, and timeouts.
     /// </summary>
@@ -830,6 +833,17 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             return inMemory;
         }
 
+        // A query can read the admission before a concurrent completion releases its snapshot.
+        if (record.Outcome?.CompletedAt is null)
+        {
+            record = _apiJournal.Read(record.OperationId) ?? record;
+        }
+
+        if (record.Outcome is { } compact && compact.Result?.Changed != true)
+        {
+            return compact;
+        }
+
         var state = _state.LoadState();
         if (record.Outcome is { } outcome)
         {
@@ -951,7 +965,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             {
                 candidate ??= GenerateStandalone(manifest, blobs, recordedBirdFiles);
                 birdReloadNeeded = _configuration.Bird.Enabled &&
-                    (plan.BirdConfChanged || plan.BlocksChanged > 0 || !CandidateMatchesGeneration(current, candidate));
+                    (plan.BirdConfChanged || plan.BlocksChanged > 0 ||
+                     !CandidateMatchesGeneration(current, candidate, cancellationToken));
                 if (_configuration.Bird.Enabled && (plan.Changed || birdReloadNeeded))
                 {
                     var validation = await _validator.ValidateAsync(candidate, _configuration.Bird.Root, cancellationToken)
@@ -965,27 +980,22 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             }
 
             cancellationToken = BeginMutation(authorize, cancellationToken);
-            if (digest is not null)
-            {
-                receipt = CreateReceipt(operationId, actor, digest);
-                _apiJournal.Admit(receipt);
-            }
-
-            LogApplyStarted(_logger, operationId, manifest.NodeName, actor);
-            _operations.Create(operationId, OperationState.Queued);
             if (!plan.Changed && !birdReloadNeeded)
             {
-                var unchanged = _operations.Update(operationId, OperationState.Succeeded, 100, new ApplyResult
-                {
-                    OperationId = operationId,
-                    Changed = false,
-                    State = current ?? CreateEmptyState()
-                });
-                PersistApiOutcome(receipt, unchanged);
+                var unchanged = CompleteUnchangedApply(operationId, actor, digest, current);
                 LogApplyCompleted(_logger, operationId, false);
                 return unchanged;
             }
 
+            if (digest is not null)
+            {
+                var admission = CreateReceipt(operationId, actor, digest);
+                _apiJournal.Admit(admission);
+                receipt = admission;
+            }
+
+            LogApplyStarted(_logger, operationId, manifest.NodeName, actor);
+            _operations.Create(operationId, OperationState.Queued);
             var output = candidate!;
             recovery = CreateRecovery(operationId, current);
             recovery.CandidateGeneration = (current?.CurrentGeneration ?? 0) + 1;
@@ -1166,20 +1176,54 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         }
     }
 
-    /// <summary>Hashes a serialized request without retaining its secret-bearing bytes.</summary>
+    /// <summary>Completes an apply that requires no mutation with a single durable admission.</summary>
+    /// <param name="operationId">Identifier of the apply operation.</param>
+    /// <param name="actor">Authenticated operator.</param>
+    /// <param name="digest">Request digest for a remote apply, or null for a local apply.</param>
+    /// <param name="current">Applied state at the time of the comparison.</param>
+    /// <returns>The completed operation with its current state for the caller.</returns>
+    /// <exception cref="ApplyException">The durable receipt budget is exhausted.</exception>
+    /// <exception cref="IOException">The completed receipt cannot be saved.</exception>
+    /// <exception cref="UnauthorizedAccessException">The receipt directory cannot be accessed.</exception>
+    private OperationSnapshot CompleteUnchangedApply(string operationId, string actor, string? digest, StateSnapshot? current)
+    {
+        var result = new ApplyResult
+        {
+            OperationId = operationId,
+            Changed = false,
+            State = current ?? CreateEmptyState()
+        };
+        if (digest is null)
+        {
+            _operations.Create(operationId, OperationState.Queued);
+            return _operations.Update(operationId, OperationState.Succeeded, 100, result);
+        }
+
+        var receipt = CreateReceipt(operationId, actor, digest);
+        var operation = new OperationSnapshot
+        {
+            Id = operationId,
+            State = OperationState.Succeeded,
+            Progress = 100,
+            StartedAt = receipt.StartedAt,
+            CompletedAt = _time.GetUtcNow(),
+            Result = result
+        };
+        _apiJournal.Admit(receipt with { Outcome = operation });
+        return operation;
+    }
+
+    /// <summary>Hashes the manifest's UTF-8 JSON representation as it is serialized.</summary>
     /// <param name="manifest">Manifest to fingerprint for request deduplication.</param>
     /// <returns>Hexadecimal SHA-256 request digest.</returns>
+    /// <exception cref="InvalidOperationException">The SHA-256 transform did not produce a digest.</exception>
     private static string DigestManifest(ApplyManifest manifest)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(manifest, Dn42JsonContext.Default.ApplyManifest);
-        try
-        {
-            return ContentHash.Sha256Hex(bytes);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(bytes);
-        }
+        using var hash = SHA256.Create();
+        using var input = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        JsonSerializer.Serialize(input, manifest, Dn42JsonContext.Default.ApplyManifest);
+        input.FlushFinalBlock();
+        return Convert.ToHexStringLower(hash.Hash ?? throw new InvalidOperationException("No apply request digest was produced."));
     }
 
     /// <summary>Persists an API result after the operation has already completed.</summary>
@@ -1195,10 +1239,47 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         try
         {
             _apiJournal.Write(record with { Outcome = outcome });
+            _operations.ReleaseCompleted(outcome);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             LogApplyOutcomeWriteFailed(_logger, exception, record.OperationId);
+        }
+    }
+
+    /// <summary>Compares two BIRD files using reusable buffers and exact byte equality.</summary>
+    /// <param name="expected">Stream containing the recorded bytes.</param>
+    /// <param name="actual">Stream containing the bytes being compared.</param>
+    /// <param name="expectedBuffer">Scratch buffer for the recorded file.</param>
+    /// <param name="actualBuffer">Scratch buffer of the same size for the compared file.</param>
+    /// <param name="cancellationToken">Token checked before each read.</param>
+    /// <returns>Whether the two streams contain the same bytes.</returns>
+    /// <exception cref="IOException">A stream cannot be read.</exception>
+    /// <exception cref="OperationCanceledException">The comparison was canceled.</exception>
+    private static bool ContentsMatch(
+        Stream expected, Stream actual, Span<byte> expectedBuffer, Span<byte> actualBuffer,
+        CancellationToken cancellationToken)
+    {
+        if (expected.Length != actual.Length)
+        {
+            return false;
+        }
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var expectedCount = expected.ReadAtLeast(expectedBuffer, expectedBuffer.Length, throwOnEndOfStream: false);
+            var actualCount = actual.ReadAtLeast(actualBuffer, actualBuffer.Length, throwOnEndOfStream: false);
+            if (expectedCount != actualCount ||
+                !expectedBuffer[..expectedCount].SequenceEqual(actualBuffer[..actualCount]))
+            {
+                return false;
+            }
+
+            if (expectedCount < expectedBuffer.Length)
+            {
+                return true;
+            }
         }
     }
 
@@ -1208,7 +1289,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// </summary>
     /// <param name="cancellationToken">Token checked before state files are read.</param>
     /// <returns>State snapshot with drift, or null when no state has been applied.</returns>
-    /// <exception cref="OperationCanceledException">The token is canceled before state is read.</exception>
+    /// <exception cref="OperationCanceledException">The state read or file comparison was canceled.</exception>
+    /// <exception cref="IOException">An applied or deployed file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">An applied or deployed file cannot be accessed.</exception>
     public Task<StateSnapshot?> GetStateWithDriftAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -1219,9 +1302,11 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         }
 
         var drift = new List<DriftItem>();
-        var installedFiles = _state.LoadGenerationFiles(state.CurrentGeneration);
-        foreach (var (relative, expected) in installedFiles)
+        Span<byte> expectedBuffer = stackalloc byte[ComparisonBufferSize];
+        Span<byte> actualBuffer = stackalloc byte[ComparisonBufferSize];
+        foreach (var (relative, storedPath) in _state.EnumerateGenerationFilePaths(state.CurrentGeneration))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = BirdConfigPaths.ToAbsolutePath(_configuration.Bird.Root, relative);
             if (!File.Exists(path))
             {
@@ -1234,7 +1319,9 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 continue;
             }
 
-            if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+            using var expected = File.OpenRead(storedPath);
+            using var actual = File.OpenRead(path);
+            if (!ContentsMatch(expected, actual, expectedBuffer, actualBuffer, cancellationToken))
             {
                 drift.Add(new DriftItem
                 {
