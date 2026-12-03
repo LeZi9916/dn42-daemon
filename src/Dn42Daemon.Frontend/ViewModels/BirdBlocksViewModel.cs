@@ -53,6 +53,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// Backing field that stores the is Adjusting Order.
     /// </summary>
     private bool _isAdjustingOrder;
+    /// <summary>Whether the visible list is being reordered and restoring its selection.</summary>
+    private bool _isReorderingVisibleBlocks;
     /// <summary>
     /// Backing field that stores the syncing Global Override.
     /// </summary>
@@ -650,6 +652,11 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// <param name="value">The value to assign.</param>
     partial void OnSelectedBlockChanged(BlockRowViewModel? value)
     {
+        if (_isReorderingVisibleBlocks)
+        {
+            return;
+        }
+
         _editor.Load(value);
         UpdateMoveCommands();
         EditBlockCommand.NotifyCanExecuteChanged();
@@ -782,19 +789,29 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         SyncGlobalOverrideState();
     }
 
-    /// <summary>
-    /// Performs sync Visible Blocks Order.
-    /// </summary>
+    /// <summary>Reorders the visible blocks while preserving the selected row and its editor.</summary>
     private void SyncVisibleBlocksOrder()
     {
         var ordered = Blocks.Where(MatchesScope).ToList();
-        for (var target = 0; target < ordered.Count; target++)
+        var selected = SelectedBlock;
+        _isReorderingVisibleBlocks = true;
+        try
         {
-            var currentIndex = VisibleBlocks.IndexOf(ordered[target]);
-            if (currentIndex >= 0 && currentIndex != target)
+            for (var target = 0; target < ordered.Count; target++)
             {
-                VisibleBlocks.Move(currentIndex, target);
+                var currentIndex = VisibleBlocks.IndexOf(ordered[target]);
+                if (currentIndex >= 0 && currentIndex != target)
+                {
+                    VisibleBlocks.Move(currentIndex, target);
+                }
             }
+
+            // Moving a selected item can clear the ListBox selection during collection updates.
+            SelectedBlock = selected;
+        }
+        finally
+        {
+            _isReorderingVisibleBlocks = false;
         }
     }
 

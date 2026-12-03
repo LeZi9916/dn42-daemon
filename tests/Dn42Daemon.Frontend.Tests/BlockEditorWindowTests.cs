@@ -11,6 +11,7 @@ using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Controls;
 using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
+using System.Globalization;
 using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests;
@@ -98,6 +99,82 @@ public sealed class BlockEditorWindowTests
         finally
         {
             window.Close();
+        }
+    }
+
+    /// <summary>Verifies that changing order in the modal editor preserves the block, selection, and content.</summary>
+    /// <param name="global">Whether to reorder a global block instead of a node block.</param>
+    /// <param name="moveEarlier">Whether to move the block to the start instead of the end.</param>
+    /// <returns>The task that verifies saving the reordered block.</returns>
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task EditingOrderKeepsTheSelectedBlockAndItsContent(bool global, bool moveEarlier)
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Blocks;
+        blocks.SelectedNodeName = "cn1";
+        var target = blocks.VisibleBlocks.Skip(1).SkipLast(1).First(row => row.IsGlobal == global);
+        var order = moveEarlier ? blocks.VisibleBlocks[0].Order - 1 : blocks.VisibleBlocks[^1].Order + 1;
+        var originalContent = target.Content;
+        Assert.False(string.IsNullOrWhiteSpace(originalContent));
+
+        var view = new BirdBlocksView { DataContext = blocks };
+        var owner = new Window { Content = view, Width = 1120, Height = 860 };
+        var editor = new BlockEditorWindow { DataContext = session.Editor };
+        owner.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            owner.UpdateLayout();
+            var list = Assert.Single(view.GetVisualDescendants().OfType<ListBox>());
+            list.SelectedItem = target;
+            Assert.Same(target, blocks.SelectedBlock);
+
+            var closed = editor.ShowDialog(owner);
+            Dispatcher.UIThread.RunJobs();
+            editor.UpdateLayout();
+            var orderInput = Assert.Single(editor.GetVisualDescendants().OfType<TextBox>(),
+                box => box.Text == target.Order.ToString(CultureInfo.CurrentCulture));
+            var editorLostSelection = false;
+            session.Editor.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(BlockEditorViewModel.HasBlock) && !session.Editor.HasBlock)
+                {
+                    editorLostSelection = true;
+                }
+            };
+
+            Assert.True(orderInput.Focus());
+            orderInput.SelectAll();
+            editor.KeyTextInput(order.ToString(CultureInfo.CurrentCulture));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(order, target.Order);
+            Assert.Same(target, blocks.SelectedBlock);
+            Assert.Same(target, list.SelectedItem);
+            Assert.Equal(moveEarlier ? 0 : blocks.VisibleBlocks.Count - 1, blocks.VisibleBlocks.IndexOf(target));
+            Assert.False(editorLostSelection);
+            Assert.True(session.Editor.HasBlock);
+            Assert.Equal(originalContent, session.Editor.Content);
+            Assert.True(session.Editor.SaveToProjectCommand.CanExecute(null));
+
+            await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
+            var reloaded = ProjectStore.Load(session.Service.ProjectRoot!);
+            var blockSet = target.IsGlobal ? reloaded.GlobalBlocks : reloaded.NodeBlocks[target.NodeName!];
+            var saved = Assert.Single(blockSet.Blocks, block => block.Id == target.Id);
+            Assert.Equal(order, saved.Order);
+            Assert.Equal(originalContent, saved.Content);
+
+            editor.Close();
+            await closed;
+        }
+        finally
+        {
+            editor.Close();
+            owner.Close();
         }
     }
 
