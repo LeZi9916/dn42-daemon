@@ -89,7 +89,7 @@
     </DataTemplate>
     <DataTemplate DataType="vm:LinkedPeerEditorViewModel" x:DataType="vm:LinkedPeerEditorViewModel">
       <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="Peer 模板" VerticalAlignment="Center" Classes="label" />
           <ComboBox Grid.Column="1" ItemsSource="{Binding AvailableTemplates}"
                     SelectedItem="{Binding SelectedTemplate, Mode=TwoWay}" IsEnabled="{Binding CanChooseTemplate}"
@@ -100,6 +100,10 @@
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
+          <TextBlock Grid.Row="1" Grid.Column="1" Margin="0,6,0,0"
+                     Text="切换以所选模板的正文为起点，并沿用已填写的同名变量覆盖值。请检查生成预览后应用。"
+                     Classes="helper" TextWrapping="Wrap" IsVisible="{Binding IsChangingTemplate}"
+                     AutomationProperties.AutomationId="PeerTemplateSwitchHint" />
         </Grid>
         <Border Grid.Row="1" Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center"
                 IsVisible="{Binding IsBlankPeerSelected}">

@@ -39,6 +39,12 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     /// <summary>The block being edited, when updating an existing peer.</summary>
     private readonly BirdBlockDefinition? _block;
 
+    /// <summary>The catalog choice referenced by the saved peer, if it is still available.</summary>
+    private readonly PeerTemplateChoice? _originalTemplate;
+
+    /// <summary>Preserves each visited template's form while editing an existing peer.</summary>
+    private readonly Dictionary<PeerTemplateChoice, (string Content, LinkedPeerVariableRow[] Variables)> _templateDrafts = [];
+
     /// <summary>Applies a validated binding. A null binding selects the ordinary workflow.</summary>
     private readonly Func<PeerTemplateBinding?, string, bool, bool> _onSaved;
 
@@ -89,15 +95,17 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         _onSaved = onSaved;
         _onDeleted = onDeleted;
         _enabled = block?.Enabled ?? true;
-        AvailableTemplates = block is null
-            ? [new(null, "空白 Peer"), .. PeerTemplates.Available(snapshot, nodeName).Select(PeerTemplateChoice.From)]
-            : block.PeerTemplate is { } binding && PeerTemplates.Find(snapshot, nodeName, binding) is { } template
-                ? [PeerTemplateChoice.From(template)]
-                : [];
-        SelectedTemplate = AvailableTemplates.Count > 0 ? AvailableTemplates[0] : null;
-        if (AvailableTemplates.Count == 0)
+        var choices = PeerTemplates.Available(snapshot, nodeName).Select(PeerTemplateChoice.From).ToArray();
+        if (block?.PeerTemplate is { } binding && PeerTemplates.Find(snapshot, nodeName, binding) is { } template)
         {
-            Issues = [new BirdVariableIssue { Message = "找不到关联的 Peer 模板。" }];
+            _originalTemplate = choices.FirstOrDefault(choice => ReferenceEquals(choice.Definition, template));
+        }
+
+        AvailableTemplates = block is null ? [new(null, "空白 Peer"), .. choices] : choices;
+        SelectedTemplate = block is null ? AvailableTemplates[0] : _originalTemplate;
+        if (SelectedTemplate is null)
+        {
+            UpdatePreview();
         }
     }
 
@@ -108,13 +116,17 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     public ObservableCollection<LinkedPeerVariableRow> Variables { get; } = [];
 
     /// <summary>Gets whether the dialog can switch between templates.</summary>
-    public bool CanChooseTemplate => _block is null;
+    public bool CanChooseTemplate => AvailableTemplates.Count > 1
+        || (AvailableTemplates.Count == 1 && _originalTemplate is null);
 
     /// <summary>Gets whether an existing block may be deleted.</summary>
     public bool CanDelete => _onDeleted is not null;
 
     /// <summary>Gets whether to show the template inputs.</summary>
     public bool HasTemplate => SelectedTemplate?.Definition is not null;
+
+    /// <summary>Gets whether applying the draft will change the existing peer's association.</summary>
+    public bool IsChangingTemplate => _block is not null && HasTemplate && SelectedTemplate != _originalTemplate;
 
     /// <summary>Gets whether the ordinary Peer option is selected.</summary>
     public bool IsBlankPeerSelected => SelectedTemplate is { Definition: null };
@@ -129,26 +141,23 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     public bool HasIssues => Issues.Count > 0;
 
     /// <summary>Loads the draft source and parameter rows for a selection.</summary>
-    /// <param name="value">The user's selected template or blank option.</param>
-    partial void OnSelectedTemplateChanged(PeerTemplateChoice? value)
+    /// <param name="oldValue">The previously selected choice.</param>
+    /// <param name="newValue">The user's selected template or blank option.</param>
+    partial void OnSelectedTemplateChanged(PeerTemplateChoice? oldValue, PeerTemplateChoice? newValue)
     {
         _loading = true;
         try
         {
+            if (_block is not null && oldValue?.Definition is not null)
+            {
+                _templateDrafts[oldValue] = (Content, [.. Variables]);
+            }
+
             Variables.Clear();
             Content = string.Empty;
-            if (value?.Definition is { } template)
+            if (newValue?.Definition is { } template)
             {
-                var binding = _block?.PeerTemplate;
-                foreach (var (name, fallback) in template.Variables)
-                {
-                    Variables.Add(new LinkedPeerVariableRow(name, fallback,
-                        binding?.Overrides.GetValueOrDefault(name), UpdatePreview));
-                }
-
-                Content = binding is null
-                    ? template.Content
-                    : PeerTemplates.GetSource(template, binding) ?? binding.EditedContent ?? template.Content;
+                LoadTemplateDraft(newValue, template, oldValue);
             }
         }
         finally
@@ -157,10 +166,44 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         }
 
         OnPropertyChanged(nameof(HasTemplate));
+        OnPropertyChanged(nameof(IsChangingTemplate));
         OnPropertyChanged(nameof(IsBlankPeerSelected));
         OnPropertyChanged(nameof(SaveLabel));
         OnPropertyChanged(nameof(HasSelection));
         UpdatePreview();
+    }
+
+    /// <summary>Restores a visited form or starts a draft from the selected template.</summary>
+    /// <param name="choice">The choice for the selected template.</param>
+    /// <param name="template">The selected template definition.</param>
+    /// <param name="previousChoice">The choice to copy matching variable overrides from.</param>
+    private void LoadTemplateDraft(
+        PeerTemplateChoice choice, PeerTemplateDefinition template, PeerTemplateChoice? previousChoice)
+    {
+        if (_templateDrafts.TryGetValue(choice, out var draft))
+        {
+            foreach (var row in draft.Variables)
+            {
+                Variables.Add(row);
+            }
+
+            Content = draft.Content;
+            return;
+        }
+
+        var binding = _block?.PeerTemplate;
+        var overrides = previousChoice is not null && _templateDrafts.TryGetValue(previousChoice, out var previous)
+            ? CollectOverrides(previous.Variables.Where(static row => !row.IsMissing))
+            : binding?.Overrides;
+
+        foreach (var (name, fallback) in template.Variables)
+        {
+            Variables.Add(new LinkedPeerVariableRow(name, fallback, overrides?.GetValueOrDefault(name), UpdatePreview));
+        }
+
+        Content = choice == _originalTemplate && binding is not null
+            ? PeerTemplates.GetSource(template, binding) ?? binding.EditedContent ?? template.Content
+            : template.Content;
     }
 
     /// <summary>Refreshes the preview when the symbolic source changes.</summary>
@@ -264,7 +307,12 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         else
         {
             Preview = string.Empty;
-            Issues = [];
+            Issues = _block is null
+                ? []
+                : [new BirdVariableIssue
+                {
+                    Message = CanChooseTemplate ? "请选择此 Peer 要关联的模板。" : "找不到关联的 Peer 模板。"
+                }];
         }
     }
 
@@ -273,9 +321,16 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     /// <returns>The prospective binding.</returns>
     private PeerTemplateBinding BuildBinding(PeerTemplateDefinition template)
     {
-        var overrides = Variables.Where(static row => row.IsOverridden)
+        return PeerTemplates.CreateBinding(template, CollectOverrides(Variables), Content);
+    }
+
+    /// <summary>Collects the explicit values for the supplied variable rows.</summary>
+    /// <param name="rows">The variable rows to read.</param>
+    /// <returns>The overrides keyed by variable name.</returns>
+    private static Dictionary<string, string> CollectOverrides(IEnumerable<LinkedPeerVariableRow> rows)
+    {
+        return rows.Where(static row => row.IsOverridden)
             .ToDictionary(static row => row.Name, static row => row.Value.Trim(), StringComparer.Ordinal);
-        return PeerTemplates.CreateBinding(template, overrides, Content);
     }
 
     /// <summary>Validates the rendered declaration.</summary>
