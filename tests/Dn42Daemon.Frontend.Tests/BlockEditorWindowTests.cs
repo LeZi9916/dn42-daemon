@@ -1,7 +1,13 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Controls;
 using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
@@ -93,6 +99,90 @@ public sealed class BlockEditorWindowTests
         {
             window.Close();
         }
+    }
+
+    /// <summary>Verifies the delete button confirms before removing a node or global block from the project draft.</summary>
+    /// <param name="global">Whether to test a shared global block instead of a node block.</param>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeleteButtonRemovesSelectedBlockOnlyAfterConfirmation(bool global)
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Blocks;
+        var row = blocks.AddBlock(BirdBlockKind.Raw, "待删除的配置块", "# Test block", global)!;
+        var nodeName = blocks.SelectedNodeName!;
+        var snapshot = session.Service.Snapshot!;
+        var nodeSet = snapshot.NodeBlocks[nodeName];
+        var blockSet = global ? snapshot.GlobalBlocks : nodeSet;
+        if (global)
+        {
+            Assert.True(blocks.SetGlobalBlockDisabledForNode(row, disabled: true));
+        }
+
+        session.Service.Save();
+        var view = new BirdBlocksView { DataContext = blocks };
+        var window = new Window { Content = view, Width = 1120, Height = 860 };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var delete = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                static button => AutomationProperties.GetName(button) == "删除配置块");
+            Assert.True(delete.IsVisible);
+
+            blocks.SelectedBlock = null;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(delete.IsEffectivelyEnabled);
+            blocks.SelectedBlock = row;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(delete.IsEffectivelyEnabled);
+
+            ClickDeleteButton(window, delete);
+            Assert.Contains(blockSet.Blocks, block => block.Id == row.Id);
+            Assert.False(session.Service.IsDirty);
+
+            session.Dialogs.ConfirmResult = true;
+            ClickDeleteButton(window, delete);
+            Assert.DoesNotContain(blockSet.Blocks, block => block.Id == row.Id);
+            Assert.DoesNotContain(blocks.VisibleBlocks, block => block.Key == row.Key);
+            Assert.DoesNotContain(row.Id, nodeSet.DisabledGlobalBlockIds);
+            Assert.True(session.Service.IsDirty);
+            Assert.True(blocks.IsPreviewStale);
+
+            var saved = ProjectStore.Load(session.Service.ProjectRoot!);
+            var savedBlocks = global ? saved.GlobalBlocks : saved.NodeBlocks[nodeName];
+            Assert.Contains(savedBlocks.Blocks, block => block.Id == row.Id);
+
+            session.Service.Save();
+            var reloaded = ProjectStore.Load(session.Service.ProjectRoot!);
+            var reloadedBlocks = global ? reloaded.GlobalBlocks : reloaded.NodeBlocks[nodeName];
+            Assert.DoesNotContain(reloadedBlocks.Blocks, block => block.Id == row.Id);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Clicks the rendered delete button using headless pointer input.</summary>
+    /// <param name="window">The window containing the delete button.</param>
+    /// <param name="button">The delete button to activate.</param>
+    private static void ClickDeleteButton(Window window, Button button)
+    {
+        window.UpdateLayout();
+        var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
+        Assert.NotNull(point);
+        Assert.True(window.ClientSize.Width > point.Value.X && window.ClientSize.Height > point.Value.Y);
+        Assert.True(point.Value.X >= 0 && point.Value.Y >= 0);
+
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        Dispatcher.UIThread.RunJobs();
+        window.MouseMove(point.Value, RawInputModifiers.None);
+        window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
     }
 
     /// <summary>

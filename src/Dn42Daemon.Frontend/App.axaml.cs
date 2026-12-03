@@ -67,7 +67,8 @@ public partial class App : Application
                 provider.GetRequiredService<IProjectService>(),
                 provider.GetRequiredService<AppSettings>(),
                 provider.GetRequiredService<BlockEditorViewModel>(),
-                provider.GetRequiredService<IBlockEditorService>()));
+                provider.GetRequiredService<IBlockEditorService>(),
+                provider.GetRequiredService<IDialogService>()));
             services.AddSingleton(static provider => new NodeVariablesViewModel(
                 provider.GetRequiredService<IProjectService>()));
             services.AddSingleton(static provider => new PeersViewModel(

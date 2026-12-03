@@ -41,7 +41,7 @@ internal sealed class FrontendTestSession : IDisposable
         Push = new PushViewModel(Connection, SecretVault);
         Status = new StatusViewModel(Connection, Service, Settings);
         Editor = new BlockEditorViewModel(Service);
-        Blocks = new BirdBlocksViewModel(Service, Settings, Editor, BlockEditorService, peerTemplateDialogs);
+        Blocks = new BirdBlocksViewModel(Service, Settings, Editor, BlockEditorService, Dialogs, peerTemplateDialogs);
         Variables = new NodeVariablesViewModel(Service);
         Network = new NetworkViewModel(Service, Connection, SecretVault, ResourceEditor, Dialogs);
         Audit = new AuditViewModel(Connection, Dialogs);

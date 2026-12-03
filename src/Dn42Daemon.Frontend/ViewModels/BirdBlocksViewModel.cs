@@ -34,6 +34,9 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// Backing field that stores the block editor window service.
     /// </summary>
     private readonly IBlockEditorService _blockEditorService;
+
+    /// <summary>The service used to confirm deleting a configuration block.</summary>
+    private readonly IDialogService _dialogs;
     /// <summary>
     /// Backing field that stores the templates.
     /// </summary>
@@ -155,6 +158,7 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// <param name="settings">The settings.</param>
     /// <param name="editor">The editor.</param>
     /// <param name="blockEditorService">The block editor window service.</param>
+    /// <param name="dialogs">The confirmation dialog service.</param>
     /// <param name="peerTemplateDialogs">The optional template dialog service.</param>
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     public BirdBlocksViewModel(
@@ -162,17 +166,20 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         AppSettings settings,
         BlockEditorViewModel editor,
         IBlockEditorService blockEditorService,
+        IDialogService dialogs,
         PeerTemplateDialogService? peerTemplateDialogs = null)
     {
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(blockEditorService);
+        ArgumentNullException.ThrowIfNull(dialogs);
 
         _project = project;
         _settings = settings;
         _editor = editor;
         _blockEditorService = blockEditorService;
+        _dialogs = dialogs;
         _peerTemplateDialogs = peerTemplateDialogs ?? new PeerTemplateDialogService();
         _editor.Saved += OnEditorSaved;
         Preview = new BirdPreviewViewModel(BuildPreviewResult);
@@ -406,6 +413,33 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         return row;
     }
 
+    /// <summary>Confirms deletion of the selected block and removes it from the project draft.</summary>
+    /// <returns>The task that completes when the deletion is confirmed or cancelled.</returns>
+    [RelayCommand(CanExecute = nameof(CanEditBlock))]
+    private async Task DeleteSelectedBlockAsync()
+    {
+        if (_snapshot is not { } snapshot || SelectedBlock is not { } row)
+        {
+            return;
+        }
+
+        var scope = row.IsGlobal ? "此全局配置块的删除会影响所有节点。" : $"此配置块属于节点“{row.NodeName}”。";
+        var confirmed = await _dialogs.ConfirmAsync(
+            "删除配置块",
+            $"确定删除“{row.Title}”（{row.Id}）吗？\n\n{scope}保存项目后写入磁盘。",
+            "删除配置块",
+            "取消");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_snapshot, snapshot) || !Blocks.Contains(row) || !DeleteBlock(row))
+        {
+            Notify("Bird 配置块", "配置块已刷新，请重新选择要删除的块。", NotificationSeverity.Warning);
+        }
+    }
+
     /// <summary>
     /// Removes a block and cleans references that would otherwise make the project
     /// invalid (disabled-global ids and node replacements).
@@ -619,6 +653,7 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         _editor.Load(value);
         UpdateMoveCommands();
         EditBlockCommand.NotifyCanExecuteChanged();
+        DeleteSelectedBlockCommand.NotifyCanExecuteChanged();
         SyncGlobalOverrideState();
     }
 
