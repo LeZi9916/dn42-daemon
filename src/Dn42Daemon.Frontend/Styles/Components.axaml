@@ -751,6 +751,10 @@
     <Setter Property="BorderBrush" Value="{DynamicResource AppAccent}" />
   </Style>
 
+  <Style Selector="TextBox.invalid /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource AppDanger}" />
+  </Style>
+
   <Style Selector="TextBox.mono">
     <Setter Property="FontFamily" Value="{StaticResource AppFontMono}" />
     <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />

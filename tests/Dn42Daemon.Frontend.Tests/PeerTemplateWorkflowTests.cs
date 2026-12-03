@@ -1,6 +1,7 @@
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dn42Daemon.Contracts.Models;
@@ -31,7 +32,7 @@ public sealed class PeerTemplateWorkflowTests
             var draft = Assert.IsType<LinkedPeerEditorViewModel>(model);
             draft.SelectedTemplate = Assert.Single(draft.AvailableTemplates, choice => choice.Definition is not null);
             draft.SaveCommand.Execute(null);
-            Assert.Contains("REMOTE_AS", draft.Status, StringComparison.Ordinal);
+            Assert.Contains(draft.Issues, issue => issue.Message.Contains("REMOTE_AS", StringComparison.Ordinal));
             Assert.Equal(count, node.Blocks.Count);
             draft.CancelCommand.Execute(null);
         };
@@ -83,6 +84,39 @@ public sealed class PeerTemplateWorkflowTests
         session.Blocks.DeletePeerTemplateCommand.Execute(null);
         Assert.Contains("ui_4242420028", session.Blocks.PeerTemplateStatus, StringComparison.Ordinal);
         Assert.Single(session.Blocks.PeerTemplateOptions);
+    }
+
+    /// <summary>Opens the ordinary editor after confirming the blank option, even with a search filter active.</summary>
+    [Fact]
+    public async Task BlankPeerOpensOrdinaryEditorAfterTheChooserCloses()
+    {
+        var host = new PeerDialogHost();
+        using var session = new FrontendTestSession(host);
+        RegisterTemplate(session);
+        var blocks = session.Service.Snapshot!.NodeBlocks["cn1"].Blocks;
+        var count = blocks.Count;
+        session.Peers.SearchText = "no-matching-peer";
+
+        host.OnShow = model => model.CancelCommand.Execute(null);
+        await session.Peers.AddPeerCommand.ExecuteAsync(null);
+        Assert.Equal(count, blocks.Count);
+        Assert.Equal(0, session.PeerEditorService.ShowCount);
+
+        host.OnShow = model =>
+        {
+            var draft = Assert.IsType<LinkedPeerEditorViewModel>(model);
+            Assert.True(draft.IsBlankPeerSelected);
+            draft.SaveCommand.Execute(null);
+            Assert.Equal(0, session.PeerEditorService.ShowCount);
+        };
+        await session.Peers.AddPeerCommand.ExecuteAsync(null);
+
+        Assert.Equal(count + 1, blocks.Count);
+        var peer = Assert.IsType<PeerRowViewModel>(session.Peers.SelectedPeer);
+        Assert.Null(peer.Block.PeerTemplate);
+        Assert.True(session.Peers.Editor.HasPeer);
+        Assert.Equal(peer.Name, session.Peers.Editor.Name);
+        Assert.Equal(1, session.PeerEditorService.ShowCount);
     }
 
     /// <summary>Builds identical linked-peer text and content addresses through preview and deployment.</summary>
@@ -195,6 +229,94 @@ public sealed class PeerTemplateWorkflowTests
             var preview = Assert.Single(window.GetVisualDescendants().OfType<BirdConfigPreviewText>());
             Assert.Contains("ui_4242420028 from ui_base", preview.Text, StringComparison.Ordinal);
             Assert.Contains(window.GetVisualDescendants().OfType<CheckBox>(), box => box.Content is "覆盖默认值");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Shows the blank choice and styles only the missing variable inputs in the selected template.</summary>
+    /// <param name="darkTheme">Whether to exercise the dark theme.</param>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreationDialogUpdatesBlankStateAndMissingVariableStyles(bool darkTheme)
+    {
+        using var session = new FrontendTestSession();
+        var template = RegisterTemplate(session);
+        var draft = new LinkedPeerEditorViewModel(session.Service.Snapshot!, "cn1", null, static (_, _, _) => true);
+        var window = new PeerTemplateDialog
+        {
+            DataContext = draft,
+            RequestedThemeVariant = darkTheme ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            UpdateLayout(window);
+            var chooser = FindNamedControl<ComboBox>(window, "Peer 模板");
+            var blankChoice = Assert.IsType<PeerTemplateChoice>(chooser.SelectedItem);
+            var blankHelp = Assert.Single(window.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text is "普通 BGP Peer");
+            var save = Assert.Single(window.GetVisualDescendants().OfType<Button>(),
+                button => ReferenceEquals(button.Command, draft.SaveCommand));
+            Assert.True(blankHelp.IsEffectivelyVisible);
+            Assert.Equal("创建并编辑 Peer", save.Content);
+            Assert.True(save.IsEnabled);
+
+            var templateChoice = Assert.Single(chooser.Items.OfType<PeerTemplateChoice>(),
+                choice => choice.Definition?.Id == template.Id);
+            chooser.SetCurrentValue(ComboBox.SelectedItemProperty, templateChoice);
+            UpdateLayout(window);
+            var remoteAs = FindNamedControl<TextBox>(window, "REMOTE_AS");
+            var hold = FindNamedControl<TextBox>(window, "HOLD");
+            var holdOverride = Assert.Single(FindCard(hold).GetVisualDescendants().OfType<CheckBox>());
+            var notice = Assert.Single(window.GetVisualDescendants().OfType<Border>(),
+                border => border.Classes.Contains("notice") && border.Classes.Contains("danger"));
+            Assert.True(window.TryFindResource("AppDanger", window.ActualThemeVariant, out var dangerBrush),
+                "The active theme should supply its error brush.");
+            Assert.False(blankHelp.IsEffectivelyVisible);
+            Assert.Equal("应用 Peer", save.Content);
+            Assert.True(notice.IsEffectivelyVisible, "The missing required variable should appear in the notice.");
+            Assert.Contains(notice.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text?.Contains("REMOTE_AS", StringComparison.Ordinal) == true
+                    && text.Classes.Contains("noticeBody"));
+            Assert.True(remoteAs.IsEnabled, "The required input should be editable.");
+            Assert.Same(dangerBrush, FindTextBoxBorder(remoteAs).BorderBrush);
+            Assert.False(hold.IsEnabled);
+            Assert.NotSame(dangerBrush, FindTextBoxBorder(hold).BorderBrush);
+
+            Assert.True(remoteAs.Focus(), "The required input should accept focus.");
+            remoteAs.SetCurrentValue(TextBox.TextProperty, "  ");
+            UpdateLayout(window);
+            Assert.Same(dangerBrush, FindTextBoxBorder(remoteAs).BorderBrush);
+
+            remoteAs.SetCurrentValue(TextBox.TextProperty, "4242420028");
+            UpdateLayout(window);
+            Assert.NotSame(dangerBrush, FindTextBoxBorder(remoteAs).BorderBrush);
+            Assert.False(notice.IsEffectivelyVisible);
+
+            holdOverride.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+            UpdateLayout(window);
+            Assert.True(hold.IsEnabled);
+            Assert.Same(dangerBrush, FindTextBoxBorder(hold).BorderBrush);
+            Assert.True(notice.IsEffectivelyVisible);
+            Assert.Contains(notice.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text?.Contains("HOLD", StringComparison.Ordinal) == true);
+
+            holdOverride.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+            UpdateLayout(window);
+            Assert.NotSame(dangerBrush, FindTextBoxBorder(hold).BorderBrush);
+            Assert.False(notice.IsEffectivelyVisible);
+
+            chooser.SetCurrentValue(ComboBox.SelectedItemProperty, blankChoice);
+            UpdateLayout(window);
+            Assert.True(blankHelp.IsEffectivelyVisible);
+            Assert.Equal("创建并编辑 Peer", save.Content);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBox>(),
+                textBox => textBox.IsEffectivelyVisible && AutomationProperties.GetName(textBox) == "REMOTE_AS");
+            Assert.False(notice.IsEffectivelyVisible);
         }
         finally
         {
@@ -330,6 +452,15 @@ public sealed class PeerTemplateWorkflowTests
     private static Border FindCard(Control control)
     {
         return control.GetVisualAncestors().OfType<Border>().First(static border => border.Classes.Contains("card"));
+    }
+
+    /// <summary>Finds the Fluent border that draws the text box outline.</summary>
+    /// <param name="textBox">The themed text box.</param>
+    /// <returns>The border that draws the outline.</returns>
+    private static Border FindTextBoxBorder(TextBox textBox)
+    {
+        return Assert.Single(textBox.GetVisualDescendants().OfType<Border>(),
+            border => border.Name == "PART_BorderElement");
     }
 
     /// <summary>Flushes binding and layout work for a headless window.</summary>

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:bird="using:Dn42Daemon.Core.Bird"
         xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
         xmlns:controls="using:Dn42Daemon.Frontend.Controls"
         x:Class="Dn42Daemon.Frontend.Views.PeerTemplateDialog"
@@ -100,6 +101,14 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
         </Grid>
+        <Border Grid.Row="1" Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding IsBlankPeerSelected}">
+          <StackPanel Spacing="6">
+            <TextBlock Text="普通 BGP Peer" Classes="cardTitle" />
+            <TextBlock Text="创建后可在编辑器中设置远端地址、ASN 和通道。"
+                       Classes="helper" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
         <Grid Grid.Row="1" ColumnDefinitions="250,*,*" ColumnSpacing="12" IsVisible="{Binding HasTemplate}">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="10">
@@ -112,8 +121,10 @@
                       <StackPanel Spacing="5">
                         <TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding DefaultValue}" Classes="subtle" TextWrapping="Wrap" />
-                        <CheckBox Content="覆盖默认值" IsChecked="{Binding IsOverridden, Mode=TwoWay}" />
+                        <CheckBox Content="覆盖默认值" IsChecked="{Binding IsOverridden, Mode=TwoWay}"
+                                  IsVisible="{Binding !IsRequired}" />
                         <TextBox Text="{Binding Value, Mode=TwoWay}" IsEnabled="{Binding IsOverridden}"
+                                 Classes.invalid="{Binding IsMissing}"
                                  AutomationProperties.Name="{Binding Name}" />
                       </StackPanel>
                     </Border>
@@ -136,8 +147,19 @@
                                             AutomationProperties.Name="Peer 生成预览" />
           </Grid>
         </Grid>
-        <ScrollViewer Grid.Row="2" MaxHeight="95" VerticalScrollBarVisibility="Auto">
-          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+        <ScrollViewer Grid.Row="2" MaxHeight="120" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasIssues}">
+          <Border Classes="notice danger">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Peer 校验问题" Classes="noticeTitle" />
+              <ItemsControl ItemsSource="{Binding Issues}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="bird:BirdVariableIssue">
+                    <TextBlock Text="{Binding Message}" Classes="noticeBody" Margin="0,1" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
         </ScrollViewer>
         <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanDelete}">
@@ -150,7 +172,7 @@
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button Content="取消" Classes="secondary" IsCancel="True" Command="{Binding CancelCommand}" />
-            <Button Content="应用 Peer" Classes="primary" Command="{Binding SaveCommand}"
+            <Button Content="{Binding SaveLabel}" Classes="primary" Command="{Binding SaveCommand}"
                     IsEnabled="{Binding HasSelection}" />
           </StackPanel>
         </Grid>

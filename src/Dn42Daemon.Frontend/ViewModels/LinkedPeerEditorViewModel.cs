@@ -60,9 +60,10 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     [ObservableProperty]
     private string _preview = string.Empty;
 
-    /// <summary>The current diagnostics.</summary>
+    /// <summary>The current validation issues.</summary>
     [ObservableProperty]
-    private string _status = string.Empty;
+    [NotifyPropertyChangedFor(nameof(HasIssues))]
+    private IReadOnlyList<BirdVariableIssue> _issues = [];
 
     /// <summary>Whether the block participates in deployment.</summary>
     [ObservableProperty]
@@ -96,7 +97,7 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         SelectedTemplate = AvailableTemplates.Count > 0 ? AvailableTemplates[0] : null;
         if (AvailableTemplates.Count == 0)
         {
-            Status = "找不到关联的 Peer 模板。";
+            Issues = [new BirdVariableIssue { Message = "找不到关联的 Peer 模板。" }];
         }
     }
 
@@ -115,8 +116,17 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     /// <summary>Gets whether to show the template inputs.</summary>
     public bool HasTemplate => SelectedTemplate?.Definition is not null;
 
+    /// <summary>Gets whether the ordinary Peer option is selected.</summary>
+    public bool IsBlankPeerSelected => SelectedTemplate is { Definition: null };
+
+    /// <summary>Gets the action label for the selected type of peer.</summary>
+    public string SaveLabel => IsBlankPeerSelected ? "创建并编辑 Peer" : "应用 Peer";
+
     /// <summary>Gets whether the accept button is available.</summary>
     public bool HasSelection => SelectedTemplate is not null;
+
+    /// <summary>Gets whether the current draft has validation issues to show.</summary>
+    public bool HasIssues => Issues.Count > 0;
 
     /// <summary>Loads the draft source and parameter rows for a selection.</summary>
     /// <param name="value">The user's selected template or blank option.</param>
@@ -147,6 +157,8 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         }
 
         OnPropertyChanged(nameof(HasTemplate));
+        OnPropertyChanged(nameof(IsBlankPeerSelected));
+        OnPropertyChanged(nameof(SaveLabel));
         OnPropertyChanged(nameof(HasSelection));
         UpdatePreview();
     }
@@ -183,6 +195,10 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
             {
                 Accept();
             }
+            else
+            {
+                Issues = [new BirdVariableIssue { Message = "无法创建 Peer，请确认当前项目和节点。" }];
+            }
 
             return;
         }
@@ -195,7 +211,7 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
 
         if (PeerTemplates.HasPeerName(_snapshot, _nodeName, name, _block?.Id))
         {
-            Status = $"{_nodeName} · 协议名称“{name}”已在使用。";
+            Issues = [new BirdVariableIssue { Message = $"{_nodeName} · 协议名称“{name}”已在使用。" }];
             return;
         }
 
@@ -205,7 +221,7 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         }
         else
         {
-            Status = "项目或节点已变化，无法保存该 Peer。";
+            Issues = [new BirdVariableIssue { Message = "项目或节点已变化，无法保存该 Peer。" }];
         }
     }
 
@@ -248,7 +264,7 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         else
         {
             Preview = string.Empty;
-            Status = string.Empty;
+            Issues = [];
         }
     }
 
@@ -272,7 +288,7 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
         var variables = BirdVariableRenderer.BuildValues(_snapshot.Nodes[_nodeName]);
         var result = PeerTemplates.RenderPeer(template, binding, _nodeName, _block?.Title ?? template.Title, variables);
         Preview = result.Text;
-        Status = string.Join(Environment.NewLine, result.Issues.Select(static issue => issue.Message));
+        Issues = result.Issues;
         name = string.Empty;
         if (!result.Success)
         {
@@ -293,10 +309,12 @@ public sealed partial class LinkedPeerVariableRow : ObservableObject
 
     /// <summary>The override expression or value.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMissing))]
     private string _value;
 
     /// <summary>Whether this peer uses an explicit value.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMissing))]
     private bool _isOverridden;
 
     /// <summary>Creates a draft parameter.</summary>
@@ -307,9 +325,10 @@ public sealed partial class LinkedPeerVariableRow : ObservableObject
     public LinkedPeerVariableRow(string name, string? fallback, string? value, Action onChanged)
     {
         Name = name;
-        DefaultValue = fallback ?? "必填";
+        IsRequired = string.IsNullOrWhiteSpace(fallback);
+        DefaultValue = IsRequired ? "必填" : fallback!;
         _value = value ?? string.Empty;
-        _isOverridden = value is not null || fallback is null;
+        _isOverridden = value is not null || IsRequired;
         _onChanged = onChanged;
     }
 
@@ -318,6 +337,12 @@ public sealed partial class LinkedPeerVariableRow : ObservableObject
 
     /// <summary>Gets the template default or required status.</summary>
     public string DefaultValue { get; }
+
+    /// <summary>Gets whether the template supplies no usable default.</summary>
+    public bool IsRequired { get; }
+
+    /// <summary>Gets whether the effective value is empty or whitespace.</summary>
+    public bool IsMissing => IsOverridden ? string.IsNullOrWhiteSpace(Value) : IsRequired;
 
     /// <summary>Refreshes the preview on text changes.</summary>
     /// <param name="value">The new draft value.</param>
