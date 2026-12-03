@@ -60,6 +60,18 @@ public sealed class ResourceEditorService : IResourceEditorService
     }
 
     /// <inheritdoc />
+    public async Task ShowWireGuardKeysAsync(WireGuardKeysViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        var owner = GetOwner();
+        if (owner is not null)
+        {
+            var window = new WireGuardKeysWindow { DataContext = viewModel };
+            await window.ShowDialog(owner);
+        }
+    }
+
+    /// <inheritdoc />
     public async Task ShowDetailsAsync(NetworkResourceDetailsViewModel details)
     {
         ArgumentNullException.ThrowIfNull(details);

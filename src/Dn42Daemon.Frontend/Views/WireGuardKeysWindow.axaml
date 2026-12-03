@@ -1,0 +1,94 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Dn42Daemon.Frontend.ViewModels"
+        x:Class="Dn42Daemon.Frontend.Views.WireGuardKeysWindow"
+        x:DataType="vm:WireGuardKeysViewModel"
+        Title="项目 WireGuard 密钥"
+        Width="760" Height="580" MinWidth="620" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppWindowBackground}">
+  <Window.Styles>
+    <Style Selector="TextBlock.wireGuardFeedback.danger">
+      <Setter Property="Foreground" Value="{DynamicResource AppDanger}" />
+    </Style>
+  </Window.Styles>
+  <Grid Margin="20" RowDefinitions="Auto,*,Auto" RowSpacing="14">
+    <StackPanel Spacing="3">
+      <TextBlock Text="项目 WireGuard 密钥" Classes="pageTitle" />
+      <TextBlock Text="密钥值随项目保存。分配后，在推送页将配置应用到目标节点。"
+                 Classes="helper" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,1.25*" ColumnSpacing="12">
+      <Border Classes="card" Padding="14">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+          <TextBlock Text="项目密钥" Classes="cardTitle" />
+          <ListBox x:Name="ProjectKeysList" Grid.Row="1" Classes="table"
+                   ItemsSource="{Binding Keys}" SelectedItem="{Binding SelectedKey, Mode=TwoWay}"
+                   AutomationProperties.Name="项目密钥">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:WireGuardKeyRow">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="8,5">
+                  <TextBlock Text="{Binding Name}" Classes="mono" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding KindLabel}" Classes="helper" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Grid.Row="1" Text="暂无项目密钥。" Classes="listEmpty"
+                     IsVisible="{Binding !#ProjectKeysList.ItemCount}" />
+          <StackPanel Grid.Row="2" Spacing="7">
+            <TextBlock Text="{Binding PrivateKeyScopeLabel}" Classes="helper" TextWrapping="Wrap" />
+            <TextBox Text="{Binding NewKeyName}" PlaceholderText="新密钥名称" AutomationProperties.Name="新密钥名称" />
+            <TextBox Text="{Binding ImportValue}" PasswordChar="●" PlaceholderText="粘贴 WireGuard 密钥"
+                     AutomationProperties.Name="导入的密钥值" />
+            <WrapPanel ItemSpacing="6" LineSpacing="6">
+              <Button Classes="secondary sm" Content="生成私钥" Command="{Binding GenerateCommand}" />
+              <Button Classes="secondary sm" Content="导入私钥" Command="{Binding ImportPrivateKeyCommand}" />
+              <Button Classes="secondary sm" Content="导入预共享密钥" Command="{Binding ImportPresharedKeyCommand}" />
+            </WrapPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="card" Padding="14">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+          <StackPanel Spacing="5">
+            <TextBlock Text="目标 WireGuard 隧道" Classes="cardTitle" />
+            <StackPanel Spacing="3" IsVisible="{Binding SelectedKey.HasPublicKey, FallbackValue=False}">
+              <TextBlock Text="公钥" Classes="label" />
+              <SelectableTextBlock Text="{Binding SelectedKey.PublicKey, FallbackValue=''}" Classes="mono" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl x:Name="TargetsList" ItemsSource="{Binding Targets}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:WireGuardKeyTargetRow">
+                  <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="{Binding Label}">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding Label}" Classes="mono" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding AssignmentLabel}" Classes="helper" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock Grid.Row="1" Text="选择项目密钥后，这里会显示兼容的隧道引用。"
+                     Classes="listEmpty" TextWrapping="Wrap" IsVisible="{Binding !#TargetsList.ItemCount}" />
+          <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="6">
+            <Button x:Name="ApplyTargetsButton" Classes="primary sm" Command="{Binding ApplyCommand}" Content="应用到所选隧道" />
+            <Button Classes="secondary sm" Command="{Binding DeleteCommand}" Content="删除密钥" />
+          </WrapPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock Text="{Binding Feedback}" Classes="helper wireGuardFeedback" Classes.danger="{Binding HasError}"
+                 TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="secondary" Content="关闭" Click="OnCloseClicked" IsCancel="True" />
+    </Grid>
+  </Grid>
+</Window>

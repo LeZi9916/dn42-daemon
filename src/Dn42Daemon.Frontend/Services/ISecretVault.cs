@@ -8,7 +8,7 @@ public interface ISecureValueSource
 {
     /// <summary>
     /// Returns the secret value for <paramref name="nodeName"/>/<paramref name="secretId"/> when
-    /// one is stored locally. Values are never read from the project directory.
+    /// one is stored in the legacy local vault.
     /// </summary>
     bool TryGet(string nodeName, string secretId, out string value);
 }

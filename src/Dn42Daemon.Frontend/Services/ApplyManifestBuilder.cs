@@ -82,7 +82,7 @@ public sealed class SecretValueMissingException : InvalidOperationException
         : base(
             "以下密钥没有本地值，节点上也不存在：" +
             string.Join("、", secretIds) +
-            "。请先在“网络资源”页设置密钥值。")
+            "。请先在“网络资源”中分配对应的 WireGuard 密钥。")
     {
         SecretIds = secretIds;
     }
@@ -102,8 +102,8 @@ public sealed class SecretValueMissingException : InvalidOperationException
 /// <remarks>
 /// Secrets are derived from the tunnels: every <c>PrivateKeyRef</c>/<c>PresharedKeyRef</c> becomes a
 /// <see cref="SecretDescriptor"/>, and the value is uploaded only when the local SHA-256 differs
-/// from the descriptor the node reported. Values are read from <see cref="ISecureValueSource"/>
-/// and never stored in the project.
+/// from the descriptor the node reported. The project key assignments take precedence over the
+/// legacy <see cref="ISecureValueSource"/>.
 /// </remarks>
 public static class ApplyManifestBuilder
 {
@@ -115,6 +115,9 @@ public static class ApplyManifestBuilder
     /// <param name="remoteState">The optional remote State.</param>
     /// <param name="requestId">The optional request Id.</param>
     /// <returns>The resulting manifest Build Result.</returns>
+    /// <exception cref="IOException">The project key store cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The project key store cannot be accessed.</exception>
+    /// <exception cref="SecretValueMissingException">A referenced key is missing locally and on the node.</exception>
     public static ManifestBuildResult Build(
         ProjectSnapshot snapshot,
         string nodeName,
@@ -137,6 +140,9 @@ public static class ApplyManifestBuilder
     /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
     /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the object is in an invalid state for the operation.</exception>
+    /// <exception cref="IOException">The project key store cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The project key store cannot be accessed.</exception>
+    /// <exception cref="SecretValueMissingException">A referenced key is missing locally and on the node.</exception>
     public static ManifestBuildResult Build(
         ProjectSnapshot snapshot,
         string nodeName,
@@ -219,7 +225,7 @@ public static class ApplyManifestBuilder
             uploadedBytes += pair.Value.LongLength;
         }
 
-        var secretResult = BuildSecrets(nodeConfiguration, nodeName, remoteState, secrets);
+        var secretResult = BuildSecrets(nodeConfiguration, nodeName, remoteState, secrets, snapshot.RootPath);
 
         var manifest = new ApplyManifest
         {
@@ -267,12 +273,17 @@ public static class ApplyManifestBuilder
     /// <param name="nodeName">The node Name.</param>
     /// <param name="remoteState">The optional remote State.</param>
     /// <param name="secrets">The optional secrets.</param>
+    /// <param name="projectRoot">The source directory for the project key assignments.</param>
     /// <returns>The resulting secret Build Result.</returns>
+    /// <exception cref="IOException">The project key store cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">The project key store cannot be accessed.</exception>
+    /// <exception cref="SecretValueMissingException">A referenced key is missing locally and on the node.</exception>
     private static SecretBuildResult BuildSecrets(
         NodeConfiguration nodeConfiguration,
         string nodeName,
         StateSnapshot? remoteState,
-        ISecureValueSource? secrets)
+        ISecureValueSource? secrets,
+        string? projectRoot)
     {
         var referencedIds = NetworkResourceValidator.CollectSecretReferences(nodeConfiguration);
         if (referencedIds.Count == 0)
@@ -292,14 +303,16 @@ public static class ApplyManifestBuilder
         var warnings = new List<string>();
         var missing = new List<string>();
 
+        var projectValues = projectRoot is null ? null : new ProjectWireGuardKeys(projectRoot).ReadValues(nodeConfiguration);
         foreach (var id in referencedIds)
         {
-            var local = string.Empty;
-            if (secrets is not null && secrets.TryGet(nodeName, id, out var localValue))
+            var local = projectValues?.GetValueOrDefault(id);
+            if (local is null && secrets is not null && secrets.TryGet(nodeName, id, out var legacyValue))
             {
-                local = localValue.Trim();
+                local = legacyValue.Trim();
             }
-            if (local.Length > 0)
+
+            if (!string.IsNullOrEmpty(local))
             {
                 var fingerprint = SecretVault.ComputeFingerprint(local);
                 descriptors.Add(new SecretDescriptor

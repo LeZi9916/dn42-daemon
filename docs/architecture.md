@@ -76,7 +76,7 @@ Frontend ──> Contracts / Core / Security / Client
   Assets：shared/bird/blocks.json#assets + assets/<id>
 → 保存：ProjectStore.Save（原子写；删除不再引用的块文件/资产文件）
 → 推送：构造 ApplyManifest（含块描述符、资源期望、blobs、secret 描述符与按需上传的 secretValues）
-   守护进程 API 与桌面端推送已接入；secret 值来自本地密钥仓库，不写入项目文件
+   WireGuard 密钥与分配单独存于项目的 .dn42-secrets/wireguard.json，旧本机密钥与节点现存值可回退使用
 ```
 
 本地预览：桌面端可以按本机 `BirdRoot`（设置项，默认 `/etc/bird`）计算生成结果与哈希，**只预览不写盘**（`BirdBlocksViewModel.GeneratePreview`，已实现）；运行状态页还会把该哈希与节点 `/v2/bird/config` 的实际生成结果对比。把生成结果直接写入本机 `/etc/bird` 的「本地模式」尚未接入（后续）。

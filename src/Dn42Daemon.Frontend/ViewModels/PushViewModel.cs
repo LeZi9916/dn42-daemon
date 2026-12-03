@@ -1263,7 +1263,7 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
     /// <summary>
     /// Updates the node Summary.
     /// </summary>
-    private void UpdateNodeSummary()
+    internal void UpdateNodeSummary()
     {
         if (_snapshot is null)
         {
@@ -1543,7 +1543,7 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
         {
             SecretSummary = "缺少密钥值：" + string.Join("、", missing.SecretIds);
             SetError("生成推送清单失败：" + missing.Message);
-            StatusText = "请先在“网络资源”页设置缺失的密钥值。";
+            StatusText = "请先在“网络资源”中分配缺失的 WireGuard 密钥。";
             return false;
         }
         catch (Exception exception)

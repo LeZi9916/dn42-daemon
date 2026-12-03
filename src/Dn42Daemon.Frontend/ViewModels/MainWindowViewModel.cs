@@ -329,6 +329,7 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
         _blocks.ProjectSaved += OnProjectSaved;
         _peers.OpenBlockRequested += OnPeerOpenBlockRequested;
         _push.PropertyChanged += OnPushPropertyChanged;
+        _network.ProjectKeysChanged += OnProjectKeysChanged;
         _connection.ConnectionChanged += OnConnectionChanged;
         _project.DirtyChanged += OnProjectDirtyChanged;
         _project.NodesChanged += OnNodesChanged;
@@ -417,6 +418,7 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
         _blocks.BlocksChanged -= OnBlocksChanged;
         _blocks.ProjectSaved -= OnProjectSaved;
         _push.PropertyChanged -= OnPushPropertyChanged;
+        _network.ProjectKeysChanged -= OnProjectKeysChanged;
         _connection.ConnectionChanged -= OnConnectionChanged;
         _project.DirtyChanged -= OnProjectDirtyChanged;
         _project.NodesChanged -= OnNodesChanged;
@@ -965,6 +967,14 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
         _push.Load(_project.Snapshot);
         _network.Load(_project.Snapshot);
         RefreshCommandStates();
+    }
+
+    /// <summary>Refreshes the push summary after the project key manager closes.</summary>
+    /// <param name="sender">The network resources view model.</param>
+    /// <param name="e">The event arguments for the key change.</param>
+    private void OnProjectKeysChanged(object? sender, EventArgs e)
+    {
+        _push.UpdateNodeSummary();
     }
 
     /// <summary>

@@ -7,6 +7,9 @@ namespace Dn42Daemon.Core.Project;
 /// </summary>
 public sealed class ProjectSnapshot
 {
+    /// <summary>Gets the source directory of a snapshot loaded from disk.</summary>
+    public string? RootPath { get; init; }
+
     /// <summary>
     /// Gets or initializes the project.
     /// </summary>

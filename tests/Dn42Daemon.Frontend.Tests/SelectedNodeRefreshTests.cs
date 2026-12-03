@@ -183,10 +183,10 @@ public sealed class SelectedNodeRefreshTests
         Assert.Empty(session.Service.Snapshot!.Nodes["cn1"].Interfaces);
     }
 
-    /// <summary>Automatic resource refresh keeps the draft bound to the same secret reference.</summary>
+    /// <summary>Automatic resource refresh uses the project assignment and displays other remote-only references.</summary>
     /// <returns>A task representing the test.</returns>
     [Fact]
-    public async Task RefreshPreservesTheSelectedSecretAndDraft()
+    public async Task RefreshShowsProjectAndRemoteOnlySecretReferences()
     {
         using var session = new FrontendTestSession();
         using var model = session.CreateMainViewModel();
@@ -209,8 +209,9 @@ public sealed class SelectedNodeRefreshTests
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "wg1-key" }
             }
         ]);
-        model.Network.SelectedSecret = model.Network.Secrets.Single(row => row.SecretId == "wg1-key");
-        model.Network.SecretValueDraft = "draft";
+        var key = WireGuardKeyGenerator.Generate();
+        var store = new ProjectWireGuardKeys(session.Service.ProjectRoot!);
+        store.Add("primary", key.PrivateKey, privateNodeName: "cn1", new WireGuardKeyTarget("cn1", "wg0-key"));
         session.Connection.State = new StateSnapshot
         {
             NodeName = "cn1",
@@ -223,12 +224,13 @@ public sealed class SelectedNodeRefreshTests
 
         await model.RefreshSelectedNodeAsync(static () => true);
 
-        Assert.Equal("wg1-key", model.Network.SelectedSecret?.SecretId);
-        Assert.Equal("draft", model.Network.SecretValueDraft);
-        Assert.Contains("仅节点", model.Network.SelectedSecret?.SourceLabel ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(SecretVault.ComputeFingerprint(key.PrivateKey),
+            model.Network.Secrets.Single(row => row.SecretId == "wg0-key").LocalFingerprint);
+        Assert.Contains("仅节点", model.Network.Secrets.Single(row => row.SecretId == "wg1-key").SourceLabel,
+            StringComparison.Ordinal);
 
         model.Network.SelectedNodeName = model.Fleet.Nodes.First(node => node.Name != "cn1").Name;
-        Assert.Empty(model.Network.SecretValueDraft);
+        Assert.Empty(model.Network.Secrets);
     }
 
     /// <summary>Creates a fake generation with one additional resource and one downloadable block.</summary>

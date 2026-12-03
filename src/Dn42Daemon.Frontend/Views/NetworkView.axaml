@@ -283,9 +283,13 @@
               <!-- Secrets -->
               <Border Classes="card flush">
                 <Grid RowDefinitions="Auto,Auto,*">
-                  <StackPanel Margin="16,14" Spacing="2">
-                    <TextBlock Text="密钥" Classes="cardTitle" />
-                    <TextBlock Text="{Binding SecretSummary}" Classes="helper" TextWrapping="Wrap" />
+                  <StackPanel Margin="16,14" Spacing="8">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="密钥引用" Classes="cardTitle" />
+                      <TextBlock Text="{Binding SecretSummary}" Classes="helper" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="ManageWireGuardKeysButton" Classes="secondary sm"
+                            Command="{Binding ManageWireGuardKeysCommand}" Content="管理 WireGuard 密钥" />
                   </StackPanel>
 
                   <Border Grid.Row="1" Classes="tableHeader">
@@ -299,7 +303,6 @@
                   <ListBox x:Name="SecretReferencesList" Grid.Row="2"
                            Classes="table"
                            ItemsSource="{Binding Secrets}"
-                           SelectedItem="{Binding SelectedSecret, Mode=TwoWay}"
                            MaxHeight="180">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:SecretRowViewModel">
@@ -336,22 +339,6 @@
                              Text="暂无密钥引用。"
                              IsVisible="{Binding !#SecretReferencesList.ItemCount}" />
                 </Grid>
-              </Border>
-
-              <Border Classes="section" Padding="14,12">
-                <StackPanel Spacing="8">
-                  <TextBlock Text="设置选中密钥的值" Classes="label" />
-                  <TextBox Text="{Binding SecretValueDraft, Mode=TwoWay}"
-                           PasswordChar="●"
-                           PlaceholderText="粘贴 44 字符 WireGuard 密钥或 PSK" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="primary sm" Command="{Binding SaveSecretCommand}" Content="写入本地密钥库" />
-                    <Button Classes="secondary sm" Command="{Binding ClearSecretCommand}" Content="清除本地值" />
-                  </StackPanel>
-                  <TextBlock Text="{Binding SecretInputError}" IsVisible="{Binding HasSecretInputError}"
-                             TextWrapping="Wrap" Foreground="{DynamicResource AppDanger}" />
-                  <TextBlock Text="{Binding SecretDraftHint}" FontSize="10" Classes="helper" TextWrapping="Wrap" />
-                </StackPanel>
               </Border>
 
               <!-- Drift -->

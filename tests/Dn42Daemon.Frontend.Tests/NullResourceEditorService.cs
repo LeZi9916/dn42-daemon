@@ -33,6 +33,17 @@ internal sealed class NullResourceEditorService : IResourceEditorService
     /// <summary>Gets the most recent details snapshot passed to the dialog service.</summary>
     public NetworkResourceDetailsViewModel? Details { get; private set; }
 
+    /// <summary>Gets or sets the interaction to run when the WireGuard key manager opens.</summary>
+    public Action<WireGuardKeysViewModel>? ManageWireGuardKeys { get; set; }
+
+    /// <inheritdoc />
+    public Task ShowWireGuardKeysAsync(WireGuardKeysViewModel viewModel)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
+        ManageWireGuardKeys?.Invoke(viewModel);
+        return Task.CompletedTask;
+    }
+
     /// <inheritdoc />
     public Task ShowDetailsAsync(NetworkResourceDetailsViewModel details)
     {

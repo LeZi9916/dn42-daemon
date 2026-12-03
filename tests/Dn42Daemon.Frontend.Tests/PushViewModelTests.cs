@@ -1,5 +1,6 @@
 using Dn42Daemon.Client;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
 
@@ -10,6 +11,62 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class PushViewModelTests
 {
+    /// <summary>Batch push resolves a shared project preshared key under the separate reference on each node.</summary>
+    /// <returns>The task that verifies both apply manifests.</returns>
+    [Fact]
+    public async Task BatchPushUsesOnePresharedKeyForMultipleNodes()
+    {
+        using var session = new FrontendTestSession();
+        foreach (var node in new[] { "cn1", "cn2" })
+        {
+            session.Service.UpdateNodeResources(node, [],
+            [
+                new TunnelDesired
+                {
+                    Id = "wg-test",
+                    Name = "wg-test",
+                    Kind = TunnelKind.WireGuard,
+                    WireGuard = new WireGuardSettings
+                    {
+                        PrivateKeyRef = node + "-private",
+                        Peers =
+                        [
+                            new WireGuardPeer
+                            {
+                                PublicKey = WireGuardKeyGenerator.Generate().PublicKey,
+                                PresharedKeyRef = node + "-psk",
+                                AllowedIps = ["192.0.2.2/32"]
+                            }
+                        ]
+                    }
+                }
+            ]);
+            session.SecretVault.SetValue(node, node + "-private", WireGuardKeyGenerator.Generate().PrivateKey);
+        }
+
+        var key = WireGuardKeyGenerator.Generate();
+        var store = new ProjectWireGuardKeys(session.Service.ProjectRoot!);
+        var manager = new WireGuardKeysViewModel(session.Service.Snapshot!, store, session.Dialogs, "cn1");
+        manager.NewKeyName = "shared-psk";
+        manager.ImportValue = key.PrivateKey;
+        manager.ImportPresharedKeyCommand.Execute(null);
+        foreach (var target in manager.Targets)
+        {
+            target.IsSelected = true;
+        }
+
+        manager.ApplyCommand.Execute(null);
+        Assert.Equal(2, Assert.Single(store.List()).Targets.Count);
+        session.Connection.SimulateConnected("cn2");
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 1);
+
+        await session.Push.BatchPushCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, session.Connection.AppliedManifests.Count);
+        Assert.All(session.Connection.AppliedManifests, manifest =>
+            Assert.Equal(key.PrivateKey, manifest.SecretValues[manifest.NodeName + "-psk"]));
+    }
+
     /// <summary>A batch stops if the target SSH connection changes after reading applied state.</summary>
     /// <returns>A task representing the test.</returns>
     [Fact]

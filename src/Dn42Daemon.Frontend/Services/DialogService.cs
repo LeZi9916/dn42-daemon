@@ -291,7 +291,8 @@ public sealed class DialogService : IDialogService
         string confirmText = "确定",
         string cancelText = "取消")
     {
-        var owner = GetOwner();
+        var desktop = Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+        var owner = desktop?.Windows.FirstOrDefault(static window => window.IsActive) ?? desktop?.MainWindow;
         if (owner is null)
         {
             return false;

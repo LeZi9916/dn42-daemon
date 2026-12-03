@@ -37,27 +37,37 @@ public sealed class NetworkViewModelTests
         Assert.Contains("缺少值", session.Network.SecretSummary, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Saving secret clears the missing value warning.
-    /// </summary>
+    /// <summary>Assigning a project key updates the reference and the push summary when the manager closes.</summary>
+    /// <returns>The task that verifies the modal flow.</returns>
     [Fact]
-    public void SavingSecretClearsTheMissingValueWarning()
+    public async Task AssigningAProjectKeyClearsTheMissingValueWarning()
     {
         using var session = new FrontendTestSession();
+        using var main = session.CreateMainViewModel();
         session.Service.UpdateNodeResources("cn1", [], [WireGuardTunnel("wg0", "wg0-key")]);
-        session.Network.Load(session.Service.Snapshot);
-        session.Network.SelectedNodeName = "cn1";
+        var key = WireGuardKeyGenerator.Generate();
+        session.ResourceEditor.ManageWireGuardKeys = manager =>
+        {
+            Assert.True(session.Network.IsBusy);
+            manager.NewKeyName = "primary";
+            manager.ImportValue = key.PrivateKey;
+            manager.ImportPrivateKeyCommand.Execute(null);
+            var target = Assert.Single(manager.Targets);
+            Assert.Equal("cn1 / wg0", target.Label);
+            target.IsSelected = true;
+            manager.ApplyCommand.Execute(null);
+            Assert.Empty(manager.ImportValue);
+        };
 
-        session.Network.SelectedSecret = session.Network.Secrets[0];
-        session.Network.SecretValueDraft = "c2VjcmV0LXZhbHVl";
-        Assert.True(session.Network.SaveSecretCommand.CanExecute(null));
-        session.Network.SaveSecretCommand.Execute(null);
+        await main.Network.ManageWireGuardKeysCommand.ExecuteAsync(null);
 
-        Assert.False(session.Network.HasError);
-        var secret = Assert.Single(session.Network.Secrets);
+        Assert.False(main.Network.IsBusy);
+        Assert.False(main.Network.HasError);
+        var secret = Assert.Single(main.Network.Secrets);
         Assert.False(secret.HasIssue);
-        Assert.True(secret.HasLocalValue);
-        Assert.Empty(session.Network.SecretValueDraft);
+        Assert.Equal(SecretVault.ComputeFingerprint(key.PrivateKey), secret.LocalFingerprint);
+        Assert.Contains("本次上传 1 个", main.Push.SecretSummary, StringComparison.Ordinal);
+        Assert.False(session.SecretVault.TryGet("cn1", "wg0-key", out _));
     }
 
     /// <summary>

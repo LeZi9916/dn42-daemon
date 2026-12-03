@@ -8,6 +8,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
 using Xunit;
@@ -19,6 +20,70 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class NetworkViewLayoutTests
 {
+    /// <summary>Verifies the key manager renders compatible references and saves the selected rows.</summary>
+    [AvaloniaFact]
+    public void WireGuardKeyDialogAppliesPrivateKeyToSelectedTunnelsOnItsNode()
+    {
+        using var session = new FrontendTestSession();
+        session.Service.UpdateNodeResources("cn1", [],
+        [
+            new TunnelDesired
+            {
+                Id = "wg-alpha", Name = "wg-alpha", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                WireGuard = new WireGuardSettings { PrivateKeyRef = "alpha-private" }
+            },
+            new TunnelDesired
+            {
+                Id = "wg-beta", Name = "wg-beta", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                WireGuard = new WireGuardSettings { PrivateKeyRef = "beta-private" }
+            }
+        ]);
+        session.Service.UpdateNodeResources("cn2", [],
+        [
+            new TunnelDesired
+            {
+                Id = "wg-gamma", Name = "wg-gamma", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                WireGuard = new WireGuardSettings { PrivateKeyRef = "gamma-private" }
+            }
+        ]);
+
+        var network = new NetworkView { DataContext = session.Network };
+        Assert.NotNull(network.FindControl<Button>("ManageWireGuardKeysButton"));
+        var store = new ProjectWireGuardKeys(session.Service.ProjectRoot!);
+        var key = WireGuardKeyGenerator.Generate();
+        store.Add("shared", key.PrivateKey, privateNodeName: "cn1");
+        var manager = new WireGuardKeysViewModel(session.Service.Snapshot!, store, session.Dialogs, "cn1");
+        var window = new WireGuardKeysWindow { DataContext = manager };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var apply = window.FindControl<Button>("ApplyTargetsButton")!;
+            Assert.False(apply.IsEffectivelyEnabled);
+            Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(),
+                block => block.IsVisible && block.Text == key.PublicKey);
+            var targets = window.GetVisualDescendants().OfType<CheckBox>().ToArray();
+            Assert.Equal(2, targets.Length);
+            Assert.Equal(["cn1 / wg-alpha", "cn1 / wg-beta"],
+                targets.Select(static box => ((WireGuardKeyTargetRow)box.DataContext!).Label));
+            foreach (var target in targets)
+            {
+                Click(window, target);
+            }
+
+            Assert.True(apply.IsEffectivelyEnabled);
+            Click(window, apply);
+            Assert.Equal(2, Assert.Single(store.List()).Targets.Count);
+            Assert.False(apply.IsEffectivelyEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>
     /// Checks the live-state card presents the current endpoint and keeps its rows bounded.
     /// </summary>
@@ -418,12 +483,16 @@ public sealed class NetworkViewLayoutTests
     /// <param name="localPoint">The point within the control, or null to click its center.</param>
     private static void Click(Window window, Control control, Point? localPoint = null)
     {
-        var scroller = control.GetVisualAncestors().OfType<ScrollViewer>().Last();
-        var position = control.TranslatePoint(default, scroller);
-        Assert.NotNull(position);
-        scroller.Offset = new Vector(scroller.Offset.X, scroller.Offset.Y + position.Value.Y - (scroller.Viewport.Height / 2));
-        window.UpdateLayout();
-        Dispatcher.UIThread.RunJobs();
+        var scroller = control.GetVisualAncestors().OfType<ScrollViewer>().LastOrDefault();
+        if (scroller is not null)
+        {
+            var position = control.TranslatePoint(default, scroller);
+            Assert.NotNull(position);
+            scroller.Offset = new Vector(scroller.Offset.X, scroller.Offset.Y + position.Value.Y - (scroller.Viewport.Height / 2));
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+        }
+
         var point = control.TranslatePoint(localPoint ?? new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window);
         Assert.NotNull(point);
         AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);

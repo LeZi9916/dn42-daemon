@@ -188,6 +188,7 @@ sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 ```
 <project>/
 ├─ dn42-project.json                  # 项目元数据
+├─ .dn42-secrets/wireguard.json       # WireGuard 密钥及节点分配，含私有值
 ├─ shared/
 │   └─ bird/
 │       ├─ blocks.json                # 全局块 + 资产清单
@@ -240,18 +241,15 @@ sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 - 资产路径：相对路径且以 `assets/` 开头，禁止 `..`、`\`、`//`、尾随点/空格、Windows 保留名；
 - 块正文文件名固定为 `<id>.conf`。
 
-### 2.3 本地密钥仓库（桌面端）
+### 2.3 项目 WireGuard 密钥库（桌面端）
 
-WireGuard 私钥与预共享密钥的值**不写入项目**，存放在桌面端的本地密钥仓库：
+「网络资源 → 管理 WireGuard 密钥」将 WireGuard 私钥、预共享密钥及其分配保存在项目内的 `.dn42-secrets/wireguard.json`。在当前节点生成或导入的私钥仅可分配给该节点的多条隧道。预共享密钥支持跨节点选择隧道。共用同一引用的隧道在同一行显示并一起分配。分配即时写入密钥库，节点配置由后续推送生效。
 
-```
-%APPDATA%/Dn42Daemon/secrets/projects/<projectScope>/<hostFingerprintScope>/<nodeName>/<secretId>
-```
-
-- `node.json` 只保存引用（`wireGuard.privateKeyRef`、`peers[].presharedKeyRef`），与 daemon 的 `SecretDescriptor` 一一对应；`secretId` 必须满足块 ID 规则。
-- 推送时客户端从仓库读取值并计算 SHA-256。与节点已有描述符相同则不上传。仅在 apply 请求中使用 `secretValues` 提供缺少或变化的值。
-- 节点上不存在、本地也没有值的引用会让生成清单直接失败（`missing_secret`），而不是在改完接口后才发现。
-- 仓库值不会回显。Unix 下目录模式为 `0700`，文件模式为 `0600`。旧仓库按节点名保存的密钥需要在验证正确的目标后手动重新录入，程序不会自动迁移。
+- `node.json` 保存 `wireGuard.privateKeyRef` 和 `peers[].presharedKeyRef`。每个节点可用自己的引用 ID，多个引用可以共用项目中的同一密钥值。
+- 推送先查项目分配，再查旧的本机密钥库，最后沿用节点已有的描述符。各处都缺少值时，清单生成会报 `missing_secret`。
+- 节点已有同一 SHA-256 时跳过上传。只有 apply 请求会携带缺少或变化的密钥值。
+- 旧的本机密钥库仍可读取，已有值可按需手动导入项目。旧路径为 `%APPDATA%/Dn42Daemon/secrets/projects/<projectScope>/<hostFingerprintScope>/<nodeName>/<secretId>`。
+- 项目密钥文件包含 Base64 编码的私有值。Unix 下目录模式为 `0700`，文件模式为 `0600`。请将 `.dn42-secrets/` 排除在版本控制之外。
 
 ---
 

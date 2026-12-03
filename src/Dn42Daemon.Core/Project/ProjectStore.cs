@@ -108,6 +108,7 @@ public static class ProjectStore
 
         return new ProjectSnapshot
         {
+            RootPath = root,
             PeerTemplates = catalog?.Templates ?? [],
             Project = project,
             GlobalBlocks = globalBlocks,

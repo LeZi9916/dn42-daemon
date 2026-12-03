@@ -16,3 +16,5 @@ appsettings.Local.json
 vault.bin
 NuGet.offline.config
 refs/*
+
+.dn42-secrets/

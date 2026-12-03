@@ -5,13 +5,13 @@ using Dn42Daemon.Contracts.Validation;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Security.Cryptography;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
 /// <summary>
-/// Modal editor for one desired tunnel (WireGuard/GRE/IPIP). WireGuard private keys and preshared
-/// keys are written to the local <see cref="ISecretVault"/> as soon as they are generated; the
-/// project only keeps the reference id, never the value.
+/// Modal editor for one desired WireGuard, GRE, or IPIP tunnel.
+/// Generated WireGuard keys are stored separately from the tunnel configuration.
 /// </summary>
 public sealed partial class TunnelEditorViewModel : ObservableObject
 {
@@ -31,6 +31,9 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
     /// Backing field that stores the node Name.
     /// </summary>
     private string _nodeName = string.Empty;
+
+    /// <summary>Gets the project store used for generated WireGuard keys.</summary>
+    internal ProjectWireGuardKeys? ProjectKeys { get; init; }
 
     /// <summary>
     /// Initializes a new instance of the TunnelEditorViewModel class.
@@ -426,7 +429,7 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Generates a WireGuard key pair, stores the private key in the local vault and points
+    /// Generates a WireGuard key pair, stores the private key and points
     /// <see cref="PrivateKeyRef"/> at it. The public key is shown so it can be shared with the peer.
     /// </summary>
     [RelayCommand]
@@ -434,13 +437,12 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
     {
         var secretId = string.IsNullOrWhiteSpace(PrivateKeyRef) ? TunnelId.Trim() + "-key" : PrivateKeyRef.Trim();
         var (privateKey, publicKey) = WireGuardKeyGenerator.Generate();
-        if (!TryStoreSecret(secretId, privateKey))
+        var reference = StoreGeneratedKey(secretId, privateKey, isPreshared: false);
+        if (reference is not null)
         {
-            return;
+            PrivateKeyRef = reference;
+            SecretHint = "已生成私钥：" + reference + " · 公钥 " + publicKey;
         }
-
-        PrivateKeyRef = secretId;
-        SecretHint = "已生成密钥并写入本地密钥库：" + secretId + " · 公钥 " + publicKey;
     }
 
     /// <summary>
@@ -458,14 +460,21 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
         var secretId = string.IsNullOrWhiteSpace(peer.PresharedKeyRef)
             ? TunnelId.Trim() + "-psk" + (Peers.IndexOf(peer) + 1).ToString(CultureInfo.InvariantCulture)
             : peer.PresharedKeyRef.Trim();
-        var (presharedKey, _) = WireGuardKeyGenerator.Generate();
-        if (!TryStoreSecret(secretId, presharedKey))
+        Span<byte> bytes = stackalloc byte[32];
+        try
         {
-            return;
+            RandomNumberGenerator.Fill(bytes);
+            var reference = StoreGeneratedKey(secretId, Convert.ToBase64String(bytes), isPreshared: true);
+            if (reference is not null)
+            {
+                peer.PresharedKeyRef = reference;
+                SecretHint = "已生成预共享密钥：" + reference;
+            }
         }
-
-        peer.PresharedKeyRef = secretId;
-        SecretHint = "已生成预共享密钥并写入本地密钥库：" + secretId;
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
     }
 
     /// <summary>
@@ -588,33 +597,42 @@ public sealed partial class TunnelEditorViewModel : ObservableObject
         };
     }
 
-    /// <summary>
-    /// Attempts to store Secret.
-    /// </summary>
-    /// <param name="secretId">The secret Id.</param>
-    /// <param name="value">The value to assign.</param>
-    /// <returns>`true` if the operation succeeds; otherwise, `false`.</returns>
-    /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
-    /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
-    /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
-    private bool TryStoreSecret(string secretId, string value)
+    /// <summary>Stores a generated key and returns the reference to use in the tunnel draft.</summary>
+    /// <param name="legacyReference">The reference used when the editor has no project store.</param>
+    /// <param name="value">The generated secret value.</param>
+    /// <param name="isPreshared">Whether the key is for a WireGuard peer.</param>
+    /// <returns>The stored key reference, or null if storage failed.</returns>
+    private string? StoreGeneratedKey(string legacyReference, string value, bool isPreshared)
     {
-        if (_vault is null || string.IsNullOrWhiteSpace(_nodeName))
+        if (string.IsNullOrWhiteSpace(_nodeName) || (ProjectKeys is null && _vault is null))
         {
-            ShowProblems(["未配置本地密钥库，无法保存密钥值。"]);
-            return false;
+            ShowProblems(["未配置密钥库，无法保存生成的密钥。"]);
+            return null;
         }
 
+        var reference = legacyReference;
         try
         {
-            _vault.SetValue(_nodeName, secretId, value);
+            if (ProjectKeys is { } projectKeys)
+            {
+                // A fresh reference keeps generated values from replacing active keys while editing a tunnel.
+                var prefix = PathRules.IsValidBlockId(legacyReference) ? legacyReference : "wireguard";
+                reference = prefix[..Math.Min(prefix.Length, 31)] + "-" + Guid.NewGuid().ToString("N");
+                projectKeys.Add(reference, value, isPreshared ? null : _nodeName,
+                    new WireGuardKeyTarget(_nodeName, reference));
+            }
+            else
+            {
+                _vault!.SetValue(_nodeName, reference, value);
+            }
+
             ClearProblems();
-            return true;
+            return reference;
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            ShowProblems(["写入本地密钥库失败：" + exception.Message]);
-            return false;
+            ShowProblems(["密钥保存失败。请检查项目密钥库的状态与访问权限。"]);
+            return null;
         }
     }
 

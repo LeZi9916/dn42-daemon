@@ -5,6 +5,7 @@ using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
@@ -50,8 +51,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     private bool _isLoading;
 
-    /// <summary>Suppresses selection side effects while rebuilding the secret list.</summary>
-    private bool _rebuildingSecrets;
     /// <summary>
     /// Backing field that stores the disposed.
     /// </summary>
@@ -123,14 +122,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     [ObservableProperty]
     private string _errorText = string.Empty;
 
-    /// <summary>Feedback displayed beside the local secret editor.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSecretInputError))]
-    private string _secretInputError = string.Empty;
-
-    /// <summary>Gets whether validation needs to be displayed.</summary>
-    public bool HasSecretInputError => SecretInputError.Length > 0;
-
     /// <summary>
     /// Backing field for the has Error observable property.
     /// </summary>
@@ -154,24 +145,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     [ObservableProperty]
     private string _lastReconciledText = ViewModelFormat.Dash;
-
-    /// <summary>
-    /// Backing field for the selected Secret observable property.
-    /// </summary>
-    [ObservableProperty]
-    private SecretRowViewModel? _selectedSecret;
-
-    /// <summary>
-    /// Backing field for the secret Value Draft observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _secretValueDraft = string.Empty;
-
-    /// <summary>
-    /// Backing field for the secret Draft Hint observable property.
-    /// </summary>
-    [ObservableProperty]
-    private string _secretDraftHint = "密钥值只写入本机密钥库（%APPDATA%/Dn42Daemon/secrets），不会保存到项目文件。";
 
     /// <summary>
     /// Initializes a new instance of the NetworkViewModel class.
@@ -571,7 +544,10 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             return;
         }
 
-        var editor = new TunnelEditorViewModel();
+        var editor = new TunnelEditorViewModel
+        {
+            ProjectKeys = _project.Snapshot?.RootPath is { } root ? new ProjectWireGuardKeys(root) : null
+        };
         editor.Load(
             existing: null,
             id => node.Tunnels.Any(item => string.Equals(item.Id, id, StringComparison.Ordinal)),
@@ -602,7 +578,10 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             return;
         }
 
-        var editor = new TunnelEditorViewModel();
+        var editor = new TunnelEditorViewModel
+        {
+            ProjectKeys = _project.Snapshot?.RootPath is { } root ? new ProjectWireGuardKeys(root) : null
+        };
         editor.Load(
             row.Desired,
             id => node.Tunnels.Any(item => !string.Equals(item.Id, row.Desired.Id, StringComparison.Ordinal) &&
@@ -652,75 +631,34 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             [.. node.Tunnels.Where(item => !string.Equals(item.Id, row.Desired.Id, StringComparison.Ordinal))]);
     }
 
-    /// <summary>
-    /// Saves the secret.
-    /// </summary>
-    /// <exception cref="ArgumentException">Thrown when an argument is invalid.</exception>
-    /// <exception cref="IOException">Thrown when an I/O error occurs.</exception>
-    /// <exception cref="UnauthorizedAccessException">Thrown when access is denied.</exception>
-    [RelayCommand(CanExecute = nameof(CanSaveSecret))]
-    private void SaveSecret()
+    /// <summary>Raised after private key assignments in the project have changed.</summary>
+    internal event EventHandler? ProjectKeysChanged;
+
+    /// <summary>Opens the WireGuard key manager for the loaded project.</summary>
+    /// <returns>The task that completes when the dialog closes.</returns>
+    [RelayCommand(CanExecute = nameof(CanManageWireGuardKeys))]
+    private async Task ManageWireGuardKeysAsync()
     {
-        var node = RequireNodeConfiguration();
-        var secretId = SelectedSecret?.SecretId;
-        if (node is null || string.IsNullOrWhiteSpace(secretId))
+        if (_project.Snapshot is not { RootPath: { } root } snapshot)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(SecretValueDraft))
-        {
-            SecretInputError = "密钥值不能为空。";
-            return;
-        }
-
+        var manager = new WireGuardKeysViewModel(snapshot, new ProjectWireGuardKeys(root), _dialogs, SelectedNodeName);
+        IsBusy = true;
         try
         {
-            _secretVault.SetValue(node.Name, secretId, SecretValueDraft);
-            SecretValueDraft = string.Empty;
-            ClearError();
-            StatusText = $"已保存密钥“{secretId}”到本地密钥库。";
-            Notify("网络资源", StatusText);
-            RebuildSecrets(node);
+            await _editor.ShowWireGuardKeysAsync(manager);
+            if (manager.HasChanges && ReferenceEquals(snapshot, _project.Snapshot))
+            {
+                RebuildSecretsIfLoaded();
+                ProjectKeysChanged?.Invoke(this, EventArgs.Empty);
+            }
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        finally
         {
-            SetError("保存密钥失败：" + exception.Message);
+            IsBusy = false;
         }
-
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Clears the secret Async.
-    /// </summary>
-    /// <returns>The task.</returns>
-    [RelayCommand(CanExecute = nameof(CanClearSecret))]
-    private async Task ClearSecretAsync()
-    {
-        var node = RequireNodeConfiguration();
-        var secretId = SelectedSecret?.SecretId;
-        if (node is null || string.IsNullOrWhiteSpace(secretId))
-        {
-            return;
-        }
-
-        var confirmed = await _dialogs.ConfirmAsync(
-            "清除本地密钥值",
-            $"确定清除本地密钥库中的“{secretId}”吗？\n\n" +
-            "清除后若节点上也没有该密钥，推送会失败；节点上已有的值不受影响。",
-            "清除",
-            "取消");
-        if (!confirmed)
-        {
-            return;
-        }
-
-        _secretVault.Remove(node.Name, secretId);
-        StatusText = $"已清除本地密钥“{secretId}”。";
-        Notify("网络资源", StatusText);
-        RebuildSecrets(node);
-        RefreshCommands();
     }
 
     /// <summary>
@@ -731,8 +669,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     {
         OnPropertyChanged(nameof(HasNode));
         OnPropertyChanged(nameof(CanEditResources));
-        SelectedSecret = null;
-        SecretValueDraft = string.Empty;
         ResetLiveState();
         if (_isLoading)
         {
@@ -740,30 +676,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         }
 
         RebuildDesired();
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the selected Secret Changed event or notification.
-    /// </summary>
-    /// <param name="oldValue">The previous secret selection.</param>
-    /// <param name="newValue">The new secret selection.</param>
-    partial void OnSelectedSecretChanged(SecretRowViewModel? oldValue, SecretRowViewModel? newValue)
-    {
-        if (!_rebuildingSecrets && oldValue?.SecretId != newValue?.SecretId)
-        {
-            SecretValueDraft = string.Empty;
-        }
-
-        RefreshCommands();
-    }
-
-    /// <summary>
-    /// Handles the secret Value Draft Changed event or notification.
-    /// </summary>
-    /// <param name="value">The value to assign.</param>
-    partial void OnSecretValueDraftChanged(string value)
-    {
         RefreshCommands();
     }
 
@@ -821,7 +733,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <param name="node">The node to process.</param>
     private void RebuildSecrets(NodeConfiguration node)
     {
-        var selectedId = SelectedSecret?.SecretId;
         var rows = new List<SecretRowViewModel>();
         var referenced = NetworkResourceValidator.CollectSecretReferences(node);
         var remoteById = new Dictionary<string, SecretDescriptor>(StringComparer.Ordinal);
@@ -830,37 +741,43 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             remoteById[descriptor.Id] = descriptor;
         }
 
+        IReadOnlyDictionary<string, string>? projectValues = null;
+        try
+        {
+            if (_project.Snapshot?.RootPath is { } root)
+            {
+                projectValues = new ProjectWireGuardKeys(root).ReadValues(node);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning("Could not read project WireGuard keys: {0}.", exception.GetType().Name);
+            Secrets.Clear();
+            SecretSummary = "无法读取项目 WireGuard 密钥库。";
+            return;
+        }
+
         foreach (var id in referenced)
         {
-            var hasLocal = _secretVault.TryGet(node.Name, id, out var value);
-            var localFingerprint = hasLocal ? SecretVault.ComputeFingerprint(value) : null;
+            var value = projectValues?.GetValueOrDefault(id);
+            if (value is null && _secretVault.TryGet(node.Name, id, out var legacyValue))
+            {
+                value = legacyValue;
+            }
+
+            var localFingerprint = value is not null ? SecretVault.ComputeFingerprint(value) : null;
             rows.Add(new SecretRowViewModel(id, localFingerprint, remoteById.GetValueOrDefault(id)));
         }
 
         if (!Secrets.Select(DescribeSecret).SequenceEqual(rows.Select(DescribeSecret)))
         {
-            _rebuildingSecrets = true;
-            try
+            Secrets.Clear();
+            foreach (var row in rows)
             {
-                Secrets.Clear();
-                foreach (var row in rows)
-                {
-                    Secrets.Add(row);
-                }
-
-                var selected = Secrets.FirstOrDefault(row => row.SecretId == selectedId);
-                if (selected is null)
-                {
-                    SecretValueDraft = string.Empty;
-                }
-
-                SelectedSecret = selected ?? Secrets.FirstOrDefault();
-            }
-            finally
-            {
-                _rebuildingSecrets = false;
+                Secrets.Add(row);
             }
         }
+
         var missing = Secrets.Count(static row => row.HasIssue);
         SecretSummary = referenced.Count == 0
             ? "未引用密钥。"
@@ -1089,25 +1006,11 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         return CanEditResourcesCommand();
     }
 
-    /// <summary>
-    /// Determines whether save Secret.
-    /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanSaveSecret()
+    /// <summary>Gets whether a project is available for managing WireGuard keys.</summary>
+    /// <returns>Whether the key manager can be opened.</returns>
+    private bool CanManageWireGuardKeys()
     {
-        return CanEditResources &&
-               !IsBusy &&
-               SelectedSecret is not null &&
-               !string.IsNullOrWhiteSpace(SecretValueDraft);
-    }
-
-    /// <summary>
-    /// Determines whether clear Secret.
-    /// </summary>
-    /// <returns>`true` if the condition is met; otherwise, `false`.</returns>
-    private bool CanClearSecret()
-    {
-        return CanEditResources && !IsBusy && SelectedSecret?.HasLocalValue == true;
+        return _project.Snapshot?.RootPath is not null && !IsBusy;
     }
 
     /// <summary>
@@ -1123,8 +1026,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         AddTunnelCommand.NotifyCanExecuteChanged();
         EditTunnelCommand.NotifyCanExecuteChanged();
         DeleteTunnelCommand.NotifyCanExecuteChanged();
-        SaveSecretCommand.NotifyCanExecuteChanged();
-        ClearSecretCommand.NotifyCanExecuteChanged();
+        ManageWireGuardKeysCommand.NotifyCanExecuteChanged();
         RefreshResourceActionCommands();
     }
 
@@ -1189,7 +1091,6 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     private void ClearError()
     {
         ErrorText = string.Empty;
-        SecretInputError = string.Empty;
         HasError = false;
     }
 
