@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Hashing;
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
 using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
@@ -98,6 +99,87 @@ public sealed class ProjectWorkflowTests
         Assert.True(ContentHash.IsValidSha256Hex(session.Blocks.PreviewHash));
         Assert.Equal(64, session.Blocks.PreviewHash.Length);
         Assert.Contains("已生成 cn1/bird.conf", session.Blocks.PreviewStatus, StringComparison.Ordinal);
+    }
+
+    /// <summary>Promotes a block with a locally reused ID without changing the other node's block.</summary>
+    /// <returns>The task that verifies the saved IDs and manifests.</returns>
+    [Fact]
+    public async Task PromotingBlockKeepsTheOtherNodesBlockWhenIdsMatch()
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Blocks;
+        blocks.SelectedNodeName = "cn1";
+        var source = blocks.AddBlock(BirdBlockKind.Raw, "First", "# first block")!;
+        blocks.SelectedNodeName = "cn2";
+        var unaffected = blocks.AddBlock(BirdBlockKind.Raw, "Second", "# second block")!;
+        Assert.Equal(source.Id, unaffected.Id);
+        blocks.SelectedNodeName = "cn1";
+        blocks.SelectedBlock = Assert.Single(blocks.VisibleBlocks, row => row.Id == source.Id);
+        session.Editor.SelectedScope = session.Editor.Scopes.Single(option => option.Value == BirdBlockScope.Global);
+
+        await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
+
+        var saved = ProjectStore.Load(session.Service.ProjectRoot!);
+        var global = Assert.Single(saved.GlobalBlocks.Blocks, static block => block.Title == "First");
+        Assert.NotEqual(source.Id, global.Id);
+        Assert.Equal("# first block", global.Content);
+        Assert.DoesNotContain(saved.NodeBlocks["cn1"].Blocks, block => block.Id == source.Id);
+        Assert.Equal("# second block", Assert.Single(saved.NodeBlocks["cn2"].Blocks, block => block.Id == source.Id).Content);
+        foreach (var node in new[] { "cn1", "cn2" })
+        {
+            Assert.Contains(ApplyManifestBuilder.Build(saved, node, null).Manifest.Bird.Blocks,
+                block => block.Id == global.Id && block.Scope == BirdBlockScope.Global);
+        }
+    }
+
+    /// <summary>Ensures a moved ID is reserved in every node when creating new blocks.</summary>
+    /// <returns>The task that verifies the changed scope and a subsequent addition.</returns>
+    [Fact]
+    public async Task AddingNodeBlockAvoidsIdOfPromotedGlobalBlock()
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Blocks;
+        blocks.SelectedNodeName = "cn1";
+        var source = blocks.AddBlock(BirdBlockKind.Raw, "Shared", "# shared")!;
+        session.Editor.SelectedScope = session.Editor.Scopes.Single(option => option.Value == BirdBlockScope.Global);
+        await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
+
+        Assert.Equal(source.Id, blocks.SelectedBlock?.Id);
+        Assert.Equal(BirdBlockScope.Global, blocks.SelectedBlock?.Scope);
+        var nodeBlock = blocks.AddBlock(BirdBlockKind.Raw, "Node-only", "# node")!;
+        Assert.NotEqual(source.Id, nodeBlock.Id);
+        var manifest = ApplyManifestBuilder.Build(session.Service.Snapshot!, "cn1", null).Manifest;
+        Assert.Contains(manifest.Bird.Blocks, block => block.Id == source.Id && block.Scope == BirdBlockScope.Global);
+        Assert.Contains(manifest.Bird.Blocks, block => block.Id == nodeBlock.Id && block.Scope == BirdBlockScope.Node);
+    }
+
+    /// <summary>Preserves the node identity block and discards an ordinary scope choice when editing is cancelled.</summary>
+    /// <returns>The task that verifies the editor without writing the scope choice.</returns>
+    [Fact]
+    public async Task ScopeChoiceRequiresAnOrdinaryBlockAndSavingTheEditor()
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Blocks;
+        blocks.SelectedNodeName = "cn1";
+        blocks.SelectedBlock = Assert.Single(blocks.VisibleBlocks, static row => row.Id == "node.id");
+        var global = session.Editor.Scopes.Single(option => option.Value == BirdBlockScope.Global);
+        Assert.False(session.Editor.CanChangeScope);
+        session.Editor.SelectedScope = global;
+        await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
+        Assert.Contains(session.Service.Snapshot!.NodeBlocks["cn1"].Blocks, static block => block.Id == "node.id");
+        Assert.Contains("无法更改作用域", session.Editor.StatusMessage, StringComparison.Ordinal);
+
+        var source = blocks.AddBlock(BirdBlockKind.Raw, "Draft scope", "# draft")!;
+        session.Service.Save();
+        Assert.True(session.Editor.CanChangeScope);
+        session.BlockEditorService.OnShow = editor => editor.SelectedScope = global;
+
+        await blocks.EditBlockCommand.ExecuteAsync(null);
+
+        Assert.Equal(BirdBlockScope.Node, session.Editor.SelectedScope?.Value);
+        Assert.Contains(session.Service.Snapshot.NodeBlocks["cn1"].Blocks, block => block.Id == source.Id);
+        Assert.DoesNotContain(session.Service.Snapshot.GlobalBlocks.Blocks, block => block.Id == source.Id);
+        Assert.False(session.Service.IsDirty);
     }
 
     /// <summary>

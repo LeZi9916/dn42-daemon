@@ -13,6 +13,9 @@ internal sealed class NullBlockEditorService : IBlockEditorService
     /// </summary>
     public int ShowCount { get; private set; }
 
+    /// <summary>Gets or sets the interaction to run while the block editor is open.</summary>
+    public Action<BlockEditorViewModel>? OnShow { get; set; }
+
     /// <summary>
     /// Performs show async.
     /// </summary>
@@ -21,6 +24,7 @@ internal sealed class NullBlockEditorService : IBlockEditorService
     public Task ShowAsync(BlockEditorViewModel viewModel)
     {
         ShowCount++;
+        OnShow?.Invoke(viewModel);
         return Task.CompletedTask;
     }
 }

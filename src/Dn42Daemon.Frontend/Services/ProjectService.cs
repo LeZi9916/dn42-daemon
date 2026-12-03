@@ -15,7 +15,7 @@ public sealed class ProjectService : IProjectService
     /// <summary>
     /// Defines the identity Block Id constant.
     /// </summary>
-    private const string IdentityBlockId = "node.id";
+    internal const string IdentityBlockId = "node.id";
 
     /// <summary>
     /// Backing field that stores the deleted Node Names.

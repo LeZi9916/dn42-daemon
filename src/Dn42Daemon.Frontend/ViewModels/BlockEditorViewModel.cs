@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.Services;
 using System;
 using System.Collections.Generic;
@@ -25,6 +26,12 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
     /// Backing field that stores the row.
     /// </summary>
     private BlockRowViewModel? _row;
+
+    /// <summary>The current node targeted by a change to node scope.</summary>
+    private string? _scopeNodeName;
+
+    /// <summary>Applies a scope change to the workspace snapshot.</summary>
+    private Action<BlockRowViewModel, BirdBlockScope>? _moveScope;
     /// <summary>
     /// Backing field that stores the is Syncing.
     /// </summary>
@@ -53,6 +60,11 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
     /// </summary>
     [ObservableProperty]
     private string _scopeLabel = string.Empty;
+
+    /// <summary>The scope chosen for the next save.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScopeNotice), nameof(HasScopeNotice))]
+    private BlockScopeOption? _selectedScope;
 
     /// <summary>
     /// Backing field for the title observable property.
@@ -112,6 +124,48 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
     /// </summary>
     public IReadOnlyList<BlockKindOption> Kinds => _kinds;
 
+    /// <summary>Gets the scopes offered in the block editor.</summary>
+    public IReadOnlyList<BlockScopeOption> Scopes { get; } =
+    [
+        new(BirdBlockScope.Node, "节点块"),
+        new(BirdBlockScope.Global, "全局块")
+    ];
+
+    /// <summary>Gets whether the selected block can change scope.</summary>
+    public bool CanChangeScope => _scopeNodeName is not null && _moveScope is not null &&
+        _row is { PeerTemplate: null } row && (row.IsGlobal || row.Id != ProjectService.IdentityBlockId);
+
+    /// <summary>Gets the effect of the selected scope or the reason it cannot be changed.</summary>
+    public string ScopeNotice
+    {
+        get
+        {
+            if (_row is not { } row)
+            {
+                return string.Empty;
+            }
+
+            if (row.IsNode && row.Id == ProjectService.IdentityBlockId)
+            {
+                return "节点身份块由节点身份设置维护。";
+            }
+
+            if (SelectedScope?.Value == BirdBlockScope.Global)
+            {
+                return row.ReplacesGlobalBlockId is null
+                    ? "全局块会参与所有节点的合并结果。"
+                    : "改为全局块后，将清除此块的全局替换关系。";
+            }
+
+            return row.IsGlobal && SelectedScope?.Value == BirdBlockScope.Node
+                ? $"保存后仅由节点“{_scopeNodeName}”使用。此块原有的节点级停用和替换关系会清除。"
+                : string.Empty;
+        }
+    }
+
+    /// <summary>Gets whether a scope notice is available.</summary>
+    public bool HasScopeNotice => ScopeNotice.Length > 0;
+
     /// <summary>
     /// Gets or sets the enabled Label.
     /// </summary>
@@ -147,12 +201,17 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
         }
     }
 
-    /// <summary>
-    /// Loads the the value.
-    /// </summary>
-    /// <param name="row">The optional row.</param>
-    public void Load(BlockRowViewModel? row)
+    /// <summary>Loads the selected block and the workspace context needed to change scope.</summary>
+    /// <param name="row">The selected block, if any.</param>
+    /// <param name="scopeNodeName">The node currently shown in the workspace.</param>
+    /// <param name="moveScope">The operation that moves the block to its selected scope.</param>
+    public void Load(
+        BlockRowViewModel? row,
+        string? scopeNodeName = null,
+        Action<BlockRowViewModel, BirdBlockScope>? moveScope = null)
     {
+        _scopeNodeName = scopeNodeName;
+        _moveScope = moveScope;
         if (_row is not null)
         {
             _row.PropertyChanged -= OnRowPropertyChanged;
@@ -170,7 +229,8 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
             HasBlock = row is not null;
             IsGlobal = row?.IsGlobal ?? false;
             BlockId = row?.Id ?? string.Empty;
-            ScopeLabel = row is null ? string.Empty : row.IsGlobal ? "全局块" : "节点块";
+            DiscardScopeChange();
+            ScopeLabel = SelectedScope?.Label ?? string.Empty;
             Title = row?.Title ?? string.Empty;
             SelectedKind = row is null ? null : BlockKindOption.Find(row.Kind);
             Order = row?.Order ?? 0;
@@ -188,7 +248,16 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
             _isSyncing = false;
         }
 
+        OnPropertyChanged(nameof(CanChangeScope));
+        OnPropertyChanged(nameof(ScopeNotice));
+        OnPropertyChanged(nameof(HasScopeNotice));
         SaveToProjectCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Restores the current scope when a scope choice has not been saved.</summary>
+    internal void DiscardScopeChange()
+    {
+        SelectedScope = Scopes.FirstOrDefault(option => option.Value == _row?.Scope);
     }
 
     /// <summary>
@@ -272,6 +341,16 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
 
         try
         {
+            if (_row is { } row && SelectedScope is { } scope && scope.Value != row.Scope)
+            {
+                if (!CanChangeScope || _moveScope is not { } moveScope)
+                {
+                    throw new InvalidOperationException("当前配置块无法更改作用域。");
+                }
+
+                moveScope(row, scope.Value);
+            }
+
             StatusMessage = "正在保存到项目 ...";
             await Task.Run(() => _project.Save());
             StatusMessage = "已保存到项目。";

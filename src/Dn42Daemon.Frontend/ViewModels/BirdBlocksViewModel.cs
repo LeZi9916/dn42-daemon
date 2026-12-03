@@ -324,7 +324,14 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             return;
         }
 
-        await _blockEditorService.ShowAsync(_editor);
+        try
+        {
+            await _blockEditorService.ShowAsync(_editor);
+        }
+        finally
+        {
+            _editor.DiscardScopeChange();
+        }
     }
 
     /// <summary>
@@ -379,7 +386,8 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             nodeName = SelectedNodeName;
         }
 
-        var id = CreateBlockId(kind, target);
+        var occupied = GetOccupiedBlocks(_snapshot, target, global);
+        var id = CreateBlockId(kind, occupied);
         var maxOrder = target.Blocks.Count == 0 ? 0 : target.Blocks.Max(static block => block.Order);
         target.Blocks.Add(new BirdBlockDefinition
         {
@@ -442,6 +450,58 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         }
     }
 
+    /// <summary>Moves an ordinary block to the shared set or the currently selected node.</summary>
+    /// <param name="row">The block being edited.</param>
+    /// <param name="scope">The destination scope.</param>
+    /// <exception cref="InvalidOperationException">The source or destination is no longer available.</exception>
+    private void MoveBlockScope(BlockRowViewModel row, BirdBlockScope scope)
+    {
+        if (_snapshot is not { } snapshot || !ReferenceEquals(snapshot, _project.Snapshot) ||
+            !Blocks.Contains(row) || GetSelectedNodeSet() is not { } nodeSet)
+        {
+            throw new InvalidOperationException("配置块或目标节点已刷新，请重新打开编辑器。");
+        }
+
+        var source = row.IsGlobal ? snapshot.GlobalBlocks : nodeSet;
+        var index = source.Blocks.FindIndex(block => block.Id == row.Id);
+        if (index < 0)
+        {
+            throw new InvalidOperationException($"配置块“{row.Id}”已不存在。");
+        }
+
+        var block = source.Blocks[index];
+        var isGlobal = scope == BirdBlockScope.Global;
+        var destination = isGlobal ? snapshot.GlobalBlocks : nodeSet;
+        var occupied = GetOccupiedBlocks(snapshot, nodeSet, isGlobal)
+            .Where(candidate => !ReferenceEquals(candidate, block));
+        var moved = new BirdBlockDefinition
+        {
+            Id = CreateUniqueBlockId(block.Id, occupied),
+            Title = block.Title,
+            Kind = block.Kind,
+            Content = block.Content,
+            Enabled = block.Enabled,
+            Order = block.Order
+        };
+
+        destination.Blocks.Add(moved);
+        source.Blocks.RemoveAt(index);
+        if (row.IsGlobal)
+        {
+            RemoveGlobalBlockReferences(row.Id);
+        }
+
+        _project.MarkDirty();
+        LoadNodeBlocks();
+        if (!SelectedScopeFilter.Matches(isGlobal))
+        {
+            SelectedScopeFilter = ScopeFilterOption.Default;
+        }
+
+        SelectedBlock = VisibleBlocks.Single(candidate => candidate.Scope == scope && candidate.Id == moved.Id);
+        BlocksChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>
     /// Removes a block and cleans references that would otherwise make the project
     /// invalid (disabled-global ids and node replacements).
@@ -478,7 +538,10 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         }
 
         target.Blocks.RemoveAt(index);
-        CleanupDeletedBlockReferences(row.Id);
+        if (row.IsGlobal)
+        {
+            RemoveGlobalBlockReferences(row.Id);
+        }
         _project.MarkDirty();
         LoadNodeBlocks();
         IsPreviewStale = true;
@@ -488,11 +551,9 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
         return true;
     }
 
-    /// <summary>
-    /// Performs cleanup Deleted Block References.
-    /// </summary>
-    /// <param name="deletedId">The deleted Id.</param>
-    private void CleanupDeletedBlockReferences(string deletedId)
+    /// <summary>Removes node overrides referring to a block that has left the shared set.</summary>
+    /// <param name="deletedId">The former global block ID.</param>
+    private void RemoveGlobalBlockReferences(string deletedId)
     {
         if (_snapshot is null)
         {
@@ -657,7 +718,7 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             return;
         }
 
-        _editor.Load(value);
+        _editor.Load(value, SelectedNodeName, MoveBlockScope);
         UpdateMoveCommands();
         EditBlockCommand.NotifyCanExecuteChanged();
         DeleteSelectedBlockCommand.NotifyCanExecuteChanged();
@@ -1178,9 +1239,9 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// Creates a block Id.
     /// </summary>
     /// <param name="kind">The kind.</param>
-    /// <param name="blockSet">The block Set.</param>
+    /// <param name="occupied">Blocks that can appear alongside the new block in a node manifest.</param>
     /// <returns>The resulting string.</returns>
-    private static string CreateBlockId(BirdBlockKind kind, BirdBlockSet blockSet)
+    private static string CreateBlockId(BirdBlockKind kind, IEnumerable<BirdBlockDefinition> occupied)
     {
         var prefix = kind switch
         {
@@ -1190,13 +1251,33 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
             _ => "node.custom.raw"
         };
 
-        var existing = new HashSet<string>(blockSet.Blocks.Select(static block => block.Id), StringComparer.Ordinal);
-        var candidate = prefix;
-        var suffix = 2;
-        while (!existing.Add(candidate))
+        return CreateUniqueBlockId(prefix, occupied);
+    }
+
+    /// <summary>Finds the existing blocks whose IDs may conflict with the destination.</summary>
+    /// <param name="snapshot">The project defining the scopes.</param>
+    /// <param name="nodeSet">The destination node's blocks when the destination is node-scoped.</param>
+    /// <param name="global">Whether the destination is shared.</param>
+    /// <returns>All blocks visible together with the destination in at least one node.</returns>
+    private static IEnumerable<BirdBlockDefinition> GetOccupiedBlocks(ProjectSnapshot snapshot, BirdBlockSet nodeSet, bool global)
+    {
+        var nodeBlocks = global ? snapshot.NodeBlocks.Values.SelectMany(static set => set.Blocks) : nodeSet.Blocks;
+        return snapshot.GlobalBlocks.Blocks.Concat(nodeBlocks);
+    }
+
+    /// <summary>Finds an available block ID, keeping the original ID whenever possible.</summary>
+    /// <param name="preferred">The original ID or the prefix for a new block.</param>
+    /// <param name="occupied">Blocks whose IDs would conflict with this block.</param>
+    /// <returns>An identifier valid in the destination scope.</returns>
+    private static string CreateUniqueBlockId(string preferred, IEnumerable<BirdBlockDefinition> occupied)
+    {
+        const int MaxBlockIdLength = 64;
+        var existing = occupied.Select(static block => block.Id).ToHashSet(StringComparer.Ordinal);
+        var candidate = preferred;
+        for (var number = 2; existing.Contains(candidate); number++)
         {
-            candidate = prefix + "." + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            suffix++;
+            var suffix = "." + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            candidate = preferred[..Math.Min(preferred.Length, MaxBlockIdLength - suffix.Length)] + suffix;
         }
 
         return candidate;

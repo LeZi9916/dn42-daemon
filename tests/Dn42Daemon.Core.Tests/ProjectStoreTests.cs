@@ -209,6 +209,66 @@ public sealed class ProjectStoreTests
         }
     }
 
+    /// <summary>A scope move preserves the saved source block if its destination cannot be written.</summary>
+    /// <param name="sourceGlobal">Whether the saved source is global instead of node-scoped.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedScopeMoveKeepsTheSavedSourceBlock(bool sourceGlobal)
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var snapshot = new ProjectSnapshot
+            {
+                Project = new ProjectDefinition { Name = "scope test", Nodes = ["cn1"] },
+                GlobalBlocks = new BirdBlockSet(),
+                NodeBlocks = new Dictionary<string, BirdBlockSet>(StringComparer.Ordinal)
+                {
+                    ["cn1"] = new BirdBlockSet()
+                },
+                Nodes = new Dictionary<string, NodeConfiguration>(StringComparer.Ordinal)
+                {
+                    ["cn1"] = new NodeConfiguration { Name = "cn1" }
+                }
+            };
+            var nodeBlocks = snapshot.NodeBlocks["cn1"];
+            var source = sourceGlobal ? snapshot.GlobalBlocks : nodeBlocks;
+            var destination = sourceGlobal ? nodeBlocks : snapshot.GlobalBlocks;
+            var sourceScope = sourceGlobal ? BirdBlockScope.Global : BirdBlockScope.Node;
+            var destinationScope = sourceGlobal ? BirdBlockScope.Node : BirdBlockScope.Global;
+            var block = new BirdBlockDefinition
+            {
+                Id = "scope.test",
+                Title = "Scope move",
+                Content = "# saved"
+            };
+            source.Blocks.Add(block);
+            ProjectStore.Save(root, snapshot);
+
+            var destinationPath = ProjectPaths.GetBlockContentPath(root, destinationScope, sourceGlobal ? "cn1" : null, block.Id);
+            Directory.CreateDirectory(destinationPath);
+            source.Blocks.Remove(block);
+            destination.Blocks.Add(block);
+
+            var failure = Record.Exception(() => ProjectStore.Save(root, snapshot));
+            Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
+            var saved = ProjectStore.Load(root);
+            var savedSource = sourceGlobal ? saved.GlobalBlocks : saved.NodeBlocks["cn1"];
+            Assert.Equal(block.Content, Assert.Single(savedSource.Blocks).Content);
+
+            Directory.Delete(destinationPath);
+            ProjectStore.Save(root, snapshot);
+            var sourcePath = ProjectPaths.GetBlockContentPath(root, sourceScope, sourceGlobal ? null : "cn1", block.Id);
+            Assert.False(File.Exists(sourcePath));
+            Assert.True(File.Exists(destinationPath));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>
     /// Save removes deleted node directories after writing the manifest.
     /// </summary>

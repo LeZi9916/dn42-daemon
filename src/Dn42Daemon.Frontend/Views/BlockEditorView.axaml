@@ -28,7 +28,7 @@
         <TextBox Text="{Binding Title, Mode=TwoWay}" PlaceholderText="配置块标题" />
       </StackPanel>
 
-      <Grid Grid.Row="1" ColumnDefinitions="*,160">
+      <Grid Grid.Row="1" ColumnDefinitions="*,180,160" ColumnSpacing="12">
         <StackPanel Spacing="4">
           <TextBlock Text="类型" Classes="label" />
           <ComboBox ItemsSource="{Binding Kinds}"
@@ -41,7 +41,21 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
         </StackPanel>
-        <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="作用域" Classes="label" />
+          <ComboBox ItemsSource="{Binding Scopes}"
+                    SelectedItem="{Binding SelectedScope, Mode=TwoWay}"
+                    IsEnabled="{Binding CanChangeScope}"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="配置块作用域">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:BlockScopeOption">
+                <TextBlock Text="{Binding Label}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="4">
           <TextBlock Text="顺序" Classes="label" />
           <TextBox Text="{Binding Order, Mode=TwoWay}" />
         </StackPanel>
@@ -57,13 +71,13 @@
       </StackPanel>
 
       <Border Grid.Row="3"
-              IsVisible="{Binding IsGlobal}"
+              IsVisible="{Binding HasScopeNotice}"
               Background="{DynamicResource AppAccentSoft}"
               CornerRadius="{StaticResource RadiusMd}"
               Padding="10,8">
         <StackPanel Orientation="Horizontal" Spacing="7">
           <Path Classes="icon sm" Data="{StaticResource IconInfo}" />
-          <TextBlock Text="全局块会参与所有节点的合并结果。"
+          <TextBlock Text="{Binding ScopeNotice}"
                      FontSize="11"
                      TextWrapping="Wrap"
                      Foreground="{DynamicResource AppAccentText}" />

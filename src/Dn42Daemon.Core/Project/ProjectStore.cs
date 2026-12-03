@@ -168,9 +168,12 @@ public static class ProjectStore
                 ? null
                 : new PeerTemplateCatalog { Templates = [.. snapshot.PeerTemplates], Peers = linkedPeers }
         };
-        WriteJson(Path.Combine(sharedBirdPath, ProjectPaths.BirdDocumentFile), globalDocument);
-        SaveBlocks(root, BirdBlockScope.Global, null, snapshot.GlobalBlocks.Blocks);
-        SaveAssets(root, snapshot.Assets);
+        var birdDocuments = new List<(string Path, BirdProjectDocument Document)>
+        {
+            (Path.Combine(sharedBirdPath, ProjectPaths.BirdDocumentFile), globalDocument)
+        };
+        var obsoleteBlockFiles = new List<string>();
+        WriteBlocks(root, BirdBlockScope.Global, null, globalDocument.Blocks, obsoleteBlockFiles);
 
         foreach (var nodeName in project.Nodes)
         {
@@ -196,13 +199,26 @@ public static class ProjectStore
                 Blocks = nodeBlocks.Blocks.Where(static block => block.PeerTemplate is null).ToList(),
                 DisabledGlobalBlockIds = [.. nodeBlocks.DisabledGlobalBlockIds]
             };
-            WriteJson(Path.Combine(nodeBirdPath, ProjectPaths.BirdDocumentFile), nodeDocument);
-            SaveBlocks(root, BirdBlockScope.Node, nodeName, nodeDocument.Blocks);
+            WriteBlocks(root, BirdBlockScope.Node, nodeName, nodeDocument.Blocks, obsoleteBlockFiles);
+            birdDocuments.Add((Path.Combine(nodeBirdPath, ProjectPaths.BirdDocumentFile), nodeDocument));
         }
+
+        // Publish scope changes only after all block contents exist at their destinations.
+        foreach (var (path, document) in birdDocuments)
+        {
+            WriteJson(path, document);
+        }
+
+        SaveAssets(root, snapshot.Assets);
 
         // Write the project manifest last: if a node payload or block file fails, the
         // previously saved project file keeps pointing at the last complete layout.
         WriteJson(Path.Combine(root, ProjectPaths.ProjectFile), project);
+
+        foreach (var obsoleteBlockFile in obsoleteBlockFiles)
+        {
+            File.Delete(obsoleteBlockFile);
+        }
 
         if (deletedNodeNames is { Count: > 0 })
         {
@@ -347,19 +363,22 @@ public static class ProjectStore
         return assets;
     }
 
-    /// <summary>
-    /// Saves the blocks.
-    /// </summary>
+    /// <summary>Writes block contents and collects obsolete paths for deletion after publishing the project.</summary>
     /// <param name="projectRoot">The project root.</param>
-    /// <param name="scope">The scope.</param>
-    /// <param name="nodeName">The node name.</param>
-    /// <param name="blocks">The blocks.</param>
-    /// <exception cref="InvalidDataException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
-    private static void SaveBlocks(
+    /// <param name="scope">The block scope.</param>
+    /// <param name="nodeName">The owning node for node-scoped blocks.</param>
+    /// <param name="blocks">The blocks to write.</param>
+    /// <param name="obsoleteBlockFiles">The paths to remove after the project has been written.</param>
+    /// <exception cref="InvalidDataException">A block ID is repeated.</exception>
+    /// <exception cref="ArgumentException">The scope, node name, or block ID is invalid.</exception>
+    /// <exception cref="IOException">A directory or block file could not be accessed.</exception>
+    /// <exception cref="UnauthorizedAccessException">The caller cannot access the block directory or file.</exception>
+    private static void WriteBlocks(
         string projectRoot,
         BirdBlockScope scope,
         string? nodeName,
-        IReadOnlyList<BirdBlockDefinition> blocks)
+        IReadOnlyList<BirdBlockDefinition> blocks,
+        List<string> obsoleteBlockFiles)
     {
         var directory = scope == BirdBlockScope.Global
             ? Path.Combine(ProjectPaths.GetSharedBirdPath(projectRoot), ProjectPaths.BlockContentDirectory)
@@ -383,7 +402,7 @@ public static class ProjectStore
             var id = Path.GetFileNameWithoutExtension(file);
             if (!ids.Contains(id))
             {
-                File.Delete(file);
+                obsoleteBlockFiles.Add(file);
             }
         }
     }

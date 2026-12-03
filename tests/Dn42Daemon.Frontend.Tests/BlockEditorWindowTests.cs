@@ -178,6 +178,111 @@ public sealed class BlockEditorWindowTests
         }
     }
 
+    /// <summary>Verifies that saving a scope choice moves the block and preserves its contents.</summary>
+    /// <param name="sourceGlobal">Whether to move a global block to a node instead of moving a node block to global.</param>
+    /// <returns>The task that verifies the editor binding and saved project.</returns>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditingScopeMovesBlockAndPreservesItsContent(bool sourceGlobal)
+    {
+        using var session = new FrontendTestSession();
+        var blocks = session.Blocks;
+        blocks.SelectedNodeName = "cn1";
+        var snapshot = session.Service.Snapshot!;
+        var node = snapshot.NodeBlocks["cn1"];
+        var sourceScope = sourceGlobal ? BirdBlockScope.Global : BirdBlockScope.Node;
+        var destinationScope = sourceGlobal ? BirdBlockScope.Node : BirdBlockScope.Global;
+        var sourceSet = sourceGlobal ? snapshot.GlobalBlocks : node;
+        var destinationSet = sourceGlobal ? node : snapshot.GlobalBlocks;
+
+        const string BlockId = "scope.test";
+        const string ReplacementId = "scope.replacement";
+        const string BlockTitle = "测试作用域";
+        const string BlockContent = "# Scope move test";
+        var replacementTarget = snapshot.GlobalBlocks.Blocks[0].Id;
+        sourceSet.Blocks.Add(new BirdBlockDefinition
+        {
+            Id = BlockId,
+            Title = BlockTitle,
+            Content = BlockContent,
+            Kind = BirdBlockKind.Raw,
+            Order = 123,
+            Enabled = false,
+            ReplacesGlobalBlockId = sourceGlobal ? null : replacementTarget
+        });
+        if (sourceGlobal)
+        {
+            node.DisabledGlobalBlockIds.Add(BlockId);
+            snapshot.NodeBlocks["cn2"].Blocks.Add(new BirdBlockDefinition
+            {
+                Id = ReplacementId,
+                Title = "Replacement",
+                Content = "# Replacement",
+                ReplacesGlobalBlockId = BlockId
+            });
+        }
+
+        session.Service.Save();
+        blocks.Load(snapshot);
+        blocks.SelectedScopeFilter = blocks.ScopeFilters.Single(option =>
+            option.Value == (sourceGlobal ? BlockScopeFilter.Global : BlockScopeFilter.Node));
+        blocks.SelectedBlock = Assert.Single(blocks.VisibleBlocks, row => row.Id == BlockId);
+
+        var editor = new BlockEditorWindow { DataContext = session.Editor };
+        editor.Show();
+        try
+        {
+            editor.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            var selector = Assert.Single(editor.GetVisualDescendants().OfType<ComboBox>(),
+                static combo => AutomationProperties.GetName(combo) == "配置块作用域");
+            Assert.True(selector.IsEffectivelyEnabled);
+            Assert.Equal(sourceScope, Assert.IsType<BlockScopeOption>(selector.SelectedItem).Value);
+
+            selector.SelectedItem = session.Editor.Scopes.Single(option => option.Value == destinationScope);
+            Assert.Equal(destinationScope, session.Editor.SelectedScope?.Value);
+            Assert.Contains(sourceSet.Blocks, block => block.Id == BlockId);
+            Assert.DoesNotContain(destinationSet.Blocks, block => block.Id == BlockId);
+            Assert.False(session.Service.IsDirty);
+
+            await session.Editor.SaveToProjectCommand.ExecuteAsync(null);
+
+            Assert.Equal(destinationScope, blocks.SelectedBlock?.Scope);
+            Assert.Equal(BlockId, blocks.SelectedBlock?.Id);
+            Assert.Equal(BlockContent, session.Editor.Content);
+            Assert.Equal(destinationScope, session.Editor.SelectedScope?.Value);
+            Assert.Equal(ScopeFilterOption.Default, blocks.SelectedScopeFilter);
+            Assert.False(session.Service.IsDirty);
+            Assert.DoesNotContain(sourceSet.Blocks, block => block.Id == BlockId);
+
+            var root = session.Service.ProjectRoot!;
+            var saved = ProjectStore.Load(root);
+            var savedDestination = sourceGlobal ? saved.NodeBlocks["cn1"] : saved.GlobalBlocks;
+            var moved = Assert.Single(savedDestination.Blocks, block => block.Id == BlockId);
+            Assert.Equal(BlockTitle, moved.Title);
+            Assert.Equal(BlockContent, moved.Content);
+            Assert.Equal(BirdBlockKind.Raw, moved.Kind);
+            Assert.Equal(123, moved.Order);
+            Assert.False(moved.Enabled);
+            Assert.Null(moved.ReplacesGlobalBlockId);
+            Assert.False(File.Exists(ProjectPaths.GetBlockContentPath(root, sourceScope, sourceGlobal ? null : "cn1", BlockId)));
+            if (sourceGlobal)
+            {
+                Assert.DoesNotContain(BlockId, saved.NodeBlocks["cn1"].DisabledGlobalBlockIds);
+                Assert.Null(Assert.Single(saved.NodeBlocks["cn2"].Blocks, block => block.Id == ReplacementId).ReplacesGlobalBlockId);
+            }
+            else
+            {
+                Assert.Contains(saved.GlobalBlocks.Blocks, block => block.Id == replacementTarget);
+            }
+        }
+        finally
+        {
+            editor.Close();
+        }
+    }
+
     /// <summary>Verifies the delete button confirms before removing a node or global block from the project draft.</summary>
     /// <param name="global">Whether to test a shared global block instead of a node block.</param>
     [AvaloniaTheory]
