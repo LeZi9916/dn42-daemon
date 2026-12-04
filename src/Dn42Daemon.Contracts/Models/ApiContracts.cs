@@ -171,7 +171,9 @@ public sealed class ValidationMessage
     public required string Message { get; init; }
 
     /// <summary>
-    /// Gets or initializes the target of the message, if any.
+    /// Gets or initializes the target of the message. For a diagnostic mapped to a BIRD block,
+    /// this is <c>block-id:line</c> with a one-based line in the rendered block. An optional
+    /// <c>:column</c> overrides the diagnostic's UTF-8 byte column if include expansion shifted it.
     /// </summary>
     public string? Target { get; init; }
 }

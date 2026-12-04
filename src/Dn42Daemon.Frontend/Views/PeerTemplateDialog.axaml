@@ -143,6 +143,8 @@
               <Button Grid.Column="1" Classes="ghost" Content="恢复模板正文" Command="{Binding ResetSourceCommand}" />
             </Grid>
             <controls:BirdConfigEditor Grid.Row="1" Text="{Binding Content, Mode=TwoWay}"
+                                       InitialLine="{Binding InitialLine}"
+                                       InitialColumn="{Binding InitialColumn}"
                                        MaskPlaceholders="True" AutomationProperties.Name="Peer 正文" />
           </Grid>
           <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8">

@@ -1,4 +1,7 @@
 using Dn42Daemon.Contracts.Models;
+using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Bird;
+using System.Globalization;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
@@ -77,20 +80,51 @@ public sealed class ValidationItem
     /// <summary>
     /// Initializes a new instance of the ValidationItem class.
     /// </summary>
-    /// <param name="message">The message.</param>
-    /// <exception cref="ArgumentNullException">Thrown when a required argument is `null`.</exception>
-    public ValidationItem(ValidationMessage message)
+    /// <param name="message">The validation diagnostic, including any source block location.</param>
+    /// <param name="blockTitles">The submitted project's block titles, indexed by block ID.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
+    public ValidationItem(ValidationMessage message, IReadOnlyDictionary<string, string>? blockTitles = null)
     {
         ArgumentNullException.ThrowIfNull(message);
         IsError = string.Equals(message.Severity, "Error", StringComparison.OrdinalIgnoreCase);
         SeverityLabel = IsError ? "错误" : "警告";
         Message = message.Message;
         Target = message.Target ?? string.Empty;
+        var separator = Target.IndexOf(':');
+        if (separator <= 0 || !PathRules.IsValidBlockId(Target[..separator]))
+        {
+            return;
+        }
+
+        var coordinates = Target.AsSpan(separator + 1);
+        var columnSeparator = coordinates.IndexOf(':');
+        var lineText = columnSeparator < 0 ? coordinates : coordinates[..columnSeparator];
+        if (!int.TryParse(lineText, NumberStyles.None, CultureInfo.InvariantCulture, out var line) || line < 1)
+        {
+            return;
+        }
+
+        var byteColumn = BirdDiagnosticLocation.Parse(message.Message)?.ByteColumn;
+        if (columnSeparator >= 0)
+        {
+            byteColumn = int.TryParse(coordinates[(columnSeparator + 1)..], NumberStyles.None,
+                CultureInfo.InvariantCulture, out var value) && value > 0 ? value : null;
+        }
+
+        var blockId = Target[..separator];
+        BlockLocation = (blockId, line, byteColumn);
+        var title = blockTitles?.GetValueOrDefault(blockId);
+        var label = string.IsNullOrWhiteSpace(title) || title == blockId ? blockId : $"{title}（{blockId}）";
+        Target = FormattableString.Invariant($"配置块 {label} · 第 {line} 行");
     }
 
-    /// <summary>
-    /// Gets a value indicating whether error is active.
-    /// </summary>
+    /// <summary>Gets the block ID, one-based line, and optional UTF-8 byte column for the editor.</summary>
+    internal (string BlockId, int Line, int? ByteColumn)? BlockLocation { get; }
+
+    /// <summary>Gets the tooltip for errors that can be opened in an editor.</summary>
+    public string? EditorHint => IsError && BlockLocation.HasValue ? "双击打开配置块并跳转到出错行" : null;
+
+    /// <summary>Gets whether this diagnostic is an error.</summary>
     public bool IsError { get; }
 
     /// <summary>
@@ -104,7 +138,7 @@ public sealed class ValidationItem
     public string Message { get; }
 
     /// <summary>
-    /// Gets or sets the target.
+    /// Gets the source block location or the fallback diagnostic target.
     /// </summary>
     public string Target { get; }
 

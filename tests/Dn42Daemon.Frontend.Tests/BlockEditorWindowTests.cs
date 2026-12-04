@@ -6,12 +6,14 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Controls;
 using Dn42Daemon.Frontend.ViewModels;
 using Dn42Daemon.Frontend.Views;
 using System.Globalization;
+using System.Text;
 using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests;
@@ -38,6 +40,135 @@ public sealed class BlockEditorWindowTests
         session.Blocks.EditBlockCommand.Execute(null);
 
         Assert.Equal(1, session.BlockEditorService.ShowCount);
+    }
+
+    /// <summary>Double-clicks a validation error and checks the opened editor's source, caret, and scroll position.</summary>
+    /// <param name="global">Whether the diagnostic refers to a global block.</param>
+    /// <param name="reportedLine">The one-based line reported by validation.</param>
+    /// <param name="expectedLine">The line to focus in the current editor document.</param>
+    /// <param name="withColumn">Whether the BIRD diagnostic reports a column.</param>
+    /// <returns>A task that verifies validation and editor navigation.</returns>
+    [AvaloniaTheory]
+    [InlineData(false, 75, 75, true)]
+    [InlineData(false, 75, 75, false)]
+    [InlineData(true, 120, 100, false)]
+    public async Task DoubleClickValidationErrorOpensBlockEditorAtSourceLine(
+        bool global, int reportedLine, int expectedLine, bool withColumn)
+    {
+        using var session = new FrontendTestSession();
+        var snapshot = session.Service.Snapshot;
+        Assert.NotNull(snapshot);
+        const string symbolicPrefix = "define SAMPLE = \"{{NODE_NAME}}中文🙂\" ";
+        const string renderedPrefix = "define SAMPLE = \"cn1中文🙂\" ";
+        var source = string.Join("\r\n", Enumerable.Range(1, 100)
+            .Select(line => line == expectedLine ? symbolicPrefix + "@" : $"# Line {line}"));
+        var byteColumn = Encoding.UTF8.GetByteCount(renderedPrefix) + 1;
+        var diagnostic = withColumn
+            ? FormattableString.Invariant($"bird: /etc/bird/bird.conf:200:{byteColumn} syntax error")
+            : "bird: /etc/bird/bird.conf:200 syntax error";
+        var block = new BirdBlockDefinition { Id = "test.source", Title = "验证跳转", Content = source };
+        var set = global ? snapshot.GlobalBlocks : snapshot.NodeBlocks["cn1"];
+        set.Blocks.Add(block);
+        session.Service.Save();
+        using var main = session.CreateMainViewModel();
+        main.Push.SelectedNodeName = "cn1";
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 4);
+        session.Connection.Validation = new ValidateResponse
+        {
+            Messages =
+            [
+                new ValidationMessage { Severity = "error", Message = "Validation worker failed.", Target = "/etc/bird" },
+                new ValidationMessage
+                {
+                    Severity = "error",
+                    Message = diagnostic,
+                    Target = FormattableString.Invariant($"{block.Id}:{reportedLine}")
+                }
+            ]
+        };
+        await main.Push.PullStateCommand.ExecuteAsync(null);
+        await main.Push.ValidateCommand.ExecuteAsync(null);
+        Assert.Equal(2, main.Push.ValidationMessages.Count);
+
+        var window = new MainWindow { DataContext = main, Width = 1440, Height = 900 };
+        var observedLine = 0;
+        var observedColumn = 0;
+        var observedFocus = false;
+        var observedScroll = 0d;
+        session.BlockEditorService.OnShow = editor =>
+        {
+            var dialog = new BlockEditorWindow { DataContext = editor };
+            _ = dialog.ShowDialog(window);
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                dialog.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var textEditor = dialog.GetVisualDescendants().OfType<TextEditor>().Single();
+                observedLine = textEditor.TextArea.Caret.Line;
+                observedColumn = textEditor.TextArea.Caret.Column;
+                observedFocus = textEditor.TextArea.IsFocused;
+                observedScroll = textEditor.VerticalOffset;
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        };
+
+        window.Show();
+        try
+        {
+            main.ShowPushCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var pushView = window.GetVisualDescendants().OfType<PushView>().Single();
+            var tabs = pushView.GetVisualDescendants().OfType<TabControl>().Single();
+            tabs.SelectedItem = tabs.Items.OfType<TabItem>().Single(static tab => Equals(tab.Header, "校验"));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var list = pushView.FindControl<ListBox>("ValidationMessagesList");
+            Assert.NotNull(list);
+
+            DoubleClickValidationRow(window, list, main.Push.ValidationMessages[0]);
+            Assert.Equal(0, session.BlockEditorService.ShowCount);
+
+            DoubleClickValidationRow(window, list, main.Push.ValidationMessages[1]);
+            Assert.Equal(1, session.BlockEditorService.ShowCount);
+            Assert.Equal(block.Id, main.Blocks.SelectedBlock?.Id);
+            Assert.Equal(source, main.Blocks.BlockEditor.Content);
+            Assert.Equal(expectedLine, observedLine);
+            Assert.Equal(withColumn ? symbolicPrefix.Length + 1 : 1, observedColumn);
+            Assert.True(observedFocus);
+            Assert.True(observedScroll > 0);
+            Assert.True(main.IsPushSelected);
+            Assert.Null(session.Editor.InitialLine);
+            Assert.Equal(1, session.Editor.InitialColumn);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Double-clicks the container for a specific validation row with headless pointer input.</summary>
+    /// <param name="window">The owner receiving the pointer events.</param>
+    /// <param name="list">The rendered validation list.</param>
+    /// <param name="item">The diagnostic to activate.</param>
+    private static void DoubleClickValidationRow(Window window, ListBox list, ValidationItem item)
+    {
+        var row = list.GetVisualDescendants().OfType<ListBoxItem>().Single(candidate => ReferenceEquals(candidate.DataContext, item));
+        var point = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window);
+        Assert.NotNull(point);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(2);
+        Dispatcher.UIThread.RunJobs();
+
+        window.MouseMove(point.Value, RawInputModifiers.None);
+        window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseDown(point.Value, MouseButton.Left, RawInputModifiers.None);
+        window.MouseUp(point.Value, MouseButton.Left, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
     }
 
     /// <summary>

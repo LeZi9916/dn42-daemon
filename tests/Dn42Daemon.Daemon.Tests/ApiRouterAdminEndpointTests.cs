@@ -11,6 +11,7 @@ using Dn42Daemon.Daemon.Bird;
 using Dn42Daemon.Daemon.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 
@@ -782,6 +783,56 @@ public sealed class ApiRouterAdminEndpointTests
         Assert.False(harness.State.HasSecret("wg0-key"));
     }
 
+    /// <summary>Checks that validation sends block-relative locations and preserves unmapped diagnostics.</summary>
+    /// <returns>A task that verifies the serialized validation response.</returns>
+    [Fact]
+    public async Task ValidateReturnsBlockLocationForGeneratedConfigErrors()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"bird validation {Guid.NewGuid():N}");
+        var configPath = Path.Combine(root, "candidate.conf");
+        var located = $"bird: {configPath}:6:3 syntax error";
+        var lineOnly = $"bird: {configPath}:6 syntax error";
+        var shiftedColumn = $"bird: {configPath}:5:2 syntax error";
+        var otherFile = $"bird: {configPath}.other:4:3 syntax error";
+        var generatedHeader = $"bird: {configPath}:3:1 syntax error";
+        const string sandboxError = "Validation worker exited with status 1.";
+        var runner = new NoopProcessRunner(new ProcessResult
+        {
+            ExitCode = 1,
+            StandardError = string.Join('\n', located, lineOnly, shiftedColumn, otherFile, generatedHeader, sandboxError)
+        });
+        await using var harness = new Harness("Admin",
+            birdOptions: new BirdOptions { Root = root, ConfigFile = "candidate.conf" }, runner: runner);
+        const string include = "include \"../../../assets/external.conf\";";
+        var manifest = CreateChangedManifest("validate-location", blockContent: include + " @\ndefine EXAMPLE_VALUE = 42;\n");
+        var asset = "# external"u8.ToArray();
+        var hash = ContentHash.Sha256Hex(asset);
+        manifest.Bird.Assets.Add(new BirdAssetDescriptor
+        {
+            Id = "external",
+            Path = "assets/external.conf",
+            Sha256 = hash,
+            Size = asset.Length
+        });
+        manifest.Blobs.Add(hash, asset);
+        var request = Harness.CreateRequest("/v2/validate", new ValidateRequest { Manifest = manifest });
+
+        await harness.Router.HandleAsync(request);
+
+        Assert.Equal(StatusCodes.Status200OK, request.Response.StatusCode);
+        request.Response.Body.Position = 0;
+        var response = await JsonSerializer.DeserializeAsync(request.Response.Body,
+            Dn42JsonContext.Default.ValidateResponse, TestContext.Current.CancellationToken);
+        Assert.NotNull(response);
+        Assert.False(response.Valid);
+        Assert.Equal(new[] { located, lineOnly, shiftedColumn, otherFile, generatedHeader, sandboxError },
+            response.Messages.Select(static message => message.Message));
+        Assert.Equal("example:2", response.Messages[0].Target);
+        Assert.Equal("example:2", response.Messages[1].Target);
+        Assert.Equal(FormattableString.Invariant($"example:1:{include.Length + 2}"), response.Messages[2].Target);
+        Assert.All(response.Messages.Skip(3), message => Assert.Equal(root, message.Target));
+    }
+
     /// <summary>Checks that revocation before admission leaves no durable apply record.</summary>
     [Fact]
     public async Task RevokedQueuedApplyDoesNotBegin()
@@ -877,10 +928,12 @@ public sealed class ApiRouterAdminEndpointTests
     /// <summary>Builds a small apply that creates a generation.</summary>
     /// <param name="requestId">Identifier of the test request.</param>
     /// <param name="resources">An optional set of desired network resources.</param>
+    /// <param name="blockContent">The source text of the BIRD block.</param>
     /// <returns>A manifest containing an enabled BIRD block.</returns>
-    private static ApplyManifest CreateChangedManifest(string requestId, DesiredResources? resources = null)
+    private static ApplyManifest CreateChangedManifest(
+        string requestId, DesiredResources? resources = null, string blockContent = "define EXAMPLE_VALUE = 42;\n")
     {
-        var data = "define EXAMPLE_VALUE = 42;\n"u8.ToArray();
+        var data = Encoding.UTF8.GetBytes(blockContent);
         var hash = ContentHash.Sha256Hex(data);
         return new ApplyManifest
         {
@@ -1136,9 +1189,10 @@ public sealed class ApiRouterAdminEndpointTests
     }
 
     /// <summary>
-    /// Provides the noop process runner implementation used by tests.
+    /// Emulates successful commands and optionally supplies a BIRD validation result.
     /// </summary>
-    private sealed class NoopProcessRunner : IProcessRunner
+    /// <param name="validation">The result to return when the runner invokes BIRD with <c>-p</c>.</param>
+    private sealed class NoopProcessRunner(ProcessResult? validation = null) : IProcessRunner
     {
         /// <summary>
         /// Performs run async.
@@ -1156,7 +1210,9 @@ public sealed class ApiRouterAdminEndpointTests
             string? workingDirectory,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(new ProcessResult { ExitCode = 0 });
+            return Task.FromResult(arguments.Contains("-p", StringComparer.Ordinal) && validation is not null
+                ? validation
+                : new ProcessResult { ExitCode = 0 });
         }
     }
 }

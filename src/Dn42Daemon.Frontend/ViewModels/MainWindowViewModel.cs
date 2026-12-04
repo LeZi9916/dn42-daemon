@@ -329,6 +329,7 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
         _blocks.ProjectSaved += OnProjectSaved;
         _peers.OpenBlockRequested += OnPeerOpenBlockRequested;
         _push.PropertyChanged += OnPushPropertyChanged;
+        _push.OpenValidationBlockRequested += _blocks.EditValidationBlockAsync;
         _network.ProjectKeysChanged += OnProjectKeysChanged;
         _connection.ConnectionChanged += OnConnectionChanged;
         _project.DirtyChanged += OnProjectDirtyChanged;
@@ -418,6 +419,7 @@ public sealed partial class MainWindowViewModel : WorkspaceViewModel, IDisposabl
         _blocks.BlocksChanged -= OnBlocksChanged;
         _blocks.ProjectSaved -= OnProjectSaved;
         _push.PropertyChanged -= OnPushPropertyChanged;
+        _push.OpenValidationBlockRequested -= _blocks.EditValidationBlockAsync;
         _network.ProjectKeysChanged -= OnProjectKeysChanged;
         _connection.ConnectionChanged -= OnConnectionChanged;
         _project.DirtyChanged -= OnProjectDirtyChanged;

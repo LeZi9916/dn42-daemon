@@ -39,7 +39,54 @@ public sealed class BirdGeneratedConfig
     /// Gets or initializes the warnings.
     /// </summary>
     public List<string> Warnings { get; init; } = [];
+
+    /// <summary>Gets the generated line ranges that originate in managed block content.</summary>
+    internal IReadOnlyList<BirdBlockLineRange> BlockLineRanges { get; init; } = [];
+
+    /// <summary>Resolves a line in the flattened configuration to the block it came from.</summary>
+    /// <param name="generatedLine">The one-based line number in the generated configuration.</param>
+    /// <returns>The block identifier and one-based line in its rendered source, if mapped.</returns>
+    public (string BlockId, int Line)? FindBlockLocation(int generatedLine)
+    {
+        return FindBlockLocation(generatedLine, null) is { } source ? (source.BlockId, source.Line) : null;
+    }
+
+    /// <summary>Resolves a generated line and accounts for a source prefix removed during include expansion.</summary>
+    /// <param name="generatedLine">The one-based line in the generated configuration.</param>
+    /// <param name="byteColumn">The optional one-based UTF-8 byte column reported by BIRD.</param>
+    /// <returns>The block ID, block line, and adjusted byte column if the source prefix changed.</returns>
+    public (string BlockId, int Line, int? AdjustedByteColumn)? FindBlockLocation(int generatedLine, int? byteColumn)
+    {
+        foreach (var range in BlockLineRanges)
+        {
+            if (generatedLine < range.GeneratedStart)
+            {
+                break;
+            }
+
+            var offset = generatedLine - range.GeneratedStart;
+            if (offset < range.LineCount)
+            {
+                var adjustedColumn = offset == 0 && range.FirstColumnByteOffset > 0 &&
+                    byteColumn > 0 && byteColumn <= int.MaxValue - range.FirstColumnByteOffset
+                    ? byteColumn + range.FirstColumnByteOffset
+                    : null;
+                return (range.BlockId, range.BlockStart + offset, adjustedColumn);
+            }
+        }
+
+        return null;
+    }
 }
+
+/// <summary>Maps consecutive lines of generated configuration to consecutive lines of a managed block.</summary>
+/// <param name="GeneratedStart">The one-based first line in the generated text.</param>
+/// <param name="LineCount">The number of lines mapped.</param>
+/// <param name="BlockId">The identifier of the source block.</param>
+/// <param name="BlockStart">The one-based first line in the block source.</param>
+/// <param name="FirstColumnByteOffset">The bytes removed from the first source line's prefix during expansion.</param>
+internal readonly record struct BirdBlockLineRange(
+    int GeneratedStart, int LineCount, string BlockId, int BlockStart, int FirstColumnByteOffset);
 
 /// <summary>
 /// Provides helper methods for bird config generator.

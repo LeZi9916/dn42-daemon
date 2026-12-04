@@ -124,6 +124,12 @@ public sealed partial class BlockEditorViewModel : WorkspaceViewModel
     /// </summary>
     public IReadOnlyList<BlockKindOption> Kinds => _kinds;
 
+    /// <summary>Gets the optional one-based line to focus when the editor opens.</summary>
+    public int? InitialLine { get; internal set; }
+
+    /// <summary>Gets the one-based editor column to focus on the initial line.</summary>
+    public int InitialColumn { get; internal set; } = 1;
+
     /// <summary>Gets the scopes offered in the block editor.</summary>
     public IReadOnlyList<BlockScopeOption> Scopes { get; } =
     [

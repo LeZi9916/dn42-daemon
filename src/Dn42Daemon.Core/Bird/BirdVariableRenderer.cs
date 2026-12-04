@@ -51,6 +51,13 @@ public sealed class BirdVariableRenderResult
     public IReadOnlyList<BirdVariableIssue> Issues { get; init; } = [];
 }
 
+/// <summary>Records the original and rendered UTF-16 spans of a substituted placeholder.</summary>
+/// <param name="SourceStart">The offset of the original placeholder.</param>
+/// <param name="SourceLength">The length of the original placeholder.</param>
+/// <param name="RenderedStart">The offset of the substituted value.</param>
+/// <param name="RenderedLength">The length of the substituted value.</param>
+internal readonly record struct BirdTextReplacement(int SourceStart, int SourceLength, int RenderedStart, int RenderedLength);
+
 /// <summary>
 /// Resolves <c>{{NAME}}</c> placeholders in Bird configuration fragments. Rendering is a
 /// single non-recursive pass over the input; substituted values are never scanned again.
@@ -135,12 +142,24 @@ public static class BirdVariableRenderer
     /// <exception cref="ArgumentNullException">Thrown when the operation cannot be completed with the supplied arguments or state.</exception>
     public static BirdVariableRenderResult Render(string text, IReadOnlyDictionary<string, string> variables)
     {
+        return Render(text, variables, null);
+    }
+
+    /// <summary>Renders node variables and optionally records their substituted spans.</summary>
+    /// <param name="text">The symbolic source text.</param>
+    /// <param name="variables">The resolved node variable values.</param>
+    /// <param name="replacements">Receives the substituted spans when an editor location is requested.</param>
+    /// <returns>The rendered text and any issues.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> or <paramref name="variables"/> is null.</exception>
+    internal static BirdVariableRenderResult Render(
+        string text, IReadOnlyDictionary<string, string> variables, List<BirdTextReplacement>? replacements)
+    {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(variables);
 
         var issues = new List<BirdVariableIssue>();
         var values = ValidateValues(variables, issues);
-        return RenderCore(text, values, issues);
+        return RenderCore(text, values, issues, replacements);
     }
 
     /// <summary>
@@ -435,11 +454,13 @@ public static class BirdVariableRenderer
     /// <param name="text">The text.</param>
     /// <param name="values">The values.</param>
     /// <param name="issues">The issues.</param>
+    /// <param name="replacements">Receives the substituted spans when an editor location is requested.</param>
     /// <returns>The result of the operation.</returns>
     private static BirdVariableRenderResult RenderCore(
         string text,
         Dictionary<string, string> values,
-        List<BirdVariableIssue> issues)
+        List<BirdVariableIssue> issues,
+        List<BirdTextReplacement>? replacements = null)
     {
         if (!text.Contains("{{", StringComparison.Ordinal))
         {
@@ -496,6 +517,7 @@ public static class BirdVariableRenderer
 
                 if (values.TryGetValue(name, out var value))
                 {
+                    replacements?.Add(new BirdTextReplacement(index, end - index, builder.Length, value.Length));
                     builder.Append(value);
                     column += end - index;
                     index = end;

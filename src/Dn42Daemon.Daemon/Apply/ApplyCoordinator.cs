@@ -733,9 +733,21 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         var messages = new List<ValidationMessage>();
         if (!validation.Success)
         {
+            var configPath = BirdConfigPaths.ToAbsolutePath(_configuration.Bird.Root, production.ConfigFile);
             foreach (var line in SplitDiagnostics(validation.StandardError, validation.StandardOutput))
             {
-                messages.Add(new ValidationMessage { Severity = "error", Message = line, Target = _configuration.Bird.Root });
+                var diagnostic = BirdDiagnosticLocation.Parse(line);
+                var location = diagnostic is { } position && position.Path == configPath
+                    ? production.FindBlockLocation(position.Line, position.ByteColumn)
+                    : null;
+                var target = location switch
+                {
+                    { AdjustedByteColumn: { } column } source =>
+                        FormattableString.Invariant($"{source.BlockId}:{source.Line}:{column}"),
+                    { } source => FormattableString.Invariant($"{source.BlockId}:{source.Line}"),
+                    null => _configuration.Bird.Root
+                };
+                messages.Add(new ValidationMessage { Severity = "error", Message = line, Target = target });
             }
         }
 

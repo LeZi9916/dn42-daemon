@@ -183,6 +183,47 @@ public sealed class PushViewModelTests
         Assert.Contains(operationId, session.Push.ErrorText, StringComparison.Ordinal);
     }
 
+    /// <summary>Checks that the validation list shows the block title, identifier, and source line.</summary>
+    /// <returns>A task that completes after the validation command populates the list.</returns>
+    [Fact]
+    public async Task FailedValidationDisplaysTheBlockAndItsSourceLine()
+    {
+        using var session = new FrontendTestSession();
+        var snapshot = session.Service.Snapshot;
+        Assert.NotNull(snapshot);
+        snapshot.NodeBlocks["cn1"].Blocks.Add(new BirdBlockDefinition { Id = "test.block", Title = "导入规则" });
+        var push = session.Push;
+        push.Load(snapshot);
+        push.SelectedNodeName = "cn1";
+        session.Connection.State = FakeDaemonConnection.CreateState("cn1", 4);
+        const string diagnostic = "bird: /etc/bird/bird.conf:18:5 syntax error";
+        session.Connection.Validation = new ValidateResponse
+        {
+            Messages =
+            [
+                new ValidationMessage { Severity = "error", Message = diagnostic, Target = "test.block:3" },
+                new ValidationMessage { Severity = "error", Message = "syntax error", Target = "untitled.block:1" },
+                new ValidationMessage { Severity = "error", Message = "Validation worker failed.", Target = "/etc/bird" }
+            ]
+        };
+
+        await push.PullStateCommand.ExecuteAsync(null);
+        await push.ValidateCommand.ExecuteAsync(null);
+
+        Assert.True(push.HasValidation);
+        Assert.False(push.ValidationValid);
+        Assert.Collection(push.ValidationMessages,
+            item =>
+            {
+                Assert.True(item.IsError);
+                Assert.True(item.HasTarget);
+                Assert.Equal("配置块 导入规则（test.block） · 第 3 行", item.Target);
+                Assert.Equal(diagnostic, item.Message);
+            },
+            static item => Assert.Equal("配置块 untitled.block · 第 1 行", item.Target),
+            static item => Assert.Equal("/etc/bird", item.Target));
+    }
+
     /// <summary>
     /// Pull validate plan and apply refreshes generation.
     /// </summary>

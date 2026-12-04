@@ -121,8 +121,10 @@ public sealed partial class BirdBlocksViewModel
 
     /// <summary>Opens the editor for a linked block from either workspace.</summary>
     /// <param name="row">The selected linked block.</param>
+    /// <param name="line">The optional one-based diagnostic line to focus in the source editor.</param>
+    /// <param name="column">The one-based editor column, defaulting to the start of the line.</param>
     /// <returns>The task that represents the editor lifetime.</returns>
-    internal Task EditLinkedPeerAsync(BlockRowViewModel row)
+    internal Task EditLinkedPeerAsync(BlockRowViewModel row, int? line = null, int column = 1)
     {
         if (_snapshot is not { } snapshot || row.NodeName is not { } nodeName ||
             !snapshot.NodeBlocks.TryGetValue(nodeName, out var set) ||
@@ -151,7 +153,11 @@ public sealed partial class BirdBlocksViewModel
             };
             PublishPeerTemplateChange("已应用关联 Peer 的修改。", row.Key);
             return true;
-        }, () => ReferenceEquals(_snapshot, snapshot) && DeleteBlock(row));
+        }, () => ReferenceEquals(_snapshot, snapshot) && DeleteBlock(row))
+        {
+            InitialLine = line,
+            InitialColumn = column
+        };
         return ShowPeerTemplateDialog(editor, "关联 Peer 编辑器");
     }
 

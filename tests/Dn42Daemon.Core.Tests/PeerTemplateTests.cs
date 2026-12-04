@@ -59,6 +59,31 @@ public sealed class PeerTemplateTests
         Assert.Contains("(2, 200, 45", changed.Text, StringComparison.Ordinal);
     }
 
+    /// <summary>Reverses both variable passes and points errors inside substitutions at the placeholder.</summary>
+    [Fact]
+    public void MapsColumnsThroughNodeAndPeerSubstitutions()
+    {
+        var snapshot = CreateProject();
+        var baseline = CreateTemplate();
+        var template = baseline with
+        {
+            Content = baseline.Content.Replace(" from dnpeers", "_{{NODE_NAME}} from dnpeers", StringComparison.Ordinal)
+        };
+        Assert.True(PeerTemplates.Save(snapshot, template).Success);
+        var block = AddPeer(snapshot, "cn1", CreateBinding(template));
+        var rendered = Render(snapshot, "cn1", block);
+        Assert.True(rendered.Success);
+
+        var renderedColumn = rendered.Text.IndexOf("from dnpeers", StringComparison.Ordinal) + 1;
+        var sourceColumn = template.Content.IndexOf("from dnpeers", StringComparison.Ordinal) + 1;
+        Assert.Equal(sourceColumn, PeerTemplates.FindEditorColumn(snapshot, "cn1", block, 1, renderedColumn));
+
+        var insideParameter = rendered.Text.IndexOf("4242420028", StringComparison.Ordinal) + 3;
+        var placeholderColumn = template.Content.IndexOf("{{peer.REMOTE_AS}}", StringComparison.Ordinal) + 1;
+        Assert.Equal(placeholderColumn, PeerTemplates.FindEditorColumn(snapshot, "cn1", block, 1, insideParameter));
+        Assert.Null(PeerTemplates.FindEditorColumn(snapshot, "cn1", block, 1, int.MaxValue));
+    }
+
     /// <summary>Resolves equal IDs in the declared scope and lists only the current node's private templates.</summary>
     [Fact]
     public void ResolvesSharedAndNodeTemplatesIndependently()

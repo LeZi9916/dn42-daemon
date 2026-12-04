@@ -119,6 +119,12 @@ public sealed partial class LinkedPeerEditorViewModel : PeerTemplateDialogViewMo
     public bool CanChooseTemplate => AvailableTemplates.Count > 1
         || (AvailableTemplates.Count == 1 && _originalTemplate is null);
 
+    /// <summary>Gets the optional one-based line to focus in the Peer source when the editor opens.</summary>
+    public int? InitialLine { get; init; }
+
+    /// <summary>Gets the one-based editor column to focus on the initial line.</summary>
+    public int InitialColumn { get; init; } = 1;
+
     /// <summary>Gets whether an existing block may be deleted.</summary>
     public bool CanDelete => _onDeleted is not null;
 

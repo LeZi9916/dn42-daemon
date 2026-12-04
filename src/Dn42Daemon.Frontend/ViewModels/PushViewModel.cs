@@ -362,6 +362,9 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
     /// </summary>
     public ObservableCollection<ValidationItem> ValidationMessages { get; } = [];
 
+    /// <summary>Requests an editor for the validated node, block ID, source line, and optional byte column.</summary>
+    internal event Func<string, string, int, int?, Task<bool>>? OpenValidationBlockRequested;
+
     /// <summary>
     /// Gets a value indicating whether node is available.
     /// </summary>
@@ -541,16 +544,26 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
             return;
         }
 
+        var snapshot = _snapshot;
+        var nodeBlocks = snapshot?.NodeBlocks.GetValueOrDefault(build.Manifest.NodeName)?.Blocks;
+        var blockTitles = snapshot?.GlobalBlocks.Blocks.Concat(nodeBlocks ?? [])
+            .ToDictionary(static block => block.Id, static block => block.Title, StringComparer.Ordinal);
+
         IsBusy = true;
         ClearError();
         StatusText = "正在校验推送清单 ...";
         try
         {
             var response = await _connection.ValidateAsync(build.Manifest, CancellationToken.None);
+            if (!ReferenceEquals(snapshot, _snapshot) || SelectedNodeName != build.Manifest.NodeName)
+            {
+                return;
+            }
+
             ValidationMessages.Clear();
             foreach (var message in response.Messages)
             {
-                ValidationMessages.Add(new ValidationItem(message));
+                ValidationMessages.Add(new ValidationItem(message, blockTitles));
             }
 
             HasValidation = true;
@@ -572,6 +585,32 @@ public sealed partial class PushViewModel : WorkspaceViewModel, IDisposable
         {
             IsBusy = false;
             RefreshCommands();
+        }
+    }
+
+    /// <summary>Opens the editor at a configuration error from the current validation results.</summary>
+    /// <param name="item">The activated error row.</param>
+    /// <returns>A task that completes when the editor closes.</returns>
+    [RelayCommand]
+    private async Task OpenValidationErrorAsync(ValidationItem? item)
+    {
+        if (item is not { IsError: true, BlockLocation: { } location } ||
+            !ValidationMessages.Contains(item) || SelectedNodeName is not { } nodeName ||
+            OpenValidationBlockRequested is not { } openBlock)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!await openBlock(nodeName, location.BlockId, location.Line, location.ByteColumn))
+            {
+                SetError($"找不到配置块“{location.BlockId}”，请重新校验。");
+            }
+        }
+        catch (Exception exception)
+        {
+            SetError("打开配置块编辑器失败：" + exception.Message);
         }
     }
 

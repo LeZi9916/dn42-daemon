@@ -64,14 +64,118 @@ public static class PeerTemplates
     public static BirdVariableRenderResult RenderBlock(
         ProjectSnapshot snapshot, string nodeName, BirdBlockDefinition block, IReadOnlyDictionary<string, string> variables)
     {
+        return RenderBlock(snapshot, nodeName, block, variables, null, null);
+    }
+
+    /// <summary>Renders a block and optionally records each rendering pass's substitutions.</summary>
+    /// <param name="snapshot">The desktop project.</param>
+    /// <param name="nodeName">The target node.</param>
+    /// <param name="block">The block to render.</param>
+    /// <param name="variables">The target node's variable values.</param>
+    /// <param name="peerReplacements">Receives the template parameter substitutions.</param>
+    /// <param name="nodeReplacements">Receives the node variable substitutions.</param>
+    /// <returns>The rendered source and any diagnostics.</returns>
+    private static BirdVariableRenderResult RenderBlock(
+        ProjectSnapshot snapshot, string nodeName, BirdBlockDefinition block, IReadOnlyDictionary<string, string> variables,
+        List<BirdTextReplacement>? peerReplacements, List<BirdTextReplacement>? nodeReplacements)
+    {
         if (block.PeerTemplate is not { } binding)
         {
-            return BirdVariableRenderer.Render(block.Content, variables);
+            return BirdVariableRenderer.Render(block.Content, variables, nodeReplacements);
         }
 
         return Find(snapshot, nodeName, binding) is { } template
-            ? RenderPeer(template, binding, nodeName, block.Title, variables)
+            ? RenderPeer(template, binding, nodeName, block.Title, variables, peerReplacements, nodeReplacements)
             : Failure(nodeName, block.Title, [$"找不到 Peer 模板“{binding.TemplateId}”。"]);
+    }
+
+    /// <summary>Maps a BIRD byte column in a rendered block to the corresponding editor column.</summary>
+    /// <param name="snapshot">The desktop project that provides node variables and templates.</param>
+    /// <param name="nodeName">The node used to render the block.</param>
+    /// <param name="block">The block to open in the editor.</param>
+    /// <param name="line">The one-based line in the rendered block.</param>
+    /// <param name="byteColumn">The one-based UTF-8 byte column in the rendered line.</param>
+    /// <returns>The one-based UTF-16 editor column, or null if the rendered position is unavailable.</returns>
+    public static int? FindEditorColumn(
+        ProjectSnapshot snapshot, string nodeName, BirdBlockDefinition block, int line, int byteColumn)
+    {
+        if (line < 1 || byteColumn < 1)
+        {
+            return null;
+        }
+
+        var variables = BirdVariableRenderer.BuildValues(
+            snapshot.Nodes.GetValueOrDefault(nodeName) ?? new NodeConfiguration { Name = nodeName });
+        var peerReplacements = new List<BirdTextReplacement>();
+        var nodeReplacements = new List<BirdTextReplacement>();
+        var result = RenderBlock(snapshot, nodeName, block, variables, peerReplacements, nodeReplacements);
+        if (!result.Success)
+        {
+            return null;
+        }
+
+        var lineStart = 0;
+        for (var current = 1; current < line; current++)
+        {
+            var next = result.Text.IndexOf('\n', lineStart);
+            if (next < 0)
+            {
+                return null;
+            }
+
+            lineStart = next + 1;
+        }
+
+        var remaining = result.Text.AsSpan(lineStart);
+        var lineEnd = remaining.IndexOf('\n');
+        var renderedLine = (lineEnd < 0 ? remaining : remaining[..lineEnd]).TrimEnd('\r');
+        var bytesRemaining = byteColumn - 1;
+        var renderedOffset = lineStart;
+        foreach (var rune in renderedLine.EnumerateRunes())
+        {
+            if (bytesRemaining < rune.Utf8SequenceLength)
+            {
+                bytesRemaining = 0;
+                break;
+            }
+
+            bytesRemaining -= rune.Utf8SequenceLength;
+            renderedOffset += rune.Utf16SequenceLength;
+        }
+
+        if (bytesRemaining != 0)
+        {
+            return null;
+        }
+
+        var sourceStart = MapSourceOffset(MapSourceOffset(lineStart, nodeReplacements), peerReplacements);
+        var sourceOffset = MapSourceOffset(MapSourceOffset(renderedOffset, nodeReplacements), peerReplacements);
+        return sourceOffset - sourceStart + 1;
+    }
+
+    /// <summary>Reverses one rendering pass, pointing into the original placeholder if the value contains the error.</summary>
+    /// <param name="renderedOffset">The zero-based UTF-16 offset in the rendered text.</param>
+    /// <param name="replacements">The ordered substitutions in this pass.</param>
+    /// <returns>The corresponding zero-based offset in the source text.</returns>
+    private static int MapSourceOffset(int renderedOffset, List<BirdTextReplacement> replacements)
+    {
+        var sourceOffset = renderedOffset;
+        foreach (var replacement in replacements)
+        {
+            if (renderedOffset < replacement.RenderedStart)
+            {
+                break;
+            }
+
+            if (renderedOffset - replacement.RenderedStart < replacement.RenderedLength)
+            {
+                return replacement.SourceStart;
+            }
+
+            sourceOffset += replacement.SourceLength - replacement.RenderedLength;
+        }
+
+        return sourceOffset;
     }
 
     /// <summary>Builds a binding that retains only explicit changes to the source.</summary>
@@ -104,6 +208,23 @@ public static class PeerTemplates
     public static BirdVariableRenderResult RenderPeer(
         PeerTemplateDefinition template, PeerTemplateBinding binding, string nodeName, string peerTitle,
         IReadOnlyDictionary<string, string> nodeVariables)
+    {
+        return RenderPeer(template, binding, nodeName, peerTitle, nodeVariables, null, null);
+    }
+
+    /// <summary>Renders a linked peer and optionally records both rendering passes.</summary>
+    /// <param name="template">The applicable definition.</param>
+    /// <param name="binding">The peer's parameter and source overrides.</param>
+    /// <param name="nodeName">The peer's node.</param>
+    /// <param name="peerTitle">The label used for diagnostics.</param>
+    /// <param name="nodeVariables">The node's current variable values.</param>
+    /// <param name="peerReplacements">Receives the template parameter substitutions.</param>
+    /// <param name="nodeReplacements">Receives the node variable substitutions.</param>
+    /// <returns>The deployable BGP declaration, or diagnostics.</returns>
+    private static BirdVariableRenderResult RenderPeer(
+        PeerTemplateDefinition template, PeerTemplateBinding binding, string nodeName, string peerTitle,
+        IReadOnlyDictionary<string, string> nodeVariables, List<BirdTextReplacement>? peerReplacements,
+        List<BirdTextReplacement>? nodeReplacements)
     {
         var merged = MergeSource(template, binding, null);
         if (merged.Text is not { } source)
@@ -141,13 +262,13 @@ public static class PeerTemplates
             }
         }
 
-        var expanded = ExpandParameters(source, template.Variables, values, errors);
+        var expanded = ExpandParameters(source, template.Variables, values, errors, peerReplacements);
         if (errors.Count > 0)
         {
             return Failure(nodeName, peerTitle, errors);
         }
 
-        var result = BirdVariableRenderer.Render(expanded, nodeVariables);
+        var result = BirdVariableRenderer.Render(expanded, nodeVariables, nodeReplacements);
         if (!result.Success)
         {
             return Failure(nodeName, peerTitle, result.Issues.Select(static issue => issue.Message));
@@ -463,10 +584,11 @@ public static class PeerTemplates
     /// <param name="declarations">The declared template parameters.</param>
     /// <param name="values">The resolved values, or null for declaration validation only.</param>
     /// <param name="errors">The error accumulator.</param>
+    /// <param name="replacements">Receives the substituted spans when an editor location is requested.</param>
     /// <returns>The partially expanded source.</returns>
     private static string ExpandParameters(
         string source, Dictionary<string, string?> declarations,
-        Dictionary<string, string>? values, List<string> errors)
+        Dictionary<string, string>? values, List<string> errors, List<BirdTextReplacement>? replacements = null)
     {
         var output = new StringBuilder(source.Length);
         var position = 0;
@@ -491,7 +613,9 @@ public static class PeerTemplates
 
             if (values?.TryGetValue(parameter, out var value) == true)
             {
-                output.Append(source.AsSpan(position, start - position)).Append(value);
+                output.Append(source.AsSpan(position, start - position));
+                replacements?.Add(new BirdTextReplacement(start, end - start, output.Length, value.Length));
+                output.Append(value);
                 position = end;
             }
         }

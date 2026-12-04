@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Core.Bird;
 using Dn42Daemon.Core.Project;
@@ -363,6 +364,55 @@ public sealed class PeerTemplateWorkflowTests
         {
             window.Close();
         }
+    }
+
+    /// <summary>Opens the linked Peer editor and maps the reported column past a symbolic parameter.</summary>
+    /// <returns>A task that verifies the editor chosen for an error on a linked block.</returns>
+    [AvaloniaFact]
+    public async Task ValidationErrorFocusesTheLinkedPeerSource()
+    {
+        var host = new PeerDialogHost();
+        using var session = new FrontendTestSession(host);
+        var peer = AddPeer(session);
+        session.Service.Save();
+        using var main = session.CreateMainViewModel();
+        main.Push.SelectedNodeName = "cn1";
+        var item = new ValidationItem(new ValidationMessage
+        {
+            Severity = "error",
+            Message = "bird: /etc/bird/bird.conf:50:1 syntax error",
+            Target = $"{peer.Id}:2:25"
+        });
+        main.Push.ValidationMessages.Add(item);
+
+        var caretLine = 0;
+        var caretColumn = 0;
+        host.OnShow = editor =>
+        {
+            var dialog = new PeerTemplateDialog { DataContext = editor };
+            dialog.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                dialog.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var source = dialog.GetVisualDescendants().OfType<BirdConfigEditor>().Single();
+                var caret = source.GetVisualDescendants().OfType<TextEditor>().Single().TextArea.Caret;
+                caretLine = caret.Line;
+                caretColumn = caret.Column;
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        };
+
+        await main.Push.OpenValidationErrorCommand.ExecuteAsync(item);
+
+        Assert.Equal(2, caretLine);
+        Assert.Equal("    neighbor {{peer.ADDRESS}} ".Length + 1, caretColumn);
+        Assert.Equal(peer.Id, main.Blocks.SelectedBlock?.Id);
+        Assert.Equal(0, session.BlockEditorService.ShowCount);
     }
 
     /// <summary>Switches the linked editor's visible form and restores each template's draft.</summary>

@@ -91,6 +91,8 @@
         </Grid>
         <controls:BirdConfigEditor Grid.Row="1"
                                    Text="{Binding Content, Mode=TwoWay}"
+                                   InitialLine="{Binding InitialLine}"
+                                   InitialColumn="{Binding InitialColumn}"
                                    MinHeight="200" />
       </Grid>
     </Grid>

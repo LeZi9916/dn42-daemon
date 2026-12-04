@@ -87,6 +87,28 @@ public partial class BirdConfigEditor : UserControl
         UpdateCaretLabel();
     }
 
+    /// <summary>Identifies the optional one-based line to focus when the control loads.</summary>
+    public static readonly StyledProperty<int?> InitialLineProperty =
+        AvaloniaProperty.Register<BirdConfigEditor, int?>(nameof(InitialLine));
+
+    /// <summary>Gets or sets the optional one-based line to focus on load.</summary>
+    public int? InitialLine
+    {
+        get => GetValue(InitialLineProperty);
+        set => SetValue(InitialLineProperty, value);
+    }
+
+    /// <summary>Identifies the one-based column to focus on the initial line.</summary>
+    public static readonly StyledProperty<int> InitialColumnProperty =
+        AvaloniaProperty.Register<BirdConfigEditor, int>(nameof(InitialColumn), 1);
+
+    /// <summary>Gets or sets the one-based column to focus on the initial line.</summary>
+    public int InitialColumn
+    {
+        get => GetValue(InitialColumnProperty);
+        set => SetValue(InitialColumnProperty, value);
+    }
+
     /// <summary>Identifies the property controlling placeholder masking for template syntax checks.</summary>
     public static readonly StyledProperty<bool> MaskPlaceholdersProperty =
         AvaloniaProperty.Register<BirdConfigEditor, bool>(nameof(MaskPlaceholders));
@@ -126,6 +148,17 @@ public partial class BirdConfigEditor : UserControl
     public void CloseCompletion()
     {
         _completionWindow?.Hide();
+    }
+
+    /// <summary>Focuses the requested source line after the editor has loaded its document.</summary>
+    /// <param name="e">The loaded event arguments.</param>
+    protected override void OnLoaded(RoutedEventArgs e)
+    {
+        base.OnLoaded(e);
+        if (InitialLine is > 0 and var line)
+        {
+            MoveCaretTo(line, InitialColumn);
+        }
     }
 
     /// <summary>
@@ -388,17 +421,28 @@ public partial class BirdConfigEditor : UserControl
     /// <param name="e">The event arguments.</param>
     private void OnDiagnosticClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: BirdSyntaxDiagnostic diagnostic } || Editor.Document is not { } document)
+        if (sender is Button { DataContext: BirdSyntaxDiagnostic diagnostic })
+        {
+            DiagnosticsHost.IsVisible = false;
+            MoveCaretTo(diagnostic.Line, diagnostic.Column);
+        }
+    }
+
+    /// <summary>Focuses the editor and scrolls the requested caret position into view.</summary>
+    /// <param name="line">The one-based line, clamped to the current document.</param>
+    /// <param name="column">The one-based column, clamped to the target line.</param>
+    private void MoveCaretTo(int line, int column)
+    {
+        if (Editor.Document is not { } document)
         {
             return;
         }
 
-        var line = Math.Clamp(diagnostic.Line, 1, document.LineCount);
-        var column = Math.Clamp(diagnostic.Column, 1, document.GetLineByNumber(line).Length + 1);
-        Editor.TextArea.Caret.Offset = document.GetOffset(line, column);
+        var target = document.GetLineByNumber(Math.Clamp(line, 1, document.LineCount));
+        var targetColumn = Math.Clamp(column, 1, target.Length + 1);
+        Editor.TextArea.Caret.Offset = document.GetOffset(target.LineNumber, targetColumn);
+        Editor.TextArea.Focus();
         Editor.TextArea.Caret.BringCaretToView();
-        DiagnosticsHost.IsVisible = false;
-        Editor.Focus();
     }
 
     /// <summary>

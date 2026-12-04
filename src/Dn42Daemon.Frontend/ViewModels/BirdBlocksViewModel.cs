@@ -311,25 +311,63 @@ public sealed partial class BirdBlocksViewModel : WorkspaceViewModel
     /// </summary>
     /// <returns>A task that represents the asynchronous operation.</returns>
     [RelayCommand(CanExecute = nameof(CanEditBlock))]
-    private async Task EditBlock()
+    private Task EditBlock()
     {
-        if (SelectedBlock is null)
+        return SelectedBlock is { } block ? ShowBlockEditorAsync(block, null) : Task.CompletedTask;
+    }
+
+    /// <summary>Opens the validated block for the active node and focuses the diagnostic position.</summary>
+    /// <param name="nodeName">The node that produced the diagnostic.</param>
+    /// <param name="blockId">The configuration block named by the diagnostic.</param>
+    /// <param name="line">The one-based source line.</param>
+    /// <param name="byteColumn">The optional one-based UTF-8 column in the rendered block.</param>
+    /// <returns>Whether the block was found and opened.</returns>
+    internal async Task<bool> EditValidationBlockAsync(string nodeName, string blockId, int line, int? byteColumn)
+    {
+        if (SelectedNodeName != nodeName || Blocks.FirstOrDefault(block => block.Id == blockId) is not { } target)
         {
+            return false;
+        }
+
+        SelectedScopeFilter = ScopeFilterOption.Default;
+        SelectedBlock = target;
+        var column = 1;
+        if (byteColumn is { } renderedColumn && _snapshot is { } snapshot)
+        {
+            var set = target.IsGlobal ? snapshot.GlobalBlocks : GetSelectedNodeSet();
+            if (set?.Blocks.Find(block => block.Id == blockId) is { } source)
+            {
+                column = PeerTemplates.FindEditorColumn(snapshot, nodeName, source, line, renderedColumn) ?? 1;
+            }
+        }
+
+        await ShowBlockEditorAsync(target, line, column);
+        return true;
+    }
+
+    /// <summary>Shows the editor that owns the selected block's source.</summary>
+    /// <param name="block">The selected block.</param>
+    /// <param name="line">The optional one-based diagnostic line to focus when the editor opens.</param>
+    /// <param name="column">The one-based editor column, defaulting to the start of the line.</param>
+    /// <returns>A task that completes when the editor closes.</returns>
+    private async Task ShowBlockEditorAsync(BlockRowViewModel block, int? line, int column = 1)
+    {
+        if (block.PeerTemplate is not null)
+        {
+            await EditLinkedPeerAsync(block, line, column);
             return;
         }
 
-        if (SelectedBlock.PeerTemplate is not null)
-        {
-            await EditLinkedPeerAsync(SelectedBlock);
-            return;
-        }
-
+        _editor.InitialLine = line;
+        _editor.InitialColumn = column;
         try
         {
             await _blockEditorService.ShowAsync(_editor);
         }
         finally
         {
+            _editor.InitialLine = null;
+            _editor.InitialColumn = 1;
             _editor.DiscardScopeChange();
         }
     }
