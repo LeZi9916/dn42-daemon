@@ -76,7 +76,7 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
-    /// <summary>Verifies that wildcard and keyword searches preserve checked assignments on the active node.</summary>
+    /// <summary>Verifies that typed searches by tunnel ID or name preserve checked assignments on the active node.</summary>
     [AvaloniaFact]
     public void WireGuardKeyDialogAppliesPrivateKeyToSelectedTunnelsOnItsNode()
     {
@@ -85,12 +85,12 @@ public sealed class NetworkViewLayoutTests
         [
             new TunnelDesired
             {
-                Id = "tunnel-alpha", Name = "tunnel-alpha", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                Id = "tunnel-alpha", Name = "wg-a", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "alpha-private" }
             },
             new TunnelDesired
             {
-                Id = "tunnel-beta", Name = "tunnel-beta", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                Id = "tunnel-beta", Name = "wg-b", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "beta-private" }
             },
             new TunnelDesired
@@ -103,7 +103,7 @@ public sealed class NetworkViewLayoutTests
         [
             new TunnelDesired
             {
-                Id = "tunnel-gamma", Name = "tunnel-gamma", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                Id = "tunnel-gamma", Name = "wg-c", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "gamma-private" }
             }
         ]);
@@ -132,14 +132,17 @@ public sealed class NetworkViewLayoutTests
             Assert.Equal(3, targets.ItemCount);
 
             var search = window.FindControl<TextBox>("TunnelSearchBox")!;
-            search.SetCurrentValue(TextBox.TextProperty, " TUNNEL-* ");
-            Assert.Equal(["cn1 / tunnel-alpha", "cn1 / tunnel-beta"],
+            Assert.True(search.Focus());
+            window.KeyTextInput(" TUNNEL-* ");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["cn1 / wg-a", "cn1 / wg-b"],
                 targets.Items.OfType<WireGuardKeyTargetRow>().Select(static target => target.Label));
 
-            search.SetCurrentValue(TextBox.TextProperty, " ALPHA ");
+            search.SelectAll();
+            window.KeyTextInput(" ALPHA ");
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.Equal("cn1 / tunnel-alpha", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+            Assert.Equal("cn1 / wg-a", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
             Click(window, Assert.Single(targets.GetVisualDescendants().OfType<CheckBox>()));
 
             search.SetCurrentValue(TextBox.TextProperty, "gamma");
@@ -147,10 +150,13 @@ public sealed class NetworkViewLayoutTests
             window.UpdateLayout();
             Assert.Empty(targets.Items);
 
+            search.SetCurrentValue(TextBox.TextProperty, "wg-b");
+            Assert.Equal("cn1 / wg-b", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+
             search.SetCurrentValue(TextBox.TextProperty, "tunnel-bet?");
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.Equal("cn1 / tunnel-beta", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+            Assert.Equal("cn1 / wg-b", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
             Click(window, Assert.Single(targets.GetVisualDescendants().OfType<CheckBox>()));
 
             Assert.True(apply.IsEffectivelyEnabled);

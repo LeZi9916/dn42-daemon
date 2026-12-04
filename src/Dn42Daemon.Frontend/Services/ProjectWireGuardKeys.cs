@@ -56,13 +56,14 @@ internal sealed class ProjectWireGuardKeys
     /// <summary>Finds the compatible secret references and WireGuard tunnels using them on one node.</summary>
     /// <param name="node">The node whose desired tunnels define the references.</param>
     /// <param name="isPreshared">Whether to select peer preshared key references.</param>
-    /// <returns>The compatible secret identifiers and affected tunnel names.</returns>
-    public static IEnumerable<(string SecretId, string[] TunnelNames)> GetReferences(NodeConfiguration node, bool isPreshared)
+    /// <returns>The compatible secret identifiers and the IDs and names of their tunnels.</returns>
+    public static IEnumerable<(string SecretId, (string Id, string Name)[] Tunnels)> GetReferences(
+        NodeConfiguration node, bool isPreshared)
     {
         var tunnels = node.Tunnels.Where(static tunnel => tunnel.Kind == TunnelKind.WireGuard && tunnel.WireGuard is not null);
-        var privateRefs = tunnels.Select(static tunnel => (SecretId: tunnel.WireGuard!.PrivateKeyRef, tunnel.Name));
+        var privateRefs = tunnels.Select(static tunnel => (SecretId: tunnel.WireGuard!.PrivateKeyRef, Tunnel: (tunnel.Id, tunnel.Name)));
         var presharedRefs = tunnels.SelectMany(static tunnel => tunnel.WireGuard!.Peers
-            .Select(peer => (SecretId: peer.PresharedKeyRef, tunnel.Name)));
+            .Select(peer => (SecretId: peer.PresharedKeyRef, Tunnel: (tunnel.Id, tunnel.Name))));
         var incompatibleRefs = (isPreshared ? privateRefs : presharedRefs)
             .Select(static reference => reference.SecretId).ToHashSet(StringComparer.Ordinal);
         var references = isPreshared ? presharedRefs : privateRefs;
@@ -70,8 +71,7 @@ internal sealed class ProjectWireGuardKeys
             .Where(reference => PathRules.IsValidBlockId(reference.SecretId) && !incompatibleRefs.Contains(reference.SecretId))
             .GroupBy(static reference => reference.SecretId!, StringComparer.Ordinal)
             .OrderBy(static group => group.Key, StringComparer.Ordinal)
-            .Select(static group => (group.Key, group.Select(static reference => reference.Name)
-                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()));
+            .Select(static group => (group.Key, group.Select(static reference => reference.Tunnel).Distinct().ToArray()));
     }
 
     /// <summary>Reads the project key values assigned to compatible references on the given node.</summary>

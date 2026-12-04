@@ -56,7 +56,7 @@
           <StackPanel Spacing="5">
             <TextBlock Text="目标 WireGuard 隧道" Classes="cardTitle" />
             <TextBox x:Name="TunnelSearchBox" Text="{Binding TunnelSearchText, Mode=TwoWay}"
-                     PlaceholderText="搜索隧道名称" AutomationProperties.Name="搜索隧道名称" />
+                     PlaceholderText="搜索隧道名称或 ID" AutomationProperties.Name="搜索隧道名称或 ID" />
             <StackPanel Spacing="3" IsVisible="{Binding SelectedKey.HasPublicKey, FallbackValue=False}">
               <TextBlock Text="公钥" Classes="label" />
               <SelectableTextBlock Text="{Binding SelectedKey.PublicKey, FallbackValue=''}" Classes="mono" TextWrapping="Wrap" />

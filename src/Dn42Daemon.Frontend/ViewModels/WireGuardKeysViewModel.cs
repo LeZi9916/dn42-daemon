@@ -37,7 +37,7 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
     [ObservableProperty]
     private string _importValue = string.Empty;
 
-    /// <summary>The search term for the target tunnel names.</summary>
+    /// <summary>The search term for the target tunnel names or IDs.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibleTargets))]
     private string? _tunnelSearchText;
@@ -74,7 +74,7 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
     /// <summary>Gets all compatible target references on the active node for the selected key.</summary>
     public ObservableCollection<WireGuardKeyTargetRow> Targets { get; } = [];
 
-    /// <summary>Gets the compatible target references with a matching tunnel name.</summary>
+    /// <summary>Gets the compatible target references with a matching tunnel name or ID.</summary>
     public IEnumerable<WireGuardKeyTargetRow> VisibleTargets
     {
         get
@@ -85,10 +85,10 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
                 return Targets;
             }
 
-            var isPattern = query.AsSpan().IndexOfAny('*', '?') >= 0;
-            return Targets.Where(row => row.TunnelNames.Any(name => isPattern
-                ? FileSystemName.MatchesSimpleExpression(query, name, ignoreCase: true)
-                : name.Contains(query, StringComparison.OrdinalIgnoreCase)));
+            Func<string, bool> matches = query.AsSpan().IndexOfAny('*', '?') >= 0
+                ? value => FileSystemName.MatchesSimpleExpression(query, value, ignoreCase: true)
+                : value => value.Contains(query, StringComparison.OrdinalIgnoreCase);
+            return Targets.Where(row => row.Tunnels.Any(tunnel => matches(tunnel.Id) || matches(tunnel.Name)));
         }
     }
 
@@ -216,10 +216,10 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
             var assignedKeys = Keys.SelectMany(static key => key.Info.Targets.Select(target => (target, key.Name)))
                 .Where(item => item.target.NodeName == nodeName)
                 .ToDictionary(static item => item.target, static item => item.Name);
-            foreach (var (secretId, tunnelNames) in ProjectWireGuardKeys.GetReferences(node, value.Info.PrivateNodeName is null))
+            foreach (var (secretId, tunnels) in ProjectWireGuardKeys.GetReferences(node, value.Info.PrivateNodeName is null))
             {
                 var target = new WireGuardKeyTarget(nodeName, secretId);
-                var row = new WireGuardKeyTargetRow(target, tunnelNames, assignedKeys.GetValueOrDefault(target), value.Name);
+                var row = new WireGuardKeyTargetRow(target, tunnels, assignedKeys.GetValueOrDefault(target), value.Name);
                 row.PropertyChanged += OnTargetChanged;
                 Targets.Add(row);
             }
@@ -337,18 +337,19 @@ public sealed partial class WireGuardKeyTargetRow : ObservableObject
 
     /// <summary>Creates a selectable row representing a node's tunnel secret reference.</summary>
     /// <param name="target">The target node and secret reference.</param>
-    /// <param name="tunnelNames">The names of the tunnels that use this reference.</param>
+    /// <param name="tunnels">The IDs and names of the tunnels that use this reference.</param>
     /// <param name="assignedKey">The currently assigned project key name, if any.</param>
     /// <param name="selectedKey">The project key being assigned.</param>
     internal WireGuardKeyTargetRow(
         WireGuardKeyTarget target,
-        IReadOnlyList<string> tunnelNames,
+        IReadOnlyList<(string Id, string Name)> tunnels,
         string? assignedKey,
         string selectedKey)
     {
         Target = target;
-        TunnelNames = tunnelNames;
-        Label = $"{target.NodeName} / {string.Join("、", tunnelNames)}";
+        Tunnels = tunnels;
+        var names = tunnels.Select(static tunnel => tunnel.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        Label = $"{target.NodeName} / {string.Join("、", names)}";
         WasAssigned = assignedKey == selectedKey;
         _isSelected = WasAssigned;
         var assignment = assignedKey is null ? "未分配项目密钥" : $"当前使用 {assignedKey}";
@@ -358,8 +359,8 @@ public sealed partial class WireGuardKeyTargetRow : ObservableObject
     /// <summary>Gets the destination node and reference.</summary>
     internal WireGuardKeyTarget Target { get; }
 
-    /// <summary>Gets the names of the tunnels using the reference on this node.</summary>
-    internal IReadOnlyList<string> TunnelNames { get; }
+    /// <summary>Gets the IDs and names of the tunnels using the reference on this node.</summary>
+    internal IReadOnlyList<(string Id, string Name)> Tunnels { get; }
 
     /// <summary>Gets whether the reference used the selected key when the row was loaded.</summary>
     internal bool WasAssigned { get; }
