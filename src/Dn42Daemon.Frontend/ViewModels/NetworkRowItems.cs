@@ -405,6 +405,19 @@ public sealed partial class TunnelRowViewModel : NetworkResourceRowViewModel
     }
 }
 
+/// <summary>Describes a filter for the local value of a secret reference.</summary>
+/// <param name="Label">The displayed option.</param>
+/// <param name="HasLocalValue">The required local state, or null to show every reference.</param>
+public sealed record SecretReferenceFilterOption(string Label, bool? HasLocalValue)
+{
+    /// <summary>Gets the option that shows every reference.</summary>
+    public static SecretReferenceFilterOption All { get; } = new("全部", null);
+
+    /// <summary>Gets the display options in the order shown by the filter.</summary>
+    public static IReadOnlyList<SecretReferenceFilterOption> Options { get; } =
+        [All, new("未设置", false), new("已设置", true)];
+}
+
 /// <summary>
 /// Secret reference summary. Values never appear here; only whether a value exists locally, on the
 /// node, or on both, plus the short fingerprint prefix.

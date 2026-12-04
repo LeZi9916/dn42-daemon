@@ -288,8 +288,20 @@
                       <TextBlock Text="密钥引用" Classes="cardTitle" />
                       <TextBlock Text="{Binding SecretSummary}" Classes="helper" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button x:Name="ManageWireGuardKeysButton" Classes="secondary sm"
-                            Command="{Binding ManageWireGuardKeysCommand}" Content="管理 WireGuard 密钥" />
+                    <WrapPanel ItemSpacing="8" LineSpacing="6">
+                      <ComboBox x:Name="SecretReferenceFilter"
+                                ItemsSource="{x:Static vm:SecretReferenceFilterOption.Options}"
+                                SelectedItem="{Binding SelectedSecretReferenceFilter, Mode=TwoWay}"
+                                AutomationProperties.Name="密钥引用的本地设置状态">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate x:DataType="vm:SecretReferenceFilterOption">
+                            <TextBlock Text="{Binding Label}" />
+                          </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button x:Name="ManageWireGuardKeysButton" Classes="secondary sm"
+                              Command="{Binding ManageWireGuardKeysCommand}" Content="管理 WireGuard 密钥" />
+                    </WrapPanel>
                   </StackPanel>
 
                   <Border Grid.Row="1" Classes="tableHeader">
@@ -302,7 +314,7 @@
 
                   <ListBox x:Name="SecretReferencesList" Grid.Row="2"
                            Classes="table"
-                           ItemsSource="{Binding Secrets}"
+                           ItemsSource="{Binding VisibleSecrets}"
                            MaxHeight="180">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:SecretRowViewModel">
@@ -336,7 +348,7 @@
                     </ListBox.ItemTemplate>
                   </ListBox>
                   <TextBlock Grid.Row="2" Classes="listEmpty"
-                             Text="暂无密钥引用。"
+                             Text="{Binding SecretReferencesEmptyText}"
                              IsVisible="{Binding !#SecretReferencesList.ItemCount}" />
                 </Grid>
               </Border>

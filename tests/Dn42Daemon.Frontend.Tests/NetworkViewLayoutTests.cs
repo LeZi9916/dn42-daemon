@@ -20,7 +20,63 @@ namespace Dn42Daemon.Frontend.Tests;
 /// </summary>
 public sealed class NetworkViewLayoutTests
 {
-    /// <summary>Verifies the key manager renders compatible references and saves the selected rows.</summary>
+    /// <summary>Verifies the secret reference dropdown filters the local value column.</summary>
+    [AvaloniaFact]
+    public void SecretReferenceDropdownFiltersByLocalValue()
+    {
+        using var session = new FrontendTestSession();
+        session.SecretVault.SetValue("cn1", "alpha-private", WireGuardKeyGenerator.Generate().PrivateKey);
+        session.Service.UpdateNodeResources("cn1", [],
+        [
+            new TunnelDesired
+            {
+                Id = "wg-alpha", Name = "wg-alpha", Kind = TunnelKind.WireGuard,
+                WireGuard = new WireGuardSettings { PrivateKeyRef = "alpha-private" }
+            },
+            new TunnelDesired
+            {
+                Id = "wg-beta", Name = "wg-beta", Kind = TunnelKind.WireGuard,
+                WireGuard = new WireGuardSettings { PrivateKeyRef = "beta-private" }
+            }
+        ]);
+        session.Network.SelectedNodeName = "cn1";
+
+        var view = new NetworkView { DataContext = session.Network };
+        var window = new Window { Content = view, Width = 1280, Height = 800 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            var filter = view.FindControl<ComboBox>("SecretReferenceFilter")!;
+            var references = view.FindControl<ListBox>("SecretReferencesList")!;
+            var options = filter.Items.OfType<SecretReferenceFilterOption>().ToArray();
+            Assert.Equal(["全部", "未设置", "已设置"], options.Select(static option => option.Label));
+            Assert.Same(options[0], filter.SelectedItem);
+            Assert.Equal(2, references.ItemCount);
+
+            filter.SetCurrentValue(ComboBox.SelectedItemProperty, options[1]);
+            var unset = Assert.Single(references.Items.OfType<SecretRowViewModel>());
+            Assert.Equal("beta-private", unset.SecretId);
+            Assert.Equal("未设置", unset.LocalValueLabel);
+
+            filter.SetCurrentValue(ComboBox.SelectedItemProperty, options[2]);
+            var set = Assert.Single(references.Items.OfType<SecretRowViewModel>());
+            Assert.Equal("alpha-private", set.SecretId);
+            Assert.Equal("已设置", set.LocalValueLabel);
+
+            filter.SetCurrentValue(ComboBox.SelectedItemProperty, options[0]);
+            Assert.Equal(2, references.ItemCount);
+            Assert.Equal(2, session.Network.Secrets.Count);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Verifies that tunnel search preserves checked assignments on the active node.</summary>
     [AvaloniaFact]
     public void WireGuardKeyDialogAppliesPrivateKeyToSelectedTunnelsOnItsNode()
     {
@@ -52,6 +108,7 @@ public sealed class NetworkViewLayoutTests
         var store = new ProjectWireGuardKeys(session.Service.ProjectRoot!);
         var key = WireGuardKeyGenerator.Generate();
         store.Add("shared", key.PrivateKey, privateNodeName: "cn1");
+        store.Add("other-node", WireGuardKeyGenerator.Generate().PrivateKey, privateNodeName: "cn2");
         var manager = new WireGuardKeysViewModel(session.Service.Snapshot!, store, session.Dialogs, "cn1");
         var window = new WireGuardKeysWindow { DataContext = manager };
         window.Show();
@@ -64,18 +121,34 @@ public sealed class NetworkViewLayoutTests
             Assert.False(apply.IsEffectivelyEnabled);
             Assert.Contains(window.GetVisualDescendants().OfType<SelectableTextBlock>(),
                 block => block.IsVisible && block.Text == key.PublicKey);
-            var targets = window.GetVisualDescendants().OfType<CheckBox>().ToArray();
-            Assert.Equal(2, targets.Length);
+            var keys = window.FindControl<ListBox>("ProjectKeysList")!;
+            Assert.Equal("shared", Assert.Single(keys.Items.OfType<WireGuardKeyRow>()).Name);
+            var targets = window.FindControl<ItemsControl>("TargetsList")!;
             Assert.Equal(["cn1 / wg-alpha", "cn1 / wg-beta"],
-                targets.Select(static box => ((WireGuardKeyTargetRow)box.DataContext!).Label));
-            foreach (var target in targets)
-            {
-                Click(window, target);
-            }
+                targets.Items.OfType<WireGuardKeyTargetRow>().Select(static target => target.Label));
+
+            var search = window.FindControl<TextBox>("TunnelSearchBox")!;
+            search.SetCurrentValue(TextBox.TextProperty, " ALPHA ");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Equal("cn1 / wg-alpha", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+            Click(window, Assert.Single(targets.GetVisualDescendants().OfType<CheckBox>()));
+
+            search.SetCurrentValue(TextBox.TextProperty, "gamma");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Empty(targets.Items);
+
+            search.SetCurrentValue(TextBox.TextProperty, "beta");
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Equal("cn1 / wg-beta", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+            Click(window, Assert.Single(targets.GetVisualDescendants().OfType<CheckBox>()));
 
             Assert.True(apply.IsEffectivelyEnabled);
             Click(window, apply);
-            Assert.Equal(2, Assert.Single(store.List()).Targets.Count);
+            var saved = Assert.Single(store.List(), static key => key.Name == "shared");
+            Assert.Equal(["alpha-private", "beta-private"], saved.Targets.Select(static target => target.SecretId));
             Assert.False(apply.IsEffectivelyEnabled);
         }
         finally

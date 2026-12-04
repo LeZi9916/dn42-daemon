@@ -8,13 +8,13 @@ using System.Security.Cryptography;
 
 namespace Dn42Daemon.Frontend.ViewModels;
 
-/// <summary>Manages the loaded project's WireGuard keys and the references assigned to them.</summary>
+/// <summary>Manages the project's WireGuard keys and tunnel assignments for one node.</summary>
 public sealed partial class WireGuardKeysViewModel : ObservableObject
 {
-    /// <summary>The project whose nodes can receive the key.</summary>
+    /// <summary>The project that provides the current node's tunnel references.</summary>
     private readonly ProjectSnapshot _project;
 
-    /// <summary>The selected node that will own newly imported or generated private keys.</summary>
+    /// <summary>The node whose keys and compatible references the dialog shows.</summary>
     private readonly string? _activeNodeName;
 
     /// <summary>The persisted key store for this project.</summary>
@@ -36,6 +36,11 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
     [ObservableProperty]
     private string _importValue = string.Empty;
 
+    /// <summary>The search term for the target tunnel names.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleTargets))]
+    private string? _tunnelSearchText;
+
     /// <summary>Feedback from the last key management action.</summary>
     [ObservableProperty]
     private string _feedback = string.Empty;
@@ -48,31 +53,48 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
     /// <param name="project">The loaded project and its node configurations.</param>
     /// <param name="store">The project's key store.</param>
     /// <param name="dialogs">The service used to confirm deletion.</param>
-    /// <param name="activeNodeName">The node to which new private keys belong.</param>
+    /// <param name="activeNodeName">The active node whose keys and assignments are managed here.</param>
     internal WireGuardKeysViewModel(ProjectSnapshot project, ProjectWireGuardKeys store, IDialogService dialogs, string? activeNodeName)
     {
         _project = project;
         _activeNodeName = activeNodeName is not null && project.Nodes.ContainsKey(activeNodeName) ? activeNodeName : null;
         _store = store;
         _dialogs = dialogs;
-        PrivateKeyScopeLabel = _activeNodeName is null ? "选择节点后可生成或导入私钥。" : $"新私钥归属节点 {_activeNodeName}";
+        NodeScopeLabel = _activeNodeName is null ? "请先选择节点。" : $"当前节点 · {_activeNodeName}";
         Run(() => ReloadKeys(null));
     }
 
-    /// <summary>Gets a label explaining which node will own new private keys.</summary>
-    public string PrivateKeyScopeLabel { get; }
+    /// <summary>Gets the node scope shown in the dialog.</summary>
+    public string NodeScopeLabel { get; }
 
-    /// <summary>Gets the keys available in the project.</summary>
+    /// <summary>Gets the active node's keys and the project's unassigned preshared keys.</summary>
     public ObservableCollection<WireGuardKeyRow> Keys { get; } = [];
 
-    /// <summary>Gets compatible references on all project nodes for the selected key.</summary>
+    /// <summary>Gets all compatible target references on the active node for the selected key.</summary>
     public ObservableCollection<WireGuardKeyTargetRow> Targets { get; } = [];
+
+    /// <summary>Gets the compatible target references with a matching tunnel name.</summary>
+    public IEnumerable<WireGuardKeyTargetRow> VisibleTargets
+    {
+        get
+        {
+            var query = TunnelSearchText?.Trim();
+            return string.IsNullOrEmpty(query)
+                ? Targets
+                : Targets.Where(row => row.TunnelNames.Any(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
+    /// <summary>Gets the explanation shown when the visible tunnel list is empty.</summary>
+    public string TargetsEmptyText => SelectedKey is null
+        ? "选择项目密钥后，这里会显示兼容的隧道引用。"
+        : Targets.Count == 0 ? "当前节点没有兼容的隧道引用。" : "没有匹配的隧道。";
 
     /// <summary>Gets whether the dialog saved any changes.</summary>
     internal bool HasChanges { get; private set; }
 
     /// <summary>Generates a WireGuard private key and adds it to the project.</summary>
-    [RelayCommand(CanExecute = nameof(CanAddPrivateKey))]
+    [RelayCommand(CanExecute = nameof(CanAddKey))]
     private void Generate()
     {
         if (_activeNodeName is { } node)
@@ -82,7 +104,7 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
     }
 
     /// <summary>Imports a WireGuard private key into the project.</summary>
-    [RelayCommand(CanExecute = nameof(CanAddPrivateKey))]
+    [RelayCommand(CanExecute = nameof(CanAddKey))]
     private void ImportPrivateKey()
     {
         if (_activeNodeName is { } node)
@@ -91,16 +113,19 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
         }
     }
 
-    /// <summary>Imports a peer preshared key into the project.</summary>
-    [RelayCommand]
+    /// <summary>Imports a project preshared key for assignment on the active node.</summary>
+    [RelayCommand(CanExecute = nameof(CanAddKey))]
     private void ImportPresharedKey()
     {
-        Run(() => AddKey(ImportValue, privateNodeName: null));
+        if (CanAddKey())
+        {
+            Run(() => AddKey(ImportValue, privateNodeName: null));
+        }
     }
 
-    /// <summary>Checks whether the operator has selected a node to own new private keys.</summary>
-    /// <returns>Whether generation and private key import are available.</returns>
-    private bool CanAddPrivateKey()
+    /// <summary>Checks whether the operator has selected a project node.</summary>
+    /// <returns>Whether key generation and import are available.</returns>
+    private bool CanAddKey()
     {
         return _activeNodeName is not null;
     }
@@ -179,25 +204,22 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
         }
 
         Targets.Clear();
-        if (value is not null)
+        if (value is not null && _activeNodeName is { } nodeName && _project.Nodes.TryGetValue(nodeName, out var node))
         {
             var assignedKeys = Keys.SelectMany(static key => key.Info.Targets.Select(target => (target, key.Name)))
+                .Where(item => item.target.NodeName == nodeName)
                 .ToDictionary(static item => item.target, static item => item.Name);
-            var owner = value.Info.PrivateNodeName;
-            var nodes = _project.Nodes.Values.Where(node => owner is null || node.Name == owner)
-                .OrderBy(static node => node.Name, StringComparer.Ordinal);
-            foreach (var node in nodes)
+            foreach (var (secretId, tunnelNames) in ProjectWireGuardKeys.GetReferences(node, value.Info.PrivateNodeName is null))
             {
-                foreach (var (secretId, tunnelNames) in ProjectWireGuardKeys.GetReferences(node, owner is null))
-                {
-                    var target = new WireGuardKeyTarget(node.Name, secretId);
-                    var row = new WireGuardKeyTargetRow(target, tunnelNames, assignedKeys.GetValueOrDefault(target), value.Name);
-                    row.PropertyChanged += OnTargetChanged;
-                    Targets.Add(row);
-                }
+                var target = new WireGuardKeyTarget(nodeName, secretId);
+                var row = new WireGuardKeyTargetRow(target, tunnelNames, assignedKeys.GetValueOrDefault(target), value.Name);
+                row.PropertyChanged += OnTargetChanged;
+                Targets.Add(row);
             }
         }
 
+        OnPropertyChanged(nameof(VisibleTargets));
+        OnPropertyChanged(nameof(TargetsEmptyText));
         ApplyCommand.NotifyCanExecuteChanged();
     }
 
@@ -233,7 +255,11 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
     /// <exception cref="UnauthorizedAccessException">The store cannot be accessed.</exception>
     private void ReloadKeys(string? selectedName)
     {
-        var keys = _store.List();
+        var keys = _activeNodeName is { } nodeName
+            ? _store.List().Where(key => key.PrivateNodeName is { } owner
+                ? owner == nodeName
+                : key.Targets.Count == 0 || key.Targets.Any(target => target.NodeName == nodeName))
+            : [];
         SelectedKey = null;
         Keys.Clear();
         foreach (var key in keys)
@@ -314,6 +340,7 @@ public sealed partial class WireGuardKeyTargetRow : ObservableObject
         string selectedKey)
     {
         Target = target;
+        TunnelNames = tunnelNames;
         Label = $"{target.NodeName} / {string.Join("、", tunnelNames)}";
         WasAssigned = assignedKey == selectedKey;
         _isSelected = WasAssigned;
@@ -323,6 +350,9 @@ public sealed partial class WireGuardKeyTargetRow : ObservableObject
 
     /// <summary>Gets the destination node and reference.</summary>
     internal WireGuardKeyTarget Target { get; }
+
+    /// <summary>Gets the names of the tunnels using the reference on this node.</summary>
+    internal IReadOnlyList<string> TunnelNames { get; }
 
     /// <summary>Gets whether the reference used the selected key when the row was loaded.</summary>
     internal bool WasAssigned { get; }

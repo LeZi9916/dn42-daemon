@@ -35,10 +35,10 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-          <TextBlock Grid.Row="1" Text="暂无项目密钥。" Classes="listEmpty"
+          <TextBlock Grid.Row="1" Text="当前节点暂无项目密钥。" Classes="listEmpty"
                      IsVisible="{Binding !#ProjectKeysList.ItemCount}" />
           <StackPanel Grid.Row="2" Spacing="7">
-            <TextBlock Text="{Binding PrivateKeyScopeLabel}" Classes="helper" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding NodeScopeLabel}" Classes="helper" TextWrapping="Wrap" />
             <TextBox Text="{Binding NewKeyName}" PlaceholderText="新密钥名称" AutomationProperties.Name="新密钥名称" />
             <TextBox Text="{Binding ImportValue}" PasswordChar="●" PlaceholderText="粘贴 WireGuard 密钥"
                      AutomationProperties.Name="导入的密钥值" />
@@ -55,13 +55,15 @@
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
           <StackPanel Spacing="5">
             <TextBlock Text="目标 WireGuard 隧道" Classes="cardTitle" />
+            <TextBox x:Name="TunnelSearchBox" Text="{Binding TunnelSearchText, Mode=TwoWay}"
+                     PlaceholderText="搜索隧道名称" AutomationProperties.Name="搜索隧道名称" />
             <StackPanel Spacing="3" IsVisible="{Binding SelectedKey.HasPublicKey, FallbackValue=False}">
               <TextBlock Text="公钥" Classes="label" />
               <SelectableTextBlock Text="{Binding SelectedKey.PublicKey, FallbackValue=''}" Classes="mono" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
           <ScrollViewer Grid.Row="1">
-            <ItemsControl x:Name="TargetsList" ItemsSource="{Binding Targets}">
+            <ItemsControl x:Name="TargetsList" ItemsSource="{Binding VisibleTargets}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:WireGuardKeyTargetRow">
                   <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" HorizontalAlignment="Stretch"
@@ -75,7 +77,7 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-          <TextBlock Grid.Row="1" Text="选择项目密钥后，这里会显示兼容的隧道引用。"
+          <TextBlock Grid.Row="1" Text="{Binding TargetsEmptyText}"
                      Classes="listEmpty" TextWrapping="Wrap" IsVisible="{Binding !#TargetsList.ItemCount}" />
           <WrapPanel Grid.Row="2" ItemSpacing="8" LineSpacing="6">
             <Button x:Name="ApplyTargetsButton" Classes="primary sm" Command="{Binding ApplyCommand}" Content="应用到所选隧道" />

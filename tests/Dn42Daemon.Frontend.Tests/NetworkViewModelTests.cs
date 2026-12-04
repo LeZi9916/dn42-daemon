@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Frontend.Services;
+using Dn42Daemon.Frontend.ViewModels;
 using Xunit;
 
 namespace Dn42Daemon.Frontend.Tests;
@@ -45,6 +46,9 @@ public sealed class NetworkViewModelTests
         using var session = new FrontendTestSession();
         using var main = session.CreateMainViewModel();
         session.Service.UpdateNodeResources("cn1", [], [WireGuardTunnel("wg0", "wg0-key")]);
+        main.Network.SelectedSecretReferenceFilter = Assert.Single(SecretReferenceFilterOption.Options,
+            static option => option.HasLocalValue is false);
+        Assert.Single(main.Network.VisibleSecrets);
         var key = WireGuardKeyGenerator.Generate();
         session.ResourceEditor.ManageWireGuardKeys = manager =>
         {
@@ -63,6 +67,7 @@ public sealed class NetworkViewModelTests
 
         Assert.False(main.Network.IsBusy);
         Assert.False(main.Network.HasError);
+        Assert.Empty(main.Network.VisibleSecrets);
         var secret = Assert.Single(main.Network.Secrets);
         Assert.False(secret.HasIssue);
         Assert.Equal(SecretVault.ComputeFingerprint(key.PrivateKey), secret.LocalFingerprint);

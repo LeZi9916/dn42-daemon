@@ -92,6 +92,11 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     [ObservableProperty]
     private string _secretSummary = "未引用密钥。";
 
+    /// <summary>The filter selected for the local value column.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibleSecrets))]
+    private SecretReferenceFilterOption? _selectedSecretReferenceFilter = SecretReferenceFilterOption.All;
+
     /// <summary>
     /// Backing field for the live Summary observable property.
     /// </summary>
@@ -193,6 +198,15 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// Gets or sets the secrets.
     /// </summary>
     public ObservableCollection<SecretRowViewModel> Secrets { get; } = [];
+
+    /// <summary>Gets the active node's secret references matching the local value filter.</summary>
+    public IEnumerable<SecretRowViewModel> VisibleSecrets =>
+        SelectedSecretReferenceFilter?.HasLocalValue is { } hasLocalValue
+            ? Secrets.Where(row => row.HasLocalValue == hasLocalValue)
+            : Secrets;
+
+    /// <summary>Gets the explanation shown when the filtered reference list is empty.</summary>
+    public string SecretReferencesEmptyText => Secrets.Count == 0 ? "暂无密钥引用。" : "没有符合筛选条件的密钥引用。";
 
     /// <summary>
     /// Gets or sets the live Interfaces.
@@ -634,17 +648,17 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
     /// <summary>Raised after private key assignments in the project have changed.</summary>
     internal event EventHandler? ProjectKeysChanged;
 
-    /// <summary>Opens the WireGuard key manager for the loaded project.</summary>
+    /// <summary>Opens the project WireGuard key manager for the active node.</summary>
     /// <returns>The task that completes when the dialog closes.</returns>
     [RelayCommand(CanExecute = nameof(CanManageWireGuardKeys))]
     private async Task ManageWireGuardKeysAsync()
     {
-        if (_project.Snapshot is not { RootPath: { } root } snapshot)
+        if (_project.Snapshot is not { RootPath: { } root } snapshot || GetSelectedNodeConfiguration() is not { } node)
         {
             return;
         }
 
-        var manager = new WireGuardKeysViewModel(snapshot, new ProjectWireGuardKeys(root), _dialogs, SelectedNodeName);
+        var manager = new WireGuardKeysViewModel(snapshot, new ProjectWireGuardKeys(root), _dialogs, node.Name);
         IsBusy = true;
         try
         {
@@ -699,7 +713,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         if (node is null)
         {
             DesiredSummary = _project.IsLoaded ? "请选择要管理的节点。" : "尚未加载项目。";
-            Secrets.Clear();
+            UpdateSecretRows([]);
             SecretSummary = "未引用密钥。";
             return;
         }
@@ -752,7 +766,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Trace.TraceWarning("Could not read project WireGuard keys: {0}.", exception.GetType().Name);
-            Secrets.Clear();
+            UpdateSecretRows([]);
             SecretSummary = "无法读取项目 WireGuard 密钥库。";
             return;
         }
@@ -769,14 +783,7 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
             rows.Add(new SecretRowViewModel(id, localFingerprint, remoteById.GetValueOrDefault(id)));
         }
 
-        if (!Secrets.Select(DescribeSecret).SequenceEqual(rows.Select(DescribeSecret)))
-        {
-            Secrets.Clear();
-            foreach (var row in rows)
-            {
-                Secrets.Add(row);
-            }
-        }
+        UpdateSecretRows(rows);
 
         var missing = Secrets.Count(static row => row.HasIssue);
         SecretSummary = referenced.Count == 0
@@ -785,6 +792,25 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
                 ? $"引用 {referenced.Count} 个密钥，前置检查通过。"
                 : $"引用 {referenced.Count} 个密钥，其中 {missing} 个缺少值（推送会被拒绝）。";
         OnPropertyChanged(nameof(CanEditResources));
+    }
+
+    /// <summary>Updates the source rows and refreshes their filtered view.</summary>
+    /// <param name="rows">The current secret references and status for the active node.</param>
+    private void UpdateSecretRows(IReadOnlyList<SecretRowViewModel> rows)
+    {
+        if (Secrets.Select(DescribeSecret).SequenceEqual(rows.Select(DescribeSecret)))
+        {
+            return;
+        }
+
+        Secrets.Clear();
+        foreach (var row in rows)
+        {
+            Secrets.Add(row);
+        }
+
+        OnPropertyChanged(nameof(VisibleSecrets));
+        OnPropertyChanged(nameof(SecretReferencesEmptyText));
     }
 
     /// <summary>Returns the values that determine how the secret row is presented.</summary>
@@ -1006,11 +1032,11 @@ public sealed partial class NetworkViewModel : WorkspaceViewModel, IDisposable
         return CanEditResourcesCommand();
     }
 
-    /// <summary>Gets whether a project is available for managing WireGuard keys.</summary>
+    /// <summary>Gets whether a project node is available for managing WireGuard keys.</summary>
     /// <returns>Whether the key manager can be opened.</returns>
     private bool CanManageWireGuardKeys()
     {
-        return _project.Snapshot?.RootPath is not null && !IsBusy;
+        return _project.Snapshot?.RootPath is not null && GetSelectedNodeConfiguration() is not null && !IsBusy;
     }
 
     /// <summary>

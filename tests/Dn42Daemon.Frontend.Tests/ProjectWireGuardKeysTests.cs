@@ -155,6 +155,40 @@ public sealed class ProjectWireGuardKeysTests
         Assert.Empty(store.ReadValues(session.Service.Snapshot.Nodes["cn1"]));
     }
 
+    /// <summary>Shows only the active node's assigned keys and unassigned project PSKs.</summary>
+    [Fact]
+    public void KeyManagerScopesKeysAndPresharedAssignmentsToTheActiveNode()
+    {
+        using var session = new FrontendTestSession();
+        session.Service.UpdateNodeResources("cn1", [], [CreateTunnel("private", "local-psk")]);
+        session.Service.UpdateNodeResources("cn2", [], [CreateTunnel("private", "remote-psk")]);
+        var store = new ProjectWireGuardKeys(session.Service.ProjectRoot!);
+        var key = WireGuardKeyGenerator.Generate().PrivateKey;
+        store.Add("local-private", key, privateNodeName: "cn1");
+        store.Add("remote-private", key, privateNodeName: "cn2");
+        store.Add("available-psk", key, privateNodeName: null);
+        store.Add("remote-only-psk", key, privateNodeName: null, new WireGuardKeyTarget("cn2", "remote-only"));
+        store.Add("shared-psk", key, privateNodeName: null);
+        store.ApplyTargets("shared-psk", [new("cn1", "local-psk"), new("cn2", "remote-psk")], []);
+
+        var manager = new WireGuardKeysViewModel(session.Service.Snapshot!, store, session.Dialogs, "cn1");
+        Assert.Equal(["available-psk", "local-private", "shared-psk"], manager.Keys.Select(static row => row.Name));
+        manager.SelectedKey = Assert.Single(manager.Keys, static row => row.Name == "shared-psk");
+        var localAssignment = Assert.Single(manager.Targets);
+        Assert.Equal(new WireGuardKeyTarget("cn1", "local-psk"), localAssignment.Target);
+        Assert.True(localAssignment.IsSelected);
+        localAssignment.IsSelected = false;
+        manager.ApplyCommand.Execute(null);
+
+        Assert.DoesNotContain(manager.Keys, static row => row.Name == "shared-psk");
+        var shared = Assert.Single(store.List(), static metadata => metadata.Name == "shared-psk");
+        Assert.Equal(new WireGuardKeyTarget("cn2", "remote-psk"), Assert.Single(shared.Targets));
+
+        var otherManager = new WireGuardKeysViewModel(session.Service.Snapshot!, store, session.Dialogs, "cn2");
+        Assert.Equal(["available-psk", "remote-only-psk", "remote-private", "shared-psk"],
+            otherManager.Keys.Select(static row => row.Name));
+    }
+
     /// <summary>Projects without key files stay independent, and an unreadable key store fails closed.</summary>
     [Fact]
     public void KeyStoreIsProjectScopedAndInvalidDataDoesNotRevealValues()

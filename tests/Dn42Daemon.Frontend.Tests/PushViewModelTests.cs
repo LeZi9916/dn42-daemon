@@ -46,16 +46,8 @@ public sealed class PushViewModelTests
 
         var key = WireGuardKeyGenerator.Generate();
         var store = new ProjectWireGuardKeys(session.Service.ProjectRoot!);
-        var manager = new WireGuardKeysViewModel(session.Service.Snapshot!, store, session.Dialogs, "cn1");
-        manager.NewKeyName = "shared-psk";
-        manager.ImportValue = key.PrivateKey;
-        manager.ImportPresharedKeyCommand.Execute(null);
-        foreach (var target in manager.Targets)
-        {
-            target.IsSelected = true;
-        }
-
-        manager.ApplyCommand.Execute(null);
+        store.Add("shared-psk", key.PrivateKey, privateNodeName: null);
+        store.ApplyTargets("shared-psk", [new("cn1", "cn1-psk"), new("cn2", "cn2-psk")], []);
         Assert.Equal(2, Assert.Single(store.List()).Targets.Count);
         session.Connection.SimulateConnected("cn2");
         session.Connection.State = FakeDaemonConnection.CreateState("cn1", 1);
