@@ -4,6 +4,7 @@ using Dn42Daemon.Core.Project;
 using Dn42Daemon.Frontend.Services;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO.Enumeration;
 using System.Security.Cryptography;
 
 namespace Dn42Daemon.Frontend.ViewModels;
@@ -79,9 +80,15 @@ public sealed partial class WireGuardKeysViewModel : ObservableObject
         get
         {
             var query = TunnelSearchText?.Trim();
-            return string.IsNullOrEmpty(query)
-                ? Targets
-                : Targets.Where(row => row.TunnelNames.Any(name => name.Contains(query, StringComparison.OrdinalIgnoreCase)));
+            if (string.IsNullOrEmpty(query))
+            {
+                return Targets;
+            }
+
+            var isPattern = query.AsSpan().IndexOfAny('*', '?') >= 0;
+            return Targets.Where(row => row.TunnelNames.Any(name => isPattern
+                ? FileSystemName.MatchesSimpleExpression(query, name, ignoreCase: true)
+                : name.Contains(query, StringComparison.OrdinalIgnoreCase)));
         }
     }
 

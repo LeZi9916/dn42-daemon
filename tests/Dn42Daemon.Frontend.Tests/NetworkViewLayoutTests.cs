@@ -76,7 +76,7 @@ public sealed class NetworkViewLayoutTests
         }
     }
 
-    /// <summary>Verifies that tunnel search preserves checked assignments on the active node.</summary>
+    /// <summary>Verifies that wildcard and keyword searches preserve checked assignments on the active node.</summary>
     [AvaloniaFact]
     public void WireGuardKeyDialogAppliesPrivateKeyToSelectedTunnelsOnItsNode()
     {
@@ -85,20 +85,25 @@ public sealed class NetworkViewLayoutTests
         [
             new TunnelDesired
             {
-                Id = "wg-alpha", Name = "wg-alpha", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                Id = "tunnel-alpha", Name = "tunnel-alpha", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "alpha-private" }
             },
             new TunnelDesired
             {
-                Id = "wg-beta", Name = "wg-beta", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                Id = "tunnel-beta", Name = "tunnel-beta", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "beta-private" }
+            },
+            new TunnelDesired
+            {
+                Id = "vpn-tunnel-old", Name = "vpn-tunnel-old", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                WireGuard = new WireGuardSettings { PrivateKeyRef = "old-private" }
             }
         ]);
         session.Service.UpdateNodeResources("cn2", [],
         [
             new TunnelDesired
             {
-                Id = "wg-gamma", Name = "wg-gamma", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
+                Id = "tunnel-gamma", Name = "tunnel-gamma", Kind = TunnelKind.WireGuard, DesiredState = DesiredPresence.Up,
                 WireGuard = new WireGuardSettings { PrivateKeyRef = "gamma-private" }
             }
         ]);
@@ -124,14 +129,17 @@ public sealed class NetworkViewLayoutTests
             var keys = window.FindControl<ListBox>("ProjectKeysList")!;
             Assert.Equal("shared", Assert.Single(keys.Items.OfType<WireGuardKeyRow>()).Name);
             var targets = window.FindControl<ItemsControl>("TargetsList")!;
-            Assert.Equal(["cn1 / wg-alpha", "cn1 / wg-beta"],
-                targets.Items.OfType<WireGuardKeyTargetRow>().Select(static target => target.Label));
+            Assert.Equal(3, targets.ItemCount);
 
             var search = window.FindControl<TextBox>("TunnelSearchBox")!;
+            search.SetCurrentValue(TextBox.TextProperty, " TUNNEL-* ");
+            Assert.Equal(["cn1 / tunnel-alpha", "cn1 / tunnel-beta"],
+                targets.Items.OfType<WireGuardKeyTargetRow>().Select(static target => target.Label));
+
             search.SetCurrentValue(TextBox.TextProperty, " ALPHA ");
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.Equal("cn1 / wg-alpha", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+            Assert.Equal("cn1 / tunnel-alpha", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
             Click(window, Assert.Single(targets.GetVisualDescendants().OfType<CheckBox>()));
 
             search.SetCurrentValue(TextBox.TextProperty, "gamma");
@@ -139,10 +147,10 @@ public sealed class NetworkViewLayoutTests
             window.UpdateLayout();
             Assert.Empty(targets.Items);
 
-            search.SetCurrentValue(TextBox.TextProperty, "beta");
+            search.SetCurrentValue(TextBox.TextProperty, "tunnel-bet?");
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            Assert.Equal("cn1 / wg-beta", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
+            Assert.Equal("cn1 / tunnel-beta", Assert.Single(targets.Items.OfType<WireGuardKeyTargetRow>()).Label);
             Click(window, Assert.Single(targets.GetVisualDescendants().OfType<CheckBox>()));
 
             Assert.True(apply.IsEffectivelyEnabled);
