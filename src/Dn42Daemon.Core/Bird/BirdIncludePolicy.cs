@@ -246,9 +246,9 @@ public static partial class BirdIncludePolicy
         }
     }
 
-    /// <summary>Matches BIRD lexer include lines and consumes comments and quoted data as opaque tokens.</summary>
+    /// <summary>Matches include directives after any supported source line ending and skips comments and quoted data.</summary>
     /// <returns>A regex for scanning a configuration fragment.</returns>
-    [GeneratedRegex("""^[ \t]*include[ \t]*"(?<path>[^"\r\n]*)"[ \t]*;|/\*(?s:.*?)\*/|#[^\r\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
+    [GeneratedRegex("""(?:^|(?<=\r))[ \t]*include[ \t]*"(?<path>[^"\r\n]*)"[ \t]*;|/\*(?s:.*?)\*/|#[^\r\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""",
         RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex Tokens();
 }

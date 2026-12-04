@@ -264,11 +264,12 @@ public sealed class ApplyCoordinatorTests
             var configuration = CreateConfiguration(root, birdEnabled: true);
             var include = Path.Combine(root, "node-input.conf");
             configuration.Bird.AllowedNodeIncludes.Add(include);
-            await File.WriteAllTextAsync(include, "define LOCAL_AS = 64512;\n", token);
+            const string nodeLocalSource = "define LOCAL_AS = 64512;\r\n";
+            await File.WriteAllTextAsync(include, nodeLocalSource, token);
             var store = new StateStore(root);
             await using var coordinator = new ApplyCoordinator(configuration, store, new NoopProcessRunner(),
                 new OperationManager(), NullLogger<ApplyCoordinator>.Instance);
-            var firstManifest = CreateManifest(0, $"include \"{include}\";\ndefine EFFECTIVE_AS = LOCAL_AS;\n");
+            var firstManifest = CreateManifest(0, $"include \"{include}\";\r\ndefine EFFECTIVE_AS = LOCAL_AS;\r\n");
             var plan = coordinator.Plan(firstManifest);
             var validation = await coordinator.ValidateAsync(firstManifest, token);
             Assert.True(validation.Valid);
@@ -284,7 +285,9 @@ public sealed class ApplyCoordinatorTests
             Assert.Contains("define LOCAL_AS = 64512;", installed, StringComparison.Ordinal);
             Assert.DoesNotContain("include", installed, StringComparison.Ordinal);
             Assert.Equal(saved.Sha256, ContentHash.Sha256Hex(installed));
-            Assert.Single(store.LoadGenerationIncludes(1));
+            Assert.DoesNotContain("\r", installed, StringComparison.Ordinal);
+            var captured = Assert.Single(store.LoadGenerationIncludes(1));
+            Assert.Equal(System.Text.Encoding.UTF8.GetBytes(nodeLocalSource), captured.Value);
             var original = Assert.Single(firstManifest.Blobs);
             Assert.True(store.TryGetBlob(original.Key, out var persisted));
             Assert.Equal(original.Value, persisted);

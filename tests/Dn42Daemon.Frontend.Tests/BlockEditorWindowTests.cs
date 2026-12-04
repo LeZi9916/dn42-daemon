@@ -47,20 +47,22 @@ public sealed class BlockEditorWindowTests
     /// <param name="reportedLine">The one-based line reported by validation.</param>
     /// <param name="expectedLine">The line to focus in the current editor document.</param>
     /// <param name="withColumn">Whether the BIRD diagnostic reports a column.</param>
+    /// <param name="lineEnding">The terminator in the original block before daemon normalization.</param>
     /// <returns>A task that verifies validation and editor navigation.</returns>
     [AvaloniaTheory]
-    [InlineData(false, 75, 75, true)]
-    [InlineData(false, 75, 75, false)]
-    [InlineData(true, 120, 100, false)]
+    [InlineData(false, 75, 75, true, "\r\n")]
+    [InlineData(false, 75, 75, true, "\r")]
+    [InlineData(false, 75, 75, false, "\r\n")]
+    [InlineData(true, 120, 100, false, "\n")]
     public async Task DoubleClickValidationErrorOpensBlockEditorAtSourceLine(
-        bool global, int reportedLine, int expectedLine, bool withColumn)
+        bool global, int reportedLine, int expectedLine, bool withColumn, string lineEnding)
     {
         using var session = new FrontendTestSession();
         var snapshot = session.Service.Snapshot;
         Assert.NotNull(snapshot);
         const string symbolicPrefix = "define SAMPLE = \"{{NODE_NAME}}中文🙂\" ";
         const string renderedPrefix = "define SAMPLE = \"cn1中文🙂\" ";
-        var source = string.Join("\r\n", Enumerable.Range(1, 100)
+        var source = string.Join(lineEnding, Enumerable.Range(1, 100)
             .Select(line => line == expectedLine ? symbolicPrefix + "@" : $"# Line {line}"));
         var byteColumn = Encoding.UTF8.GetByteCount(renderedPrefix) + 1;
         var diagnostic = withColumn

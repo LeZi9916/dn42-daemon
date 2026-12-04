@@ -114,21 +114,28 @@ public static class PeerTemplates
             return null;
         }
 
+        var remaining = result.Text.AsSpan();
         var lineStart = 0;
         for (var current = 1; current < line; current++)
         {
-            var next = result.Text.IndexOf('\n', lineStart);
-            if (next < 0)
+            var lineBreak = remaining.IndexOfAny('\r', '\n');
+            if (lineBreak < 0)
             {
                 return null;
             }
 
-            lineStart = next + 1;
+            var end = lineBreak + 1;
+            if (remaining[lineBreak] == '\r' && end < remaining.Length && remaining[end] == '\n')
+            {
+                end++;
+            }
+
+            remaining = remaining[end..];
+            lineStart += end;
         }
 
-        var remaining = result.Text.AsSpan(lineStart);
-        var lineEnd = remaining.IndexOf('\n');
-        var renderedLine = (lineEnd < 0 ? remaining : remaining[..lineEnd]).TrimEnd('\r');
+        var lineEnd = remaining.IndexOfAny('\r', '\n');
+        var renderedLine = lineEnd < 0 ? remaining : remaining[..lineEnd];
         var bytesRemaining = byteColumn - 1;
         var renderedOffset = lineStart;
         foreach (var rune in renderedLine.EnumerateRunes())

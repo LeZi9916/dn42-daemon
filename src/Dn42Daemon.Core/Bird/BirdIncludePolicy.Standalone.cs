@@ -123,7 +123,8 @@ public static partial class BirdIncludePolicy
                 throw new BirdConfigurationException($"Prepared BIRD include '{path}' is missing.");
             }
 
-            var input = Decode(file, path);
+            // BIRD treats CR outside comments or strings as an unknown character.
+            var input = Decode(file, path).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
             var output = new StringBuilder();
             var ranges = new List<BirdBlockLineRange>();
             var blockId = blockIdsByPath.GetValueOrDefault(path);
@@ -180,7 +181,7 @@ public static partial class BirdIncludePolicy
                     return;
                 }
 
-                // BIRD increments its line counter at LF, including the LF in CRLF.
+                // Each LF corresponds to one source line break after normalization.
                 var lineBreaks = span.Count('\n');
                 if (blockId is not null)
                 {

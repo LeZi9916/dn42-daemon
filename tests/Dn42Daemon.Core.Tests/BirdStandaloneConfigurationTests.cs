@@ -47,27 +47,37 @@ public sealed class BirdStandaloneConfigurationTests
         Assert.Equal(result.BirdConfHash, BirdIncludePolicy.PrepareStandalone(input, "cn1", root, []).BirdConfHash);
     }
 
-    /// <summary>Checks that an explicitly referenced block is only emitted at the parent include site.</summary>
-    [Fact]
-    public void ExpandsNestedBlockAtTheIncludePositionAndDoesNotEmitItAtTheRoot()
+    /// <summary>Checks include expansion produces LF configuration bytes and preserves source line numbers.</summary>
+    /// <param name="blockNewline">The newline used in the managed configuration blocks.</param>
+    /// <param name="assetNewline">The newline used in the included asset.</param>
+    [Theory]
+    [InlineData("\n", "\n")]
+    [InlineData("\r\n", "\r\n")]
+    [InlineData("\r", "\r")]
+    [InlineData("\r\n", "\r")]
+    public void ExpandsNestedBlockAtTheIncludePositionWithLf(string blockNewline, string assetNewline)
     {
         var root = Path.GetTempPath();
         var generated = Generate(root,
-            ("routes", "# routes\r\nroute 192.0.2.0/24 blackhole;"),
-            ("static", "protocol static local_routes {\r\n  ipv4;\r\n  include \"../../assets/external.conf\";\r\n  include \"routes.conf\";\r\n}\r\n"));
-        generated.Files.Add("assets/external.conf", "# external\n"u8.ToArray());
+            ("routes", "# routes\nroute 192.0.2.0/24 blackhole;".ReplaceLineEndings(blockNewline)),
+            ("static", "protocol static local_routes {\n  ipv4;\n  include \"../../assets/external.conf\";\n  include \"routes.conf\";\n}\n"
+                .ReplaceLineEndings(blockNewline)));
+        var asset = Encoding.UTF8.GetBytes("# external" + assetNewline);
+        generated.Files.Add("assets/external.conf", asset);
         var result = BirdIncludePolicy.PrepareStandalone(generated, "cn1", root, []);
 
         Assert.Equal(new[] { "assets/external.conf", "bird.conf" }, result.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(asset, result.Files["assets/external.conf"]);
+        Assert.DoesNotContain((byte)'\r', result.Files["bird.conf"]);
         Assert.DoesNotContain("include", result.BirdConf, StringComparison.Ordinal);
         Assert.Equal(1, result.BirdConf.Split("route 192.0.2.0/24", StringSplitOptions.None).Length - 1);
         Assert.True(result.BirdConf.IndexOf("protocol static", StringComparison.Ordinal) <
                     result.BirdConf.IndexOf("route 192.0.2.0/24", StringComparison.Ordinal));
 
         var lines = result.BirdConf.Split('\n');
-        Assert.Equal(("static", 2), result.FindBlockLocation(Array.IndexOf(lines, "  ipv4;\r") + 1));
+        Assert.Equal(("static", 2), result.FindBlockLocation(Array.IndexOf(lines, "  ipv4;") + 1));
         Assert.Equal(("routes", 2), result.FindBlockLocation(Array.IndexOf(lines, "route 192.0.2.0/24 blackhole;") + 1));
-        Assert.Equal(("static", 5), result.FindBlockLocation(Array.IndexOf(lines, "}\r") + 1));
+        Assert.Equal(("static", 5), result.FindBlockLocation(Array.IndexOf(lines, "}") + 1));
         var externalLine = Array.IndexOf(lines, "# external") + 1;
         Assert.True(externalLine > 0);
         Assert.Null(result.FindBlockLocation(externalLine));
