@@ -5,6 +5,7 @@
 - 安装脚本：[deploy/install.sh](../deploy/install.sh)
 - 卸载脚本：[deploy/uninstall.sh](../deploy/uninstall.sh)
 - systemd unit：[deploy/systemd/dn42-daemon.service](../deploy/systemd/dn42-daemon.service)
+- BIRD 启动顺序 drop-in：[deploy/systemd/bird.service.d/10-after-dn42-daemon.conf](../deploy/systemd/bird.service.d/10-after-dn42-daemon.conf)
 - 冒烟测试：[scripts/smoke-test.sh](../scripts/smoke-test.sh)
 
 > 管理 API 经系统 OpenSSH 接入。桌面端内嵌 SSH.NET，在节点上配置专用账号、SSH 公钥和应用角色。
@@ -78,10 +79,11 @@ sudo ./install.sh --binary ./dn42-daemon --node-name ca1
 2. 创建配置目录、状态目录、`/usr/local/bin`；`/etc/bird` 缺失时创建（从不删除）；
 3. 安装二进制到 `/usr/local/bin/dn42-daemon`（`0755`）；
 4. 安装 unit 到 `/etc/systemd/system/dn42-daemon.service`，安装并启用物理持久化 unit `dn42-daemon-network-persist.service`；`--storage` 或 `--config` 非默认路径时写 drop-in；
-5. NetworkManager 后端额外安装 `/etc/NetworkManager/dispatcher.d/90-dn42-daemon`；原生后端创建对应配置目录与 `/usr/local/lib/dn42-daemon`；
-6. 配置不存在时执行 `dn42-daemon init --node-name ... --storage ...`；已存在则**不覆盖**（仅提示不一致）；
-7. `systemctl daemon-reload`、`enable`，然后启动或重启；
-8. 打印后续的 SSH 部署步骤；**不修改防火墙**。
+5. 安装 BIRD 启动顺序 drop-in `/etc/systemd/system/bird.service.d/10-after-dn42-daemon.conf`：daemon 单元声明 `Before=bird.service`，BIRD 侧再等待 `/run/dn42-daemon-ssh/api.sock`（最多 120 秒）后才启动，保证隧道先于 BIRD 建立；节点上没有 `bird.service` 时只告警；
+6. NetworkManager 后端额外安装 `/etc/NetworkManager/dispatcher.d/90-dn42-daemon`；原生后端创建对应配置目录与 `/usr/local/lib/dn42-daemon`；
+7. 配置不存在时执行 `dn42-daemon init --node-name ... --storage ...`；已存在则**不覆盖**（仅提示不一致）；
+8. `systemctl daemon-reload`、`enable`，然后启动或重启；
+9. 打印后续的 SSH 部署步骤；**不修改防火墙**。
 
 > `--backend` 只在**新生成**配置时写入。已有配置不会被脚本改写，请手工编辑 `daemon.json` 后重启（见 2.4）。
 

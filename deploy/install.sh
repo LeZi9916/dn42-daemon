@@ -15,6 +15,7 @@ set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon.service"
 PERSIST_UNIT_SOURCE="${SCRIPT_DIR}/systemd/dn42-daemon-network-persist.service"
+BIRD_DROPIN_SOURCE="${SCRIPT_DIR}/systemd/bird.service.d/10-after-dn42-daemon.conf"
 OPENRC_SOURCE="${SCRIPT_DIR}/openrc/dn42-daemon"
 NM_DISPATCHER_SOURCE="${SCRIPT_DIR}/networkmanager/90-dn42-daemon"
 SSH_CONFIG_SOURCE="${SCRIPT_DIR}/sshd/dn42-daemon.conf"
@@ -31,6 +32,8 @@ DEFAULT_CONFIG_PATH="/etc/dn42-daemon/daemon.json"
 DEFAULT_STORAGE_ROOT="/var/lib/dn42-daemon"
 UNIT_PATH="/etc/systemd/system/dn42-daemon.service"
 PERSIST_UNIT_PATH="/etc/systemd/system/dn42-daemon-network-persist.service"
+BIRD_DROPIN_DIR="/etc/systemd/system/bird.service.d"
+BIRD_DROPIN_PATH="${BIRD_DROPIN_DIR}/10-after-dn42-daemon.conf"
 OPENRC_PATH="/etc/init.d/dn42-daemon"
 OPENRC_CONFIG_PATH="/etc/dn42-daemon/openrc-config-path"
 NM_DISPATCHER_PATH="/etc/NetworkManager/dispatcher.d/90-dn42-daemon"
@@ -269,6 +272,7 @@ fi
 if [[ $INIT_SYSTEM == systemd ]]; then
     [[ -f $UNIT_SOURCE ]] || die "systemd unit not found: ${UNIT_SOURCE}"
     [[ -f $PERSIST_UNIT_SOURCE ]] || die "physical persistence unit not found: ${PERSIST_UNIT_SOURCE}"
+    [[ -f $BIRD_DROPIN_SOURCE ]] || die "BIRD ordering drop-in not found: ${BIRD_DROPIN_SOURCE}"
 else
     [[ -f $OPENRC_SOURCE ]] || die "OpenRC service not found: ${OPENRC_SOURCE}"
 fi
@@ -379,6 +383,12 @@ if [[ $INIT_SYSTEM == systemd ]]; then
     run install -m 0644 "$UNIT_SOURCE" "$UNIT_PATH"
     log "installing physical persistence unit to ${PERSIST_UNIT_PATH}"
     run install -m 0644 "$PERSIST_UNIT_SOURCE" "$PERSIST_UNIT_PATH"
+    log "installing BIRD ordering drop-in to ${BIRD_DROPIN_PATH}"
+    if ! systemctl cat bird.service >/dev/null 2>&1; then
+        warn "bird.service is not installed; ${BIRD_DROPIN_PATH} has no effect until BIRD is installed"
+    fi
+    run install -d -m 0755 "$BIRD_DROPIN_DIR"
+    run install -m 0644 "$BIRD_DROPIN_SOURCE" "$BIRD_DROPIN_PATH"
 else
     log "installing OpenRC service to ${OPENRC_PATH}"
     run install -m 0755 "$OPENRC_SOURCE" "$OPENRC_PATH"
@@ -510,6 +520,7 @@ if [[ $INIT_SYSTEM == openrc ]]; then
 else
     printf '  unit     : %s\n' "$UNIT_PATH"
     printf '  persist  : %s\n' "$PERSIST_UNIT_PATH"
+    printf '  bird     : %s\n' "$BIRD_DROPIN_PATH"
 fi
 printf '  backend  : %s\n' "$EFFECTIVE_BACKEND"
 printf '  SSH API  : %s\n' "/run/dn42-daemon-ssh/api.sock"

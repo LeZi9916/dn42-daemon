@@ -13,3 +13,4 @@
 *.service text eol=lf
 deploy/networkmanager/* text eol=lf
 deploy/openrc/* text eol=lf
+deploy/systemd/** text eol=lf

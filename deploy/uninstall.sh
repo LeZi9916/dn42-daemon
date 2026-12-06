@@ -34,6 +34,7 @@ HOOK_SCRIPT_PATH="/usr/local/lib/dn42-daemon/network-persist.sh"
 SSH_CONFIG_SAMPLE="/usr/local/share/dn42-daemon/sshd_config.conf"
 SSH_POLICY_CHECK="/usr/local/share/dn42-daemon/check-sshd-policy"
 DROPIN_DIR="/etc/systemd/system/dn42-daemon.service.d"
+BIRD_DROPIN_PATH="/etc/systemd/system/bird.service.d/10-after-dn42-daemon.conf"
 SERVICE_NAME="dn42-daemon.service"
 PERSIST_SERVICE_NAME="dn42-daemon-network-persist.service"
 
@@ -212,6 +213,13 @@ elif command -v systemctl >/dev/null 2>&1; then
     if [[ -d $DROPIN_DIR ]]; then
         run rm -rf -- "$DROPIN_DIR"
     fi
+    if [[ -f $BIRD_DROPIN_PATH ]]; then
+        log "removing BIRD ordering drop-in ${BIRD_DROPIN_PATH}"
+        BIRD_DROPIN_REMOVED=$BIRD_DROPIN_PATH
+        run rm -f -- "$BIRD_DROPIN_PATH"
+        # Keep the directory when it still holds operator drop-ins such as override.conf.
+        run rmdir --ignore-fail-on-non-empty "$(dirname -- "$BIRD_DROPIN_PATH")" 2>/dev/null || true
+    fi
 
     run systemctl daemon-reload || warn "systemctl daemon-reload failed"
     run systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
@@ -315,6 +323,9 @@ printf '\n'
 log "uninstall complete"
 if [[ -n ${SERVICE_REMOVED:-} ]]; then
     printf '  removed : service %s\n' "$SERVICE_REMOVED"
+fi
+if [[ -n ${BIRD_DROPIN_REMOVED:-} ]]; then
+    printf '  removed : BIRD ordering drop-in %s\n' "$BIRD_DROPIN_REMOVED"
 fi
 printf '  removed : binary %s, dispatcher %s\n' "$BINARY_PATH" "$NM_DISPATCHER_PATH"
 if (( PURGE )); then

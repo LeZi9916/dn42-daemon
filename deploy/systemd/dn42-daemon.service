@@ -1,6 +1,11 @@
 [Unit]
 Description=dn42-daemon - dn42 Bird configuration and network manager
-After=network-online.target bird.service
+After=network-online.target
+# Tunnels must exist before BIRD starts, otherwise every BGP session over a
+# WireGuard link has to retry after boot. Ordering alone only puts the daemon
+# process first, so a bird.service drop-in may additionally gate BIRD on the
+# API socket, which is bound only after startup reconciliation completes.
+Before=bird.service
 Wants=network-online.target
 # Do not restart forever when the configuration is missing.
 ConditionPathExists=/etc/dn42-daemon/daemon.json
