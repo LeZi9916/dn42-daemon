@@ -263,6 +263,25 @@ public sealed class ApplyRecoveryTests
         }
     }
 
+    /// <summary>Checks that a declared endpoint may differ from the address the kernel reports.</summary>
+    /// <returns>The asynchronous apply and adoption assertions.</returns>
+    [Fact]
+    public async Task AdoptionAcceptsEndpointThatDiffersFromTheLiveAddress()
+    {
+        using var fixture = new RecoveryFixture();
+        await using var coordinator = fixture.StartCoordinator();
+        var token = TestContext.Current.CancellationToken;
+        var manifest = AdoptionManifest(TunnelKind.WireGuard, "endpoint");
+
+        var result = await coordinator.ApplyAsync(manifest, Actor, token);
+
+        Assert.Equal(OperationState.Succeeded, result.State);
+        var applied = Assert.Single(fixture.Store.LoadState()!.Resources.Tunnels);
+        Assert.Equal("192.0.2.5:51820", Assert.Single(applied.WireGuard!.Peers).Endpoint);
+        Assert.Equal(0, fixture.Runner.TunnelWrites);
+        Assert.False(File.Exists(fixture.JournalPath));
+    }
+
     /// <summary>Checks that adoption rejects unverified settings and secrets before any mutation.</summary>
     /// <param name="kind">The current protocol being adopted.</param>
     /// <param name="difference">The configuration input that disagrees with the observation.</param>
@@ -273,7 +292,6 @@ public sealed class ApplyRecoveryTests
     [InlineData(TunnelKind.Gre, "address")]
     [InlineData(TunnelKind.WireGuard, "private")]
     [InlineData(TunnelKind.WireGuard, "psk")]
-    [InlineData(TunnelKind.WireGuard, "endpoint")]
     [InlineData(TunnelKind.WireGuard, "fwmark")]
     [InlineData(TunnelKind.Gre, "read-failed")]
     [InlineData(TunnelKind.Gre, "no-opt-in")]

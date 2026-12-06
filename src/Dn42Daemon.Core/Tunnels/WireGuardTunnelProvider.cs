@@ -72,24 +72,49 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
         var (_, port, fwMark, unsupported, peers, secretsMatch) =
             await ReadConfigurationAsync(link.Name, cancellationToken, settings, resolveSecret).ConfigureAwait(false);
         if (!secretsMatch || unsupported || port != (settings.ListenPort ?? 0) ||
-            (fwMark ?? 0) != (settings.FwMark ?? 0) || peers.Count != settings.Peers.Count)
+            (fwMark ?? 0) != (settings.FwMark ?? 0) ||
+            !PeersMatchForAdoption(peers, settings.Peers))
         {
             return false;
         }
 
-        var expectedPeers = settings.Peers.ToDictionary(static peer => peer.PublicKey, StringComparer.Ordinal);
-        foreach (var peer in peers)
+        return true;
+    }
+
+    /// <summary>
+    /// Compares the peers reported by <c>wg show dump</c> with the peers declared for adoption.
+    /// </summary>
+    /// <remarks>
+    /// The endpoint is intentionally not compared. The kernel only reports a resolved address, so a
+    /// peer declared by host name can never equal the live text, and a peer that roams or is reached
+    /// through NAT changes its address and port at runtime. Every apply re-syncs the endpoint from the
+    /// declaration, so the endpoint cannot identify a different tunnel; the public key, the allowed IP
+    /// ranges and the keepalive interval identify the peer instead.
+    /// </remarks>
+    /// <param name="observed">The peers reported by the live interface.</param>
+    /// <param name="expected">The peers declared by the project.</param>
+    /// <returns>True when both sides describe the same peers.</returns>
+    internal static bool PeersMatchForAdoption(
+        IReadOnlyList<WireGuardPeerState> observed,
+        IReadOnlyList<WireGuardPeer> expected)
+    {
+        if (observed.Count != expected.Count)
         {
-            if (!expectedPeers.Remove(peer.PublicKey, out var expected) ||
-                peer.Endpoint != expected.Endpoint ||
-                peer.PersistentKeepalive != (expected.PersistentKeepalive ?? 0) ||
-                !peer.AllowedIps.ToHashSet(StringComparer.Ordinal).SetEquals(expected.AllowedIps))
+            return false;
+        }
+
+        var expectedPeers = expected.ToDictionary(static peer => peer.PublicKey, StringComparer.Ordinal);
+        foreach (var peer in observed)
+        {
+            if (!expectedPeers.Remove(peer.PublicKey, out var declared) ||
+                peer.PersistentKeepalive != (declared.PersistentKeepalive ?? 0) ||
+                !peer.AllowedIps.ToHashSet(StringComparer.Ordinal).SetEquals(declared.AllowedIps))
             {
                 return false;
             }
         }
 
-        return true;
+        return expectedPeers.Count == 0;
     }
 
     /// <summary>
