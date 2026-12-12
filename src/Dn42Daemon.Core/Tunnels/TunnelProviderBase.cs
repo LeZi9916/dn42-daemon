@@ -289,19 +289,6 @@ public abstract class TunnelProviderBase : ITunnelProvider
     }
 
     /// <summary>
-    /// Runs the wg checked.
-    /// </summary>
-    /// <param name="arguments">The arguments.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task that represents the asynchronous operation and contains the result.</returns>
-    protected Task<ProcessResult> RunWgCheckedAsync(
-        IReadOnlyList<string> arguments,
-        CancellationToken cancellationToken)
-    {
-        return RunCheckedAsync(Context.WgBinary, arguments, cancellationToken);
-    }
-
-    /// <summary>
     /// Builds the ip arguments.
     /// </summary>
     /// <param name="verb">The verb.</param>

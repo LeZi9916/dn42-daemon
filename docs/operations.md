@@ -5,7 +5,6 @@
 - 安装脚本：[deploy/install.sh](../deploy/install.sh)
 - 卸载脚本：[deploy/uninstall.sh](../deploy/uninstall.sh)
 - systemd unit：[deploy/systemd/dn42-daemon.service](../deploy/systemd/dn42-daemon.service)
-- BIRD 启动顺序 drop-in：[deploy/systemd/bird.service.d/10-after-dn42-daemon.conf](../deploy/systemd/bird.service.d/10-after-dn42-daemon.conf)
 - 冒烟测试：[scripts/smoke-test.sh](../scripts/smoke-test.sh)
 
 > 管理 API 经系统 OpenSSH 接入。桌面端内嵌 SSH.NET，在节点上配置专用账号、SSH 公钥和应用角色。
@@ -79,10 +78,10 @@ sudo ./install.sh --binary ./dn42-daemon --node-name ca1
 2. 创建配置目录、状态目录、`/usr/local/bin`；`/etc/bird` 缺失时创建（从不删除）；
 3. 安装二进制到 `/usr/local/bin/dn42-daemon`（`0755`）；
 4. 安装 unit 到 `/etc/systemd/system/dn42-daemon.service`，安装并启用物理持久化 unit `dn42-daemon-network-persist.service`；`--storage` 或 `--config` 非默认路径时写 drop-in；
-5. 安装 BIRD 启动顺序 drop-in `/etc/systemd/system/bird.service.d/10-after-dn42-daemon.conf`：daemon 单元声明 `Before=bird.service`，BIRD 侧再等待 `/run/dn42-daemon-ssh/api.sock`（最多 120 秒）后才启动，保证隧道先于 BIRD 建立；节点上没有 `bird.service` 时只告警；
+5. 升级时移除旧的 BIRD 启动顺序 drop-in `/etc/systemd/system/bird.service.d/10-after-dn42-daemon.conf`；
 6. NetworkManager 后端额外安装 `/etc/NetworkManager/dispatcher.d/90-dn42-daemon`；原生后端创建对应配置目录与 `/usr/local/lib/dn42-daemon`；
 7. 配置不存在时执行 `dn42-daemon init --node-name ... --storage ...`；已存在则**不覆盖**（仅提示不一致）；
-8. `systemctl daemon-reload`、`enable`，然后启动或重启；
+8. 接管模式下取消 `bird.service` 的独立开机自启，保留当前运行的 BIRD。然后重新加载 systemd 单元，启用并启动或重启 daemon；
 9. 打印后续的 SSH 部署步骤；**不修改防火墙**。
 
 > `--backend` 只在**新生成**配置时写入。已有配置不会被脚本改写，请手工编辑 `daemon.json` 后重启（见 2.4）。
@@ -166,6 +165,14 @@ sudo dn42-daemon access-reload --config /etc/dn42-daemon/daemon.json
 
 撤销或换钥时先移除旧账号 UID，执行 `access-reload` 关闭受影响的管理通道，再移除旧公钥并用节点的会话管理工具终止该账号的旧 SSH 登录。为新凭据分配新的专用 UID，通过策略检查后才启用其应用角色。
 
+### BIRD 和网络启动接管
+
+确保发行版的 BIRD 服务读取 `bird.root` 下的 `bird.configFile`，并使用 `bird.querySocketPath` 指定的控制 socket。没有已应用代次时，daemon 用节点现有的 BIRD 配置启动服务。
+
+接管既有 WireGuard 隧道时，先导入并推送配置、确认代次已提交，再取消同名隧道在 `wg-quick` 或旧启动脚本中的自动启动。宿主机网络服务继续管理底层出网连接，daemon 从已应用代次恢复标为 `autoStart` 的接口和隧道。单项失败（例如端点 DNS 解析失败）会记录并跳过。已跳过的资源会在后续对账中重试。
+
+`bird.manageService` 默认开启。手工部署时，systemd 节点需取消 `bird.service` 自启并移除旧版等待 API socket 的 drop-in，OpenRC 节点需将 `bird` 从原先的自动启动运行级别移除。使用旧安装包的节点应运行新版本安装脚本，以同步更新这些启动设置。
+
 ### 2.6 Alpine Linux（OpenRC）
 
 为节点架构选用 `dn42-daemon-linux-musl-x64.tar.gz` 或 `dn42-daemon-linux-musl-arm64.tar.gz`。从源码构建时，在对应架构的 Alpine 环境安装仓库要求的 .NET SDK 和 `clang build-base zlib-dev musl-utils`，再用 `scripts/publish-aot.sh --runtime <rid>`。
@@ -175,7 +182,7 @@ apk add bash python3 openssh bird2 bird2-openrc iproute2 ifupdown-ng \
     bubblewrap util-linux-misc musl-utils
 ```
 
-让 BIRD 服务读取 daemon 管理的 `/etc/bird/bird.conf`。新节点可将包自带的 `/etc/bird.conf` 复制到该路径，设置属主 `root:bird`、权限 `0640`。现有节点应先迁移配置和 include，再切换 BIRD 的启动路径。在 `/etc/conf.d/bird` 设置 `CONF_FILE=/etc/bird/bird.conf` 和 `SOCK_PATH=/run/bird.ctl`，然后启动或重启 BIRD。OpenRC 安装生成的 `bird.querySocketPath` 使用 `/run/bird.ctl`，查询和重载共用这个控制 socket。已有 daemon 配置需要核对该值。
+让 BIRD 服务读取 daemon 管理的 `/etc/bird/bird.conf`。新节点可将包自带的 `/etc/bird.conf` 复制到该路径，设置属主 `root:bird`、权限 `0640`。现有节点应先迁移配置和 include，再切换 BIRD 的启动路径。在 `/etc/conf.d/bird` 设置 `CONF_FILE=/etc/bird/bird.conf` 和 `SOCK_PATH=/run/bird.ctl`，由 daemon 在网络恢复后启动 BIRD。OpenRC 安装生成的 `bird.querySocketPath` 使用 `/run/bird.ctl`，查询和重载共用这个控制 socket。已有 daemon 配置需要核对该值。
 
 默认网络后端为 `ifupdown`，在 Alpine 上使用 ifupdown-ng。确保 `/etc/network/interfaces` 包含 `source /etc/network/interfaces.d/*` 并启用了 ifupdown-ng 兼容 hooks。OpenRC 也支持 `--backend runtime-only`。
 
@@ -187,7 +194,7 @@ tail -n 50 /var/log/dn42-daemon/daemon.log
 bash ./scripts/smoke-test.sh --check-bird
 ```
 
-安装脚本会把服务加入 OpenRC 的 `default` 运行级别，并启动服务。修改配置后用 `rc-service dn42-daemon restart`。升级沿用安装命令，卸载用 `bash ./uninstall.sh`。SSH 授权仍按 §2.5 配置，重载 OpenSSH 使用 `rc-service sshd reload`。
+安装脚本会将 daemon 加入 OpenRC 的 `default` 运行级别。接管模式下会取消 `bird` 的独立自启，保留正在运行的 BIRD，然后启动或重启 daemon。修改配置后用 `rc-service dn42-daemon restart`。升级沿用安装命令，卸载用 `bash ./uninstall.sh`。SSH 授权仍按 §2.5 配置，重载 OpenSSH 使用 `rc-service sshd reload`。
 
 在 OpenRC 上，BIRD 的候选配置验证使用 Bubblewrap。内核需要允许用户、挂载、PID 和网络命名空间，容器也需要允许创建这些命名空间。沙箱无法启动时，配置校验和下发会报错。
 
@@ -309,7 +316,7 @@ systemctl status dn42-daemon --no-pager
 sudo ./uninstall.sh
 ```
 
-行为：停止并禁用服务、移除 unit 与二进制；**保留** `/etc/dn42-daemon`、`/var/lib/dn42-daemon`、`/etc/bird`。
+卸载会停止并禁用 daemon，移除其 unit 与二进制，保留 `/etc/dn42-daemon`、`/var/lib/dn42-daemon`、`/etc/bird`。若要恢复 BIRD 的独立开机自启，systemd 使用 `systemctl enable bird.service`，OpenRC 使用 `rc-update add bird default`。
 
 ### 4.3 彻底清理
 

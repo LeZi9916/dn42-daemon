@@ -15,10 +15,12 @@ retry="SIGINT/30/SIGKILL/5"
 output_log="/var/log/dn42-daemon/daemon.log"
 error_log="${output_log}"
 umask=0077
+# Let daemon reconciliation retry WireGuard endpoint resolution.
+export WG_ENDPOINT_RESOLUTION_RETRIES=0
 
 depend() {
     need net
-    after bird firewall
+    after firewall
     use logger
 }
 

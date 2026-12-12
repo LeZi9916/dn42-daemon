@@ -390,14 +390,18 @@ public sealed partial class ApplyCoordinator
                 await BirdConfigApplier.RestoreAsync(
                     _configuration.Bird.Root, _configuration.Bird.ConfigFile, bird, cancellationToken,
                     _configuration.Bird.ConfigReadGroup).ConfigureAwait(false);
-                if (bird.ContainsKey(_configuration.Bird.ConfigFile))
+                // On cold boot the restored files will be read when BIRD starts.
+                if (_birdStartupPending && !await _birdService.IsRunningAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                    return;
                 }
-                else
+
+                if (!bird.ContainsKey(_configuration.Bird.ConfigFile))
                 {
                     throw new InvalidDataException("The previous live BIRD configuration could not be verified.");
                 }
+
+                await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
 

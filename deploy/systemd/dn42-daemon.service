@@ -1,11 +1,6 @@
 [Unit]
 Description=dn42-daemon - dn42 Bird configuration and network manager
-After=network-online.target
-# Tunnels must exist before BIRD starts, otherwise every BGP session over a
-# WireGuard link has to retry after boot. Ordering alone only puts the daemon
-# process first, so a bird.service drop-in may additionally gate BIRD on the
-# API socket, which is bound only after startup reconciliation completes.
-Before=bird.service
+After=network-online.target dn42-daemon-network-persist.service
 Wants=network-online.target
 # Do not restart forever when the configuration is missing.
 ConditionPathExists=/etc/dn42-daemon/daemon.json
@@ -16,6 +11,8 @@ StartLimitBurst=5
 Type=simple
 User=root
 Group=root
+# Retry a failed peer endpoint on the next reconcile, outside the start command.
+Environment=WG_ENDPOINT_RESOLUTION_RETRIES=0
 
 # A failing doctor run must not block startup; it only records diagnostics.
 ExecStartPre=-/usr/local/bin/dn42-daemon doctor --config /etc/dn42-daemon/daemon.json

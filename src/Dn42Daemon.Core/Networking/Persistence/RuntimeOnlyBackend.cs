@@ -35,7 +35,7 @@ public sealed class RuntimeOnlyBackend : INetworkPersistenceBackend
             Changed = false,
             FallbackRequired = false,
             InterfacesDirectorySourced = false,
-            Warnings = ["Persistence is disabled (runtime-only backend); interface state is not restored after a reboot."],
+            Warnings = ["The runtime-only backend writes no system network configuration; the daemon restores autoStart interfaces."],
             Snapshot = new PersistenceSnapshot { Backend = Name }
         });
     }

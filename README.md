@@ -293,7 +293,7 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 - 期望状态在桌面端编辑，随 manifest 的 `resources` 下发。物理接口只做增量操作（额外地址、MTU、up/down），不重写整个网络配置；Dummy/Anycast 等虚拟接口写所选后端的原生片段。
 - 隧道支持 WireGuard（peer 的公钥、endpoint、allowed IPs、keepalive、PSK 引用）、GRE 与 IPIP。节点把私钥和 PSK 保存在 `<storage>/secrets/<id>`。预检清单只携带密钥描述符与 SHA-256，节点不会回显已有的值。
 - commit-confirm：接口变更在 apply 后进入待确认窗口，长度为 `network.commitConfirmSeconds`（默认 120 秒，范围 1–3600），可用 manifest 的 `options.commitConfirmSeconds` 单次覆盖。窗口内用 `/v2/apply/confirm` 提交；`/v2/apply/rollback` 或超时执行逆序补偿。窗口未结束时新写入返回 `409 pending_confirmation`。
-- 持久化后端由 `network.backend` 选择：`ifupdown`（默认）、`systemd-networkd`、`netplan`、`networkmanager`、`runtime-only`；`runtime-only` 重启后接口状态丢失。切换后端后，重启、一次对账或下一次 apply 会让新后端重写托管文件，诊断项 `network.inactiveFiles` 会列出其他后端遗留的托管文件。
+- 持久化后端由 `network.backend` 选择：`ifupdown`（默认）、`systemd-networkd`、`netplan`、`networkmanager`、`runtime-only`；`runtime-only` 只改运行态，开机后由 daemon 从已应用代次恢复 `autoStart` 资源。切换后端后，重启、一次对账或下一次 apply 会让新后端重写托管文件，诊断项 `network.inactiveFiles` 会列出其他后端遗留的托管文件。
 - `/v2/network/state` 返回节点的设备接口、已声明但缺失的接口及已声明隧道的实况。桌面端带 `X-Dn42-Network-Details: 1` 请求扩展字段，同时发现未受管的 WireGuard、GRE 和 IPIP 隧道。BIRD 文件层面的差异出现在 `/v2/state` 的 `drift` 中。
 - 桌面端「网络资源」刷新后，可通过「详情」查看单条实况，或将单条及选中的多条资源导入项目。期望资源支持多选后批量启用、停用和移除。导入及批量操作更新项目草稿，按原流程保存和推送。
 - 「网络资源」的密钥引用可按本地值是否设置筛选。「管理 WireGuard 密钥」显示当前节点的密钥和项目中尚未分配的预共享密钥，可按名称或 ID 搜索当前节点的目标隧道。在窗口中生成或导入密钥后，勾选目标并点击「应用到所选隧道」，再到「推送部署」使用单节点或批量推送。密钥及分配即时保存于项目的 `.dn42-secrets/wireguard.json`。
@@ -301,9 +301,9 @@ POST /v2/apply/confirm {operationId}       → 若上一步返回 AwaitingConfir
 
 ### 周期对账（reconcile）
 
-- 启动时先恢复未完成操作，再以 `startup` 身份对账一次；之后每 `network.reconcileSeconds`（默认 60 秒，下限 5 秒）执行一轮。
-- 每轮会：发现 BIRD 托管文件缺失或被改动时从当前代次快照重写并重载 BIRD；补齐 `autoStart` 的接口与隧道，并重写持久化片段。若本轮修复了任何资源，还会清理其他后端遗留的托管文件。
-- 有 pending 确认或 `RecoveryRequired` 时会跳过自动对账，避免覆盖待决定的状态。
+- 启动时先恢复未完成操作，再补齐已应用代次中启用 `autoStart` 的接口和隧道，修复 BIRD 托管文件，最后启动 BIRD 服务。daemon 重启时保留已正常运行的接口、隧道和 BIRD；修复过的 BIRD 文件通过 `birdc configure` 加载。
+- 单项网络配置失败会记入日志并跳过。WireGuard 自动配置有 10 秒的单隧道期限，DNS 恢复后由下一轮对账重试。周期为 `network.reconcileSeconds`（默认 60 秒，下限 5 秒）。
+- 有 pending 确认或 `RecoveryRequired` 时暂缓自动对账与 BIRD 启动。BIRD 服务启动失败也会记录日志并由后续对账重试，管理 API 仍可启动。
 - Admin 可用 `POST /v2/reconcile`（必须带 `operationId`）立即触发，结果写入操作记录与审计。
 - 修复记为 `info`，无变化记为 `debug`，循环失败记为 `warning`；均可通过 `journalctl` 查看。
 

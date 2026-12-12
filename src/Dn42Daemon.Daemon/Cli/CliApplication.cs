@@ -347,7 +347,7 @@ public static class CliApplication
                 AddToolWarning(warnings, "nmcli");
                 break;
             case NetworkPersistenceBackendKind.RuntimeOnly:
-                warnings.Add("network.backend=runtime-only: interface persistence is disabled; state is lost after reboot.");
+                warnings.Add("network.backend=runtime-only: autoStart interfaces are restored by dn42-daemon at boot.");
                 break;
         }
 

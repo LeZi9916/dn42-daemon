@@ -1,5 +1,6 @@
 using Dn42Daemon.Contracts.Models;
 using Dn42Daemon.Contracts.Validation;
+using Dn42Daemon.Core.Process;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -168,22 +169,17 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
         }
 
         var configPath = await WritePrivateConfigAsync(config, cancellationToken).ConfigureAwait(false);
+        var created = false;
         try
         {
-            var created = existing is null;
-            if (created)
+            if (existing is null)
             {
                 await RunIpCheckedAsync(["link", "add", "dev", desired.Name, "type", "wireguard"], cancellationToken)
                     .ConfigureAwait(false);
-                await RunWgCheckedAsync(["setconf", desired.Name, configPath], cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                await RunWgCheckedAsync(["syncconf", desired.Name, configPath], cancellationToken)
-                    .ConfigureAwait(false);
+                created = true;
             }
 
+            await ConfigureAsync(desired.Name, configPath, created, cancellationToken).ConfigureAwait(false);
             await ApplyAddressesAsync(desired, cancellationToken).ConfigureAwait(false);
             await ApplyLinkSettingsAsync(desired, cancellationToken).ConfigureAwait(false);
 
@@ -193,10 +189,55 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
                     ? adopted ? TunnelApplyOutcome.Recreated : TunnelApplyOutcome.Created
                     : TunnelApplyOutcome.Updated);
         }
+        catch (Exception exception) when (created)
+        {
+            // A failed setconf (for example, DNS failure) must not leave an empty link behind.
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try
+            {
+                await DeleteLinkAsync(desired.Name, cleanup.Token).ConfigureAwait(false);
+            }
+            catch (Exception cleanupException)
+            {
+                throw new AggregateException($"Could not clean up new WireGuard tunnel '{desired.Name}'.", exception, cleanupException);
+            }
+
+            throw;
+        }
         finally
         {
             DeletePrivateFile(configPath);
         }
+    }
+
+    /// <summary>Configures WireGuard without propagating diagnostics that could contain key material.</summary>
+    /// <param name="name">The WireGuard link to configure.</param>
+    /// <param name="configPath">The private configuration file.</param>
+    /// <param name="created">Whether the link was just created.</param>
+    /// <param name="cancellationToken">Token that cancels configuration.</param>
+    /// <returns>A task completing when WireGuard accepts the configuration.</returns>
+    /// <exception cref="TunnelCommandException">WireGuard rejected the configuration or timed out.</exception>
+    /// <exception cref="OperationCanceledException">Configuration was canceled.</exception>
+    private async Task ConfigureAsync(string name, string configPath, bool created, CancellationToken cancellationToken)
+    {
+        var operation = created ? "setconf" : "syncconf";
+        var result = await RunWgAsync([operation, name, configPath], cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode == 0 && !result.TimedOut)
+        {
+            return;
+        }
+
+        var error = result.StandardError;
+        var dnsFailure = error.Contains("name resolution", StringComparison.OrdinalIgnoreCase) ||
+            error.Contains("Name or service not known", StringComparison.Ordinal) ||
+            error.Contains("Name does not resolve", StringComparison.Ordinal) ||
+            error.Contains("Try again", StringComparison.Ordinal);
+        throw new TunnelCommandException(Context.WgBinary, [operation, name], new ProcessResult
+        {
+            ExitCode = result.ExitCode,
+            TimedOut = result.TimedOut,
+            StandardError = dnsFailure ? "Unable to resolve a WireGuard peer endpoint." : "WireGuard configuration failed."
+        });
     }
 
     /// <summary>
@@ -401,16 +442,25 @@ public sealed class WireGuardTunnelProvider : TunnelProviderBase
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         }
 
-        var payload = Encoding.UTF8.GetBytes(content);
-        await using (var stream = new FileStream(path, options))
+        cancellationToken.ThrowIfCancellationRequested();
+        var stream = new FileStream(path, options);
+        try
         {
-            await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-        }
+            await using (stream.ConfigureAwait(false))
+            {
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(content), cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
 
-        if (!OperatingSystem.IsWindows())
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+        catch
         {
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            DeletePrivateFile(path);
+            throw;
         }
 
         return path;

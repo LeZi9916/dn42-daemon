@@ -9,6 +9,7 @@ using Dn42Daemon.Core.Planning;
 using Dn42Daemon.Core.Process;
 using Dn42Daemon.Core.State;
 using Dn42Daemon.Core.Tunnels;
+using Dn42Daemon.Daemon.Bird;
 using Microsoft.Extensions.Logging;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -77,6 +78,15 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     /// Reloader that asks Bird to load the current configuration.
     /// </summary>
     private readonly BirdReloader _reloader;
+    /// <summary>Starts the host BIRD service and checks whether it is already running.</summary>
+    private readonly BirdService _birdService;
+
+    /// <summary>Whether startup still needs to bring BIRD online after safe reconciliation.</summary>
+    private bool _birdStartupPending;
+
+    /// <summary>Whether startup restored files that an already running BIRD must reload.</summary>
+    private bool _birdStartupReloadPending;
+
     /// <summary>
     /// Manager that tracks operation snapshots and progress.
     /// </summary>
@@ -176,7 +186,10 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
             processRunner,
             configuration.Bird.Ctl,
             TimeSpan.FromSeconds(configuration.Bird.ReloadTimeoutSeconds),
-            BirdConfigValidator.UsesSystemd ? null : configuration.Bird.QuerySocketPath);
+            configuration.Bird.ManageService || !BirdConfigValidator.UsesSystemd
+                ? configuration.Bird.QuerySocketPath
+                : null);
+        _birdService = new BirdService(processRunner, BirdConfigValidator.UsesSystemd);
 
         var tunnelContext = new TunnelContext
         {
@@ -211,6 +224,7 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 _configuration.Bird.Root, _configuration.Bird.ConfigFile, _configuration.Bird.ConfigReadGroup);
         }
 
+        _birdStartupPending = _configuration.Bird is { Enabled: true, ManageService: true };
         await RecoverStartupAsync(cancellationToken).ConfigureAwait(false);
         if (_currentRecovery is not null || _legacyPendingId is not null)
         {
@@ -224,44 +238,74 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 _configuration.Bird.Root, _configuration.Bird.ConfigFile, _configuration.Bird.ConfigReadGroup);
         }
 
-        await RefreshPersistenceAsync(cancellationToken).ConfigureAwait(false);
-        await ReconcileAsync("startup", cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ReconcileAsync("startup", cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogReconcileFailed(_logger, exception);
+        }
     }
 
     /// <summary>
-    /// Rewrites the current desired state through the selected persistence backend at startup.
-    /// This makes a backend switch take effect even when the next pushed manifest would be
-    /// unchanged, and repairs missing generated files without touching live interfaces.
+    /// Refreshes generated network persistence as part of best-effort reconciliation.
     /// </summary>
+    /// <param name="interfaces">The interfaces from the applied generation.</param>
     /// <param name="cancellationToken">Token that cancels the persistence refresh.</param>
-    /// <returns>A task that completes when the refresh and inactive backend cleanup finish.</returns>
-    private async Task RefreshPersistenceAsync(CancellationToken cancellationToken)
+    /// <returns>A task that completes after the refresh and inactive backend cleanup.</returns>
+    /// <exception cref="OperationCanceledException">The refresh was canceled.</exception>
+    private async Task RefreshPersistenceAsync(
+        IReadOnlyList<InterfaceDesired> interfaces, CancellationToken cancellationToken)
     {
-        var state = _state.LoadState();
-        if (state is null)
+        try
+        {
+            var result = await _persistence.ApplyAsync(
+                interfaces, PersistenceApplyContext.Default, cancellationToken).ConfigureAwait(false);
+            foreach (var warning in result.Warnings)
+            {
+                LogPersistenceWarning(_logger, warning);
+            }
+
+            await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogPersistenceRefreshFailed(_logger, exception);
+        }
+    }
+
+    /// <summary>
+    /// Completes BIRD startup after network reconciliation and any BIRD file repairs.
+    /// </summary>
+    /// <param name="cancellationToken">Token that cancels the service operation.</param>
+    /// <returns>A task completing after the startup attempt.</returns>
+    /// <exception cref="OperationCanceledException">The attempt was canceled.</exception>
+    private async Task CompleteBirdStartupAsync(CancellationToken cancellationToken)
+    {
+        if (!_birdStartupPending)
         {
             return;
         }
 
         try
         {
-            var result = await _persistence.ApplyAsync(
-                state.Resources.Interfaces,
-                PersistenceApplyContext.Default,
-                cancellationToken).ConfigureAwait(false);
-            foreach (var warning in result.Warnings)
+            if (!await _birdService.IsRunningAsync(cancellationToken).ConfigureAwait(false))
             {
-                LogPersistenceWarning(_logger, warning);
+                await _birdService.StartAsync(cancellationToken).ConfigureAwait(false);
+                LogBirdStarted(_logger);
+            }
+            else if (_birdStartupReloadPending)
+            {
+                await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            if (_currentRecovery is null)
-            {
-                await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
-            }
+            _birdStartupPending = false;
+            _birdStartupReloadPending = false;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            LogPersistenceStartupRefreshFailed(_logger, exception);
+            LogBirdStartupFailed(_logger, exception);
         }
     }
 
@@ -337,53 +381,26 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 _currentRecovery = recovery;
             }
 
+            if (recovery is null && (state?.Pending is not null || _currentRecovery is not null || _legacyPendingId is not null))
+            {
+                return false;
+            }
+
             if (state is null)
             {
                 if (recovery is not null)
                 {
                     await CommitRecoveryAsync(recovery, cancellationToken).ConfigureAwait(false);
                 }
+                else
+                {
+                    await CompleteBirdStartupAsync(cancellationToken).ConfigureAwait(false);
+                }
 
-                return false;
-            }
-
-            if (recovery is null && (state.Pending is not null || _currentRecovery is not null || _legacyPendingId is not null))
-            {
                 return false;
             }
 
             var changed = false;
-            if (_configuration.Bird.Enabled && state.Drift.Count > 0)
-            {
-                var files = _state.LoadGenerationFiles(state.CurrentGeneration);
-                if (files.Count > 0)
-                {
-                    var configKey = _configuration.Bird.ConfigFile;
-                    var birdConf = files.TryGetValue(configKey, out var confBytes)
-                        ? System.Text.Encoding.UTF8.GetString(confBytes)
-                        : string.Empty;
-                    var generated = new BirdGeneratedConfig
-                    {
-                        ConfigFile = configKey,
-                        Files = new Dictionary<string, byte[]>(files, StringComparer.Ordinal),
-                        BirdConf = birdConf,
-                        BirdConfHash = ContentHash.Sha256Hex(
-                            files.TryGetValue(configKey, out var configBytes) ? configBytes : Array.Empty<byte>())
-                    };
-                    if (recovery is not null)
-                    {
-                        await ApplyBirdAsync(generated, recovery, reload: true, cancellationToken).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, generated, cancellationToken, _configuration.Bird.ConfigReadGroup)
-                            .ConfigureAwait(false);
-                        await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
-                    }
-                    changed = true;
-                }
-            }
-
             foreach (var desired in state.Resources.Interfaces)
             {
                 if (!desired.AutoStart || desired.DesiredState == DesiredPresence.Absent)
@@ -419,10 +436,15 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                     continue;
                 }
 
+                using var timeout = recovery is null && desired.Kind == TunnelKind.WireGuard
+                    ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+                    : null;
+                timeout?.CancelAfter(TimeSpan.FromSeconds(10));
+                var tunnelToken = timeout?.Token ?? cancellationToken;
                 try
                 {
                     var provider = _tunnels.Get(desired.Kind);
-                    var live = await provider.ReadAsync(desired.Name, cancellationToken).ConfigureAwait(false);
+                    var live = await provider.ReadAsync(desired.Name, tunnelToken).ConfigureAwait(false);
                     if (!TunnelMatches(live, desired))
                     {
                         if (recovery is not null)
@@ -438,16 +460,65 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                         }
                         else
                         {
-                            await provider.ApplyAsync(desired, cancellationToken).ConfigureAwait(false);
+                            await provider.ApplyAsync(desired, tunnelToken).ConfigureAwait(false);
                         }
 
                         changed = true;
                     }
                 }
+                catch (OperationCanceledException) when (timeout?.IsCancellationRequested == true &&
+                    !cancellationToken.IsCancellationRequested)
+                {
+                    LogReconcileTunnelTimedOut(_logger, desired.Name);
+                }
                 catch (Exception exception) when (recovery is null && exception is not OperationCanceledException)
                 {
                     LogReconcileResourceFailed(_logger, exception, desired.Name);
                 }
+            }
+
+            if (_configuration.Bird.Enabled && state.Drift.Count > 0)
+            {
+                var files = _state.LoadGenerationFiles(state.CurrentGeneration);
+                if (files.Count > 0)
+                {
+                    var configKey = _configuration.Bird.ConfigFile;
+                    var birdConf = files.TryGetValue(configKey, out var confBytes)
+                        ? System.Text.Encoding.UTF8.GetString(confBytes)
+                        : string.Empty;
+                    var generated = new BirdGeneratedConfig
+                    {
+                        ConfigFile = configKey,
+                        Files = new Dictionary<string, byte[]>(files, StringComparer.Ordinal),
+                        BirdConf = birdConf,
+                        BirdConfHash = ContentHash.Sha256Hex(
+                            files.TryGetValue(configKey, out var configBytes) ? configBytes : Array.Empty<byte>())
+                    };
+                    if (recovery is not null)
+                    {
+                        await ApplyBirdAsync(generated, recovery, reload: true, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await BirdConfigApplier.ApplyAsync(_configuration.Bird.Root, generated, cancellationToken, _configuration.Bird.ConfigReadGroup)
+                            .ConfigureAwait(false);
+                        if (_birdStartupPending)
+                        {
+                            _birdStartupReloadPending = true;
+                        }
+                        else
+                        {
+                            await _reloader.ReloadAsync(cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    changed = true;
+                }
+            }
+
+            if (recovery is null && (changed || string.Equals(actor, "startup", StringComparison.Ordinal)))
+            {
+                // Refresh even without live changes so switching backends takes effect on restart.
+                await RefreshPersistenceAsync(state.Resources.Interfaces, cancellationToken).ConfigureAwait(false);
             }
 
             if (changed)
@@ -456,27 +527,12 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 {
                     await ApplyPersistenceAsync(state.Resources.Interfaces, recovery, cancellationToken).ConfigureAwait(false);
                 }
-                else
-                {
-                    var persistence = await _persistence.ApplyAsync(
-                        state.Resources.Interfaces,
-                        PersistenceApplyContext.Default,
-                        cancellationToken).ConfigureAwait(false);
-                    foreach (var warning in persistence.Warnings)
-                    {
-                        LogPersistenceWarning(_logger, warning);
-                    }
-                }
 
                 var reconciledAt = _time.GetUtcNow();
                 SaveActiveState(CopyState(state, drift: [], reconciledAt: reconciledAt));
-                if (recovery is null)
+                if (recovery is null && !string.Equals(actor, "reconciler", StringComparison.Ordinal))
                 {
-                    await CleanupInactiveBackendsAsync(cancellationToken).ConfigureAwait(false);
-                    if (!string.Equals(actor, "reconciler", StringComparison.Ordinal))
-                    {
-                        RecordManualReconcile(actor, requestId, state, reconciledAt);
-                    }
+                    RecordManualReconcile(actor, requestId, state, reconciledAt);
                 }
             }
 
@@ -488,6 +544,10 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
                 {
                     RecordManualReconcile(actor, requestId, state, _time.GetUtcNow(), recovery.OperationId);
                 }
+            }
+            else
+            {
+                await CompleteBirdStartupAsync(cancellationToken).ConfigureAwait(false);
             }
 
             return changed;
@@ -2113,8 +2173,8 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
     [LoggerMessage(
         EventId = 13,
         Level = LogLevel.Warning,
-        Message = "Startup network persistence refresh failed.")]
-    private static partial void LogPersistenceStartupRefreshFailed(ILogger logger, Exception exception);
+        Message = "Network persistence refresh failed.")]
+    private static partial void LogPersistenceRefreshFailed(ILogger logger, Exception exception);
 
     /// <summary>
     /// Records that a file from an inactive backend was removed.
@@ -2148,6 +2208,23 @@ public sealed partial class ApplyCoordinator : IAsyncDisposable
         Level = LogLevel.Warning,
         Message = "Autostart reconcile failed.")]
     private static partial void LogReconcileFailed(ILogger logger, Exception exception);
+
+    /// <summary>Records that the host BIRD service started after network reconciliation.</summary>
+    /// <param name="logger">The coordinator logger.</param>
+    [LoggerMessage(EventId = 19, Level = LogLevel.Information, Message = "Started the BIRD service after network reconciliation.")]
+    private static partial void LogBirdStarted(ILogger logger);
+
+    /// <summary>Records a failed BIRD startup attempt that the next automatic cycle can retry.</summary>
+    /// <param name="logger">The coordinator logger.</param>
+    /// <param name="exception">The startup or reload failure.</param>
+    [LoggerMessage(EventId = 20, Level = LogLevel.Warning, Message = "Could not bring BIRD online. Automatic reconciliation will retry.")]
+    private static partial void LogBirdStartupFailed(ILogger logger, Exception exception);
+
+    /// <summary>Records a WireGuard tunnel skipped after its reconcile deadline.</summary>
+    /// <param name="logger">The coordinator logger.</param>
+    /// <param name="resource">The tunnel name.</param>
+    [LoggerMessage(EventId = 21, Level = LogLevel.Warning, Message = "WireGuard reconcile timed out for {Resource}; skipping until the next cycle.")]
+    private static partial void LogReconcileTunnelTimedOut(ILogger logger, string resource);
 
     /// <summary>
     /// Warns that reconciliation failed for one managed resource.

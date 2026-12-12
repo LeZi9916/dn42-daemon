@@ -94,6 +94,11 @@ public sealed class BirdOptions
     public bool Enabled { get; init; } = true;
 
     /// <summary>
+    /// Gets whether the daemon starts the host BIRD service after restoring managed network resources.
+    /// </summary>
+    public bool ManageService { get; init; } = true;
+
+    /// <summary>
     /// Gets or initializes the path to the executable.
     /// </summary>
     public string Binary { get; init; } = "/usr/sbin/bird";

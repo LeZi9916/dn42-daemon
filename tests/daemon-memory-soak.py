@@ -96,7 +96,7 @@ def fixture(binary, output, gc):
         configuration = json.loads(config_path.read_text())
         configuration["storage"]["runtimeDirectory"] = str(work / "control")
         configuration["network"]["backend"] = "runtime-only"
-        configuration["bird"].update(root=str(bird_root), querySocketPath=str(control))
+        configuration["bird"].update(root=str(bird_root), querySocketPath=str(control), manageService=False)
         configuration["sshAccess"]["principals"] = [{
             "uid": pwd.getpwnam(account).pw_uid, "account": account, "role": "Admin"
         }]
